@@ -354,25 +354,14 @@ export async function startTuiRepl(client: GenesisClient, config: ShellConfig): 
    *  and one context line. Written once, after the first status refresh resolves, so
    *  the boot screen answers "what do I do now" before the reader has to ask. */
   function paintHomeNext(plan: NextPlan): void {
-    // WHERE YOU LEFT OFF (session-focus records), above NEXT; [] when missing/stale.
-    resumeLines().forEach((l, i) => surface.outputLine(i ? chalk.dim(l) : l));
-    surface.outputLine(chalk.bold('NEXT ') + plan.line);
-    for (const item of plan.items) {
-      surface.outputLine(chalk.dim(`  ${item.n}. `) + item.label);
+    // Keep the welcome screen clean — only surface a single quiet line if decisions are waiting.
+    const open = lastRanked ? lastRanked.open : 0;
+    if (open > 0 && plan.items.length > 0) {
+      surface.outputLine(
+        chalk.yellow(`  ! ${open} decision${open > 1 ? 's' : ''} waiting`)
+        + chalk.gray(` — ${plan.items[0].label}  (/decide)`),
+      );
     }
-    // Cap presentation, never data: the rest is counted and one command reveals it.
-    // When NO rows are shown (`more` is the whole open count, e.g. every ask is older
-    // than a day), the NEXT line already says `<N> waiting — /decide`; a second
-    // "130 more — /decide" would be the same sentence twice.
-    if (plan.items.length > 0 && plan.more > 0) {
-      surface.outputLine(chalk.dim(`  ${plan.more} more — /decide`));
-    }
-    const ctx = [
-      lastStatusInfo?.backendName,
-      lastStatusInfo?.models[0]?.model,
-      lastStatusInfo?.posture?.word,
-    ].filter(Boolean).join(' · ');
-    if (ctx) surface.outputLine(chalk.dim('  ' + ctx));
   }
 
   /** The one NEXT plan, built from data this refresh already fetched (no new IO). */
@@ -438,9 +427,28 @@ export async function startTuiRepl(client: GenesisClient, config: ShellConfig): 
           personaEmotion('neutral');
         }
       }
-      // Minimal Obsidian header: filter out the portrait badge unless portrait is active
-      const cleanSegs = segs.filter((s) => avatarPaneOn || s.key !== 'portrait');
-      surface.setStatusBar(cleanSegs.length ? [cleanSegs[0], ...beamSegs, ...cleanSegs.slice(1)] : beamSegs);
+      // Clean minimal Obsidian top bar: brand + backend/model + optional open asks
+      const backendLabel = info?.backendName || 'adk-daemon';
+      const backendOk = !info || info.serviceLines.length === 0 || info.serviceLines.some((s) => s.up);
+      const activeModel = config.model || info?.models?.[0]?.model || 'aither-orchestrator';
+      const backendPlain = `● ${backendLabel} · ${activeModel}`;
+      const headerSegs: { key: string; text: string; plain: string }[] = [
+        { key: 'brand', text: chalk.cyan.bold(' ◆ AitherShell'), plain: ' ◆ AitherShell' },
+        {
+          key: 'backend',
+          text: (backendOk ? chalk.green('● ') : chalk.red('● ')) + chalk.white(backendLabel) + chalk.gray(` · ${activeModel}`),
+          plain: backendPlain,
+        },
+      ];
+      if (ranked.open > 0) {
+        const askPlain = `${ranked.open} open ask${ranked.open > 1 ? 's' : ''} (/decide)`;
+        headerSegs.push({
+          key: 'decide',
+          text: chalk.yellow(askPlain),
+          plain: askPlain,
+        });
+      }
+      surface.setStatusBar(headerSegs);
       // The home block, once: a shell that opens on "ready" and a cursor makes the
       // reader supply the next action from memory. Only on the first refresh, and
       // never over a turn that is already running.
@@ -1152,20 +1160,19 @@ export async function startTuiRepl(client: GenesisClient, config: ShellConfig): 
     if (entry?.messages.length) seededContext = buildContextSummary(entry.messages);
   }
 
-  // ── Welcome ── gradient wordmark + one compact subtitle. The full keymap and the
-  //    live-view shortcuts live under `?` so the boot screen stays quiet (sci-fi HUD,
-  //    not a wall of legend lines).
-  const welcomeHost = (() => { try { return new URL(config.genesisUrl).host; } catch { return config.genesisUrl; } })();
+  // ── Clean minimal Obsidian welcome header ──
+  const activeUser = config.authUser?.display_name || config.authUser?.username;
   const resumedMsg = config.resumed
-    ? `↩ resumed ${config.sessionId.slice(0, 8)} · ${loadSession(config.sessionId)?.messages.length || 0} msgs`
-    : undefined;
-  for (const line of formatWelcomeHeader({
-    host: welcomeHost,
-    user: config.authUser?.display_name || config.authUser?.username,
-    resumedMsg,
-    pack: config.packName,
-    packTitle: config.packTitle,
-  })) surface.outputLine(line);
+    ? `  ↩ resumed ${config.sessionId.slice(0, 8)} (${loadSession(config.sessionId)?.messages.length || 0} msgs)`
+    : '';
+  surface.outputLine('');
+  surface.outputLine(
+    chalk.cyan.bold('◆ Aither')
+    + chalk.gray(`  ·  ${config.model || 'aither-orchestrator'}`)
+    + (activeUser ? chalk.gray(`  ·  ${activeUser}`) : '')
+    + (resumedMsg ? chalk.gray(resumedMsg) : ''),
+  );
+  surface.outputLine('');
   idleStatus();
   surface.focusInput();
 

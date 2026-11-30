@@ -285,23 +285,23 @@ export function createTuiScreen(opts: TuiScreenOpts): TuiSurface {
 
   const paneBottom = 4;
 
-  // Determine pane border colors — Aitherium Obsidian hairline palette (#1F2430 / #00E5FF)
-  const outputBorderColor = '#1F2430';
-  const traceBorderColor = '#1F2430';
-  const inputBorderColor = '#2A3242';  // Default: muted hairline, on focus: #00E5FF
+  // Blessed-safe 256-color / named Obsidian palette (hex strings render invisible on WT)
+  const traceBorderColor = 'grey';
+  const inputBorderColor = 'grey';
 
   // Minimal Obsidian header strip across the top row. Click a segment → onStatusAction(key).
   const statusBar = blessed.box({
     parent: screen, top: 0, left: 0, right: 0, height: 1, tags: false, mouse: true,
-    style: { bg: '#0C0E13', fg: '#8B949E' },
+    style: { bg: 235, fg: 250 },
   });
 
+  // Borderless full-width conversation pane (Claude Code / Codex feel) with clean breathing room.
   const output = blessed.box({
     parent: screen, top: 1, left: 0, width: '100%', bottom: paneBottom,
-    border: 'line', tags: false,
+    tags: false, padding: { left: 2, right: 2 },
     scrollable: true, alwaysScroll: true, keys: true, mouse: true,
     scrollbar: { ch: ' ', inverse: true }, wrap: false,  // don't re-wrap already-formatted lines
-    style: { border: { fg: outputBorderColor }, label: { fg: '#8B949E' } },
+    style: { fg: 'white' },
   });
 
   // TRACE pane: per-turn collapsible threads. Each user turn is its own group;
@@ -330,18 +330,18 @@ export function createTuiScreen(opts: TuiScreenOpts): TuiSurface {
 
   const status = blessed.box({
     parent: screen, bottom: 3, left: 0, right: 0, height: 1, tags: false,
-    style: { fg: '#8B949E', bg: '#0C0E13' },
+    style: { fg: 248, bg: 235 },
   });
 
   // Display-only box — input is driven manually (see onKey below), NOT via
   // blessed's readInput, which double-delivers keys to the element on this terminal.
   const input = blessed.box({
     parent: screen, bottom: 0, left: 0, right: 0, height: 3,
-    border: 'line', tags: false, padding: 0,
+    border: { type: 'line' }, tags: false, padding: 0,
     style: {
       border: { fg: inputBorderColor },
-      label: { fg: '#8B949E' },
-      focus: { border: { fg: '#00E5FF' }, label: { fg: '#00E5FF' } },
+      label: { fg: 'grey' },
+      focus: { border: { fg: 'cyan' }, label: { fg: 'cyan' } },
     },
   });
 
@@ -737,12 +737,12 @@ export function createTuiScreen(opts: TuiScreenOpts): TuiSurface {
   }
   function renderInput(): void {
     // Horizontally WINDOW long lines so the caret stays visible inside the
-    // single-line box. Obsidian prompt glyph `›` + quiet placeholder when empty.
-    const promptGlyph = chalk.hex('#00E5FF')('› ');
+    // single-line box. Crisp cyan `›` prompt + truly muted gray placeholder when empty.
+    const promptGlyph = chalk.cyan.bold('› ');
     const innerW = Math.max(8, (input.width as number) - 6);  // -2 border, -1 scroll, -3 prompt
     if (inputChars.length === 0) {
-      const hint = 'Ask Aither anything…  /help · /model · Ctrl+T trace · Ctrl+C stop';
-      input.setContent(' ' + promptGlyph + chalk.inverse(' ') + chalk.dim(hint.slice(0, Math.max(0, innerW - 2))));
+      const hint = 'Ask Aither anything…  (/help · /model · Ctrl+T trace)';
+      input.setContent(' ' + promptGlyph + chalk.inverse(' ') + chalk.gray(hint.slice(0, Math.max(0, innerW - 2))));
       scheduleRender();
       return;
     }
@@ -753,7 +753,7 @@ export function createTuiScreen(opts: TuiScreenOpts): TuiSurface {
     const before = win.slice(0, rel).join('');
     const at = win[rel] ?? ' ';
     const after = win.slice(rel + 1).join('');
-    const lead = start > 0 ? chalk.dim('‹') : '';
+    const lead = start > 0 ? chalk.gray('‹') : '';
     input.setContent(' ' + promptGlyph + lead + before + chalk.inverse(at) + after);
     scheduleRender();
   }

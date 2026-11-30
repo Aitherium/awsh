@@ -225,21 +225,16 @@ export async function startTuiRepl(client: GenesisClient, config: ShellConfig): 
 
   function idleStatus(): void {
     const running = runningCount();
-    // Restate state every turn (law 3): the strip says where the reader is, so nothing
-    // that scrolled off the top has to be held in working memory. A count always rides
-    // its own noun — "10 down" with no verb is the line the owner screenshotted.
-    const bits = ['ready'];
+    const bits: string[] = [];
+    if (config.model) bits.push(config.model);
+    if (config.effort) bits.push(`L${config.effort}`);
+    bits.push('ready');
     const waiting = lastRanked ? lastRanked.open : 0;
     if (waiting > 0) bits.push(`${waiting} waiting`);
-    const total = lastStatusInfo?.serviceLines.length ?? 0;
-    if (total) {
-      const up = lastStatusInfo!.serviceLines.filter((s) => s.up).length;
-      bits.push(`${up}/${total} up`);
-    }
-    if (lastStatusInfo?.spend?.text) bits.push(lastStatusInfo.spend.text);
-    if (gpuTag) bits.push(gpuTag);
     if (running > 0) bits.push(`${running} job${running > 1 ? 's' : ''}`);
-    surface.setStatus(fitText(bits.join(' · '), Math.max(8, (process.stdout.columns || 80) - 2)));
+    if (gpuTag) bits.push(gpuTag);
+    bits.push('Ctrl+T trace · Ctrl+P portrait · /help');
+    surface.setStatus(' ' + fitText(bits.join(' · '), Math.max(8, (process.stdout.columns || 80) - 3)));
   }
 
   // ── AitherSense affect poller + AitherVoice (opt-in) + portrait art ──
@@ -443,9 +438,9 @@ export async function startTuiRepl(client: GenesisClient, config: ShellConfig): 
           personaEmotion('neutral');
         }
       }
-      // After the brand so the wordmark keeps its place; before the fleet facts,
-      // which the eye may skim but which never needed an answer.
-      surface.setStatusBar(segs.length ? [segs[0], ...beamSegs, ...segs.slice(1)] : beamSegs);
+      // Minimal Obsidian header: filter out the portrait badge unless portrait is active
+      const cleanSegs = segs.filter((s) => avatarPaneOn || s.key !== 'portrait');
+      surface.setStatusBar(cleanSegs.length ? [cleanSegs[0], ...beamSegs, ...cleanSegs.slice(1)] : beamSegs);
       // The home block, once: a shell that opens on "ready" and a cursor makes the
       // reader supply the next action from memory. Only on the first refresh, and
       // never over a turn that is already running.

@@ -18,24 +18,23 @@ import { join } from 'node:path';
 import type { PortraitCropMode } from './portrait.js';
 import type { ProtocolPreference } from './terminal-graphics.js';
 
-/** Dock at boot? Off with AWSH_AVATAR=0, on with AWSH_AVATAR=1, else when the terminal
- *  is wide enough (>= 90 cols) and supports truecolor or native terminal graphics. Pure. */
+/** Dock at boot? Off with AWSH_AVATAR=0, on with AWSH_AVATAR=1, else ONLY on terminals
+ *  with native pixel graphics (Kitty / Ghostty / WezTerm / iTerm2) and >= 90 cols.
+ *  Half-block terminals (Windows Terminal, VS Code, plain truecolor) stay single-column
+ *  by default; press Ctrl+P or run /avatar to toggle anytime. Pure. */
 export function shouldAutoDock(env: NodeJS.ProcessEnv, columns: number): boolean {
   const v = (env.AWSH_AVATAR || '').trim().toLowerCase();
   if (v === '0' || v === 'off') return false;
   if (v === '1' || v === 'on') return true;
   if (!Number.isFinite(columns) || columns < 90) return false;
-  const truecolor = /truecolor|24bit/i.test(env.COLORTERM || '')
-    || !!env.WT_SESSION
-    || !!env.KITTY_WINDOW_ID
+  const nativeGraphics = !!env.KITTY_WINDOW_ID
     || !!env.GHOSTTY_RESOURCES_DIR
     || !!env.WEZTERM_EXECUTABLE
     || !!env.WEZTERM_PANE
-    || env.TERM_PROGRAM === 'vscode'
     || env.TERM_PROGRAM === 'WezTerm'
     || env.TERM_PROGRAM === 'iTerm.app'
     || env.TERM_PROGRAM === 'ghostty';
-  return truecolor;
+  return nativeGraphics;
 }
 
 /** Extract a persisted protocol preference from ~/.aither/config.json (pure). */

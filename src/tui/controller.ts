@@ -371,12 +371,15 @@ export function createTuiRenderer(
             const name = tool.name || tool.function?.name || tool.tool || 'tool';
             const args = tool.args || tool.arguments;
             toolCalls.push({ name, args: args || {}, timestamp: Date.now() });
-            if (!useNewTrace) {   // legacy pane only; timeline ingests tool_call itself
-              let arg = '';
-              if (args) {
-                const key = args.query || args.url || args.task || args.prompt || args.path || args.code;
-                arg = key ? chalk.dim(` → ${String(key).slice(0, 60)}`) : '';
-              }
+            let arg = '';
+            if (args) {
+              const key = args.query || args.url || args.task || args.prompt || args.path || args.code || args.command;
+              arg = key ? chalk.dim(` · ${String(key).replace(/\s+/g, ' ').slice(0, 60)}`) : '';
+            }
+            if (!surface.isTraceVisible?.()) {
+              // Compact inline Obsidian tool pill in single-column mode
+              surface.outputLine(chalk.hex('#00E5FF')('  ▸ ') + chalk.dim(name) + arg);
+            } else if (!useNewTrace) {   // legacy pane only; timeline ingests tool_call itself
               surface.traceLine(chalk.yellow(`  ⚡ ${name}`) + arg);
             }
           }
@@ -384,8 +387,20 @@ export function createTuiRenderer(
         }
 
         case 'tool_result':
-          // Legacy pane only; the timeline ingests tool_result itself.
-          if (!useNewTrace) for (const r of (d.results || [])) traceToolResult(r);
+          if (!surface.isTraceVisible?.()) {
+            const results = Array.isArray(d.results) ? d.results
+              : (d.name || d.tool ? [d] : []);
+            for (const r of results) {
+              const rname = r.name || r.tool || 'tool';
+              const failed = r.ok === false || r.success === false || !!r.error;
+              if (failed) {
+                const errText = String(r.error || 'failed').replace(/\s+/g, ' ').slice(0, 80);
+                surface.outputLine(chalk.red(`  ✗ ${rname}`) + chalk.dim(` · ${errText}`));
+              }
+            }
+          } else if (!useNewTrace) {
+            for (const r of (d.results || [])) traceToolResult(r);
+          }
           break;
 
         case 'artifact_delivered': {

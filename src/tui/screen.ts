@@ -157,6 +157,7 @@ export interface TuiSurface {
   clearPanes(): void;
   /** Show/hide the TRACE pane (OUTPUT widens to fill). */
   toggleTrace(): void;
+  isTraceVisible?(): boolean;
   /** Stash the suggested follow-ups from the last turn so a bare digit in the
    *  input box can expand to "send the Nth follow-up". Cleared when consumed. */
   setPendingFollowups(items: string[]): void;
@@ -284,25 +285,23 @@ export function createTuiScreen(opts: TuiScreenOpts): TuiSurface {
 
   const paneBottom = 4;
 
-  // Determine pane border colors based on new-trace flag
-  const outputBorderColor = useNewTrace && COLORS_imported ? 'cyan' : 'cyan';
-  const traceBorderColor = useNewTrace && COLORS_imported ? 'gray' : 'gray';
-  const inputBorderColor = useNewTrace && COLORS_imported ? 'grey' : 'yellow';  // Default: muted, on focus: accent
+  // Determine pane border colors — Aitherium Obsidian hairline palette (#1F2430 / #00E5FF)
+  const outputBorderColor = '#1F2430';
+  const traceBorderColor = '#1F2430';
+  const inputBorderColor = '#2A3242';  // Default: muted hairline, on focus: #00E5FF
 
-  // Persistent, compact, CLICKABLE fleet HUD across the very top row. The status
-  // picture lives here — not dumped into the scrolling output pane where it bleeds
-  // into the conversation. Click a segment → onStatusAction(key).
+  // Minimal Obsidian header strip across the top row. Click a segment → onStatusAction(key).
   const statusBar = blessed.box({
     parent: screen, top: 0, left: 0, right: 0, height: 1, tags: false, mouse: true,
-    style: { bg: '#1e2a44', fg: '#c8dcf0' },  // dark slate-blue HUD strip with light text for contrast
+    style: { bg: '#0C0E13', fg: '#8B949E' },
   });
 
   const output = blessed.box({
     parent: screen, top: 1, left: 0, width: '100%', bottom: paneBottom,
-    label: ' output ', border: 'line', tags: false,
+    border: 'line', tags: false,
     scrollable: true, alwaysScroll: true, keys: true, mouse: true,
     scrollbar: { ch: ' ', inverse: true }, wrap: false,  // don't re-wrap already-formatted lines
-    style: { border: { fg: outputBorderColor }, label: { fg: outputBorderColor } },
+    style: { border: { fg: outputBorderColor }, label: { fg: '#8B949E' } },
   });
 
   // TRACE pane: per-turn collapsible threads. Each user turn is its own group;
@@ -331,23 +330,18 @@ export function createTuiScreen(opts: TuiScreenOpts): TuiSurface {
 
   const status = blessed.box({
     parent: screen, bottom: 3, left: 0, right: 0, height: 1, tags: false,
-    // Readable WITHOUT shouting. This was `bg: 'cyan'` + black text — a neon slab
-    // across the full width that dominated the whole screen (owner: "it's ugly").
-    // That was an over-correction from the previous dim-gray-on-black, which was
-    // nearly invisible. A dark slate strip with light text is legible and matches
-    // the top HUD bar (#1e2a44), so the two chrome rows read as ONE frame.
-    style: { fg: '#c8dcf0', bg: '#1e2a44' },
+    style: { fg: '#8B949E', bg: '#0C0E13' },
   });
 
   // Display-only box — input is driven manually (see onKey below), NOT via
   // blessed's readInput, which double-delivers keys to the element on this terminal.
   const input = blessed.box({
     parent: screen, bottom: 0, left: 0, right: 0, height: 3,
-    label: ' message ', border: 'line', tags: false, padding: 0,
+    border: 'line', tags: false, padding: 0,
     style: {
-      border: { fg: 'grey' },
-      label: { fg: 'grey' },
-      focus: { border: { fg: 'cyan' }, label: { fg: 'cyan' } },  // cyan on focus
+      border: { fg: inputBorderColor },
+      label: { fg: '#8B949E' },
+      focus: { border: { fg: '#00E5FF' }, label: { fg: '#00E5FF' } },
     },
   });
 
@@ -645,9 +639,10 @@ export function createTuiScreen(opts: TuiScreenOpts): TuiSurface {
       }
     }
   }
-  /** Reveal the split the moment there IS trace content worth the screen space —
-   *  unless the user explicitly hid it with Ctrl+T. */
+  /** Reveal the split only when AWSH_AUTO_TRACE=1 is opted in; otherwise keep the
+   *  sleek single-column Obsidian layout (Ctrl+T toggles the trace pane anytime). */
   function revealTrace(): void {
+    if (process.env.AWSH_AUTO_TRACE !== '1') return;
     if (traceVisible || userPinnedTrace) return;
     traceVisible = true;
     trace.show();
@@ -742,10 +737,15 @@ export function createTuiScreen(opts: TuiScreenOpts): TuiSurface {
   }
   function renderInput(): void {
     // Horizontally WINDOW long lines so the caret stays visible inside the
-    // single-line box (was overflowing before). '‹' marks a scrolled-off head.
-    // Account for 2-column left margin: "  input here"
-    const margin = '  ';
-    const innerW = Math.max(8, (input.width as number) - 5);  // -2 border, -1 scroll, -2 margin
+    // single-line box. Obsidian prompt glyph `›` + quiet placeholder when empty.
+    const promptGlyph = chalk.hex('#00E5FF')('› ');
+    const innerW = Math.max(8, (input.width as number) - 6);  // -2 border, -1 scroll, -3 prompt
+    if (inputChars.length === 0) {
+      const hint = 'Ask Aither anything…  /help · /model · Ctrl+T trace · Ctrl+C stop';
+      input.setContent(' ' + promptGlyph + chalk.inverse(' ') + chalk.dim(hint.slice(0, Math.max(0, innerW - 2))));
+      scheduleRender();
+      return;
+    }
     let start = 0;
     if (inputCursor > innerW - 2) start = inputCursor - (innerW - 2);
     const win = inputChars.slice(start, start + innerW);
@@ -753,8 +753,8 @@ export function createTuiScreen(opts: TuiScreenOpts): TuiSurface {
     const before = win.slice(0, rel).join('');
     const at = win[rel] ?? ' ';
     const after = win.slice(rel + 1).join('');
-    const lead = start > 0 ? chalk.dim('‹') : ' ';
-    input.setContent(margin + lead + before + chalk.inverse(at) + after);
+    const lead = start > 0 ? chalk.dim('‹') : '';
+    input.setContent(' ' + promptGlyph + lead + before + chalk.inverse(at) + after);
     scheduleRender();
   }
 
@@ -1485,7 +1485,7 @@ export function createTuiScreen(opts: TuiScreenOpts): TuiSurface {
 
   return {
     screen, input, appendOutput, outputLine, markCheckpoint, replaceOutputFrom, prependOutput,
-    traceLine, startTraceTurn, finishTraceTurn, setStatus, setStatusBar, setTracePanel, getTraceWidth, getOutputWidth, setTraceRowToNodeMap, setOutputLabel, clearPanes, toggleTrace, render, focusInput, destroy,
+    traceLine, startTraceTurn, finishTraceTurn, setStatus, setStatusBar, setTracePanel, getTraceWidth, getOutputWidth, setTraceRowToNodeMap, setOutputLabel, clearPanes, toggleTrace, isTraceVisible: () => traceVisible, render, focusInput, destroy,
     setPendingFollowups, getPendingFollowups,
     pickerOpen, showPicker, showViewer, updateViewer, showEditor, runDetached, setTimeline, showPortraitFrames,
     setAvatarPane, maxAvatarCols,

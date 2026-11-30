@@ -131,11 +131,13 @@ test('castPersonaAvatar: the desk persona id maps onto its portrait set', () => 
   assert.equal(castPersonaAvatar(null, 'aither', ['aither']), null);
 });
 
-test('shouldAutoDock: Windows Terminal at 120 cols docks; narrow or opted-out does not', () => {
-  assert.equal(shouldAutoDock({ WT_SESSION: 'x' }, 120), true);
-  assert.equal(shouldAutoDock({ COLORTERM: 'truecolor' }, 140), true);
-  assert.equal(shouldAutoDock({ WT_SESSION: 'x' }, 80), false);
-  assert.equal(shouldAutoDock({ WT_SESSION: 'x', AWSH_AVATAR: '0' }, 200), false);
+test('shouldAutoDock: native pixel-graphics terminals dock at >=90 cols; half-block terminals stay single-column unless opted in', () => {
+  assert.equal(shouldAutoDock({ KITTY_WINDOW_ID: '1' }, 120), true);
+  assert.equal(shouldAutoDock({ GHOSTTY_RESOURCES_DIR: '/x' }, 120), true);
+  assert.equal(shouldAutoDock({ WT_SESSION: 'x' }, 120), false);
+  assert.equal(shouldAutoDock({ COLORTERM: 'truecolor' }, 140), false);
+  assert.equal(shouldAutoDock({ KITTY_WINDOW_ID: '1' }, 80), false);
+  assert.equal(shouldAutoDock({ KITTY_WINDOW_ID: '1', AWSH_AVATAR: '0' }, 200), false);
   assert.equal(shouldAutoDock({}, 200), false);
   assert.equal(shouldAutoDock({ AWSH_AVATAR: '1' }, 60), true);
 });

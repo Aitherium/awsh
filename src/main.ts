@@ -1,19 +1,8 @@
 #!/usr/bin/env node
-// Trust AitherOS internal TLS certs.
-//
-// Reality of the fleet's PKI: each internal service ships a SELF-SIGNED leaf
-// (e.g. Identity at :8115 → subject==issuer CN=aitheros-identity, no SAN for
-// 127.0.0.1). Those certs are NOT issued by ca-chain.pem and carry no loopback
-// SAN, so NODE_EXTRA_CA_CERTS can never validate them — under Node, fetch() to an
-// https-only internal service (Identity) fails cert/hostname verification and the
-// status banner false-flags it DOWN even though it's up. (Bun ignores
-// NODE_EXTRA_CA_CERTS entirely; its per-request `tls` opt is handled in the probe.)
-//
-// So: when the primary endpoint is a LOCAL/loopback fleet (the self-signed trust
-// domain), disable verification. For a PUBLIC endpoint (idp/gateway.aitherium.com,
-// real CA-issued certs) keep strict TLS — those validate normally and must stay
-// protected against MITM. NODE_EXTRA_CA_CERTS is still set when present (harmless,
-// and helps any service that IS chain-issued).
+// Strict TLS posture: never mutate process.env.NODE_TLS_REJECT_UNAUTHORIZED='0'
+// globally at startup. Public endpoints (api/idp/gateway.aitherium.com) and all
+// spawned child processes retain strict certificate verification. NODE_EXTRA_CA_CERTS
+// is populated for child processes when an internal CA bundle is present.
 // FIRST import, on purpose: it must run before string-width (via ora) constructs an
 // Intl.Segmenter at module load -- on a node whose Segmenter segfaults, that load
 // killed awsh before its first prompt (intl-segmenter-guard.ts).
@@ -21,75 +10,26 @@ import { activeWorkspaceLabel } from './workspace-context.js';
 import './intl-segmenter-guard.js';
 import { existsSync } from 'fs';
 import { resolveActingIdentity } from './auth.js';
-import { isPrivateHost, relaxTlsForPrivateTrustDomain } from './tls-trust.js';
+import { isPrivateHost } from './tls-trust.js';
 import { join, basename } from 'path';
 import { tmpdir } from 'os';
 import { spawnSync } from 'child_process';
+
+// Provide internal CA chain to child processes when present (never disable TLS
+// verification globally via NODE_TLS_REJECT_UNAUTHORIZED=0; keep strict TLS on
+// public endpoints like api.aitherium.com and across all spawned subprocesses).
 const _caChainPaths = [
   join(process.env.HOME || process.env.USERPROFILE || '', '.aither', 'tls', 'ca-chain.pem'),
   join(process.env.AITHEROS_ROOT || '', 'Library', 'Data', 'tls', 'ca-chain.pem'),
   '/app/AitherOS/Library/Data/tls/ca-chain.pem',
 ];
 const _caChain = _caChainPaths.find(p => p && existsSync(p));
-if (_caChain) process.env.NODE_EXTRA_CA_CERTS = _caChain;
-
-// unparseable → assume local dev. The decision is TRACKED (tls-trust.ts): a later
-// failover to a public edge restores strict verification.
-const _isPrivateHost = (url: string): boolean => isPrivateHost(url, true);
-
-// Gather EVERY endpoint the shell may actually talk to — env vars AND the
-// saved ~/.aither/shell.yaml (where the endpoint usually lives; env is rarely
-// set). The previous code looked only at env vars, so a config-file endpoint
-// pointed at a PUBLIC host (api_url: mcp.aitherium.com, identity_url:
-// idp.aitherium.com) fell through to the 127.0.0.1 default → "loopback" → the
-// process-global NODE_TLS_REJECT_UNAUTHORIZED=0 disabled cert verification for
-// EVERY https request, incl. the PAT sent to those public edges (MITM-exposed).
-const _shellYaml = join(process.env.HOME || process.env.USERPROFILE || '', '.aither', 'shell.yaml');
-const _fileUrls: string[] = [];
-if (existsSync(_shellYaml)) {
-  try {
-    // MUST be /\r?\n/ — see config.ts. With a bare '\n' split, the trailing '\r'
-    // defeated the '$' anchor, _fileUrls came back EMPTY, the fallback below made
-    // the endpoint set look like pure loopback, and TLS verification was disabled
-    // process-wide — the exact MITM exposure this block exists to prevent.
-    for (const line of readFileSync(_shellYaml, 'utf-8').split(/\r?\n/)) {
-      const m = line.match(/^(\w*url):\s*(.+)$/i);
-      if (m) _fileUrls.push(m[2].trim().replace(/^["']|["']$/g, ''));
-    }
-  } catch { /* ignore bad config */ }
+if (_caChain && !process.env.NODE_EXTRA_CA_CERTS) {
+  process.env.NODE_EXTRA_CA_CERTS = _caChain;
 }
-const _endpoints = [
-  process.env.AITHER_API_URL, process.env.AITHER_GENESIS_URL,
-  process.env.AITHER_GATEWAY_URL, process.env.AITHER_CLOUD_IDENTITY_URL,
-  ...(_fileUrls.length ? _fileUrls : ['http://127.0.0.1:8001']),
-].filter((u): u is string => !!u);
 
-// Relax TLS ONLY when the ENTIRE endpoint set is the private self-signed trust
-// domain. If ANY configured endpoint is public (a real CA-issued edge), keep
-// strict verification so credentials to that edge are MITM-protected. A private
-// self-signed SECONDARY under strict TLS at worst shows "down" in the banner
-// (cosmetic) — never a credential leak. Explicit override always wins.
-const _allPrivate = _endpoints.length > 0 && _endpoints.every(_isPrivateHost);
-if (_allPrivate && relaxTlsForPrivateTrustDomain()) {
-  // Node then screams a 3-line all-caps security warning as the FIRST thing the
-  // user sees on every single launch — noise, and alarming out of context, since
-  // this branch only runs when EVERY endpoint is the private self-signed trust
-  // domain (a deliberate, scoped decision documented above). Swallow ONLY that
-  // one warning; every other process warning still surfaces normally.
-  //
-  // removeAllListeners FIRST — this is what makes the suppression work. Node
-  // prints warnings from its OWN default 'warning' listener, installed during
-  // bootstrap; merely ADDING a listener does not replace it. Without this line the
-  // TLS warning still printed AND every other warning printed TWICE (once by Node,
-  // once by the handler below). Measured 2026-07-25: add-only → TLS warning still
-  // shown + duplicated output; remove-then-add → TLS gone, others exactly once.
-  process.removeAllListeners('warning');
-  process.on('warning', (w: NodeJS.ErrnoException & { name?: string }) => {
-    const msg = `${w?.name ?? ''} ${w?.message ?? ''}`;
-    if (msg.includes('NODE_TLS_REJECT_UNAUTHORIZED')) return;   // ours, expected
-    console.warn(`${w?.name ?? 'Warning'}: ${w?.message ?? String(w)}`);
-  });
-}
+// Fail closed: unparseable or malformed URLs are never treated as private hosts.
+const _isPrivateHost = (url: string): boolean => isPrivateHost(url, false);
 /**
  * AitherShell CLI — interactive terminal for AitherOS.
  *

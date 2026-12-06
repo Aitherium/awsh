@@ -5,6 +5,7 @@
  */
 import chalk from 'chalk';
 import type { SSEEvent } from '../client.js';
+import { footerParts, type RouteInfo } from '../live-telemetry.js';
 
 // Simple markdown rendering without external deps — marked-terminal has
 // async issues in this context. Hand-roll basic markdown support instead.
@@ -223,6 +224,10 @@ export class ChatFormatter {
     model?: string;
     tokensUsed?: number;
     durationMs?: number;
+    /** Real route (daemon `route` event / complete.route): footer shows `alias → served_by (backend)`. */
+    route?: RouteInfo | null;
+    /** Time to first token, ms. */
+    ttftMs?: number;
   }): FormattedTurn {
     const now = new Date();
     const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
@@ -236,18 +241,19 @@ export class ChatFormatter {
 
     // Build footer with metadata — ONLY if we have metrics to show
     let footer = '';
-    const footerParts: string[] = [];
-    if (metadata.agent) footerParts.push(metadata.agent);
-    if (metadata.model) footerParts.push(metadata.model);
-    if (metadata.tokensUsed) footerParts.push(`${metadata.tokensUsed} tok`);
-    if (metadata.durationMs) footerParts.push(`${(metadata.durationMs / 1000).toFixed(1)}s`);
+    // Shared with the plain renderer: `agent · alias → served_by (backend) · N tok · 14.0s · ttft 1.2s`,
+    // falling back to the old `agent · model · tok · secs` text when no route info exists.
+    const footerSegs = footerParts({
+      agent: metadata.agent, model: metadata.model, route: metadata.route,
+      tokens: metadata.tokensUsed, durationMs: metadata.durationMs, ttftMs: metadata.ttftMs,
+    });
 
-    if (footerParts.length > 0) {
+    if (footerSegs.length > 0) {
       // Add blank line before footer for separation if body has content
       if (body.length > 0 && body[body.length - 1] !== '') {
         body.push('');  // spacing before footer
       }
-      footer = `${chalk.dim('╰─')} ${chalk.dim(footerParts.join(' · '))}`;
+      footer = `${chalk.dim('╰─')} ${chalk.dim(footerSegs.join(' · '))}`;
     }
 
     return { header, body, footer, followups: [] };

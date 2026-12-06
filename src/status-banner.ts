@@ -46,6 +46,7 @@ export function formatWelcomeHeader(p: WelcomeParams): string[] {
     TC.rgb(120, 180, 230)(p.host),
     p.user ? chalk.dim(p.user) : null,
     chalk.dim('? keys'),
+    chalk.dim('/config'),
   ].filter(Boolean).join(chalk.dim('  ·  '));
   // The wordmark is the PACK when one is loaded. `awsh gobbonet` used to print
   // the pack banner once and then open a shell branded AITHERSHELL with nothing

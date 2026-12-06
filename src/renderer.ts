@@ -4,6 +4,10 @@
 
 import chalk from 'chalk';
 import ora, { type Ora } from './spinner.js';
+import {
+  parseRoute, mergeRoute, formatServed, servedShort, formatMs, setLastRoute, initialPhaseState, reducePhase, phaseLine,
+  type RouteInfo,
+} from './live-telemetry.js';
 import { marked } from 'marked';
 import { markedTerminal } from 'marked-terminal';
 import { supportsLanguage } from 'cli-highlight';
@@ -656,6 +660,8 @@ export interface StreamRenderer {
    *  backend answered, so it is unbounded and must not be left uncovered. */
   begin(text?: string): void;
   getContent(): string;
+  /** The real route (served model/backend) seen this turn; null on an old daemon. */
+  getRoute?(): RouteInfo | null;
   /** End-of-turn cleanup. `aborted` = the user interrupted (Ctrl+C) — skip
    *  the "stream ended before completion" warning in that case. */
   finish(aborted?: boolean): void;
@@ -758,6 +764,10 @@ export function createStreamRenderer(sessionId?: string, prompt?: string, steeri
   let traceAnsweredBy = '';
   let traceAskedFor = '';
   let traceAgent = '';
+  // Real route + live phase (all optional on the wire; empty on an old daemon).
+  let traceRoute: RouteInfo | null = null;
+  let traceTtftMs: number | undefined;
+  let traceTokens = 0;
   let traceTurns = 0;
   let lastKnownMaxTurns: number | string = '?';  // Populated by turn_progress
   const startedAt = new Date().toISOString();
@@ -813,9 +823,34 @@ export function createStreamRenderer(sessionId?: string, prompt?: string, steeri
     console.log(...args);
   }
 
-  return {
+  // ── Live in-flight line: phase/heartbeat/pipeline/token events -> spinner text ──
+  // (`routing → recalling → waiting model (x) 3s → thinking 142 tok → streaming · 14s`).
+  let phaseState = initialPhaseState(startTime);
+  let liveTimer: ReturnType<typeof setInterval> | null = null;
+  function paintLive(): void {
+    if (tokensStarted || phaseState.done) return;
+    const text = phaseLine(phaseState, Date.now(), {
+      maxWidth: Math.max(30, (process.stdout.columns || 100) - 6),
+    });
+    if (!text) return;
+    if (steeringBar?.active) steeringBar.setStatus(text);
+    else if (spinner) spinner.text = chalk.dim(text);
+  }
+  function stopLiveTimer(): void { if (liveTimer) { clearInterval(liveTimer); liveTimer = null; } }
+  function telemetryPre(event: SSEEvent): void {
+    phaseState = reducePhase(phaseState, event, Date.now());
+    if (event.type === 'route') traceRoute = mergeRoute(traceRoute, parseRoute(event.data));
+  }
+
+  const impl = {
     begin(text = 'Connecting...') {
       startSpinner(chalk.dim(text));
+      // Seconds must tick even when no event lands (the old `Working... 14s` froze
+      // between heartbeats). Unref'd: never keeps the process alive.
+      if (!liveTimer) {
+        liveTimer = setInterval(paintLive, 1000);
+        (liveTimer as { unref?: () => void }).unref?.();
+      }
     },
 
     onEvent(event: SSEEvent) {
@@ -1259,6 +1294,14 @@ export function createStreamRenderer(sessionId?: string, prompt?: string, steeri
           const _cm = event.data.model || event.data.model_used;
           if (_cm && _cm !== 'auto' && _cm !== 'unknown') traceModel = _cm;
           const _route = event.data.route;
+          traceRoute = mergeRoute(traceRoute, parseRoute(_route));
+          if (!traceRoute?.servedBy && typeof event.data.served_by === 'string') {
+            traceRoute = mergeRoute(traceRoute, parseRoute({ served_by: event.data.served_by }));
+          }
+          if (event.data.ttft_ms != null && Number.isFinite(Number(event.data.ttft_ms))) traceTtftMs = Number(event.data.ttft_ms);
+          { const tk = event.data.tokens_used ?? event.data.tokens ?? event.data.usage?.completion_tokens;
+            if (tk != null && Number.isFinite(Number(tk))) traceTokens = Number(tk); }
+          if (traceRoute?.servedBy) setLastRoute(traceRoute, traceRoute.requested || traceModel);
           if (_route && _route.cross_model === true && typeof _route.served_by === 'string' && _route.served_by) {
             traceAnsweredBy = _route.served_by;
             traceAskedFor = typeof _route.requested === 'string' ? _route.requested : '';
@@ -2250,6 +2293,8 @@ export function createStreamRenderer(sessionId?: string, prompt?: string, steeri
         }
         case 'speculative_prefetch':
         case 'outcome_recorded':
+        case 'route':   // folded into the footer/phase line by telemetryPre, never a trace row
+        case 'phase':
           break; // silent — internal bookkeeping
 
         default: {
@@ -2298,7 +2343,10 @@ export function createStreamRenderer(sessionId?: string, prompt?: string, steeri
       return content;
     },
 
+    getRoute() { return traceRoute; },
+
     finish() {
+      stopLiveTimer();
       stopSpinner();
       if (!hasOutput) {
         // "(no response)" alone is THREE different facts wearing one label: the
@@ -2330,14 +2378,21 @@ export function createStreamRenderer(sessionId?: string, prompt?: string, steeri
       // metadata joined with the house separator — replaces the flat
       // `[agent: x | model: y | 6.0s]` bracket dump.
       const parts: string[] = [];
-      if (traceAgent) parts.push(T.violet(T.G.agent) + ' ' + T.muted(traceAgent));
-      if (traceModel) parts.push(T.dim(traceModel));
-      if (traceAnsweredBy) {
-        parts.push(T.dim(`answered by ${traceAnsweredBy}${traceAskedFor ? ` (asked for ${traceAskedFor})` : ''}`));
+      // With route info: `alias → served_by (backend)`; without it the OLD text.
+      // A MicroScheduler stand-in (`cross_model: true`) keeps its own `answered by …` line.
+      const routedModel = traceRoute?.servedBy && traceRoute.crossModel !== true ? formatServed(traceModel, traceRoute) : '';
+      const routedAlias = (traceRoute?.requested || traceModel || '').trim();
+      if (traceAgent && !(routedModel && traceAgent === routedAlias)) parts.push(T.violet(T.G.agent) + ' ' + T.muted(traceAgent));
+      if (routedModel) parts.push(T.dim(routedModel));
+      else if (traceModel) parts.push(T.dim(traceModel));
+      if (traceAnsweredBy && !routedModel) {
+        parts.push(T.dim(`answered by ${servedShort(traceRoute) || traceAnsweredBy}${traceAskedFor ? ` (asked for ${traceAskedFor})` : ''}`));
       }
       if (traceTurns > 0) parts.push(T.dim(`${traceTurns}/${lastKnownMaxTurns} turns`));
       if (traceToolCalls.length > 0) parts.push(T.dim(`${traceToolCalls.length} tools`));
+      if (traceTokens) parts.push(T.dim(`${traceTokens} tok`));
       parts.push(T.dim(`${(elapsed / 1000).toFixed(1)}s`));
+      if (traceTtftMs != null) parts.push(T.dim(`ttft ${formatMs(traceTtftMs)}`));
       console.log('  ' + T.metaJoin(parts));
 
       // ── Persist session trace to disk ──
@@ -2374,6 +2429,15 @@ export function createStreamRenderer(sessionId?: string, prompt?: string, steeri
         errors: traceErrors,
         events: traceEvents,
       };
+    },
+  };
+
+  return {
+    ...impl,
+    onEvent(event: SSEEvent) {
+      telemetryPre(event);
+      impl.onEvent(event);
+      paintLive();   // after the handler: its own spinner text yields to the live phase line
     },
   };
 }

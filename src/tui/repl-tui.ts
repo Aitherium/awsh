@@ -40,6 +40,7 @@ import type { ShellConfig } from '../config.js';
 import { setActiveConfig } from '../config.js';
 import { getCommand, getCommandNames } from '../commands.js';
 import { getCommandRegistry } from '../command-registry.js';
+import { applyRouteToBar, buildConfigView, localConfigView, getLastRoute, formatServed, servedShort } from '../live-telemetry.js';
 import { resolveFallback, runFallback, formatFallbackOutput } from '../command-fallback.js';
 import {
   loadAgentNames, resolveAgentMention, completer, refreshCommandCompletions, SUBCOMMAND_DEFS,
@@ -229,6 +230,8 @@ export async function startTuiRepl(client: GenesisClient, config: ShellConfig): 
     if (config.model) bits.push(config.model);
     if (config.effort) bits.push(`L${config.effort}`);
     bits.push('ready');
+    const served = servedShort(getLastRoute());
+    if (served) bits.push(served);
     const waiting = lastRanked ? lastRanked.open : 0;
     if (waiting > 0) bits.push(`${waiting} waiting`);
     if (running > 0) bits.push(`${running} job${running > 1 ? 's' : ''}`);
@@ -343,6 +346,9 @@ export async function startTuiRepl(client: GenesisClient, config: ShellConfig): 
   let lastFiles: FileEntry[] = [];
   const attachedPaths: string[] = [];
   let lastStatusInfo: StatusInfo | null = null;
+  /** The bar as built by the last probe, BEFORE the live route is applied — so a turn
+   *  landing can repaint the backend segment without re-probing the fleet. */
+  let lastBarSegs: { key: string; text: string; plain: string }[] = [];
   /** Last ranked beam: the idle strip and the prompt both restate its count. */
   let lastRanked: Beam | null = null;
   /** The boot screen has not yet said what to do next. Cleared after the first paint. */
@@ -448,7 +454,8 @@ export async function startTuiRepl(client: GenesisClient, config: ShellConfig): 
           plain: askPlain,
         });
       }
-      surface.setStatusBar(headerSegs);
+      lastBarSegs = headerSegs;
+      repaintBar();   // alias until a turn lands, then the real served model + backend
       // The home block, once: a shell that opens on "ready" and a cursor makes the
       // reader supply the next action from memory. Only on the first refresh, and
       // never over a turn that is already running.
@@ -462,6 +469,12 @@ export async function startTuiRepl(client: GenesisClient, config: ShellConfig): 
         idleStatus();
       }
     }).catch(() => { /* status bar is best-effort */ });
+  }
+
+  /** Paint the persistent bar. The backend (`node`) segment names the real served
+   *  model + backend once a turn has landed (the alias until then), never just the alias. */
+  function repaintBar(): void {
+    surface.setStatusBar(applyRouteToBar(lastBarSegs, getLastRoute()));
   }
 
   /** `/decide` — list, show or answer a decision card without leaving the TUI.
@@ -1932,6 +1945,17 @@ export async function startTuiRepl(client: GenesisClient, config: ShellConfig): 
     if (name === 'clear' || name === 'cls') { surface.clearPanes(); idleStatus(); surface.focusInput(); return; }
     if (name === 'decide' || name === 'decisions') { await handleDecide(args); surface.focusInput(); return; }
     if (name === 'help') { showHelp(); return; }
+    if (name === 'config') {
+      // Pure readout into the chat pane (no detached terminal): daemon, alias → live
+      // backend, thinking, auto-effort, lane, tools, hooks — from GET /config/live.
+      surface.setStatus('reading /config/live…');
+      try {
+        for (const line of await buildConfigView(client, localConfigView(config))) surface.outputLine(line);
+      } catch (err) {
+        surface.outputLine(chalk.red(`  config: ${(err as Error).message}`));
+      }
+      idleStatus(); surface.focusInput(); return;
+    }
     if (CONTEXT_COMMANDS.includes(name)) {
       await handleContext(name, args); return;
     }
@@ -2252,7 +2276,8 @@ export async function startTuiRepl(client: GenesisClient, config: ShellConfig): 
           catch { surface.appendOutput(answer); }
           finally { personaIdle(); }
           surface.appendOutput('\n');
-          surface.outputLine(chalk.dim(`╰─ ${[lastProfile.agent || agent, lastProfile.model].filter(Boolean).join(' · ')}`));
+          const vRoute = renderer.getRoute?.() ?? null;
+          surface.outputLine(chalk.dim(`╰─ ${[lastProfile.agent || agent, vRoute?.servedBy ? formatServed(lastProfile.model, vRoute) : lastProfile.model].filter(Boolean).join(' · ')}`));
           // Be honest when TTS didn't actually produce audio — don't silently fake it.
           if (vres && !vres.ok) {
             voice.disable();
@@ -2261,6 +2286,7 @@ export async function startTuiRepl(client: GenesisClient, config: ShellConfig): 
           }
         }
       }
+      repaintBar();   // the turn landed: backend segment now names the served model
       idleStatus(); surface.focusInput();
     }
     return turnError;

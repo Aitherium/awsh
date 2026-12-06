@@ -888,6 +888,28 @@ const COMMANDS: Record<string, Command> = {
         }
       }
 
+      // The last turn's real backend (alias → served model); /config has the full view.
+      {
+        const { getLastRoute, getLastAlias, formatServed } = await import('./live-telemetry.js');
+        const lr = getLastRoute();
+        if (lr?.servedBy) {
+          console.log(chalk.bold('  Backend:  ') + formatServed(getLastAlias(), lr) + chalk.dim('  (/config for details)'));
+        }
+      }
+
+      console.log();
+    },
+  },
+
+  config: {
+    description: 'Live config: daemon, alias → served backend, thinking, auto-effort, lane, tools, hooks',
+    usage: '/config',
+    handler: async (client, _args, config) => {
+      // Extends /status (fleet) with the per-turn view: what the daemon resolved the
+      // alias to RIGHT NOW. Tolerates a daemon without GET /config/live.
+      const { buildConfigView, localConfigView } = await import('./live-telemetry.js');
+      console.log();
+      for (const line of await buildConfigView(client, localConfigView(config))) console.log(line);
       console.log();
     },
   },

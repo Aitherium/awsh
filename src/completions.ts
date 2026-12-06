@@ -23,6 +23,7 @@ export function refreshCommandCompletions(): void {
       ...allNames.map(n => `/${n}`),
       ...mcpTools.map(n => `/${n}`),
       '/jobs',
+      '/config',
       '/gui',
       '/password',
       // Whatever the launched pack contributes, so tab-completion offers a

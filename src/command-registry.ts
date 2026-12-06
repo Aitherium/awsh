@@ -52,6 +52,15 @@ interface DynamicCommandEntry {
   params?: any[];
 }
 
+/** Offline built-ins outside the generated commands.json roster. */
+const BUILTIN_SUPPLEMENT: Array<{ name: string; category: string; description: string }> = [
+  {
+    name: 'config',
+    category: 'core',
+    description: 'Live config: daemon, alias → served backend, thinking, auto-effort, lane, tools, hooks',
+  },
+];
+
 // ── Tokenizer ────────────────────────────────────────────────────────
 
 const STOP_WORDS = new Set([
@@ -102,6 +111,13 @@ export class CommandRegistry {
       }
     } catch {
       // commands.json not found — rely on dynamic loading + built-in handlers
+    }
+    // Built-ins that are NOT in the generated commands.json roster but must be
+    // discoverable offline (picker / score matching / tab-completion).
+    for (const b of BUILTIN_SUPPLEMENT) {
+      if (!this.commands.has(b.name)) {
+        this.commands.set(b.name, { ...b, aliases: [], subcommands: [], source: 'builtin' });
+      }
     }
   }
 

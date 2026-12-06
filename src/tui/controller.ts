@@ -18,6 +18,11 @@ import type { TuiSurface } from './screen.js';
 import { createTimeline, type TimelineRenderer } from './timeline.js';
 import { createChatFormatter } from './chat-formatter.js';
 import { COLORS } from './theme.js';
+import { fitText, visibleWidth } from './status-bar-fit.js';
+import {
+  parseRoute, mergeRoute, servedShort, formatServed, formatMs, setLastRoute, initialPhaseState, reducePhase, phaseLine,
+  type RouteInfo,
+} from '../live-telemetry.js';
 import { renderAvatar, statusFromTurn, type Affect, type AvatarStatus } from './avatar.js';
 import { renderPipeline } from './pipeline-animator.js';
 import { emptyNeuronState, accumulateNeuron, type NeuronState } from './neuron-activity-view.js';
@@ -89,6 +94,13 @@ export function createTuiRenderer(
   let ticker: ReturnType<typeof setInterval> | null = null;
   let tickerActive = false;
   let lastTraceRender = '';
+  // Live in-flight activity (phase/heartbeat/pipeline/token events -> one status line)
+  // and the real route (daemon `route` event / complete.route). Both are optional on
+  // the wire: an old daemon simply leaves them empty and the old text renders.
+  let phaseState = initialPhaseState(Date.now());
+  let route: RouteInfo | null = null;
+  let ttftMs: number | undefined;
+  let lastStatusText = '';
 
   /** Avatar status from the live turn state (drives the face expression).
    *  Voice mode (suppressBody): tokens stream silently while the answer is held
@@ -125,7 +137,11 @@ export function createTuiRenderer(
   }
 
   function tickerFlush(): void {
-    if (!tickerActive || !timeline) return;
+    if (!tickerActive) return;
+    // The status line carries the live phase + elapsed seconds, so it must repaint on
+    // the clock, not only when an event lands (that was the silent frozen `14s`).
+    try { pushStatus(); } catch { /* status is best-effort */ }
+    if (!timeline) return;
     try {
       animFrame++;
       const traceWidth = surface.getTraceWidth?.() ?? 40;
@@ -140,7 +156,7 @@ export function createTuiRenderer(
   }
 
   function startTicker(): void {
-    if (ticker || !timeline) return;
+    if (ticker) return;
     tickerActive = true;
     ticker = setInterval(tickerFlush, TICKER_INTERVAL_MS);
   }
@@ -158,30 +174,44 @@ export function createTuiRenderer(
   const startedAt = new Date().toISOString();
   const startTime = Date.now();
 
+  /** The model to NAME in the status line: the real served model (with its backend)
+   *  once the daemon told us, the alias until then — never only the alias after a route. */
+  function modelLabel(): string {
+    return servedShort(route) || model || '…';
+  }
+
   function pushStatus(): void {
-    const elapsed = `${((Date.now() - startTime) / 1000).toFixed(0)}s`;
+    const nowMs = Date.now();
+    const elapsed = `${((nowMs - startTime) / 1000).toFixed(0)}s`;
+    const cols = Math.max(20, (process.stdout.columns || 100) - 2);
+    let text: string;
     if (useNewTrace) {
       // New theme-based status: grouped segments with visual hierarchy
-      // LEFT: agent identity (accent-colored); CENTER: model + effort; RIGHT: elapsed
+      // LEFT: agent identity (accent-colored); CENTER: model + effort; RIGHT: live phase + elapsed
       const agentStr = agent || 'aither';
-      const modelStr = model || '…';
       const effortStr = effort ? `E${effort}` : '';
-      const center = [modelStr, effortStr].filter(Boolean).join(' ');
-      // Format: aither  ·  qwen3.6 E10  ║  277s
-      const statusText = [
+      const center = [modelLabel(), effortStr].filter(Boolean).join(' ');
+      const leftW = visibleWidth(agentStr) + visibleWidth(center) + 11;  // separators
+      const live = phaseLine(phaseState, nowMs, { maxWidth: Math.max(16, cols - leftW) });
+      // Format: aither  ·  aitherzeal-35b (RTX 5090) E10  ║  routing → waiting model (..) 3s · 4s
+      text = [
         COLORS.accent(agentStr),
         COLORS.muted('·'),
         center,
         COLORS.muted('║'),
-        COLORS.muted(elapsed),
+        COLORS.muted(live || elapsed),
       ].join('  ');
-      surface.setStatus(statusText);
     } else {
       // Legacy: bright cyan background block
-      const bits = [agent || 'aither', model || '…', effort ? `E${effort}` : '', tier, stage, elapsed]
+      const live = phaseLine(phaseState, nowMs, { showElapsed: false });
+      const bits = [agent || 'aither', modelLabel(), effort ? `E${effort}` : '', tier, live || stage, elapsed]
         .filter(Boolean).join(' · ');
-      surface.setStatus(bits);
+      text = bits;
     }
+    text = fitText(text, cols);
+    if (text === lastStatusText) return;   // repaint only when the visible text changed
+    lastStatusText = text;
+    surface.setStatus(text);
   }
 
   function header(kind: string, reason?: string): string {
@@ -232,9 +262,14 @@ export function createTuiRenderer(
 
       // Route to timeline if new trace is enabled; the ticker flushes it to
       // the trace pane live (started on the first ingested event).
-      if (timeline) {
-        timeline.ingest(event);
-        startTicker();
+      // `route`/`phase` are status telemetry, not trace stages (the timeline would
+      // render each as an unknown-event row), so they bypass it.
+      if (timeline && event.type !== 'route' && event.type !== 'phase') timeline.ingest(event);
+      startTicker();   // also drives the live status line when there is no timeline
+      phaseState = reducePhase(phaseState, event, Date.now());
+      if (event.type === 'route') {
+        route = mergeRoute(route, parseRoute(d));
+        if (route?.requested && !model) model = route.requested;
       }
 
       // Capture rich telemetry for the overlays (Ctrl+F/N/R) + avatar status.
@@ -468,7 +503,12 @@ export function createTuiRenderer(
           // Don't let a terminal 'unknown'/'auto' clobber the model we already saw.
           if (d.model && d.model !== 'unknown' && d.model !== 'auto') model = d.model;
           // Track answer tokens for new trace footer
-          if (d.tokens_used != null) answerTokens = Number(d.tokens_used);
+          { const tk = d.tokens_used ?? d.tokens ?? d.usage?.completion_tokens; if (tk != null && Number.isFinite(Number(tk))) answerTokens = Number(tk); }
+          // Route: merge what the stream told us with the authoritative copy on complete.
+          route = mergeRoute(route, parseRoute(d.route));
+          if (!route?.servedBy && typeof d.served_by === 'string') route = mergeRoute(route, parseRoute({ served_by: d.served_by }));
+          if (d.ttft_ms != null && Number.isFinite(Number(d.ttft_ms))) ttftMs = Number(d.ttft_ms);
+          if (route?.servedBy) setLastRoute(route, route.requested || model);   // status bar + /config read this
           // Defensive: if the terminal event itself carries the authoritative
           // answer (and no separate `answer` event landed), prefer it over the
           // eager fast-pass so the grounded result is what gets rendered.
@@ -485,7 +525,7 @@ export function createTuiRenderer(
             chatFormatter.setPaneWidth(surface.getOutputWidth?.() ?? 78);
             const ms = d.duration_ms != null ? Number(d.duration_ms) : 0;
             const turn = chatFormatter.formatTurn(prompt || '', content, {
-              agent, model, tokensUsed: answerTokens, durationMs: ms,
+              agent, model, tokensUsed: answerTokens, durationMs: ms, route, ttftMs,
             });
             // Replace streamed answer with formatted body
             if (content && answerCheckpoint != null) {
@@ -508,7 +548,8 @@ export function createTuiRenderer(
               surface.outputLine(stripOsc8(renderMarkdown(content)).replace(/\n$/, ''));
             }
             const ms = d.duration_ms != null ? `${(Number(d.duration_ms) / 1000).toFixed(1)}s` : '';
-            surface.outputLine(chalk.dim(`── ${[agent, model, ms].filter(Boolean).join(' · ')}`));
+            const legacyModel = route?.servedBy ? formatServed(model, route) : model;
+            surface.outputLine(chalk.dim(`── ${[agent, legacyModel, ms, ttftMs != null ? `ttft ${formatMs(ttftMs)}` : ''].filter(Boolean).join(' · ')}`));
             // Follow-up chips AFTER the answer (complete just rewrote the answer
             // region via replaceOutputFrom, so they couldn't be printed earlier).
             if (pendingFollowups.length) {
@@ -559,8 +600,14 @@ export function createTuiRenderer(
           { const line = formatTrace(event); if (line) surface.traceLine(line); }
           break;
 
+        case 'route':
+          // Legacy trace pane has no timeline: say where the turn is being served.
+          if (!useNewTrace && route?.servedBy) surface.traceLine(chalk.dim(`  → served by ${servedShort(route)}${route.thinking ? ` · think ${route.thinking}` : ''}`));
+          break;
+
         case 'heartbeat':
         case 'keepalive':
+        case 'phase':
         case 'debug':
         case 'thinking_end':
           break;
@@ -576,6 +623,9 @@ export function createTuiRenderer(
     },
 
     getContent() { return content; },
+
+    /** The real route seen this turn (null on an old daemon). */
+    getRoute() { return route; },
 
     finish(aborted?: boolean) {
       surface.appendOutput('\n');

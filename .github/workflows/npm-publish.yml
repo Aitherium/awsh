@@ -172,36 +172,3 @@ jobs:
             npm config delete //registry.npmjs.org/:_authToken 2>/dev/null || true
             npm publish --provenance --access public
           fi
-
-      - name: Publish the alias packages
-        if: ${{ github.event_name == 'release' || inputs.dry_run != 'true' }}
-        # These only DEPEND on awsh -- never a copy of the code, so an old name
-        # can never serve different behaviour from the new one.
-        run: |
-          # No `set -e` at the top level: one alias's publish failing (e.g. a
-          # brand-new unscoped name's first-ever publish, which OIDC trusted
-          # publishing cannot bootstrap -- npm has no pending-publisher
-          # creation, only ownership verification for a name that already
-          # exists) must not stop the REMAINING aliases from being attempted.
-          # Same guard as the awsh publish step above -- clear any stale/blank
-          # authToken left in ~/.npmrc by setup-node so OIDC is actually tried.
-          npm config delete //registry.npmjs.org/:_authToken 2>/dev/null || true
-          FAILED=""
-          for d in npm-aliases/*/; do
-            name=$(node -p "require('./${d}package.json').name")
-            ver=$(node -p "require('./${d}package.json').version")
-            echo "--- $name@$ver ($d)"
-            if npm view "${name}@${ver}" version >/dev/null 2>&1; then
-              echo "    already published -- skipping"
-              continue
-            fi
-            if ( cd "$d" && npm publish --provenance --access public ); then
-              echo "    published"
-            else
-              echo "::warning::failed to publish $name@$ver from $d -- continuing with the remaining aliases"
-              FAILED="$FAILED $name"
-            fi
-          done
-          if [ -n "$FAILED" ]; then
-            echo "::warning::alias package(s) not published this run:$FAILED"
-          fi

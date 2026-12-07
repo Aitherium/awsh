@@ -5,6 +5,7 @@
 import { execSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync, statSync } from 'node:fs';
 import { resolve, join, dirname, basename, relative } from 'node:path';
+import { resolveSafeArtifactPath } from './artifact-path.js';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
 import { homedir } from 'node:os';
@@ -4940,24 +4941,43 @@ COMMANDS['get'] = {
 
     for (const idx of indices) {
       const art = artifacts[idx];
-      const dest = customDest || `./${art.filename}`;
-      await _downloadArtifact(client, art, idx + 1, dest);
+      await _downloadArtifact(client, art, idx + 1, customDest, indices.length > 1);
     }
   },
 };
 
-/** Download a single artifact — HTTP first, docker cp fallback. */
+/** Download a single artifact over HTTP (never executes server-supplied shell commands). */
 async function _downloadArtifact(
   client: GenesisClient,
   art: SessionArtifact,
   num: number,
-  dest: string,
+  customDest?: string,
+  multi?: boolean,
 ) {
-  const filename = basename(dest) || art.filename;
-  const destPath = resolve(dest);
-  console.log(chalk.dim(`  Downloading #${num}: ${art.filename}...`));
+  let destPath: string;
+  try {
+    if (customDest) {
+      const resolvedCustom = resolve(customDest);
+      const isDirTarget =
+        Boolean(multi) ||
+        customDest.endsWith('/') ||
+        customDest.endsWith('\\') ||
+        (existsSync(resolvedCustom) && statSync(resolvedCustom).isDirectory());
+      destPath = isDirTarget
+        ? resolveSafeArtifactPath(art.filename, resolvedCustom)
+        : resolvedCustom;
+    } else {
+      destPath = resolveSafeArtifactPath(art.filename, process.cwd());
+    }
+  } catch (err: any) {
+    console.log(chalk.red(`  ✗ Refusing unsafe artifact destination for #${num}: ${err.message || err}`));
+    return;
+  }
 
-  // 1) Try HTTP download via Genesis /files/ endpoint
+  const safeLabel = String(art.filename || '').replace(/[\x00-\x1f\x7f-\x9f]/g, '');
+  console.log(chalk.dim(`  Downloading #${num}: ${safeLabel}...`));
+
+  // HTTP download via Genesis /files/ endpoint (never execute server-supplied retrieve_cmd)
   if (art.download_url || art.path) {
     try {
       let url = art.download_url || '';
@@ -4974,33 +4994,25 @@ async function _downloadArtifact(
       if (resp.ok) {
         const buf = Buffer.from(await resp.arrayBuffer());
         writeFileSync(destPath, buf);
-        // OSC 8 clickable hyperlink for terminals that support it
-        const fileUri = `file://${destPath.replace(/\\/g, '/')}`;
-        const link = `\x1b]8;;${fileUri}\x1b\\${destPath}\x1b]8;;\x1b\\`;
+        // OSC 8 clickable hyperlink for terminals that support it (control chars stripped)
+        const cleanDest = destPath.replace(/[\x00-\x1f\x7f-\x9f]/g, '');
+        const fileUri = `file://${cleanDest.replace(/\\/g, '/')}`;
+        const link = `\x1b]8;;${fileUri}\x1b\\${cleanDest}\x1b]8;;\x1b\\`;
         console.log(chalk.green(`  ✓ Saved: ${link}`));
         return;
       }
-      // Non-ok — fall through to docker cp
-    } catch {
-      // HTTP failed — fall through to docker cp
-    }
-  }
-
-  // 2) Fallback: docker cp
-  if (art.retrieve_cmd) {
-    try {
-      execSync(art.retrieve_cmd, { stdio: 'pipe' });
-      const fileUri = `file://${destPath.replace(/\\/g, '/')}`;
-      const link = `\x1b]8;;${fileUri}\x1b\\${destPath}\x1b]8;;\x1b\\`;
-      console.log(chalk.green(`  ✓ Saved: ${link}`));
+      console.log(chalk.red(`  ✗ HTTP download failed for artifact #${num} (HTTP ${resp.status}).`));
+      return;
     } catch (err: any) {
-      console.log(chalk.red(`  ✗ Download failed: ${err.message || err}`));
+      console.log(chalk.red(`  ✗ HTTP download failed for artifact #${num}: ${err.message || err}`));
+      return;
     }
-    return;
   }
 
-  console.log(chalk.red(`  ✗ No download path available for artifact #${num}.`));
+  console.log(chalk.red(`  ✗ No HTTP download path available for artifact #${num}.`));
 }
+
+export { resolveSafeArtifactPath };
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // Sandbox + IDE commands

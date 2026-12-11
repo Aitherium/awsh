@@ -135,6 +135,10 @@ export interface ShellConfig {
    *  --gateway). Pinned endpoints are honored as-is; only the unpinned DEFAULT
    *  (local Genesis) is eligible for automatic cloud failover. */
   endpointPinned?: boolean;
+  /** True when the user explicitly passed `--gateway` on the CLI. Always wins
+   *  over shell.yaml `offline: true`, local `llm_url`/`mcp_url`, and local-agent
+   *  preference in backend-resolver. */
+  gatewayExplicit?: boolean;
   /** Set once the resolver has auto-failed-over from a dead local backend to the
    *  public cloud gateway. Drives the non-blocking "using cloud" announce and
    *  lets mid-session failover avoid re-switching in a loop. */
@@ -268,6 +272,24 @@ export function applyCloudFallback(config: ShellConfig, url: string = CLOUD_URL)
   // default. Otherwise the "run /login" we offer would hit a dead 127.0.0.1:8115.
   if (isLoopback(config.identityUrl)) config.identityUrl = CLOUD_IDENTITY_URL;
   config.autoFailover = true;
+}
+
+/** Apply an explicit CLI `--gateway <url>` override.
+ *  CLI flags ALWAYS outrank shell.yaml / local offline defaults: repoints
+ *  genesisUrl, mcpUrl, and llmUrl to the specified gateway, clears offline
+ *  refusal, and marks `gatewayExplicit` so backend-resolver never trades the
+ *  explicit target for a local daemon or rejects it as an offline config pin. */
+export function applyGatewayOverride(config: ShellConfig, url: string): void {
+  const base = url.replace(/\/+$/, '');
+  reconcileTlsForEndpoint(base);
+  config.genesisUrl = base;
+  config.mcpUrl = `${base}/mcp`;
+  config.llmUrl = `${base}/v1`;
+  if (config.inferenceMode === 'auto') config.inferenceMode = 'raw';
+  config.endpointPinned = true;
+  config.gatewayExplicit = true;
+  config.offline = false;
+  config.cloudRefused = undefined;
 }
 
 export function loadConfig(): ShellConfig {

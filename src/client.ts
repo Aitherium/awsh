@@ -403,8 +403,8 @@ export interface StreamChatOpts {
   sessionId?: string;
   model?: string;
   signal?: AbortSignal;
-  /** LLM scheduling priority: 'user' (foreground), 'background', 'batch'. */
-  priority?: 'user' | 'background' | 'batch';
+  /** LLM scheduling priority: 'interactive'/'user' (foreground), 'background', 'batch'. */
+  priority?: 'user' | 'interactive' | 'background' | 'batch';
   /** Auto-populated when answering a pending clarification gate. */
   clarificationResponse?: ClarificationResponse;
   /** Previous session context for RLM continuity. */
@@ -438,6 +438,10 @@ export interface StreamChatOpts {
    *  reasoning (slow/expensive), perception (vision/multimodal). When set,
    *  uses the role-specific provider config if available. */
   role?: 'orchestrator' | 'reasoning' | 'perception';
+  /** Maximum completion tokens (defaults to 4096 with 2048 floor for chat). */
+  maxTokens?: number;
+  /** Internal guard: prevents infinite 503 -> local-model fallback recursion. */
+  _local503FallbackTried?: boolean;
 }
 
 export interface BackendInfo {
@@ -470,6 +474,26 @@ export function userContent(message: string, attachments?: string[]): string | C
     { type: 'text', text: message },
     ...attachments.map((url): ContentPart => ({ type: 'image_url', image_url: { url } })),
   ];
+}
+
+/** Interactive priority headers matching MicroScheduler's interactive lane
+ *  so foreground `awsh` turns preempt priority=2 background wakes. */
+export function interactivePriorityHeaders(
+  priority?: 'user' | 'interactive' | 'background' | 'batch',
+): Record<string, string> {
+  if (priority === 'background' || priority === 'batch') return {};
+  return {
+    'X-Priority': 'critical',
+    'X-Caller-Priority': '0',
+  };
+}
+
+/** Resolve the request body priority value for interactive vs background turns. */
+export function requestPriorityValue(
+  priority?: 'user' | 'interactive' | 'background' | 'batch',
+): 'interactive' | 'background' | 'batch' {
+  if (priority === 'background' || priority === 'batch') return priority;
+  return 'interactive';
 }
 
 export class GenesisClient {
@@ -522,7 +546,7 @@ export class GenesisClient {
   private _localFailoverDone = false;
   private async _tryLocalFailover(failedUrl: string): Promise<string | null> {
     const cfg = getActiveConfig();
-    if (!cfg || this._localFailoverDone || cfg.provider) return null;
+    if (!cfg || this._localFailoverDone || cfg.provider || cfg.gatewayExplicit) return null;
     if ((process.env.AWSH_HONOR_REMOTE_PIN || '').trim() === '1') return null;
     if (process.env.AITHERSHELL_USE_ADK === '0') return null;
     // raw mode chosen by the user is a thin-client choice; raw set by a cloud failover is not.
@@ -540,6 +564,33 @@ export class GenesisClient {
     cfg.inferenceMode = 'auto';
     this.setBaseUrl(daemon);
     return daemon;
+  }
+
+  /** Mid-turn HTTP 503 fallback to a healthy loopback model server (`127.0.0.1:10000/v1`,
+   *  `AITHER_LLM_URL`, or MicroScheduler `:8150`). Only runs when `offline` is `false`
+   *  (air-gapped offline failures stay explicit), no direct provider is active, and
+   *  `AWSH_HONOR_REMOTE_PIN` is not `1`. Never loops back onto `failedUrl`. */
+  private async _tryLocalModelFallback(failedUrl: string): Promise<{ url: string; model: string } | null> {
+    const cfg = getActiveConfig();
+    if (!cfg || cfg.offline || cfg.provider) return null;
+    if ((process.env.AWSH_HONOR_REMOTE_PIN || '').trim() === '1') return null;
+    const failedBase = failedUrl
+      .replace(/\/+(?:chat\/completions|chat\/stream|chat)\/?$/i, '')
+      .replace(/\/+$/, '');
+    const { localModelCandidates, probeModels } = await import('./backend-resolver.js');
+    for (const cand of localModelCandidates(cfg.llmUrl, process.env)) {
+      const cleanCand = cand.replace(/\/+$/, '');
+      if (cleanCand === failedBase || failedBase.startsWith(cleanCand)) continue;
+      const model = await probeModels(cleanCand);
+      if (!model) continue;
+      cfg.llmUrl = cleanCand;
+      cfg.inferenceMode = 'raw';
+      cfg.backendType = 'adk';
+      cfg.backendName = 'local model';
+      this._backend = { type: 'adk', name: 'local model', llmBackend: model, hasAgentStream: false };
+      return { url: cleanCand, model };
+    }
+    return null;
   }
 
   /** Probe the backend and detect its type (Genesis vs ADK vs unknown). */
@@ -656,6 +707,11 @@ export class GenesisClient {
       headers[LOCAL_TOKEN_HEADER] = local;
     }
     return headers;
+  }
+
+  /** Expose auth headers (including X-Aither-Local-Token) for sibling listeners. */
+  getAuthHeaders(): Record<string, string> {
+    return this.authHeaders();
   }
 
   /* ── Streaming chat — POST /chat/stream (SSE) ───────────── */
@@ -796,8 +852,10 @@ export class GenesisClient {
       ...(_additions.length ? { system_additions: _additions } : {}),
       ...(opts.mentions && opts.mentions.length > 1 ? { mentions: opts.mentions } : {}),
       session_id: opts.sessionId,
+      max_tokens: Math.max(2048, opts.maxTokens ?? 4096),
       ...(opts.model ? { model: opts.model } : {}),
       is_local: true,
+      priority: requestPriorityValue(opts.priority),
       llm_priority: opts.priority || 'user',
       ...(opts.clarificationResponse ? { clarification_response: opts.clarificationResponse } : {}),
       ...(opts.sessionContext ? { session_context: opts.sessionContext } : {}),
@@ -819,6 +877,7 @@ export class GenesisClient {
           headers: {
             'Content-Type': 'application/json',
             'X-Caller-Type': 'PLATFORM',
+            ...interactivePriorityHeaders(opts.priority),
             ...this.authHeaders(),
           },
           body: JSON.stringify(body),
@@ -848,6 +907,25 @@ export class GenesisClient {
         let parsed503: any = {};
         try { parsed503 = JSON.parse(text503); } catch {}
         if (parsed503.preflight_rejected || parsed503.detail === 'preflight_capacity_zero') {
+          if (!opts._local503FallbackTried) {
+            const fb = await this._tryLocalModelFallback(this.baseUrl);
+            if (fb) {
+              yield {
+                type: 'backend_switch',
+                data: {
+                  type: 'backend_switch',
+                  message: `Upstream returned 503 (${parsed503.detail || 'capacity zero'}) — switched to local model ${fb.model} (${fb.url}).`,
+                },
+              };
+              yield* this._streamOpenAI(message, {
+                ...opts,
+                model: fb.model,
+                fallbackModel: undefined,
+                _local503FallbackTried: true,
+              });
+              return;
+            }
+          }
           // Pool exhausted — don't retry, tell user immediately
           const retryIn = parsed503.retry_after_s || 30;
           throw new Error(
@@ -875,6 +953,25 @@ export class GenesisClient {
       let parsed: any = {};
       try { parsed = JSON.parse(text); detail = parsed.detail || parsed.error || detail; } catch { /* use status */ }
       if (response!.status === 503) {
+        if (!opts._local503FallbackTried) {
+          const fb = await this._tryLocalModelFallback(this.baseUrl);
+          if (fb) {
+            yield {
+              type: 'backend_switch',
+              data: {
+                type: 'backend_switch',
+                message: `Backend returned HTTP 503 — switched to local model ${fb.model} (${fb.url}).`,
+              },
+            };
+            yield* this._streamOpenAI(message, {
+              ...opts,
+              model: fb.model,
+              fallbackModel: undefined,
+              _local503FallbackTried: true,
+            });
+            return;
+          }
+        }
         if (parsed.preflight_rejected || parsed.generation_ready === false) {
           throw new Error(
             `System busy — LLM pool exhausted. Try again in ~${parsed.retry_after_s || 30}s.`
@@ -912,6 +1009,7 @@ export class GenesisClient {
       headers: {
         'Content-Type': 'application/json',
         'X-Caller-Type': 'PLATFORM',
+        ...interactivePriorityHeaders(),
         ...this.authHeaders(),
       },
       body: JSON.stringify({
@@ -920,9 +1018,48 @@ export class GenesisClient {
         persona: opts.agent,
         include_context: true,
         is_local: true,
+        priority: 'interactive',
         llm_priority: 'user',
       }),
     });
+    if (res.status === 503) {
+      const fb = await this._tryLocalModelFallback(this.baseUrl);
+      if (fb) {
+        const localUrl = `${fb.url}/chat/completions`;
+        const doLocalFetch = isSpineUrl(localUrl) ? spineFetch : fetch;
+        try {
+          const localRes = await doLocalFetch(localUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              model: fb.model,
+              messages: [{ role: 'user', content: message }],
+              stream: false,
+            }),
+          });
+          if (localRes.ok) {
+            const json: any = await localRes.json().catch(() => ({}));
+            const content = String(json?.choices?.[0]?.message?.content ?? '');
+            return {
+              response: content,
+              model: String(json?.model || fb.model),
+              fallback: true,
+            };
+          }
+          const localText = await localRes.text().catch(() => '');
+          throw new Error(`Inference failed: HTTP ${localRes.status} ${localText.slice(0, 200)}`.trim());
+        } catch (err: any) {
+          if (err instanceof Error && err.message.startsWith('Inference failed: HTTP ')) throw err;
+          throw new Error(`Local fallback failed: ${err?.message || String(err)}`);
+        }
+      }
+      const errText = await res.text().catch(() => '');
+      throw new Error(`Inference failed: HTTP 503 ${errText.slice(0, 200)}`.trim());
+    }
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(`Inference failed: HTTP ${res.status} ${errText.slice(0, 200)}`.trim());
+    }
     return res.json();
   }
 
@@ -1225,6 +1362,12 @@ export class GenesisClient {
     // Events after which the turn is OVER — stop reading immediately rather than
     // waiting on the server to close the response body. See TERMINAL_EVENTS use below.
     const TERMINAL_EVENTS = new Set(['complete', 'done', 'error', 'llm_error']);
+    // Events that prove inference is actually producing progress (not just queued
+    // behind background wakes after a `pipeline` / `heartbeat` banner).
+    const PROGRESS_EVENTS = new Set([
+      'answer', 'token', 'delta', 'content', 'thinking',
+      'tool_call', 'tool_result', 'complete', 'done', 'error', 'llm_error',
+    ]);
     let endedEarly = false;
     const body = response.body as ReadableStream<Uint8Array> | null;
     if (!body) throw new Error('No response body');
@@ -1232,10 +1375,16 @@ export class GenesisClient {
     const reader = body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
-    const CHUNK_TIMEOUT_MS = 120_000; // 120s between chunks
+    const CHUNK_TIMEOUT_MS = 120_000; // 120s between chunks once tokens flow
+    const rawFirstTokenMs = Number(process.env.AWSH_FIRST_TOKEN_TIMEOUT_MS || 30_000);
+    const FIRST_TOKEN_TIMEOUT_MS = Number.isFinite(rawFirstTokenMs) && rawFirstTokenMs > 0
+      ? rawFirstTokenMs
+      : 30_000;
     const WARN_TIMEOUT_MS = 60_000;   // warn after 60s of silence
-    let lastChunkAt = Date.now();
+    const startedAt = Date.now();
+    let lastChunkAt = startedAt;
     let warningSent = false;
+    let gotProgress = false;
 
     // Retain the in-flight read across a warning-yield so reader.read() is
     // never called twice concurrently (that throws on a locked reader).
@@ -1243,7 +1392,7 @@ export class GenesisClient {
     try {
       while (true) {
         // Race reader.read() against a timeout so the client never hangs
-        // if the backend stalls (e.g. reasoning model cold-start, 404 retry loop).
+        // if the backend stalls (e.g. queued behind background wakes, reasoning cold-start).
         const readPromise: ReturnType<typeof reader.read> = pendingRead ?? reader.read();
         pendingRead = readPromise;
         // IMPORTANT: keep a handle to the timeout timer and clear it once the
@@ -1251,16 +1400,19 @@ export class GenesisClient {
         // a live 120s timer; the swarm of late, post-settle rejections keeps the
         // event loop hot and is a class of stray-rejection the crash reporter
         // used to turn into process.exit(1).
+        const effectiveTimeoutMs = gotProgress
+          ? CHUNK_TIMEOUT_MS
+          : Math.min(CHUNK_TIMEOUT_MS, Math.max(1, FIRST_TOKEN_TIMEOUT_MS - (Date.now() - startedAt)));
         let chunkTimer: ReturnType<typeof setTimeout> | null = null;
         const timeoutPromise = new Promise<never>((_, reject) => {
-          chunkTimer = setTimeout(() => reject(new Error('SSE chunk timeout')), CHUNK_TIMEOUT_MS);
+          chunkTimer = setTimeout(() => reject(new Error('SSE chunk timeout')), effectiveTimeoutMs);
         });
 
         // Warn after 60s of silence WITHOUT consuming the read: race a sentinel
         // alongside it so we can surface "still working" and keep waiting.
         let warnTimer: ReturnType<typeof setTimeout> | null = null;
         const racers: Promise<ReadableStreamReadResult<Uint8Array> | { __warn: true }>[] = [readPromise, timeoutPromise];
-        if (!warningSent) {
+        if (!warningSent && gotProgress) {
           racers.push(new Promise<{ __warn: true }>((res) => {
             warnTimer = setTimeout(() => res({ __warn: true }), WARN_TIMEOUT_MS);
           }));
@@ -1279,9 +1431,27 @@ export class GenesisClient {
           if (err?.name === 'AbortError') throw err;
           const silentMs = Date.now() - lastChunkAt;
           if (err?.message === 'SSE chunk timeout') {
-            // Timeout — emit a typed timeout event (not a hard error) so the
-            // renderer and REPL can check if the agent is still processing.
-            yield { type: 'stream_timeout', data: { type: 'stream_timeout', timeout_ms: CHUNK_TIMEOUT_MS, silent_ms: silentMs } };
+            endedEarly = true;
+            if (!gotProgress) {
+              const elapsedS = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+              const diagnostic =
+                `Gateway ${this.baseUrl} queued for ${elapsedS}s with no response tokens ` +
+                `(sent X-Priority: critical / priority=interactive; backend queue may be saturated — check ${this.baseUrl}/health or retry).`;
+              yield {
+                type: 'stream_timeout',
+                data: {
+                  type: 'stream_timeout',
+                  timeout_ms: FIRST_TOKEN_TIMEOUT_MS,
+                  silent_ms: silentMs,
+                  queued_stall: true,
+                  diagnostic,
+                },
+              };
+            } else {
+              // Timeout — emit a typed timeout event (not a hard error) so the
+              // renderer and REPL can check if the agent is still processing.
+              yield { type: 'stream_timeout', data: { type: 'stream_timeout', timeout_ms: CHUNK_TIMEOUT_MS, silent_ms: silentMs } };
+            }
           } else {
             // Mid-stream transport failure (connection reset — e.g. Genesis or
             // the LB restarted under the turn). This used to be mislabeled as
@@ -1320,6 +1490,7 @@ export class GenesisClient {
           if (!part.trim()) continue;
           const event = this.parseBlock(part);
           if (event) {
+            if (PROGRESS_EVENTS.has(event.type)) gotProgress = true;
             yield event;
             // END THE TURN ON THE TERMINAL EVENT — do not wait for the server to
             // close the body. The server may still be finishing tail work after
@@ -1447,16 +1618,21 @@ export class GenesisClient {
       // aither-vision request answered "CAR WASH 42, red square" with stream:false
       // and {"error": "HTTP 400"} with stream:true (the scheduler's stream path).
       model, messages, stream: !opts.thinking && !opts.attachments?.length,
+      max_tokens: Math.max(2048, opts.maxTokens ?? 4096),
       // A person typed this: the spine's user priority and the desk source (whose
       // prefix earns its reserved interactive slots). A direct provider is a strict
       // OpenAI-compatible API that may reject an unknown field, so it gets only
       // what it already got.
       ...(provider
         ? (opts.thinking ? { metadata: { enable_thinking: true } } : {})
-        : { metadata: {
-            priority: opts.priority || 'user', source: SPINE_SOURCE,
-            ...(opts.thinking ? { enable_thinking: true } : {}),
-          } }),
+        : {
+            priority: requestPriorityValue(opts.priority),
+            metadata: {
+              priority: requestPriorityValue(opts.priority),
+              source: SPINE_SOURCE,
+              ...(opts.thinking ? { enable_thinking: true } : {}),
+            },
+          }),
     };
 
     // Prefer the provider's endpoint, then the configured raw-inference endpoint
@@ -1474,7 +1650,12 @@ export class GenesisClient {
     // Provider key uses a plain Bearer; otherwise the AitherOS caller headers.
     const headers: Record<string, string> = provider
       ? { 'Content-Type': 'application/json', ...(provider.apiKey ? { Authorization: `Bearer ${provider.apiKey}` } : {}) }
-      : { 'Content-Type': 'application/json', 'X-Caller-Type': 'PLATFORM', ...this.authHeaders() };
+      : {
+          'Content-Type': 'application/json',
+          'X-Caller-Type': 'PLATFORM',
+          ...interactivePriorityHeaders(opts.priority),
+          ...this.authHeaders(),
+        };
 
     let response: Response;
     try {
@@ -1520,6 +1701,7 @@ export class GenesisClient {
             headers: {
               'Content-Type': 'application/json',
               'X-Caller-Type': 'PLATFORM',
+              ...interactivePriorityHeaders(opts.priority),
               ...this.authHeaders(),
             },
             body: JSON.stringify(body),
@@ -1590,6 +1772,25 @@ export class GenesisClient {
             };
             return;
           }
+        }
+      }
+      if (response.status === 503 && !provider && !opts._local503FallbackTried) {
+        const fb = await this._tryLocalModelFallback(completionsUrl);
+        if (fb) {
+          yield {
+            type: 'backend_switch',
+            data: {
+              type: 'backend_switch',
+              message: `Inference endpoint returned HTTP 503 — switched to local model ${fb.model} (${fb.url}).`,
+            },
+          };
+          yield* this._streamOpenAI(message, {
+            ...opts,
+            model: fb.model,
+            fallbackModel: undefined,
+            _local503FallbackTried: true,
+          });
+          return;
         }
       }
       throw new Error(`Inference failed: HTTP ${response.status} ${text.slice(0, 200)}`);

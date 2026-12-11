@@ -113,6 +113,8 @@ export function localModelCandidates(llmUrl: string | undefined, env: NodeJS.Pro
     if (s && isLoopbackUrl(s) && !out.includes(s)) out.push(s);
   };
   add(llmUrl);
+  const awnixPort = (env.AWNIX_MODEL_PORT || '').trim();
+  if (/^\d+$/.test(awnixPort)) add(`http://127.0.0.1:${awnixPort}/v1`);
   if ((env.AITHERSHELL_LOCAL_LLM || '').trim() !== '0') add(LOCAL_MICROSCHEDULER_URL);
   return out;
 }
@@ -298,8 +300,9 @@ export function isBareGatewayHealth(body: unknown): boolean {
 /** May a remote pin be traded for the local agent daemon? Not when the user asked for a
  *  thin client (inference_mode raw / --gateway), disabled the daemon, or said keep it. Pure. */
 export function shouldPreferLocalAgent(
-  config: Pick<ShellConfig, 'inferenceMode' | 'offline'>, env: NodeJS.ProcessEnv,
+  config: Pick<ShellConfig, 'inferenceMode' | 'offline' | 'gatewayExplicit'>, env: NodeJS.ProcessEnv,
 ): boolean {
+  if (config.gatewayExplicit) return false;
   if ((env.AWSH_HONOR_REMOTE_PIN || '').trim() === '1') return false;
   if (env.AITHERSHELL_USE_ADK === '0') return false;
   if (config.inferenceMode === 'raw') return false;
@@ -341,9 +344,10 @@ export async function resolveBackend(config: ShellConfig): Promise<ResolvedBacke
   // ECONNREFUSED with one line naming a port and nothing about the backends it never tried.
   // One line in a config file silently disabled the entire never-dead guarantee. So a dead
   // loopback pin falls through to the rest of the ladder, out loud.
-  // Offline, a REMOTE pin is refused before it is probed: the user's own api_url does not
-  // outrank `offline: true`, and the pin is cleared so client.ts failover cannot use it.
-  if (config.endpointPinned && config.offline && !isLoopbackUrl(config.genesisUrl)) {
+  // Offline, a REMOTE pin from config is refused before it is probed: the user's own
+  // api_url in shell.yaml does not outrank `offline: true`, and the pin is cleared so
+  // client.ts failover cannot use it. An explicit CLI `--gateway` flag ALWAYS wins.
+  if (config.endpointPinned && config.offline && !config.gatewayExplicit && !isLoopbackUrl(config.genesisUrl)) {
     process.stderr.write(
       `  ! offline: pinned api_url ${config.genesisUrl} is not loopback - not dialed\n`,
     );
@@ -365,12 +369,14 @@ export async function resolveBackend(config: ShellConfig): Promise<ResolvedBacke
       const candidate = await bestDaemon(adkDaemonCandidates());
       if (candidate) {
         {
-          process.stderr.write(
-            `  ! pinned ${config.genesisUrl} is the bare edge gateway (no tools, no memory);
+          if (!config.printMode && !process.argv.includes('--omnibox')) {
+            process.stderr.write(
+              `  ! pinned ${config.genesisUrl} is the bare edge gateway (no tools, no memory);
 ` +
-            `    using the local agent daemon ${candidate} instead (AWSH_HONOR_REMOTE_PIN=1 keeps the pin)
+              `    using the local agent daemon ${candidate} instead (AWSH_HONOR_REMOTE_PIN=1 keeps the pin)
 `,
-          );
+            );
+          }
           config.endpointPinned = false;
           config.genesisUrl = candidate;
           return { chosen: 'adk', url: candidate, switched: true, reachable: true };

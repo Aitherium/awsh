@@ -106,7 +106,7 @@ import { readFileSync } from 'fs';
 import { extname } from 'path';
 import { VERSION as SHELL_VERSION } from './version.js';
 import type { ShellConfig } from './config.js';
-import { loadConfig, setActiveConfig, deepseekProvider, kimiProvider, DEFAULT_AGENT} from './config.js';
+import { loadConfig, setActiveConfig, applyGatewayOverride, deepseekProvider, kimiProvider, DEFAULT_AGENT} from './config.js';
 import { resolveBackend } from './backend-resolver.js';
 import { GenesisClient, VISION_MODEL } from './client.js';
 import { renderBanner, createStreamRenderer } from './renderer.js';
@@ -207,7 +207,7 @@ async function main() {
   // never reach a subcommand's own help — the flag was swallowed before dispatch. Subcommands
   // that print their own usage opt in here; everything else keeps the old behaviour exactly,
   // so this cannot regress a command that has no help of its own.
-  const HELP_AWARE = new Set(['bonsai', 'storage', 'claude', 'ops', 'backups', 'avatar', 'up', 'antigravity', 'harness']);
+  const HELP_AWARE = new Set(['bonsai', 'storage', 'claude', 'ops', 'backups', 'avatar', 'up', 'antigravity', 'harness', 'swarm']);
   if ((args.includes('--help') || args.includes('-h')) && !HELP_AWARE.has((args[0] || '').toLowerCase())) {
     printUsage();
     return;
@@ -822,18 +822,14 @@ $rows | ForEach-Object { [Console]::Out.WriteLine("PATH=" + $_) }`;
     } else if ((args[i] === '--resume' || args[i] === '--session') && args[i + 1]) {
       config.resumeSessionId = args[++i];
     } else if (args[i] === '--gateway') {
-      // Portable thin-client mode: point inference + tools at the public gateway.
-      // Accepts an optional URL (default gateway.aitherium.com — the host that
-      // actually serves /v1 inference; mcp.aitherium.com is a coming-soon
-      // placeholder). Forces raw inference unless --inference-mode overrides it.
+      // Portable thin-client / cross-mesh mode: point inference + tools at the
+      // specified gateway (default gateway.aitherium.com). Always overrides
+      // shell.yaml offline/local defaults (llm_url, mcp_url, offline).
+      // Forces raw inference unless --inference-mode overrides it.
       const url = (args[i + 1] && !args[i + 1].startsWith('-'))
         ? args[++i].replace(/\/+$/, '')
         : 'https://gateway.aitherium.com';
-      config.genesisUrl = url;
-      config.mcpUrl = config.mcpUrl || `${url}/mcp`;
-      config.llmUrl = config.llmUrl || `${url}/v1`;
-      if (config.inferenceMode === 'auto') config.inferenceMode = 'raw';
-      config.endpointPinned = true;  // explicit choice → no auto-failover override
+      applyGatewayOverride(config, url);
       client.setBaseUrl(url);  // repoint the already-constructed client
     } else if (args[i] === '--inference-mode' && args[i + 1]) {
       const m = args[++i].toLowerCase();
@@ -1030,6 +1026,13 @@ $rows | ForEach-Object { [Console]::Out.WriteLine("PATH=" + $_) }`;
   if (args[0] && args[0].toLowerCase() === 'harness') {
     const { runHarnessCommand } = await import('./harness-client.js');
     process.exitCode = await runHarnessCommand(args.slice(1));
+    return;
+  }
+
+  // `aither swarm …` — live multi-agent SwarmBoard control + local harness worker delegation.
+  if (args[0] && args[0].toLowerCase() === 'swarm') {
+    const { runSwarmCommand } = await import('./swarm-command.js');
+    process.exitCode = await runSwarmCommand(args.slice(1));
     return;
   }
 
@@ -1276,8 +1279,8 @@ $rows | ForEach-Object { [Console]::Out.WriteLine("PATH=" + $_) }`;
   // is a no-op when the url did not change.
   client.setBaseUrl(config.genesisUrl);
   setActiveConfig(config);  // refresh the process-wide bridge with the chosen urls
-  if (resolved.switched) {
-    if (!config.printMode) {
+  if (resolved.switched && resolved.chosen === 'cloud') {
+    if (!config.printMode && !args.includes('--omnibox')) {
       console.log();
       console.log(chalk.yellow('  ⚠ Local AitherOS backend is offline — using the cloud gateway')
         + chalk.dim(` (${new URL(config.genesisUrl).host}).`));
@@ -1906,6 +1909,8 @@ ${chalk.bold('Daily driver:')}
                                   2-way Google Antigravity + Aither harness bridge
   awsh harness <up|list|harnesses|new|send|attach|tell|wrap|kill>
                                   Drive any coding harness through the daemon (:8362)
+  awsh swarm <list|status|launch|steer|pause|delegate|capacity>
+                                  Control live Swarms & delegate local harness workers
   awsh doctor [--json]            Check local setup, daemon health, and connectivity
 
 ${chalk.bold('Quick questions & one-shot:')}

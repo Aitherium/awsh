@@ -151,10 +151,16 @@ export class BackgroundJobsListener {
 
     try {
       const r = await fetch(url, {
-        headers: { 'X-Caller-Type': 'PLATFORM' },
+        headers: { 'X-Caller-Type': 'PLATFORM', ...this.client.getAuthHeaders() },
         // Parent abort (shell exit) + our own abort controller
         signal: AbortSignal.any([this.parentAbort || { aborted: false }, this.abortController.signal] as any),
       });
+
+      if (r.status === 404 || r.status === 501) {
+        // Standalone adk.server backends do not serve /chat/session-events; stop cleanly without reconnect spam.
+        this.close();
+        return;
+      }
 
       if (!r.ok) {
         throw new Error(`HTTP ${r.status}`);

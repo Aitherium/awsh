@@ -161,23 +161,33 @@ export function transcriptMarkdown(entry: SessionEntry): string {
 
 // ── Remote Sync — push/pull sessions via Genesis /session/sync/* ─────
 
+import { localDaemonToken, LOCAL_TOKEN_HEADER } from './client.js';
+
 let _genesisUrl: string | null = null;
 let _authToken: string | null = null;
+let _remoteSyncUnsupportedFor: string | null = null;
 
 export function configureRemoteSync(genesisUrl: string, authToken: string | null): void {
   _genesisUrl = genesisUrl;
   _authToken = authToken;
+  _remoteSyncUnsupportedFor = null;
+}
+
+function _remoteHeaders(includeJson: boolean): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (includeJson) headers['Content-Type'] = 'application/json';
+  if (_authToken) headers['Authorization'] = `Bearer ${_authToken}`;
+  const local = _genesisUrl ? localDaemonToken(_genesisUrl) : null;
+  if (local) headers[LOCAL_TOKEN_HEADER] = local;
+  return headers;
 }
 
 export async function syncSessionToRemote(session: SessionEntry): Promise<void> {
-  if (!_genesisUrl) return;
+  if (!_genesisUrl || _remoteSyncUnsupportedFor === _genesisUrl) return;
   try {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (_authToken) headers['Authorization'] = `Bearer ${_authToken}`;
-
-    await fetch(`${_genesisUrl}/session/sync/save`, {
+    const res = await fetch(`${_genesisUrl}/session/sync/save`, {
       method: 'POST',
-      headers,
+      headers: _remoteHeaders(true),
       body: JSON.stringify({
         session_id: session.sessionId,
         agent: session.agent,
@@ -185,22 +195,26 @@ export async function syncSessionToRemote(session: SessionEntry): Promise<void> 
         client_type: 'cli',
       }),
       signal: AbortSignal.timeout(5000),
-    }).catch(() => {}); // fire-and-forget, don't block shell
+    }).catch(() => null); // fire-and-forget, don't block shell
+    if (res && (res.status === 404 || res.status === 501)) {
+      _remoteSyncUnsupportedFor = _genesisUrl;
+    }
   } catch { /* silent */ }
 }
 
 export async function loadRemoteSession(sessionId: string): Promise<SessionEntry | null> {
-  if (!_genesisUrl) return null;
+  if (!_genesisUrl || _remoteSyncUnsupportedFor === _genesisUrl) return null;
   try {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (_authToken) headers['Authorization'] = `Bearer ${_authToken}`;
-
     const res = await fetch(`${_genesisUrl}/session/sync/load`, {
       method: 'POST',
-      headers,
+      headers: _remoteHeaders(true),
       body: JSON.stringify({ session_id: sessionId }),
       signal: AbortSignal.timeout(5000),
     });
+    if (res.status === 404 || res.status === 501) {
+      _remoteSyncUnsupportedFor = _genesisUrl;
+      return null;
+    }
     if (!res.ok) return null;
     const data = await res.json();
     const s = data.session;
@@ -224,15 +238,16 @@ export async function listRemoteSessions(limit = 20): Promise<Array<{
   updatedAt: string;
   clientType: string;
 }>> {
-  if (!_genesisUrl) return [];
+  if (!_genesisUrl || _remoteSyncUnsupportedFor === _genesisUrl) return [];
   try {
-    const headers: Record<string, string> = {};
-    if (_authToken) headers['Authorization'] = `Bearer ${_authToken}`;
-
     const res = await fetch(`${_genesisUrl}/session/sync/list?limit=${limit}`, {
-      headers,
+      headers: _remoteHeaders(false),
       signal: AbortSignal.timeout(5000),
     });
+    if (res.status === 404 || res.status === 501) {
+      _remoteSyncUnsupportedFor = _genesisUrl;
+      return [];
+    }
     if (!res.ok) return [];
     const data = await res.json();
     return (data.sessions || []).map((s: any) => ({

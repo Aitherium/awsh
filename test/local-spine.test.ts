@@ -117,7 +117,7 @@ describe('a raw turn is a person\'s turn', () => {
   test('user priority + desk source, to https://127.0.0.1:8150 even from an http llm_url', async () => {
     const { url, body } = await sentBody('http://localhost:8150/v1');
     assert.equal(url, 'https://127.0.0.1:8150/v1/chat/completions');
-    assert.deepEqual(body.metadata, { priority: 'user', source: SPINE_SOURCE });
+    assert.deepEqual(body.metadata, { priority: 'interactive', source: SPINE_SOURCE });
     assert.equal(SPINE_SOURCE, 'desk:awsh');
   });
 });

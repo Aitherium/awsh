@@ -1318,9 +1318,12 @@ export function createStreamRenderer(sessionId?: string, prompt?: string, steeri
           break;
 
         case 'stream_timeout':
-          // Soft timeout — stream went quiet but agent may still be running.
-          // Don't show a hard error; the REPL will check forge status.
+          // Soft timeout — stream went quiet or stalled queued on a remote gateway.
           stopSpinner();
+          if (event.data?.diagnostic) {
+            log(chalk.yellow(`\n  ⚠ ${event.data.diagnostic}`));
+            traceErrors.push(String(event.data.diagnostic));
+          }
           hasOutput = true;  // Prevent "(no response)" — we already showed trace output
           break;
 

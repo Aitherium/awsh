@@ -16,13 +16,14 @@
  * this process. An operator's own NODE_TLS_REJECT_UNAUTHORIZED is never touched.
  */
 
-/** True for loopback / RFC1918 / .local / .internal hosts. */
+/** True for loopback / RFC1918 / RFC6598 Tailnet (100.64.0.0/10) / .local / .internal hosts. */
 export function isPrivateHost(url: string, unparseableIsPrivate = false): boolean {
   try {
     const h = new URL(url).hostname;
     return h === 'localhost' || h === '127.0.0.1' || h === '::1' || h === '[::1]' ||
       /^10\./.test(h) || /^192\.168\./.test(h) ||
       /^172\.(1[6-9]|2\d|3[01])\./.test(h) ||
+      /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h) ||
       h.endsWith('.local') || h.endsWith('.internal');
   } catch { return unparseableIsPrivate; }
 }

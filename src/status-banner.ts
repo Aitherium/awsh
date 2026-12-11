@@ -200,6 +200,71 @@ export function mcpHealthUrl(mcpUrl: string): string {
 }
 
 /**
+ * True when running inside the awnix-hypr per-user desktop stack (4 systemd user units
+ * on :10000-:10003, no Docker/Podman container fleet). Kept strict so non-awnix hosts
+ * with local Genesis (:8001) and unreachable Docker still keep the legacy LOCAL_PROBES.
+ */
+export function isAwnixDesktop(
+  config: Pick<ShellConfig, 'genesisUrl' | 'backendType' | 'requireAuth'>,
+  live?: Map<string, DiscoveredService> | null,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  const isLoopback = /127\.0\.0\.1|localhost/.test(config.genesisUrl);
+  if (!isLoopback) return false;
+  if (
+    env.AWNIX_MODEL_PORT ||
+    env.AWNIX_AGENT_PORT ||
+    env.AWNIX_HARNESS_PORT ||
+    env.AWNIX_HUB_PORT
+  ) {
+    return true;
+  }
+  const hasDesktopPorts = /:(10000|10001|10002|10003)\b/.test(
+    `${config.genesisUrl || ''} ${env.ADK_DAEMON_URL || ''} ${env.AITHER_ADK_URL || ''} ${env.AITHER_HARNESS_URL || ''} ${env.AITHER_LLM_URL || ''}`,
+  );
+  if (hasDesktopPorts) return true;
+  if (config.requireAuth) return false;
+  if (live && live.size > 0) return false;
+  const adkUrl = (env.ADK_DAEMON_URL || env.AITHER_ADK_URL || config.genesisUrl || '').trim();
+  return config.backendType === 'adk' && /127\.0\.0\.1|localhost/.test(adkUrl);
+}
+
+/** Build the 4 per-user desktop probes (Model, Agent, Harness, Hub) for awnix-hypr. */
+export function desktopProbes(
+  config: Pick<ShellConfig, 'genesisUrl'>,
+  env: NodeJS.ProcessEnv = process.env,
+): { name: string; url: string }[] {
+  const strip = (u: string) => u.replace(/\/+$/, '');
+  const healthOf = (base: string) => `${strip(base).replace(/\/v1$/i, '')}/health`;
+  const probes: { name: string; url: string }[] = [];
+
+  const llmRaw = (env.AITHER_LLM_URL || '').trim();
+  const modelPort = (env.AWNIX_MODEL_PORT || '').trim();
+  const modelUrl = llmRaw || (modelPort ? `http://127.0.0.1:${modelPort}` : 'http://127.0.0.1:10000');
+  probes.push({ name: 'Model', url: healthOf(modelUrl) });
+
+  const agentRaw = (env.ADK_DAEMON_URL || env.AITHER_ADK_URL || '').trim();
+  const agentPort = (env.AWNIX_AGENT_PORT || '').trim();
+  const agentUrl = agentRaw
+    || (agentPort ? `http://127.0.0.1:${agentPort}` : '')
+    || (/127\.0\.0\.1|localhost/.test(config.genesisUrl || '') && !/:8001\b/.test(config.genesisUrl || '')
+      ? config.genesisUrl
+      : 'http://127.0.0.1:10001');
+  probes.push({ name: 'Agent', url: healthOf(agentUrl) });
+
+  const harnessRaw = (env.AITHER_HARNESS_URL || '').trim();
+  const harnessPort = (env.AWNIX_HARNESS_PORT || '').trim();
+  const harnessUrl = harnessRaw || (harnessPort ? `http://127.0.0.1:${harnessPort}` : 'http://127.0.0.1:10002');
+  probes.push({ name: 'Harness', url: healthOf(harnessUrl) });
+
+  const hubPort = (env.AWNIX_HUB_PORT || env.AW_HUB_PORT || '').trim();
+  const hubUrl = hubPort ? `http://127.0.0.1:${hubPort}` : 'http://127.0.0.1:10003';
+  probes.push({ name: 'Hub', url: healthOf(hubUrl) });
+
+  return probes;
+}
+
+/**
  * Build the health-probe set from the configured endpoints.
  *
  * Remote endpoints probe the public authenticated edges they actually use
@@ -217,6 +282,9 @@ export function buildProbes(
   live?: Map<string, DiscoveredService> | null,
 ): { name: string; url: string }[] {
   const strip = (u: string) => u.replace(/\/+$/, '');
+  if (isAwnixDesktop(config, live)) {
+    return desktopProbes(config);
+  }
   const isRemote = config.requireAuth || !/127\.0\.0\.1|localhost/.test(config.genesisUrl);
   if (isRemote) {
     const probes = [
@@ -225,7 +293,7 @@ export function buildProbes(
     ];
     if (config.mcpUrl) probes.push({ name: 'MCP', url: mcpHealthUrl(config.mcpUrl) });
     const msUrl = process.env.AITHER_LLM_URL;
-    if (msUrl) probes.push({ name: 'MicroScheduler', url: `${strip(msUrl)}/health` });
+    if (msUrl) probes.push({ name: 'MicroScheduler', url: `${strip(msUrl).replace(/\/v1$/i, '')}/health` });
     return probes;
   }
 
@@ -245,8 +313,9 @@ export function buildProbes(
   const msUrl = process.env.AITHER_LLM_URL;
   if (msUrl) {
     const ms = probes.find(p => p.name === 'MicroScheduler');
-    if (ms) ms.url = `${strip(msUrl)}/health`;
-    else probes.push({ name: 'MicroScheduler', url: `${strip(msUrl)}/health` });
+    const msHealth = `${strip(msUrl).replace(/\/v1$/i, '')}/health`;
+    if (ms) ms.url = msHealth;
+    else probes.push({ name: 'MicroScheduler', url: msHealth });
   }
   return probes;
 }

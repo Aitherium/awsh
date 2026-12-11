@@ -8126,7 +8126,7 @@ COMMANDS['desk'] = {
 
       spinner.text = 'Starting awdesk...';
       const personaStart = process.env.AWDESK_START_CMD || process.env.PERSONA_START_CMD
-        || 'D:\\desk\\desk-start.cmd';
+        || 'D:\\aitheros-ui\\apps\\desk\\desk-start.cmd';
       try {
         // Spawn detached so it runs independently
         spawn('cmd', ['/c', personaStart], {
@@ -8152,12 +8152,12 @@ COMMANDS['desk'] = {
         if (nowHealthy) {
           spinner.succeed('awdesk started');
         } else {
-          spinner.warn('awdesk did not answer /health within 30s — check D:\\desk\\electron-launch.log');
+          spinner.warn('awdesk did not answer /health within 30s — check D:\\aitheros-ui\\apps\\desk\\electron-launch.log');
         }
       } catch (err: any) {
         spinner.fail('Failed to start awdesk');
         console.log(chalk.red(`  ${err?.message || err}`));
-        console.log(chalk.dim(`  Ensure D:\\desk\\desk-start.cmd exists (or set AWDESK_START_CMD)`));
+        console.log(chalk.dim(`  Ensure D:\\aitheros-ui\\apps\\desk\\desk-start.cmd exists (or set AWDESK_START_CMD)`));
       }
       return;
     }

@@ -43,6 +43,10 @@ on:
         description: 'Build and verify only. "true" to skip publishing.'
         required: false
         default: "false"
+      publish_aliases:
+        description: 'Also attempt legacy unscoped npm alias packages ("true" to opt in).'
+        required: false
+        default: "false"
 
 permissions:
   id-token: write        # the ONLY credential: OIDC trusted publishing
@@ -174,7 +178,7 @@ jobs:
           fi
 
       - name: Publish the alias packages
-        if: ${{ github.event_name == 'release' || inputs.dry_run != 'true' }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_aliases == 'true' && inputs.dry_run != 'true' }}
         # These only DEPEND on awsh -- never a copy of the code, so an old name
         # can never serve different behaviour from the new one.
         run: |

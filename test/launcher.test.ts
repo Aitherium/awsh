@@ -8,6 +8,8 @@ import {
   stripLauncherFlags,
   findInstalledTui,
   isOwnLauncherBinary,
+  resolveLatestWheelUrl,
+  AWSH_TUI_WHEEL_FALLBACK_URL,
 } from '../src/launcher.js';
 
 describe('awsh unified launcher', () => {
@@ -48,5 +50,54 @@ describe('awsh unified launcher', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it('resolves latest awsh-tui wheel URL dynamically from GitHub Releases with safe fallback', async () => {
+    // 1. Explicit env override takes precedence
+    const overridden = await resolveLatestWheelUrl({
+      env: { AITHER_TUI_WHEEL_URL: 'https://example.test/custom.whl' },
+    });
+    assert.equal(overridden, 'https://example.test/custom.whl');
+
+    // 2. Dynamic API response returns latest .whl asset URL
+    const latestUrl =
+      'https://github.com/Aitherium/awsh-tui/releases/download/v3.0.1/awsh_tui-3.0.1-py3-none-any.whl';
+    const mockOkFetch = (async () => ({
+      ok: true,
+      json: async () => ({
+        tag_name: 'v3.0.1',
+        assets: [
+          {
+            name: 'awsh_tui-3.0.1.tar.gz',
+            browser_download_url:
+              'https://github.com/Aitherium/awsh-tui/releases/download/v3.0.1/awsh_tui-3.0.1.tar.gz',
+          },
+          {
+            name: 'awsh_tui-3.0.1-py3-none-any.whl',
+            browser_download_url: latestUrl,
+          },
+        ],
+      }),
+    })) as unknown as typeof fetch;
+    assert.equal(
+      await resolveLatestWheelUrl({ env: {}, fetchImpl: mockOkFetch }),
+      latestUrl,
+    );
+
+    // 3. Rate-limited HTTP 403 falls back cleanly to v3.0.0 wheel URL
+    const mock403Fetch = (async () => ({ ok: false, status: 403 })) as unknown as typeof fetch;
+    assert.equal(
+      await resolveLatestWheelUrl({ env: {}, fetchImpl: mock403Fetch }),
+      AWSH_TUI_WHEEL_FALLBACK_URL,
+    );
+
+    // 4. Offline / network error falls back cleanly to v3.0.0 wheel URL
+    const mockFailFetch = (async () => {
+      throw new Error('network unreachable');
+    }) as unknown as typeof fetch;
+    assert.equal(
+      await resolveLatestWheelUrl({ env: {}, fetchImpl: mockFailFetch }),
+      AWSH_TUI_WHEEL_FALLBACK_URL,
+    );
   });
 });

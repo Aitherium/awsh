@@ -1,6 +1,6 @@
 {
   "name": "@aitherium/awsh",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "awsh 3.0 — unified AitherOS agent TUI launcher (awsh-tui + AitherShell --lite cockpit). Paired with awdk 4.2+.",
   "license": "BUSL-1.1",
   "type": "module",

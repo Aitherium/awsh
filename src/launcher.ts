@@ -16,8 +16,70 @@ import { basename, delimiter, join, resolve } from 'path';
 import { spawnSync } from 'child_process';
 import { fileURLToPath } from 'url';
 
-const AWSH_TUI_WHEEL_URL =
+export const AWSH_TUI_RELEASES_API =
+  'https://api.github.com/repos/Aitherium/awsh-tui/releases/latest';
+
+export const AWSH_TUI_WHEEL_FALLBACK_URL =
   'https://github.com/Aitherium/awsh-tui/releases/download/v3.0.0/awsh_tui-3.0.0-py3-none-any.whl';
+
+export interface ResolveWheelOptions {
+  env?: NodeJS.ProcessEnv;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+  apiUrl?: string;
+}
+
+export async function resolveLatestWheelUrl(
+  options: ResolveWheelOptions = {},
+): Promise<string> {
+  const env = options.env ?? process.env;
+  const override = (env.AITHER_TUI_WHEEL_URL || '').trim();
+  if (override) return override;
+
+  const fetchImpl = options.fetchImpl ?? globalThis.fetch;
+  if (typeof fetchImpl !== 'function') return AWSH_TUI_WHEEL_FALLBACK_URL;
+
+  const apiUrl = options.apiUrl ?? AWSH_TUI_RELEASES_API;
+  const timeoutMs = options.timeoutMs ?? 5000;
+
+  try {
+    const res = await fetchImpl(apiUrl, {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        'User-Agent': 'aitherium-awsh',
+      },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) return AWSH_TUI_WHEEL_FALLBACK_URL;
+
+    const data = (await res.json()) as {
+      assets?: Array<{ name?: string; browser_download_url?: string }>;
+    };
+    const assets = Array.isArray(data?.assets) ? data.assets : [];
+    const preferred =
+      assets.find(
+        (a) =>
+          typeof a?.name === 'string' &&
+          a.name.startsWith('awsh_tui-') &&
+          a.name.endsWith('.whl') &&
+          typeof a.browser_download_url === 'string' &&
+          a.browser_download_url.startsWith('https://'),
+      ) ||
+      assets.find(
+        (a) =>
+          typeof a?.name === 'string' &&
+          a.name.endsWith('.whl') &&
+          typeof a.browser_download_url === 'string' &&
+          a.browser_download_url.startsWith('https://'),
+      );
+    if (preferred?.browser_download_url) {
+      return preferred.browser_download_url;
+    }
+  } catch {
+    // Offline, timed out, or rate-limited — fall back cleanly.
+  }
+  return AWSH_TUI_WHEEL_FALLBACK_URL;
+}
 
 const LITE_SUBCOMMANDS = new Set([
   'init',
@@ -134,7 +196,7 @@ export function findInstalledTui(
   return findExecutableOnPath(['aither-tui'], env.PATH || '', platform, selfPath);
 }
 
-function bootstrapWithUv(uvBin: string): boolean {
+async function bootstrapWithUv(uvBin: string): Promise<boolean> {
   const pkgSpec = (process.env.AITHER_TUI_PACKAGE || 'awsh-tui').trim();
   console.error(`[awsh] Bootstrapping Aither TUI (${pkgSpec}) via uv...`);
   const pypiAttempt = spawnSync(uvBin, ['tool', 'install', pkgSpec], {
@@ -142,7 +204,7 @@ function bootstrapWithUv(uvBin: string): boolean {
   });
   if (pypiAttempt.status === 0) return true;
 
-  const fallbackSpec = (process.env.AITHER_TUI_WHEEL_URL || AWSH_TUI_WHEEL_URL).trim();
+  const fallbackSpec = await resolveLatestWheelUrl();
   console.error(`[awsh] Installing from ${fallbackSpec}...`);
   const fallbackAttempt = spawnSync(uvBin, ['tool', 'install', '--from', fallbackSpec, 'awsh-tui'], {
     stdio: 'inherit',
@@ -166,7 +228,7 @@ export async function runLauncher(argv: string[] = process.argv.slice(2)): Promi
 
   if (!tuiBin && process.env.AITHER_TUI_NO_BOOTSTRAP !== '1') {
     const uvBin = findExecutableOnPath(['uv'], process.env.PATH || '', process.platform);
-    if (uvBin && bootstrapWithUv(uvBin)) {
+    if (uvBin && (await bootstrapWithUv(uvBin))) {
       tuiBin = findInstalledTui(process.env, homedir(), process.platform, selfPath);
     }
   }

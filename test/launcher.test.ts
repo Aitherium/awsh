@@ -61,19 +61,19 @@ describe('awsh unified launcher', () => {
 
     // 2. Dynamic API response returns latest .whl asset URL
     const latestUrl =
-      'https://github.com/Aitherium/awsh-tui/releases/download/v3.0.1/awsh_tui-3.0.1-py3-none-any.whl';
+      'https://github.com/Aitherium/awsh-tui/releases/download/v4.2.0/awsh_tui-4.2.0-py3-none-any.whl';
     const mockOkFetch = (async () => ({
       ok: true,
       json: async () => ({
-        tag_name: 'v3.0.1',
+        tag_name: 'v4.2.0',
         assets: [
           {
-            name: 'awsh_tui-3.0.1.tar.gz',
+            name: 'awsh_tui-4.2.0.tar.gz',
             browser_download_url:
-              'https://github.com/Aitherium/awsh-tui/releases/download/v3.0.1/awsh_tui-3.0.1.tar.gz',
+              'https://github.com/Aitherium/awsh-tui/releases/download/v4.2.0/awsh_tui-4.2.0.tar.gz',
           },
           {
-            name: 'awsh_tui-3.0.1-py3-none-any.whl',
+            name: 'awsh_tui-4.2.0-py3-none-any.whl',
             browser_download_url: latestUrl,
           },
         ],
@@ -84,14 +84,14 @@ describe('awsh unified launcher', () => {
       latestUrl,
     );
 
-    // 3. Rate-limited HTTP 403 falls back cleanly to v3.0.0 wheel URL
+    // 3. Rate-limited HTTP 403 falls back cleanly to AWSH_TUI_WHEEL_FALLBACK_URL
     const mock403Fetch = (async () => ({ ok: false, status: 403 })) as unknown as typeof fetch;
     assert.equal(
       await resolveLatestWheelUrl({ env: {}, fetchImpl: mock403Fetch }),
       AWSH_TUI_WHEEL_FALLBACK_URL,
     );
 
-    // 4. Offline / network error falls back cleanly to v3.0.0 wheel URL
+    // 4. Offline / network error falls back cleanly to AWSH_TUI_WHEEL_FALLBACK_URL
     const mockFailFetch = (async () => {
       throw new Error('network unreachable');
     }) as unknown as typeof fetch;

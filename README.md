@@ -28,6 +28,15 @@ awsh --lite  # open the standalone Node/Bun cockpit with live terminal avatar
 
 Paired with **`awdk 4.2.5+`** and **`awsh-tui 4.2.0`** ([PyPI](https://pypi.org/project/awsh-tui/) · [source](https://github.com/Aitherium/awsh-tui)). Runs on its own with no account or cloud required — point it at Aitherium, a local model (`aitherzeal-35b`, llama.cpp, vLLM, Ollama), or any OpenAI/Anthropic-compatible endpoint.
 
+### One Product, Two License-Clean Repos (Released in Lockstep)
+
+| Repo | Package | Runtime | License | Role |
+|---|---|---|---|---|
+| **[Aitherium/awsh](https://github.com/Aitherium/awsh)** *(this repo)* | [`@aitherium/awsh`](https://www.npmjs.com/package/@aitherium/awsh) + standalone binaries | TypeScript / Node / Bun | BUSL-1.1 | Unified front-door launcher (`awsh` / `aither`), `--lite` cockpit, terminal avatars, cross-platform binaries, and unified GitHub Releases |
+| **[Aitherium/awsh-tui](https://github.com/Aitherium/awsh-tui)** | [`awsh-tui`](https://pypi.org/project/awsh-tui/) | Python | MIT | Full 3-pane interactive TUI engine, multi-session `/resume`, AitherOS toolsets, and messaging gateway |
+
+Every `vX.Y.Z` release cut on `Aitherium/awsh-tui` is automatically synced in lockstep to `Aitherium/awsh`, standalone binaries, mirrored wheel/sdist assets, and `@aitherium/awsh` on npm.
+
 ## How a line is routed
 
 Three cases, decided before anything runs, so you always know which one you are in:

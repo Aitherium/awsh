@@ -112,24 +112,40 @@ jobs:
           gh release download "v$V" --repo Aitherium/awsh-tui -p "awsh_tui-*.whl" -p "awsh_tui-*.tar.gz" 2>/dev/null || true
           ls -lh
           sha256sum * > SHA256SUMS
-          NOTES="$(cat <<EOF
-          ## awsh v${V} — Unified AitherOS Agent Shell & 3-Pane Cockpit
+          # Generate clean unindented Markdown release notes (pulling upstream awsh-tui notes when present)
+          TUI_NOTES="$(gh release view "v$V" --repo Aitherium/awsh-tui --json body --jq '.body' 2>/dev/null || true)"
+          export V TUI_NOTES
+          python3 - <<'PY' > /tmp/awsh-release-notes.md
+          import os, textwrap
+
+          v = os.environ["V"]
+          tui_notes = (os.environ.get("TUI_NOTES") or "").strip()
+
+          header = textwrap.dedent(f"""\
+          ## awsh v{v} — Unified AitherOS Agent Shell & 3-Pane Cockpit
 
           ### One-Line Install
-          - **macOS / Linux / Pixel Terminal:** \`curl -fsSL a30.sh/awsh | sh && aither setup connect && aither\`
-          - **Windows PowerShell:** \`irm a30.run/awsh | iex\`
-          - **npm (Node launcher):** \`npm i -g @aitherium/awsh\`
-          - **Python / uv:** \`uv tool install awsh-tui\`
-
-          ### Highlights
-          - Unified **v${V}** release aligning \`Aitherium/awsh\`, \`@aitherium/awsh\` (npm), \`awsh-tui\` (PyPI), \`a30.sh/awsh\`, and \`a30.run/awsh\` (paired with \`awdk 4.2.5+\`).
-          - Aitherium-first providers, upgraded 3-pane single-tab cockpit, multi-session \`/resume\`, and live \`awdesk\` sync.
-          - Wave 0 P0 security hardening: removed \`/get\` \`retrieve_cmd\` shell execution, confined artifact paths via \`resolveSafeArtifactPath\`, and enforced strict TLS verification at startup.
+          - **macOS / Linux / Pixel Terminal:** `curl -fsSL a30.sh/awsh | sh && aither setup connect && aither`
+          - **Windows PowerShell:** `irm a30.run/awsh | iex`
+          - **npm (Node launcher):** `npm i -g @aitherium/awsh`
+          - **Python / uv (MIT TUI engine):** `uv tool install awsh-tui`
 
           ### Included Assets
-          Standalone \`aither-shell\` binaries (\`linux-x64\`, \`macos-arm64\`, \`win64.exe\`), \`awsh_tui-${V}\` Python wheel + sdist, and \`SHA256SUMS\`.
-          EOF
-          )"
+          Standalone `aither-shell` binaries (`linux-x64`, `macos-arm64`, `win64.exe`), mirrored `awsh_tui-{v}` Python wheel + sdist, and `SHA256SUMS`.
+          """)
+
+          if tui_notes:
+              body = f"{header}\n### Release Notes (from Aitherium/awsh-tui v{v})\n\n{tui_notes}\n"
+          else:
+              body = (
+                  f"{header}\n"
+                  f"### Highlights\n"
+                  f"- Lockstep **v{v}** release aligning `Aitherium/awsh`, `@aitherium/awsh` (npm), "
+                  f"`awsh-tui` (PyPI), `a30.sh/awsh`, and `a30.run/awsh`.\n"
+              )
+
+          print(body, end="")
+          PY
           if gh release view "v$V" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             # The npm lane already made the (tag-only) release -- add the
             # binaries to it rather than deleting a tag other tooling may pin.
@@ -138,7 +154,7 @@ jobs:
             gh release create "v$V" \
               --repo "$GITHUB_REPOSITORY" \
               --title "awsh v$V" \
-              --notes "$NOTES" \
+              --notes-file /tmp/awsh-release-notes.md \
               *
             # THIS release was created with GITHUB_TOKEN, and GitHub deliberately
             # starts NO workflow run from a GITHUB_TOKEN-authored event -- so the

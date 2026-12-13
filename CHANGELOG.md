@@ -2,6 +2,23 @@
 
 All notable changes to `@aitherium/awsh` are documented here.
 
+## [4.2.0] — 2026-12-12
+
+Aligned with **`awsh-tui 4.2.0`** and **`awdk 4.2.5`** so `Aitherium/awsh`, `@aitherium/awsh` (npm), `awsh-tui` (PyPI), `a30.sh/awsh`, and `a30.run/awsh` all ship the unified **v4.2.0** release.
+
+### Highlights
+- **Aitherium-first providers & 3-pane single-tab cockpit (`awsh-tui 4.2.0`)**: default launcher now resolves the latest `awsh-tui` wheel dynamically with `v4.2.0` fallback, bringing single-tab multi-session management, `/resume` multi-session support, live `awdesk` sync, and clean PTY sizing (`rows`/`cols` + `COLORTERM=truecolor` via `awdk 4.2.5`).
+- **Wave 0 P0 security fixes (closes #3)**:
+  - Removed `execSync(art.retrieve_cmd)` remote command execution fallback from `/get`.
+  - Added strict `resolveSafeArtifactPath()` confinement (`src/artifact-path.ts`) so server-supplied artifact filenames cannot traverse outside the destination directory, and stripped control characters from OSC 8 terminal hyperlinks.
+  - Removed global `NODE_TLS_REJECT_UNAUTHORIZED='0'` startup mutation from `src/main.ts` so public endpoints (`api.aitherium.com`, `idp.aitherium.com`) and spawned child processes keep strict certificate verification.
+
+## [3.0.1] — 2026-12-11
+- Dynamic GitHub Releases latest-wheel resolution for `awsh-tui`, gated legacy unscoped npm aliases behind opt-in input.
+
+## [3.0.0] — 2026-12-11
+- Unified `@aitherium/awsh` front-door launcher (`awsh` / `aither` → `awsh-tui` by default, `--lite` → standalone `aither-shell` cockpit).
+
 ## [2.0.0] — 2026-11-25
 
 Paired with **`awdk 4.0.0`** — overhauled as a daily-driver multi-harness terminal cockpit with proper terminal avatars back and working out of the box.

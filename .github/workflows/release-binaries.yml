@@ -107,10 +107,29 @@ jobs:
         run: |
           set -euo pipefail
           cd dist
+          V="${{ needs.prepare.outputs.version }}"
+          # Mirror matching awsh-tui wheel + sdist into the unified awsh release when present
+          gh release download "v$V" --repo Aitherium/awsh-tui -p "awsh_tui-*.whl" -p "awsh_tui-*.tar.gz" 2>/dev/null || true
           ls -lh
           sha256sum * > SHA256SUMS
-          V="${{ needs.prepare.outputs.version }}"
-          NOTES="Standalone binaries built by CI on GitHub-hosted runners (linux-x64, win64, macos-arm64). Verify against SHA256SUMS. Also on npm: \`npm i -g @aitherium/awsh\`."
+          NOTES="$(cat <<EOF
+          ## awsh v${V} — Unified AitherOS Agent Shell & 3-Pane Cockpit
+
+          ### One-Line Install
+          - **macOS / Linux / Pixel Terminal:** \`curl -fsSL a30.sh/awsh | sh && aither setup connect && aither\`
+          - **Windows PowerShell:** \`irm a30.run/awsh | iex\`
+          - **npm (Node launcher):** \`npm i -g @aitherium/awsh\`
+          - **Python / uv:** \`uv tool install awsh-tui\`
+
+          ### Highlights
+          - Unified **v${V}** release aligning \`Aitherium/awsh\`, \`@aitherium/awsh\` (npm), \`awsh-tui\` (PyPI), \`a30.sh/awsh\`, and \`a30.run/awsh\` (paired with \`awdk 4.2.5+\`).
+          - Aitherium-first providers, upgraded 3-pane single-tab cockpit, multi-session \`/resume\`, and live \`awdesk\` sync.
+          - Wave 0 P0 security hardening: removed \`/get\` \`retrieve_cmd\` shell execution, confined artifact paths via \`resolveSafeArtifactPath\`, and enforced strict TLS verification at startup.
+
+          ### Included Assets
+          Standalone \`aither-shell\` binaries (\`linux-x64\`, \`macos-arm64\`, \`win64.exe\`), \`awsh_tui-${V}\` Python wheel + sdist, and \`SHA256SUMS\`.
+          EOF
+          )"
           if gh release view "v$V" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             # The npm lane already made the (tag-only) release -- add the
             # binaries to it rather than deleting a tag other tooling may pin.

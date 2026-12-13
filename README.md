@@ -14,13 +14,19 @@ everything needed to answer you was right there on the machine.
 `awsh` is a terminal where that line is a question instead of a mistake.
 
 ```bash
+# macOS / Linux / Pixel Terminal (installs awsh v4.2.0 + awdk 4.2.5 + harness daemon)
+curl -fsSL a30.sh/awsh | sh && aither setup connect && aither
+
+# Windows PowerShell
+irm a30.run/awsh | iex
+
+# npm / Node launcher (auto-bootstraps awsh-tui 4.2.0 or falls back to --lite cockpit)
 npm i -g @aitherium/awsh
-awsh up      # boot local harness daemons + wire Antigravity & Claude Code (paired with awdk 4.0)
-awsh         # open the full-screen cockpit with your live terminal avatar
+awsh         # open the full-screen 3-pane Aither TUI cockpit
+awsh --lite  # open the standalone Node/Bun cockpit with live terminal avatar
 ```
 
-Node 20+. It runs on its own; it does not need an account, and it does not need
-our cloud — point it at any agent-shaped backend, including one on localhost.
+Paired with **`awdk 4.2.5+`** and **`awsh-tui 4.2.0`** ([PyPI](https://pypi.org/project/awsh-tui/) · [source](https://github.com/Aitherium/awsh-tui)). Runs on its own with no account or cloud required — point it at Aitherium, a local model (`aitherzeal-35b`, llama.cpp, vLLM, Ollama), or any OpenAI/Anthropic-compatible endpoint.
 
 ## How a line is routed
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Unified front-door launcher for `@aitherium/awsh` (3.0.0+).
+ * Unified front-door launcher for `@aitherium/awsh` (4.2.0+).
  *
  * - `aither` / `awsh` launch the full Aither TUI (`awsh-tui`, MIT) by default,
  *   auto-bootstrapping via `uv tool install awsh-tui` (with automatic GitHub
@@ -20,7 +20,7 @@ export const AWSH_TUI_RELEASES_API =
   'https://api.github.com/repos/Aitherium/awsh-tui/releases/latest';
 
 export const AWSH_TUI_WHEEL_FALLBACK_URL =
-  'https://github.com/Aitherium/awsh-tui/releases/download/v3.0.0/awsh_tui-3.0.0-py3-none-any.whl';
+  'https://github.com/Aitherium/awsh-tui/releases/download/v4.2.0/awsh_tui-4.2.0-py3-none-any.whl';
 
 export interface ResolveWheelOptions {
   env?: NodeJS.ProcessEnv;

@@ -2,6 +2,10 @@
 
 All notable changes to `@aitherium/awsh` are documented here.
 
+## [4.3.0] — 2026-12-14
+
+- Lockstep release synced automatically with **`awsh-tui 4.3.0`** (`https://github.com/Aitherium/awsh-tui/releases/tag/v4.3.0`), updating standalone binaries, mirrored wheel/sdist assets, and `@aitherium/awsh` on npm.
+
 ## [4.2.0] — 2026-12-12
 
 Aligned with **`awsh-tui 4.2.0`** and **`awdk 4.2.5`** so `Aitherium/awsh`, `@aitherium/awsh` (npm), `awsh-tui` (PyPI), `a30.sh/awsh`, and `a30.run/awsh` all ship the unified **v4.2.0** release.

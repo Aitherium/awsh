@@ -1,7 +1,7 @@
 {
   "name": "@aitherium/awsh",
-  "version": "4.3.0",
-  "description": "awsh 4.2 — unified AitherOS agent TUI launcher (awsh-tui 4.2 + AitherShell --lite cockpit). Paired with awdk 4.2.5+.",
+  "version": "4.4.0",
+  "description": "awsh 4.2 \u2014 unified AitherOS agent TUI launcher (awsh-tui 4.2 + AitherShell --lite cockpit). Paired with awdk 4.2.5+.",
   "license": "BUSL-1.1",
   "type": "module",
   "repository": {

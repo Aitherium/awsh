@@ -10,6 +10,11 @@ A shell has exactly one response to a line it does not recognise: command not fo
 npm i -g @aitherium/awsh
 ```
 
+## In Claude Code
+
+- command: `awsh` (awsh)
+- command: `adk tui` (awsh)
+
 ## Use it in 30 seconds
 
 Type a question at your prompt and get an answer instead of "command not found".

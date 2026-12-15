@@ -137,7 +137,7 @@ completes them.
 >
 > **Planned, not built:** One umbrella installer package that installs every composed brick together under the `awharness` name. Nothing by that package name is published yet.
 >
-> The other 10 composed bricks: `awdk` `awskills` `awm` `awgraph` `awrun` `awrise` `awgit` `awpermit` `awrelay` `awnode`. All 96 bricks, in layers: https://aitherium.github.io/#map
+> The other 10 composed bricks: `awdk` `awskills` `awm` `awgraph` `awrun` `awrise` `awgit` `awpermit` `awrelay` `awnode`. All 102 bricks, in layers: https://aitherium.github.io/#map
 <!-- aither-harness:end -->
 
 `awsh` is the part you type into. What it adds to a terminal that only talks to

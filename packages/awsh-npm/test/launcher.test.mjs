@@ -32,9 +32,9 @@ test('resolveLatestWheelUrl picks awsh_tui wheel from GitHub release API', async
           assets: [
             { name: 'SHA256SUMS', browser_download_url: 'https://example.com/SHA256SUMS' },
             {
-              name: 'awsh_tui-4.5.0-py3-none-any.whl',
+              name: 'awsh_tui-4.5.1-py3-none-any.whl',
               browser_download_url:
-                'https://github.com/Aitherium/awsh/releases/download/v4.5.0/awsh_tui-4.5.0-py3-none-any.whl',
+                'https://github.com/Aitherium/awsh/releases/download/v4.5.1/awsh_tui-4.5.1-py3-none-any.whl',
             },
           ],
         };
@@ -43,7 +43,7 @@ test('resolveLatestWheelUrl picks awsh_tui wheel from GitHub release API', async
   });
   assert.equal(
     url,
-    'https://github.com/Aitherium/awsh/releases/download/v4.5.0/awsh_tui-4.5.0-py3-none-any.whl',
+    'https://github.com/Aitherium/awsh/releases/download/v4.5.1/awsh_tui-4.5.1-py3-none-any.whl',
   );
 });
 

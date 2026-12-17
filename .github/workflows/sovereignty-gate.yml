@@ -9,7 +9,7 @@ jobs:
   sovereignty-gate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v5
       - name: Install Python 3.12, package, and pytest
         run: uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e . pytest

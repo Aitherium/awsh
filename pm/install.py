@@ -7,6 +7,8 @@ import json
 import logging
 import os
 import shutil
+import subprocess
+import sys
 import threading
 from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass
@@ -806,6 +808,9 @@ def venv_is_current(*, extras: list[str] | None = None, plugins: Members | Candi
     if project_root is None or root.resolve() == paths.repo_root().resolve():
         if (package := nix_package()) is not None:
             return not package.missing(extras or (), *_nix_members(plugins, extras))
+    if _is_wheel_package(root):
+        members, _enabled = _nix_members(plugins, extras)
+        return not _wheel_missing_specs(root, extras or (), members)
     package = get_package("venv") if project_root is None else Venv(root)
     fact = Facts(runtime_facts_path(root), strict=True).get("venv")
     if fact is None:
@@ -1019,6 +1024,119 @@ def _nix_changed_members(change):
     return [directory for directory in change.members if Path(directory).resolve() not in before]
 
 
+def _is_wheel_package(root: Path | None = None) -> bool:
+    """True when running from an installed Python wheel (e.g. ``uv tool install``,
+    ``pip install``, or ``npx awsh``) where ``repo_root()`` is ``site-packages/``
+    and carries neither the root ``pyproject.toml`` nor ``uv.lock``."""
+    base = paths.repo_root() if root is None else Path(root)
+    return not (base / "uv.lock").is_file() and not (base / "pyproject.toml").is_file()
+
+
+def _wheel_python_for_site(site: Path) -> Path | None:
+    """Locate the Python interpreter owning a wheel install's ``site-packages`` dir."""
+    resolved = site.resolve()
+    candidates = [
+        # POSIX venv / uv tool: <venv>/lib/pythonX.Y/site-packages
+        resolved.parent.parent.parent / "bin" / "python",
+        resolved.parent.parent.parent / "bin" / "python3",
+        # Windows venv / uv tool: <venv>/Lib/site-packages
+        resolved.parent.parent / "Scripts" / "python.exe",
+        # Flat prefix layout
+        resolved.parent / "bin" / "python",
+        resolved.parent / "Scripts" / "python.exe",
+    ]
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    if any(Path(entry).resolve() == resolved for entry in sys.path if entry):
+        return Path(sys.executable)
+    return None
+
+
+def _wheel_missing_specs(site: Path, extras, members) -> list[str]:
+    """Raw PEP 508 requirements declared by *members* not satisfied in *site*."""
+    from collections.abc import Mapping
+    import platform
+    from packaging.requirements import Requirement
+    from pm.nix_admission import _installed, _member_requirements, _unmet
+    from pm.plugin_declarations import read_python_declaration
+
+    installed = _installed([str(site)])
+    sources = list(members.items() if isinstance(members, Mapping) else ((d, d) for d in members or ()))
+    unmet_specs: list[str] = []
+    seen: set[str] = set()
+    for identity, directory in sources:
+        declaration = read_python_declaration(Path(directory))
+        if reason := declaration.python_error(platform.python_version()):
+            raise InstallError("venv", f"plugin '{Path(identity).name}' {reason}", "nothing was changed")
+        for spec in _member_requirements(declaration, list(extras or ())):
+            if _unmet([spec], installed):
+                canonical = str(Requirement(spec))
+                if canonical not in seen:
+                    seen.add(canonical)
+                    unmet_specs.append(canonical)
+    return unmet_specs
+
+
+def _install_wheel_plugin_deps(site: Path, specs: list[str]) -> None:
+    """Install plugin Python requirements directly into the active wheel environment."""
+    wheel_python = _wheel_python_for_site(site)
+    if wheel_python is None:
+        raise InstallError(
+            "venv",
+            f"wheel environment at {site} lacks {', '.join(specs)} and its Python interpreter could not be located",
+            "install the missing packages into your awsh Python environment and retry",
+        )
+    uv_bin = shutil.which("uv")
+    if uv_bin:
+        cmd = [uv_bin, "pip", "install", "--python", str(wheel_python), *specs]
+    else:
+        cmd = [str(wheel_python), "-m", "pip", "install", *specs]
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout or f"exit {result.returncode}").strip().splitlines()
+        summary = detail[-1] if detail else f"exit {result.returncode}"
+        raise InstallError(
+            "venv",
+            f"could not install plugin Python dependencies ({', '.join(specs)}) into {wheel_python}: {summary}",
+            f"run `{' '.join(cmd)}` and retry",
+        )
+
+
+def _sync_wheel(extras, *, plugins: PluginInput | None, repair: bool, explicit: bool) -> None:
+    """sync_venv for a wheel install (``uv tool install`` / ``pip install`` / ``npx awsh``).
+
+    A wheel install carries no root ``pyproject.toml`` or ``uv.lock`` in ``site-packages/``,
+    so generational ``uv sync --frozen`` cannot run. Instead, any plugin change verifies its
+    declared Python requirements against the installed ``site-packages/``, installs only
+    unsatisfied requirements directly into that wheel environment, and publishes the plugin
+    code atomically under the dependency lock.
+    """
+    from pm import receipt
+    from pm.publication import StagedPlugin
+
+    if repair:
+        raise InstallError(
+            "venv",
+            "this install's Python environment is managed by its wheel installer (uv/pip)",
+            "reinstall or upgrade the package (e.g. `uv tool install --reinstall awsh-tui`)",
+        )
+    change = _publication(plugins)
+    if isinstance(change, StagedPlugin) and not change.active:
+        _publish_unbuilt(change, "inactive plugin")
+        return
+    members = _nix_changed_members(change) if change is not None else _nix_members(plugins, extras)[0]
+    unmet = _wheel_missing_specs(paths.repo_root(), extras or (), members)
+    if unmet:
+        if not explicit and not lazy_installs_allowed():
+            raise _refuse_lazy("venv", ", ".join(unmet))
+        _install_wheel_plugin_deps(paths.repo_root(), unmet)
+    if change is None:
+        receipt.record_venv_rebuild(False, "wheel package")
+    else:
+        _publish_unbuilt(change, "wheel package")
+
+
 def _sync_nix(nix: NixPackage, extras, *, plugins: PluginInput | None, repair: bool) -> None:
     """sync_venv on a Nix package, under the held dependency lock (see pm.nix_admission).
 
@@ -1130,6 +1248,12 @@ def sync_venv(extras: Optional[list[str]] = None, *, explicit: bool = False,
                 _sync_nix(nix, extras, plugins=plugins, repair=repair)
             outcome = "ok"
             return
+        if _is_wheel_package():
+            with _venv_install_lock(patient=explicit or repair):
+                recover_publication(paths.repo_root())
+                _sync_wheel(extras, plugins=plugins, repair=repair, explicit=explicit)
+            outcome = "ok"
+            return
         shipped, frozen = _feature_policy(extras, repair=repair)
         package = get_package("venv")
         from functools import partial
@@ -1184,9 +1308,9 @@ def drift(*, include_venv: bool = True) -> dict[str, str]:
     during a partial update) are skipped, not fatal."""
     if not paths.facts_path().is_file() and not paths.runtime_facts_path().is_file():
         return {}
-    if nix_package() is not None:
+    if nix_package() is not None or _is_wheel_package():
         # The package puts its pinned tools on PATH (runtimeDeps in nix/hermes-agent.nix) and its
-        # environment is its closure: a tool PM installed beside it is opt-in, never owed.
+        # environment is its closure or wheel venv: no repo uv.lock governs it.
         return {}
 
     problems: dict[str, str] = {}

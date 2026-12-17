@@ -20,7 +20,7 @@ export const AWSH_TUI_RELEASES_API =
   'https://api.github.com/repos/Aitherium/awsh-tui/releases/latest';
 
 export const AWSH_TUI_WHEEL_FALLBACK_URL =
-  'https://github.com/Aitherium/awsh-tui/releases/download/v4.4.1/awsh_tui-4.4.1-py3-none-any.whl';
+  'https://github.com/Aitherium/awsh-tui/releases/download/v4.4.2/awsh_tui-4.4.2-py3-none-any.whl';
 
 export interface ResolveWheelOptions {
   env?: NodeJS.ProcessEnv;

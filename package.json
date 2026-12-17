@@ -1,66 +1,51 @@
 {
-  "name": "@aitherium/awsh",
-  "version": "4.4.2",
-  "description": "awsh 4.2 \u2014 unified AitherOS agent TUI launcher (awsh-tui 4.2 + AitherShell --lite cockpit). Paired with awdk 4.2.5+.",
-  "license": "BUSL-1.1",
-  "type": "module",
+  "name": "hermes-agent",
+  "version": "1.0.0",
+  "description": "An AI agent with advanced tool-calling capabilities, featuring a flexible toolsets system for organizing and managing tools.",
+  "private": true,
+  "scripts": {
+    "preinstall": "node -e \"const ua=(process.env.npm_config_user_agent||'').split(' ')[0];let pin,why;try{pin=require('./pm/lock.json').packages.pnpm.version}catch(e){why=e.code||e.message}if(typeof pin==='string'&&ua==='pnpm/'+pin)process.exit(0);console.error(typeof pin==='string'?'This repository installs with pnpm '+pin+' (pm/lock.json), found '+(ua||'no user agent')+': source ./activate (PowerShell: . ./activate.ps1) provides it, then run pnpm install --frozen-lockfile':'pm/lock.json pins no pnpm'+(why?' ('+why+')':'')+': restore it from git');process.exit(1)\"",
+    "postinstall": "echo '✅ Node dependencies installed. Run: python run_agent.py --help'",
+    "install:root": "pnpm install --filter .",
+    "install:web": "pnpm install --filter web...",
+    "install:tui": "pnpm install --filter hermes-tui...",
+    "install:desktop": "pnpm install --filter hermes...",
+    "audit:root": "pnpm audit --filter .",
+    "audit:web": "pnpm audit --filter web",
+    "audit:tui": "pnpm audit --filter hermes-tui",
+    "audit:fix:root": "pnpm audit --fix --filter .",
+    "audit:fix:web": "pnpm audit --fix --filter web",
+    "audit:fix:tui": "pnpm audit --fix --filter hermes-tui",
+    "check": "pnpm -r check",
+    "fix": "pnpm -r fix",
+    "prepare": "node -e \"const {existsSync}=require('fs');const {spawnSync}=require('child_process');if(existsSync('.git'))spawnSync('lefthook',['install'],{stdio:'inherit',shell:true})\""
+  },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Aitherium/awsh.git"
+    "url": "git+https://github.com/NousResearch/Hermes-Agent.git"
   },
-  "bin": {
-    "awsh": "dist/launcher.js",
-    "aither": "dist/launcher.js",
-    "aither-shell": "dist/main.js"
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/NousResearch/Hermes-Agent/issues"
   },
-  "files": [
-    "dist/**/*.js",
-    "dist/**/*.d.ts",
-    "dist/**/*.js.map",
-    "assets-bundled/**/*.png",
-    "commands.json",
-    "package.json",
-    "README.md",
-    "CHANGELOG.md"
-  ],
-  "scripts": {
-    "dev": "tsx src/main.ts",
-    "sync-version": "node scripts/sync-version.mjs",
-    "version:check": "node scripts/sync-version.mjs --check",
-    "build:avatars": "node scripts/build-bundled-avatars.mjs",
-    "prepack": "node scripts/build-bundled-avatars.mjs && npm run build",
-    "build": "node scripts/sync-version.mjs --check && node scripts/check-spinner-import.mjs && tsc",
-    "build:standalone": "bun build --compile src/main.ts --outfile dist/aither-shell",
-    "start": "node dist/main.js",
-    "test": "node --import tsx --test \"test/**/*.test.ts\"",
-    "test:tui": "node --import tsx --test test/timeline.test.ts test/controller.test.ts test/wide-chars.test.ts test/verdict-model.test.ts",
-    "tui:replay": "tsx scripts/tui-replay.ts"
-  },
-  "dependencies": {
-    "@inquirer/prompts": "^8.3.2",
-    "chalk": "^5.4.0",
-    "marked": "^15.0.0",
-    "cli-highlight": "^2.1.11",
-    "marked-terminal": "^7.3.0",
-    "neo-blessed": "^0.2.0",
-    "ora": "^8.2.0"
-  },
+  "homepage": "https://github.com/NousResearch/Hermes-Agent#readme",
   "devDependencies": {
-    "@types/node": "^22.0.0",
-    "tsx": "^4.19.0",
-    "typescript": "^5.8.0"
+    "eslint-plugin-perfectionist": "5.12.1",
+    "eslint-plugin-unused-imports": "4.4.1",
+    "lefthook": "2.2.1",
+    "oxfmt": "0.79.0",
+    "oxlint": "1.94.0",
+    "oxlint-tsgolint": "7.0.2007",
+    "tsrs": "7.1.0-beta.tsrs2",
+    "typescript": "6.0.3"
   },
   "engines": {
-    "node": ">=20.12.0"
+    "node": ">=26",
+    "pnpm": "^12",
+    "npm": "npm is refused here: run pnpm install --frozen-lockfile at the repository root"
   },
-  "homepage": "https://aitherium.github.io/awsh/",
-  "keywords": [
-    "awsh",
-    "awshell",
-    "aitherium",
-    "agent",
-    "shell",
-    "cli",
-    "omnibox"
-  ]
+  "dependencies": {
+    "js-yaml": "4.3.2",
+    "semver": "7.7.4"
+  }
 }

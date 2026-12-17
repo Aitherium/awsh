@@ -1,0 +1,160 @@
+name: Publish awsh-tui to PyPI
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Build and verify wheel/sdist only ("true" to skip upload).'
+        required: false
+        default: "false"
+
+permissions:
+  id-token: write
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26.12.1"
+      - name: Build and bundle OpenTUI (aither_cli/tui_dist)
+        run: |
+          set -euo pipefail
+          npm install -g pnpm@12.15.0
+          node scripts/build/node-deps.mjs --source . --workspace ui-tui
+          node scripts/build/tui.mjs --source . --out .build/tui
+          rm -rf aither_cli/tui_dist
+          mkdir -p aither_cli/tui_dist
+          cp -R .build/tui/dist/. aither_cli/tui_dist/
+          cp .build/tui/package.json aither_cli/tui_dist/package.json
+      - name: Build sdist and wheel
+        run: uv build
+      - name: Smoke-test wheel in a fresh venv
+        run: |
+          uv venv /tmp/smoke-venv
+          uv pip install --python /tmp/smoke-venv/bin/python dist/*.whl
+          /tmp/smoke-venv/bin/python -c "
+          from plugins import aitheros, wesyn
+          from aither_cli.skin_engine import load_skin
+          from aither_cli.main_tui_launch import _find_bundled_tui
+          reg = []
+          class C:
+              def register_tool(self, *, name, toolset, schema, handler, description=''):
+                  reg.append((name, toolset))
+          aitheros.register(C()); wesyn.register(C())
+          assert sum(1 for _, t in reg if t == 'aitheros') == 5
+          assert sum(1 for _, t in reg if t == 'aw_stack') == 1
+          assert sum(1 for _, t in reg if t == 'wesyn') == 16
+          assert load_skin('aither').name == 'aither'
+          assert load_skin('garg').name == 'garg'
+          bundled = _find_bundled_tui()
+          assert bundled is not None and bundled.is_file(), 'bundled tui_dist/entry.js missing'
+          assert (bundled.parent / 'package.json').is_file()
+          assert (bundled.parent / 'scripts' / 'gateway_bootstrap.py').is_file()
+          assert (bundled.parent / 'scripts' / 'clipboard_image.py').is_file()
+          print('WHEEL SMOKE PASS:', len(reg), 'tools | tui:', bundled)
+          "
+          /tmp/smoke-venv/bin/aither --version || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish-pypi:
+    needs: build
+    if: ${{ github.event_name == 'release' || inputs.dry_run != 'true' }}
+    runs-on: ubuntu-latest
+    environment: pypi
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+      - name: Ensure GitHub Release carries wheel + sdist
+        if: ${{ github.event_name == 'release' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          existing="$(gh release view "$TAG" -R "$GH_REPO" --json assets --jq '.assets[].name' 2>/dev/null || true)"
+          for f in dist/*.whl dist/*.tar.gz; do
+            [ -f "$f" ] || continue
+            base="$(basename "$f")"
+            if ! printf '%s\n' "$existing" | grep -Fxq "$base"; then
+              gh release upload "$TAG" "$f" -R "$GH_REPO" --clobber
+            fi
+          done
+
+      - name: Resolve publish lane
+        id: lane
+        env:
+          PYPI_API_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
+          AITHEROS_DISPATCH_TOKEN: ${{ secrets.AITHEROS_DISPATCH_TOKEN }}
+          USE_OIDC: ${{ vars.PYPI_TRUSTED_PUBLISHER }}
+        run: |
+          set -euo pipefail
+          WHL="$(ls -1 dist/awsh_tui-*.whl | head -n 1)"
+          VER="$(python3 -c 'import pathlib, re, sys; m = re.search(r"awsh_tui-([^-]+)-", pathlib.Path(sys.argv[1]).name); print(m.group(1) if m else "")' "$WHL")"
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          if [ -n "${AITHEROS_DISPATCH_TOKEN:-}" ]; then
+            echo "has_dispatch_token=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_dispatch_token=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -n "${PYPI_API_TOKEN:-}" ]; then
+            echo "mode=token" >> "$GITHUB_OUTPUT"
+          elif [ "${USE_OIDC:-}" = "true" ]; then
+            echo "mode=oidc" >> "$GITHUB_OUTPUT"
+          elif [ -n "${AITHEROS_DISPATCH_TOKEN:-}" ]; then
+            echo "mode=dispatch" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=aitheros-central" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish to PyPI via PYPI_API_TOKEN
+        if: ${{ steps.lane.outputs.mode == 'token' }}
+        env:
+          TWINE_USERNAME: __token__
+          TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet twine
+          python3 -m twine upload --skip-existing --non-interactive dist/*
+
+      - name: Publish to PyPI via OIDC Trusted Publishing
+        if: ${{ steps.lane.outputs.mode == 'oidc' }}
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
+
+      - name: Dispatch AitherOS central PyPI publish
+        if: ${{ steps.lane.outputs.has_dispatch_token == 'true' }}
+        env:
+          GH_TOKEN: ${{ secrets.AITHEROS_DISPATCH_TOKEN }}
+          TAG: ${{ github.event.release.tag_name || format('v{0}', steps.lane.outputs.version) }}
+        run: |
+          set -euo pipefail
+          gh workflow run publish-awsh-tui.yml -R Aitherium/AitherOS --ref develop -f "tag=${TAG}"
+          echo "::notice::Dispatched Aitherium/AitherOS publish-awsh-tui.yml for ${TAG} (PyPI upload)"
+
+      - name: Verify or hand off to central AitherOS PyPI publisher
+        if: ${{ steps.lane.outputs.mode == 'aitheros-central' }}
+        env:
+          VER: ${{ steps.lane.outputs.version }}
+        run: |
+          set -euo pipefail
+          code="$(curl -sS -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/awsh-tui/${VER}/json" || echo 000)"
+          if [ "$code" = "200" ]; then
+            echo "::notice::awsh-tui ${VER} is already live on PyPI (HTTP 200)"
+          else
+            echo "::notice::Release assets verified. PyPI upload for v${VER} is handled by Aitherium/AitherOS/.github/workflows/publish-awsh-tui.yml (hourly cron + workflow_dispatch)."
+          fi

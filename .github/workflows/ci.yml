@@ -1,35 +1,122 @@
 name: CI
+
 on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
   workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  test:
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
+  wheel-smoke:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
       - uses: actions/setup-node@v4
         with:
-          # 22, not 20: `node --test "glob"` only globs on >=21 -- on 20 the
-          # pattern is a literal filename and every suite "Could not find".
-          node-version: 22
-      - name: install
-        run: npm install
-      - name: build
-        run: npm run build --if-present
-      - name: tests
-        # Gated on shipped test FILES matching what runners actually execute:
-        # awsh's mirror ships a test/ dir but not the *.test.ts files its own
-        # `npm test` globs, so a bare directory gate still runs a command that
-        # can only fail.
-        if: ${{ hashFiles('test/**/*.test.*', 'tests/**/*.test.*') != '' }}
-        run: npm test
+          node-version: "26.12.1"
+      - name: Build and bundle OpenTUI (aither_cli/tui_dist)
+        run: |
+          set -euo pipefail
+          npm install -g pnpm@12.15.0
+          node scripts/build/node-deps.mjs --source . --workspace ui-tui
+          node scripts/build/tui.mjs --source . --out .build/tui
+          rm -rf aither_cli/tui_dist
+          mkdir -p aither_cli/tui_dist
+          cp -R .build/tui/dist/. aither_cli/tui_dist/
+          cp .build/tui/package.json aither_cli/tui_dist/package.json
+      - name: Build sdist and wheel
+        run: uv build
+      - name: Verify PyPI-compatible metadata (no direct-URL Requires-Dist)
+        run: |
+          python3 - <<'PY'
+          import glob, tarfile, zipfile
+          for whl in glob.glob("dist/*.whl"):
+              with zipfile.ZipFile(whl) as zf:
+                  meta = next(n for n in zf.namelist() if n.endswith(".dist-info/METADATA"))
+                  text = zf.read(meta).decode("utf-8")
+                  bad = [l for l in text.splitlines() if l.startswith("Requires-Dist:") and " @ " in l]
+                  assert not bad, f"Direct-URL Requires-Dist forbidden by PyPI in {whl}: {bad}"
+          for sdist in glob.glob("dist/*.tar.gz"):
+              with tarfile.open(sdist, "r:gz") as tf:
+                  pkg = next(m for m in tf.getmembers() if m.name.endswith("/PKG-INFO"))
+                  text = tf.extractfile(pkg).read().decode("utf-8")
+                  bad = [l for l in text.splitlines() if l.startswith("Requires-Dist:") and " @ " in l]
+                  assert not bad, f"Direct-URL Requires-Dist forbidden by PyPI in {sdist}: {bad}"
+          print("PyPI METADATA CHECK PASS: 0 direct-URL Requires-Dist entries")
+          PY
+      - name: Install wheel into fresh venv and smoke-test
+        run: |
+          set -euo pipefail
+          uv venv --python ">=3.11,<3.15" /tmp/smoke-venv
+          uv pip install --python /tmp/smoke-venv/bin/python dist/*.whl
+          uv pip check --python /tmp/smoke-venv/bin/python
+
+          /tmp/smoke-venv/bin/python - <<'PY'
+          from plugins import aitheros, wesyn
+          from aither_cli.skin_engine import load_skin
+
+          reg = []
+          class Collector:
+              def register_tool(self, *, name, toolset, schema, handler, description=""):
+                  reg.append((name, toolset))
+
+          aitheros.register(Collector())
+          wesyn.register(Collector())
+
+          aitheros_tools = [n for n, t in reg if t == "aitheros"]
+          wesyn_tools = [n for n, t in reg if t == "wesyn"]
+          assert len(aitheros_tools) == 5, f"expected 5 aitheros tools, got {len(aitheros_tools)}: {aitheros_tools}"
+          assert len(wesyn_tools) == 16, f"expected 16 wesyn tools, got {len(wesyn_tools)}: {wesyn_tools}"
+          assert load_skin("aither").name == "aither"
+          assert load_skin("garg").name == "garg"
+          from aither_cli.main_tui_launch import _find_bundled_tui
+          bundled = _find_bundled_tui()
+          assert bundled is not None and bundled.is_file(), "bundled ui-tui entry.js missing from wheel"
+          assert (bundled.parent / "package.json").is_file(), "bundled ui-tui package.json missing"
+          assert (bundled.parent / "scripts" / "gateway_bootstrap.py").is_file(), "gateway_bootstrap.py missing"
+          assert (bundled.parent / "scripts" / "clipboard_image.py").is_file(), "clipboard_image.py missing"
+          print(f"SMOKE PASS: aitheros={len(aitheros_tools)}, wesyn={len(wesyn_tools)}, skins=['aither', 'garg'], tui={bundled}")
+          PY
+
+          for bin_name in aither awsh aither-tui; do
+            help_out="$(/tmp/smoke-venv/bin/${bin_name} --help)"
+            echo "${help_out}" | head -n 3
+            echo "${help_out}" | grep -q "^usage: ${bin_name} "
+            if echo "${help_out}" | grep -q "^usage: hermes "; then
+              echo "ERROR: ${bin_name} --help still reports 'usage: hermes'" >&2
+              exit 1
+            fi
+          done
+          test -x /tmp/smoke-venv/bin/aither-acp
+          if [ -e /tmp/smoke-venv/bin/hermes ]; then
+            echo "ERROR: legacy 'hermes' binary must not be installed" >&2
+            exit 1
+          fi
+      - name: Run core Python unit tests
+        run: |
+          set -euo pipefail
+          uv venv --python ">=3.11,<3.15" /tmp/test-venv
+          uv pip install --python /tmp/test-venv/bin/python -e . pytest pytest-asyncio pytest-mock
+          HERMES_PYTHON=/tmp/test-venv/bin/python bash scripts/run_tests.sh \
+            tests/test_aither_sovereignty_gate.py \
+            tests/test_v430_awsh_tui_upgrades.py \
+            tests/test_cockpit_fleet_bridge.py \
+            tests/hermes_cli/test_local_discovery.py \
+            tests/hermes_cli/test_catalog_json.py \
+            tests/hermes_cli/test_catalog_variants.py \
+            tests/hermes_cli/test_local_recommendation.py \
+            tests/hermes_cli/test_local_recommendation_policy.py \
+            tests/hermes_cli/test_local_quickstart.py \
+            tests/hermes_cli/test_no_provider_names_profile.py \
+            tests/hermes_cli/test_cli_first_run_setup.py \
+            tests/hermes_cli/test_setup_reconfigure.py \
+            tests/hermes_cli/test_setup_quick_import.py

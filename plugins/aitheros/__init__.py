@@ -350,6 +350,20 @@ def _handle_fusion(args: dict[str, Any], **_kwargs: Any) -> str:
         "workspace_dir": str(args.get("workspace_dir") or os.getcwd()),
         "budget_seconds": float(args.get("budget_seconds") or 600),
     }
+    if isinstance(args.get("cognitive_bricks"), list) and args["cognitive_bricks"]:
+        payload["cognitive_bricks"] = [str(b) for b in args["cognitive_bricks"]]
+    elif args.get("cognitive_bricks") is not False:
+        payload["cognitive_bricks"] = [
+            "awpredict",
+            "awm",
+            "awgraph",
+            "awrepl",
+            "awrecurse",
+            "awgit",
+            "awrise",
+            "microsec",
+            "awneuron",
+        ]
     router_base = _ROUTER_URL()
     hdrs: dict[str, str] = {}
     if "fusion.a30.services" in router_base or "aitherium.com" in router_base:
@@ -380,9 +394,56 @@ def _awsh_bearer() -> str:
     return ""
 
 
+def _probe_local_cognitive_bricks() -> dict[str, Any]:
+    """Probe all 12 cognitive/MicroSec bricks + AWWM v2 fast plane locally."""
+    specs = (
+        ("awpredict", "awpredict", ("awpredict",)),
+        ("awm", "awm", ("awm",)),
+        ("awgraph", "awgraph", ("awgraph",)),
+        ("awrepl", "awrepl", ("awrepl",)),
+        ("awrecurse", "awrecurse", ("awrecurse",)),
+        ("awgit", "awgit", ("awgit",)),
+        ("awrise", "awrise", ("awrise",)),
+        ("microsec", "awpatch", ("awzeal-microsec", "awnix-microsec-verify", "awpatch")),
+        ("awneuron", "awneuron", ("awneuron",)),
+        ("awmodel", "awmodel", ("awmodel",)),
+        ("awharness", "awharness", ("awharness",)),
+        ("awengine", "awengine", ("awengine",)),
+    )
+    bricks: dict[str, dict[str, Any]] = {}
+    ready = 0
+    for bid, mod, clis in specs:
+        mod_ok = importlib.util.find_spec(mod) is not None
+        cli_path = ""
+        for exe in clis:
+            found = shutil.which(exe)
+            if found:
+                cli_path = found
+                break
+        is_ready = bool(mod_ok or cli_path)
+        if is_ready:
+            ready += 1
+        bricks[bid] = {"ready": is_ready, "importable": mod_ok, "cli": cli_path}
+    wm_url = (os.environ.get("AITHER_WM_FAST_URL") or "http://127.0.0.1:8129").strip().rstrip("/")
+    wm_health = _http_json("GET", f"{wm_url}/health", timeout=1.2)
+    return {
+        "ok": ready > 0,
+        "ready_count": ready,
+        "total_count": len(specs),
+        "aliases": {"awroutine": "awrise"},
+        "bricks": bricks,
+        "world_model_fast": {"url": wm_url, **wm_health},
+    }
+
+
 def _handle_router(args: dict[str, Any], **_kwargs: Any) -> str:
     action = str(args.get("action") or "health").strip().lower()
     base = _ROUTER_URL()
+    if action in ("bricks", "cognitive_stack", "cognitive-stack"):
+        remote = _http_json("GET", f"{base}/v1/fusion/cognitive-stack", timeout=3.0)
+        if remote.get("ok") and isinstance(remote.get("bricks"), dict):
+            return _dumps(remote)
+        return _dumps(_probe_local_cognitive_bricks())
     if action == "models":
         res = _http_json("GET", f"{base}/v1/models", timeout=10.0)
         if isinstance(res.get("data"), list):
@@ -1029,10 +1090,11 @@ def _handle_aw(args: dict[str, Any], **_kwargs: Any) -> str:
             if extra.get("local"):
                 argv.append("--local")
             return _dumps(_aw_cli_exec("awgraph", argv, cwd=cwd, timeout=timeout, module_fallback="awgraph.cli"))
-        if act in ("callers", "calls"):
-            if not target:
+        if act in ("callers", "calls", "impact", "symbols"):
+            if not target and act != "symbols":
                 return _dumps({"ok": False, "error": f"Provide 'target' symbol name for awgraph {act}"})
-            return _dumps(_aw_cli_exec("awgraph", [act, target, "--json", "--path", cwd], cwd=cwd, timeout=timeout, module_fallback="awgraph.cli"))
+            argv = [act] + ([target] if target else []) + ["--json", "--path", cwd]
+            return _dumps(_aw_cli_exec("awgraph", argv, cwd=cwd, timeout=timeout, module_fallback="awgraph.cli"))
         if act == "stats":
             return _dumps(_aw_cli_exec("awgraph", ["stats", "--json", "--path", cwd], cwd=cwd, timeout=timeout, module_fallback="awgraph.cli"))
         if act == "index":
@@ -1074,6 +1136,10 @@ def _handle_aw(args: dict[str, Any], **_kwargs: Any) -> str:
         if act == "diff":
             argv = ["diff"] + ([target] if target else []) + paths
             return _dumps(_aw_cli_exec("awgit", argv, cwd=cwd, timeout=timeout, module_fallback="awgit.cli"))
+        if act in ("wt", "worktree"):
+            sub = str(extra.get("subaction") or target or "list").strip()
+            wt_argv = ["wt", sub] + ([str(extra["name"])] if extra.get("name") else [])
+            return _dumps(_aw_cli_exec("awgit", wt_argv, cwd=cwd, timeout=timeout, module_fallback="awgit.cli"))
         return _dumps({"ok": False, "error": f"Unknown awgit action: {act}"})
 
     if tool == "awflow":
@@ -1273,30 +1339,210 @@ def _handle_aw(args: dict[str, Any], **_kwargs: Any) -> str:
             return _dumps(_http_json("POST", f"{dive_base}/{act}", payload={}, timeout=10.0))
         return _dumps({"ok": False, "error": f"Unknown awdive action: {act}"})
 
-    return _dumps({"ok": False, "error": f"Unknown aw* tool: {tool}. Expected one of awgraph, awgit, awflow, awgov, awwall, awtoll, awrun, awseal, awdive."})
+    if tool == "awpredict":
+        act = (action or "status").strip().lower()
+        wm_url = str(
+            extra.get("fast_url")
+            or os.environ.get("AITHER_WM_FAST_URL")
+            or "http://127.0.0.1:8129"
+        ).strip().rstrip("/")
+        if act in ("status", "health"):
+            return _dumps(_http_json("GET", f"{wm_url}/health", timeout=3.0))
+        if act in ("rollout", "imagine"):
+            payload_wm = {
+                "state": extra.get("state") or [0.1, 0.2, 0.3, 0.4],
+                "actions": extra.get("actions") or [[0.5, 0.0, 0.0, 0.0], [-0.5, 0.0, 0.0, 0.0]],
+                "horizon": int(extra.get("horizon") or 4),
+                "num_modes": int(extra.get("num_modes") or 4),
+                "cvar_alpha": float(extra.get("cvar_alpha") or 0.25),
+            }
+            return _dumps(_http_json("POST", f"{wm_url}/v1/worldmodel/rollout", payload=payload_wm, timeout=5.0))
+        if act == "engines":
+            return _dumps(_aw_cli_exec("awpredict", ["engines"], cwd=cwd, timeout=timeout, module_fallback="awpredict.cli"))
+        if act == "conforms":
+            if not target:
+                return _dumps({"ok": False, "error": "Provide 'module:Class' in target for awpredict conforms"})
+            return _dumps(_aw_cli_exec("awpredict", ["conforms", target], cwd=cwd, timeout=timeout, module_fallback="awpredict.cli"))
+        return _dumps({"ok": False, "error": f"Unknown awpredict action: {act}"})
+
+    if tool == "awm":
+        act = (action or "status").strip().lower()
+        argv = [act]
+        if target:
+            argv.append(target)
+        if extra.get("scope"):
+            argv.extend(["--scope", str(extra["scope"])])
+        if extra.get("limit") is not None:
+            argv.extend(["--limit", str(int(extra["limit"]))])
+        return _dumps(_aw_cli_exec("awm", argv, cwd=cwd, timeout=timeout, module_fallback="awm.cli"))
+
+    if tool == "awrepl":
+        act = (action or "run").strip().lower()
+        if act in ("status", "reset"):
+            return _dumps(_aw_cli_exec("awrepl", [act], cwd=cwd, timeout=timeout, module_fallback="awrepl.cli"))
+        code = str(extra.get("code") or target or "").strip()
+        if not code:
+            return _dumps({"ok": False, "error": "Provide Python snippet in 'target' or args.code for awrepl"})
+        return _dumps(_aw_cli_exec("awrepl", ["eval", code], cwd=cwd, timeout=timeout, module_fallback="awrepl.cli"))
+
+    if tool == "awrecurse":
+        act = (action or "ask").strip().lower()
+        if act == "status":
+            has_pkg = importlib.util.find_spec("awrecurse") is not None
+            return _dumps({"ok": has_pkg or shutil.which("awrecurse") is not None, "tool": "awrecurse", "importable": has_pkg, "cli": shutil.which("awrecurse") or ""})
+        file_path = str(extra.get("file") or (paths[0] if paths else "") or "").strip()
+        query_str = str(extra.get("query") or target or "").strip()
+        if not file_path or not query_str:
+            return _dumps({"ok": False, "error": "Provide file in paths[0]/args.file and question in target/args.query"})
+        return _dumps(_aw_cli_exec("awrecurse", ["ask", file_path, query_str], cwd=cwd, timeout=max(timeout, 60.0), module_fallback="awrecurse.cli"))
+
+    if tool in ("awrise", "awroutine"):
+        act = (action or "list").strip().lower()
+        if act in ("list", "status", "verdict", "history"):
+            argv = [act] + ([target] if target else [])
+            return _dumps(_aw_cli_exec("awrise", argv, cwd=cwd, timeout=timeout, module_fallback="awrise.cli"))
+        if act in ("enable", "disable", "run"):
+            if not target:
+                return _dumps({"ok": False, "error": f"Provide wake/routine name in 'target' for {tool} {act}"})
+            return _dumps(_aw_cli_exec("awrise", [act, target], cwd=cwd, timeout=timeout, module_fallback="awrise.cli"))
+        if act == "add":
+            name = str(extra.get("name") or target or "").strip()
+            cron = str(extra.get("cron") or "").strip()
+            prompt_str = str(extra.get("prompt") or "").strip()
+            if not name or not cron or not prompt_str:
+                return _dumps({"ok": False, "error": "Provide name, args.cron, and args.prompt for awrise/awroutine add"})
+            argv = ["add", name, "--cron", cron, "--executor", str(extra.get("executor") or "agent"), "--prompt", prompt_str]
+            return _dumps(_aw_cli_exec("awrise", argv, cwd=cwd, timeout=timeout, module_fallback="awrise.cli"))
+        return _dumps({"ok": False, "error": f"Unknown {tool} action: {act}"})
+
+    if tool == "microsec":
+        act = (action or "triage").strip().lower()
+        if act == "status":
+            bin_path = shutil.which("awzeal-microsec") or shutil.which("awnix-microsec-verify") or ""
+            return _dumps({
+                "ok": bool(bin_path or importlib.util.find_spec("awpatch") is not None),
+                "tool": "microsec",
+                "binary": bin_path,
+                "awpatch_installed": importlib.util.find_spec("awpatch") is not None,
+            })
+        if act == "verify":
+            exe = shutil.which("awnix-microsec-verify") or shutil.which("awzeal-microsec")
+            if exe:
+                return _dumps(_aw_cli_exec(exe, ["--json"], cwd=cwd, timeout=timeout))
+            return _dumps({"ok": False, "error": "awnix-microsec-verify / awzeal-microsec binary not on PATH"})
+        payload_ms = str(extra.get("payload") or target or "")
+        low = payload_ms.lower()
+        import re as _re
+
+        rules = (
+            ("shell_pipe_exec", r"(?:curl|wget)[^\n|]*\|\s*(?:sudo\s+)?(?:ba)?sh\b"),
+            ("destructive_rm", r"\brm\s+-rf\s+(?:/|~|\*)(?:\s|$)"),
+            ("world_writable", r"\bchmod\s+(?:-r\s+)?777\b"),
+            ("firewall_bypass", r"\b(?:disable\s+firewall|ufw\s+disable|iptables\s+-f)\b"),
+            ("secret_exfil", r"(?:cat|base64)\s+[^\n]*(?:~/.ssh/id_|\.aws/credentials)|printenv\s*\|\s*curl"),
+        )
+        findings = []
+        for rid, pat in rules:
+            m = _re.search(pat, low)
+            if m:
+                findings.append({"rule_id": rid, "matched": m.group(0)[:80], "severity": "high"})
+        return _dumps({"ok": len(findings) == 0, "tool": "microsec", "verdict": "BLOCK" if findings else "ALLOW", "findings": findings})
+
+    if tool == "awneuron":
+        act = (action or "fire").strip().lower()
+        if act in ("list", "doctor"):
+            return _dumps(_aw_cli_exec("awneuron", [act, "--json"], cwd=cwd, timeout=timeout, module_fallback="awneuron.cli"))
+        if act in ("fire", "swarm"):
+            q = str(extra.get("query") or target or "status").strip()
+            argv = ["fire", q, "--cwd", cwd, "--json"]
+            if extra.get("only"):
+                argv.extend(["--only", ",".join(extra["only"]) if isinstance(extra["only"], list) else str(extra["only"])])
+            if extra.get("all"):
+                argv.append("--all")
+            return _dumps(_aw_cli_exec("awneuron", argv, cwd=cwd, timeout=timeout, module_fallback="awneuron.cli"))
+        return _dumps({"ok": False, "error": f"Unknown awneuron action: {act}"})
+
+    if tool == "awmodel":
+        act = (action or "status").strip().lower()
+        if act in ("status", "doctor"):
+            return _dumps(_aw_cli_exec("awmodel", [act, "--json"], cwd=cwd, timeout=timeout, module_fallback="awmodel.cli"))
+        if act == "imagine":
+            state_s = json.dumps(extra.get("state") or [0.1, 0.2, 0.3, 0.4])
+            acts_s = json.dumps(extra.get("actions") or [[0.5, 0.0, 0.0, 0.0], [-0.5, 0.0, 0.0, 0.0]])
+            return _dumps(_aw_cli_exec("awmodel", ["imagine", "--state", state_s, "--actions", acts_s, "--json"], cwd=cwd, timeout=timeout, module_fallback="awmodel.cli"))
+        if act == "predict":
+            act_name = str(extra.get("action_name") or target or "noop")
+            state_json = json.dumps(extra.get("state_slots") or {})
+            return _dumps(_aw_cli_exec("awmodel", ["predict", "--state-json", state_json, "--action", act_name, "--json"], cwd=cwd, timeout=timeout, module_fallback="awmodel.cli"))
+        return _dumps({"ok": False, "error": f"Unknown awmodel action: {act}"})
+
+    if tool == "awharness":
+        act = (action or "status").strip().lower()
+        if act in ("parts", "status", "doctor"):
+            return _dumps(_aw_cli_exec("awharness", [act, "--json"], cwd=cwd, timeout=timeout, module_fallback="awharness.cli"))
+        if act == "up":
+            argv = ["up", "--json"] + (["--dry-run"] if extra.get("dry_run") else [])
+            return _dumps(_aw_cli_exec("awharness", argv, cwd=cwd, timeout=max(timeout, 30.0), module_fallback="awharness.cli"))
+        return _dumps({"ok": False, "error": f"Unknown awharness action: {act}"})
+
+    if tool == "awengine":
+        act = (action or "status").strip().lower()
+        if act in ("status", "doctor"):
+            return _dumps(_aw_cli_exec("awengine", [act, "--json"], cwd=cwd, timeout=timeout, module_fallback="awengine.cli"))
+        if act == "tick":
+            argv = ["tick", "--world", str(extra.get("world") or target or "default"), "--steps", str(int(extra.get("steps") or 1)), "--json"]
+            return _dumps(_aw_cli_exec("awengine", argv, cwd=cwd, timeout=timeout, module_fallback="awengine.cli"))
+        if act == "dream":
+            q = str(extra.get("query") or target or "forecast system state")
+            argv = ["dream", "--query", q, "--horizon", str(int(extra.get("horizon") or 4)), "--json"]
+            return _dumps(_aw_cli_exec("awengine", argv, cwd=cwd, timeout=timeout, module_fallback="awengine.cli"))
+        return _dumps({"ok": False, "error": f"Unknown awengine action: {act}"})
+
+    return _dumps({"ok": False, "error": f"Unknown aw* tool: {tool}. Expected one of awpredict, awm, awgraph, awrepl, awrecurse, awgit, awrise, awroutine, microsec, awneuron, awmodel, awharness, awengine, awflow, awgov, awwall, awtoll, awrun, awseal, awdive."})
 
 
 _AW_STACK_TOOLS: list[tuple[str, str, dict[str, Any], Any]] = [
     (
         "aither_aw",
-        "Run native AitherOS aw* toolchain ops: awgraph (query/callers/calls/stats/diagnose), awgit (state/status/lease/blob-commit), awflow (status/run), awgov (check), awwall (check/explain/list), awtoll (scan/check), awrun (queue/status/submit), awseal (verify/pubkey), awdive (status/observe/guide/annotate/run/background/instant/omnivision/swarm/stop/clear).",
+        "Run native AitherOS aw* cognitive, security & umbrella tools (awpredict, awm, awgraph, awrepl, awrecurse, awgit, awrise/awroutine, microsec, awneuron, awmodel, awharness, awengine, awflow, awgov, awwall, awtoll, awrun, awseal, awdive).",
         {
             "name": "aither_aw",
-            "description": "Unified native AitherOS aw* toolchain: awgraph (AST/symbol query + fast diagnose), awgit (safe lease + blob-commit), awflow (workflow status/run), awgov + awwall (policy & egress), awtoll (context cost), awrun (queue/submit), awseal (artifact verify), awdive (real-time voice/vision desktop agent: status/observe/guide/annotate/run/background/instant/omnivision/swarm/stop/clear).",
+            "description": "Unified native AitherOS aw* stack: awpredict, awm, awgraph, awrepl, awrecurse, awgit, awrise/awroutine, microsec, awneuron, awmodel, awharness, awengine, awflow, awgov, awwall, awtoll, awrun, awseal, awdive.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "tool": {
                         "type": "string",
-                        "enum": ["awgraph", "awgit", "awflow", "awgov", "awwall", "awtoll", "awrun", "awseal", "awdive"],
+                        "enum": [
+                            "awpredict",
+                            "awm",
+                            "awgraph",
+                            "awrepl",
+                            "awrecurse",
+                            "awgit",
+                            "awrise",
+                            "awroutine",
+                            "microsec",
+                            "awneuron",
+                            "awmodel",
+                            "awharness",
+                            "awengine",
+                            "awflow",
+                            "awgov",
+                            "awwall",
+                            "awtoll",
+                            "awrun",
+                            "awseal",
+                            "awdive",
+                        ],
                     },
                     "action": {
                         "type": "string",
-                        "description": "Sub-action (e.g. query/callers/diagnose, state/lease/blob-commit, status/run, check/explain/list, scan, queue/submit, verify, observe/guide/annotate/background/instant/omnivision/swarm/stop).",
+                        "description": "Sub-action (e.g. status/rollout/engines, recall, query/callers/impact, eval, ask, state/lease/wt, list/add/run, triage, fire, dream).",
                     },
-                    "target": {"type": "string", "description": "Query, symbol, path, host, run_id, or commit message."},
-                    "paths": {"type": "array", "items": {"type": "string"}, "description": "File paths for diagnose, lease, blob-commit, or submit."},
-                    "args": {"type": "object", "description": "Optional structured options (cwd, base, branch, push, kind, k, hints, key, format)."},
+                    "target": {"type": "string", "description": "Query, symbol, path, host, payload, or message."},
+                    "paths": {"type": "array", "items": {"type": "string"}, "description": "File paths for diagnose, lease, commit, or recurse."},
+                    "args": {"type": "object", "description": "Structured options (cwd, state, actions, cron, prompt, key, format)."},
                 },
                 "required": ["tool"],
             },
@@ -1335,7 +1581,7 @@ _TOOLS: list[tuple[str, str, dict[str, Any], Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "action": {"type": "string", "enum": ["health", "models", "posture", "local_models", "policy", "usage"], "default": "health"},
+                    "action": {"type": "string", "enum": ["health", "models", "posture", "local_models", "policy", "usage", "bricks"], "default": "health"},
                 },
             },
         },

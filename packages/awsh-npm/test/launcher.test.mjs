@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import {
   WHEEL_FALLBACK_URL,
   findRealAitherBinary,
+  main,
   resolveLatestWheelUrl,
 } from '../bin/awsh.mjs';
 
@@ -32,9 +33,9 @@ test('resolveLatestWheelUrl picks awsh_tui wheel from GitHub release API', async
           assets: [
             { name: 'SHA256SUMS', browser_download_url: 'https://example.com/SHA256SUMS' },
             {
-              name: 'awsh_tui-4.5.1-py3-none-any.whl',
+              name: 'awsh_tui-4.6.0-py3-none-any.whl',
               browser_download_url:
-                'https://github.com/Aitherium/awsh/releases/download/v4.5.1/awsh_tui-4.5.1-py3-none-any.whl',
+                'https://github.com/Aitherium/awsh/releases/download/v4.6.0/awsh_tui-4.6.0-py3-none-any.whl',
             },
           ],
         };
@@ -43,7 +44,7 @@ test('resolveLatestWheelUrl picks awsh_tui wheel from GitHub release API', async
   });
   assert.equal(
     url,
-    'https://github.com/Aitherium/awsh/releases/download/v4.5.1/awsh_tui-4.5.1-py3-none-any.whl',
+    'https://github.com/Aitherium/awsh/releases/download/v4.6.0/awsh_tui-4.6.0-py3-none-any.whl',
   );
 });
 
@@ -79,6 +80,42 @@ test('findRealAitherBinary skips self symlink and resolves native binary', () =>
     });
     assert.equal(found, realBin);
   } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('WHEEL_FALLBACK_URL matches package.json version 4.6.0 and forwards unified subcommands', async () => {
+  const pkg = JSON.parse(readFileSync(join(PKG_DIR, 'package.json'), 'utf8'));
+  assert.equal(pkg.version, '4.6.0');
+  assert.equal(WHEEL_FALLBACK_URL.includes(`/v${pkg.version}/awsh_tui-${pkg.version}-`), true);
+
+  if (process.platform === 'win32') return;
+
+  const root = mkdtempSync(join(tmpdir(), 'awsh-npm-forward-'));
+  const prevBinDir = process.env.AITHER_BIN_DIR;
+  try {
+    const binDir = join(root, 'bin');
+    mkdirSync(binDir, { recursive: true });
+    const outFile = join(root, 'args.json');
+    const fakeBin = join(binDir, 'aither');
+    writeFileSync(
+      fakeBin,
+      `#!/usr/bin/env node\nimport { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(outFile)}, JSON.stringify(process.argv.slice(2)));\n`,
+    );
+    chmodSync(fakeBin, 0o755);
+    process.env.AITHER_BIN_DIR = binDir;
+
+    for (const subcmd of ['guard', 'shield', 'router', 'fusion', 'solve', 'bricks']) {
+      const code = await main([subcmd, '--json']);
+      assert.equal(code, 0);
+      assert.deepEqual(JSON.parse(readFileSync(outFile, 'utf8')), [subcmd, '--json']);
+    }
+  } finally {
+    if (prevBinDir === undefined) {
+      delete process.env.AITHER_BIN_DIR;
+    } else {
+      process.env.AITHER_BIN_DIR = prevBinDir;
+    }
     rmSync(root, { recursive: true, force: true });
   }
 });

@@ -13,6 +13,7 @@ with live Aitherium platform integration:
 from __future__ import annotations
 
 import concurrent.futures
+import http.client
 import ipaddress
 import json
 import os
@@ -250,17 +251,58 @@ def check_adk_harness_health(url: str = "http://127.0.0.1:8362/health", timeout:
         return False
 
 
-def fetch_live_models(
+_TLS_MISMATCH_MARKERS: tuple[str, ...] = (
+    "record layer failure",
+    "wrong version number",
+    "packet length too long",
+    "http request",
+    "bad status line",
+    "remote end closed connection",
+    "eof occurred in violation of protocol",
+    "handshake failure",
+    "tlsv1",
+    "ssl:",
+)
+
+
+def _is_tls_scheme_mismatch(exc: BaseException) -> bool:
+    """True when an HTTP/HTTPS request hit the opposite scheme (e.g. HTTPS to HTTP standby)."""
+    seen: set[int] = set()
+    cur: BaseException | None = exc
+    while cur is not None and id(cur) not in seen:
+        seen.add(id(cur))
+        if isinstance(cur, (ssl.SSLError, http.client.BadStatusLine, http.client.RemoteDisconnected)):
+            return True
+        msg = str(cur).lower()
+        if any(marker in msg for marker in _TLS_MISMATCH_MARKERS):
+            return True
+        reason = getattr(cur, "reason", None)
+        if isinstance(reason, BaseException):
+            cur = reason
+            continue
+        cur = cur.__cause__ or cur.__context__
+    return False
+
+
+def _alternate_router_8150_url(base_url: str) -> str | None:
+    """Swap ``https`` <-> ``http`` for internal :8150 Aither Router endpoints."""
+    try:
+        parsed = urllib.parse.urlparse(base_url.strip())
+    except ValueError:
+        return None
+    if parsed.port != 8150 or parsed.scheme.lower() not in ("http", "https"):
+        return None
+    if not _is_internal_tls_host(parsed.hostname):
+        return None
+    alt_scheme = "http" if parsed.scheme.lower() == "https" else "https"
+    return urllib.parse.urlunparse(parsed._replace(scheme=alt_scheme))
+
+
+def _fetch_live_models_once(
     base_url: str,
     token: str = "",
     timeout: float = 5.0,
-) -> tuple[str, list[tuple[str, str]]]:
-    """Fetch live accessible ``(model_id, display_name)`` pairs from ``<base_url>/models``.
-
-    Returns ``(status, models)`` where status is ``"live"``, ``"auth_required"``,
-    ``"http_<code>"``, or ``"unreachable"``. Supports internal self-signed TLS
-    for loopback and AitherMesh (100.64.0.0/10) Aither Router endpoints.
-    """
+) -> tuple[str, list[tuple[str, str]], BaseException | None]:
     headers = {
         "User-Agent": "Mozilla/5.0",
         "Accept": "application/json",
@@ -276,7 +318,7 @@ def fetch_live_models(
         req = urllib.request.Request(f"{base_url.rstrip('/')}/models", headers=headers)
         with urllib.request.urlopen(req, timeout=timeout, context=ssl_ctx) as resp:
             if not (200 <= resp.status < 300):
-                return f"http_{resp.status}", []
+                return f"http_{resp.status}", [], None
             payload = json.loads(resp.read().decode("utf-8", errors="replace"))
             raw_items = payload.get("data") if isinstance(payload, dict) else []
             out: list[tuple[str, str]] = []
@@ -297,11 +339,46 @@ def fetch_live_models(
                         if am.get("available") is False or am.get("parked") or am.get("alias_of"):
                             continue
                     out.append((mid, label))
-            return "live", (out or fallback_all)
+            return "live", (out or fallback_all), None
     except urllib.error.HTTPError as exc:
-        return ("auth_required" if exc.code in (401, 403) else f"http_{exc.code}"), []
-    except Exception:
-        return "unreachable", []
+        return ("auth_required" if exc.code in (401, 403) else f"http_{exc.code}"), [], exc
+    except Exception as exc:
+        return "unreachable", [], exc
+
+
+def probe_live_models_with_fallback(
+    base_url: str,
+    token: str = "",
+    timeout: float = 5.0,
+) -> tuple[str, str, list[tuple[str, str]]]:
+    """Fetch ``/models`` and auto-negotiate ``https``/``http`` on internal :8150 standby mismatches.
+
+    Returns ``(effective_base_url, status, models)``.
+    """
+    status, models, exc = _fetch_live_models_once(base_url, token=token, timeout=timeout)
+    if status == "unreachable" and exc is not None and _is_tls_scheme_mismatch(exc):
+        alt_url = _alternate_router_8150_url(base_url)
+        if alt_url:
+            alt_status, alt_models, _ = _fetch_live_models_once(alt_url, token=token, timeout=timeout)
+            if alt_status != "unreachable":
+                return alt_url, alt_status, alt_models
+    return base_url, status, models
+
+
+def fetch_live_models(
+    base_url: str,
+    token: str = "",
+    timeout: float = 5.0,
+) -> tuple[str, list[tuple[str, str]]]:
+    """Fetch live accessible ``(model_id, display_name)`` pairs from ``<base_url>/models``.
+
+    Returns ``(status, models)`` where status is ``"live"``, ``"auth_required"``,
+    ``"http_<code>"``, or ``"unreachable"``. Supports internal self-signed TLS
+    for loopback and AitherMesh (100.64.0.0/10) Aither Router endpoints, as well
+    as plain-HTTP :8150 standby fallback.
+    """
+    _eff_url, status, models = probe_live_models_with_fallback(base_url, token=token, timeout=timeout)
+    return status, models
 
 
 def probe_endpoints(
@@ -314,13 +391,13 @@ def probe_endpoints(
         return []
     if len(candidates) == 1:
         base_url, label = candidates[0]
-        status, models = fetch_live_models(base_url, token=token, timeout=timeout)
-        return [{"url": base_url, "label": label, "status": status, "models": models}]
+        eff_url, status, models = probe_live_models_with_fallback(base_url, token=token, timeout=timeout)
+        return [{"url": eff_url, "label": label, "status": status, "models": models}]
 
     def _one(entry: tuple[str, str]) -> dict[str, Any]:
         base_url, label = entry
-        status, models = fetch_live_models(base_url, token=token, timeout=timeout)
-        return {"url": base_url, "label": label, "status": status, "models": models}
+        eff_url, status, models = probe_live_models_with_fallback(base_url, token=token, timeout=timeout)
+        return {"url": eff_url, "label": label, "status": status, "models": models}
 
     max_workers = min(len(candidates), 6)
     with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
@@ -442,7 +519,7 @@ def _pick_detected_local_or_mesh(auth_token: str) -> tuple[str, str, str, int | 
 
     print_warning("No running local AI server was found (checked Ollama, LM Studio, llama-server, awzeal-d, Aither Router).")
     base_url = (prompt("Server OpenAI-compatible URL", "http://127.0.0.1:11434/v1") or "http://127.0.0.1:11434/v1").strip()
-    _, models = fetch_live_models(base_url, token=auth_token, timeout=3.0)
+    base_url, _, models = probe_live_models_with_fallback(base_url, token=auth_token, timeout=3.0)
     model_id = _choose_model_from_live_list(models, AUTO_CONNECT_DEFAULT_MODEL)
     return "custom", base_url, model_id, None
 

@@ -13,7 +13,6 @@ import ipaddress
 import json
 import os
 import shutil
-import ssl
 import subprocess
 import sys
 import time
@@ -22,7 +21,17 @@ import urllib.parse
 import urllib.request
 from typing import Any
 
-from .future_tree import render_future_pruning_tree
+from opencopilot.bricks import (
+    BRICK_ALIASES,
+    COGNITIVE_BRICKS,
+    attest_latest_receipt,
+    format_receipt_attestation,
+    microsec_triage,
+    probe_bricks,
+    render_future_pruning_tree,
+    verify_futures,
+)
+from opencopilot.client import _ssl_context_for_url, probe_router_8150
 
 _MESH_NET = ipaddress.ip_network("100.64.0.0/10")
 _USER_AGENT = "AitherOS-awsh/1.0"
@@ -163,6 +172,13 @@ def _resolve_awzeal_url() -> str:
     return cfg_gw or "https://gateway.aitherium.com"
 
 
+def _probe_router_host_8150(host: str, port: int = 8150, timeout: float = 0.6) -> str | None:
+    res = probe_router_8150(host, port, timeout=timeout)
+    if res.get("ok") and res.get("base_url"):
+        return str(res["base_url"]).rstrip("/").removesuffix("/v1")
+    return None
+
+
 def _resolve_router_url() -> str:
     env_u = os.environ.get("AITHER_ROUTER_URL", "").strip()
     if env_u:
@@ -172,26 +188,44 @@ def _resolve_router_url() -> str:
     if cached and (now - cached[0]) < _PROBE_TTL_S:
         return cached[1]
     cfg = _read_tui_plugin_cfg()
-    cands: list[str] = ["https://127.0.0.1:8150"]
+
+    local_root = _probe_router_host_8150("127.0.0.1", 8150, timeout=0.6)
+    if local_root:
+        _PROBE_CACHE["router"] = (now, local_root)
+        return local_root
+
     cfg_router = str(cfg.get("router_url") or "").strip().rstrip("/")
-    if cfg_router and cfg_router not in cands:
-        cands.append(cfg_router)
+    if cfg_router:
+        parsed_cfg = urllib.parse.urlparse(cfg_router)
+        if parsed_cfg.port == 8150 and parsed_cfg.hostname:
+            cfg_root = _probe_router_host_8150(parsed_cfg.hostname, 8150, timeout=0.6)
+            if cfg_root:
+                _PROBE_CACHE["router"] = (now, cfg_root)
+                return cfg_root
+        elif _probe_ok(f"{cfg_router}/health", timeout=0.8):
+            _PROBE_CACHE["router"] = (now, cfg_router)
+            return cfg_router
+
     mesh_host = os.environ.get("AITHER_MESH_ROUTER_HOST", "").strip()
     if mesh_host:
-        u = f"https://{mesh_host}:8150"
-        if u not in cands:
-            cands.append(u)
+        mesh_root = _probe_router_host_8150(mesh_host, 8150, timeout=0.6)
+        if mesh_root:
+            _PROBE_CACHE["router"] = (now, mesh_root)
+            return mesh_root
+
     for _nid, host in _fleet_peer_hosts():
-        u = f"https://{host}:8150"
-        if u not in cands:
-            cands.append(u)
+        peer_root = _probe_router_host_8150(host, 8150, timeout=0.6)
+        if peer_root:
+            _PROBE_CACHE["router"] = (now, peer_root)
+            return peer_root
+
     cfg_gw = str(cfg.get("gateway_url") or "").strip().rstrip("/")
+    cands: list[str] = []
     for cloud_fb in (cfg_gw, "https://gateway.aitherium.com", "https://fusion.a30.services"):
         if cloud_fb and cloud_fb not in cands:
             cands.append(cloud_fb)
     for cand in cands:
-        timeout = 2.0 if cand.startswith("https://") and "127.0.0.1" not in cand and not _is_mesh_host(cand) else 0.6
-        if _probe_ok(f"{cand}/health", timeout=timeout):
+        if _probe_ok(f"{cand}/health", timeout=2.0):
             _PROBE_CACHE["router"] = (now, cand)
             return cand
     return cfg_gw or "https://gateway.aitherium.com"
@@ -257,25 +291,7 @@ _AWSH_URL = _resolve_awsh_url
 _GATEWAY_URL = _resolve_gateway_url
 
 
-def _ssl_context(url: str) -> ssl.SSLContext | None:
-    parsed = urllib.parse.urlparse(url)
-    if parsed.scheme != "https":
-        return None
-    host = (parsed.hostname or "").strip().lower().strip("[]")
-    if host in ("127.0.0.1", "localhost", "::1"):
-        ctx = ssl.create_default_context()
-        ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE
-        return ctx
-    try:
-        if ipaddress.ip_address(host) in _MESH_NET:
-            ctx = ssl.create_default_context()
-            ctx.check_hostname = False
-            ctx.verify_mode = ssl.CERT_NONE
-            return ctx
-    except ValueError:
-        pass
-    return ssl.create_default_context()
+_ssl_context = _ssl_context_for_url
 
 
 def _http_json(
@@ -397,45 +413,8 @@ def _awsh_bearer() -> str:
 
 
 def _probe_local_cognitive_bricks() -> dict[str, Any]:
-    """Probe all 12 cognitive/MicroSec bricks + AWWM v2 fast plane locally."""
-    specs = (
-        ("awpredict", "awpredict", ("awpredict",)),
-        ("awm", "awm", ("awm",)),
-        ("awgraph", "awgraph", ("awgraph",)),
-        ("awrepl", "awrepl", ("awrepl",)),
-        ("awrecurse", "awrecurse", ("awrecurse",)),
-        ("awgit", "awgit", ("awgit",)),
-        ("awrise", "awrise", ("awrise",)),
-        ("microsec", "awpatch", ("awzeal-microsec", "awnix-microsec-verify", "awpatch")),
-        ("awneuron", "awneuron", ("awneuron",)),
-        ("awmodel", "awmodel", ("awmodel",)),
-        ("awharness", "awharness", ("awharness",)),
-        ("awengine", "awengine", ("awengine",)),
-    )
-    bricks: dict[str, dict[str, Any]] = {}
-    ready = 0
-    for bid, mod, clis in specs:
-        mod_ok = importlib.util.find_spec(mod) is not None
-        cli_path = ""
-        for exe in clis:
-            found = shutil.which(exe)
-            if found:
-                cli_path = found
-                break
-        is_ready = bool(mod_ok or cli_path)
-        if is_ready:
-            ready += 1
-        bricks[bid] = {"ready": is_ready, "importable": mod_ok, "cli": cli_path}
-    wm_url = (os.environ.get("AITHER_WM_FAST_URL") or "http://127.0.0.1:8129").strip().rstrip("/")
-    wm_health = _http_json("GET", f"{wm_url}/health", timeout=1.2)
-    return {
-        "ok": ready > 0,
-        "ready_count": ready,
-        "total_count": len(specs),
-        "aliases": {"awroutine": "awrise"},
-        "bricks": bricks,
-        "world_model_fast": {"url": wm_url, **wm_health},
-    }
+    """Probe all 15 cognitive/stack/MicroSec bricks + live planes via canonical ``opencopilot.bricks``."""
+    return probe_bricks(probe_planes=True)
 
 
 def _handle_router(args: dict[str, Any], **_kwargs: Any) -> str:
@@ -1097,6 +1076,25 @@ def _aw_verify_futures(
     if extra.get("use_cache") is False:
         argv.append("--no-cache")
     res = _aw_cli_exec("awmodel", argv, cwd=cwd, timeout=max(timeout, 30.0), module_fallback="awmodel.cli")
+    if not res.get("ok") and "not installed" in str(res.get("error") or ""):
+        dossier = verify_futures(
+            goal_str,
+            candidates,
+            cwd=cwd,
+            allow_shell_probes=extra.get("allow_shell_probes") is not False,
+            enable_neurons=extra.get("enable_neurons") is not False,
+            enable_fuzz=bool(extra.get("enable_fuzz")),
+            use_cache=extra.get("use_cache") is not False,
+            timeout=max(timeout, 30.0),
+        )
+        out: dict[str, Any] = {
+            "ok": bool(dossier.get("ok", True)),
+            "tool": "awmodel",
+            "fallback": "opencopilot_verify_futures",
+            "data": dossier,
+            "pruning_tree": render_future_pruning_tree(dossier),
+        }
+        return out
     if isinstance(res.get("data"), dict):
         res["pruning_tree"] = render_future_pruning_tree(res["data"])
     return res
@@ -1125,7 +1123,7 @@ def _aw_mcts_verify(
         payload["use_cache"] = False
 
     ops_base = str(extra.get("ops_url") or os.environ.get("AITHER_AWSH_URL") or "http://127.0.0.1:8362").strip().rstrip("/")
-    router_base = str(extra.get("router_url") or os.environ.get("AITHER_ROUTER_URL") or "https://127.0.0.1:8150").strip().rstrip("/")
+    router_base = str(extra.get("router_url") or os.environ.get("AITHER_ROUTER_URL") or _ROUTER_URL()).strip().rstrip("/")
     endpoints = (
         f"{ops_base}/ops/futures/mcts-verify",
         f"{router_base}/v1/fusion/futures/mcts-verify",
@@ -1148,57 +1146,7 @@ def _aw_mcts_verify(
     return fb
 
 
-def _format_awmodel_attestation(receipt: dict[str, Any]) -> dict[str, Any]:
-    """Format a signed ``awmodel`` verification receipt into canonical git trailers + summary."""
-    tf = receipt.get("tested_future") if isinstance(receipt.get("tested_future"), dict) else {}
-    key_full = str(
-        receipt.get("key")
-        or receipt.get("receipt_key")
-        or receipt.get("id")
-        or receipt.get("future_id")
-        or "unknown"
-    ).strip()
-    receipt_id = key_full[:16]
-    sig_full = str(receipt.get("signature") or receipt.get("receipt_signature") or "").strip()
-    sig_prefix = sig_full[:16] if sig_full else "unsigned"
-    future_id = str(receipt.get("future_id") or tf.get("id") or receipt.get("id") or "unknown").strip()
-    verdict = str(receipt.get("verdict") or tf.get("verdict") or "UNKNOWN").strip()
-    raw_post = receipt.get("posterior_prob") if receipt.get("posterior_prob") is not None else tf.get("posterior_prob", 0.0)
-    try:
-        posterior = float(raw_post or 0.0)
-    except (TypeError, ValueError):
-        posterior = 0.0
-    goal = str(receipt.get("goal") or tf.get("title") or "").strip()
-    signer = str(receipt.get("signer") or "hmac-sha256").strip()
-    sig_valid = receipt.get("signature_valid")
-
-    trailer = f"X-Aither-Verified-Receipt: {receipt_id}:{sig_prefix}"
-    winner_trailer = f"X-Aither-Future-Winner: {future_id} (posterior={posterior * 100.0:.1f}%, verdict={verdict})"
-    summary_parts = [
-        f"Verified receipt {receipt_id} [{verdict}]",
-        f"future={future_id} posterior={posterior * 100.0:.1f}%",
-        f"signer={signer}",
-    ]
-    if goal:
-        summary_parts.append(f"goal={goal[:100]}")
-    summary = " | ".join(summary_parts) + f"\n{trailer}\n{winner_trailer}"
-    return {
-        "ok": True,
-        "tool": "awmodel",
-        "action": "attest",
-        "receipt_id": receipt_id,
-        "signature_prefix": sig_prefix,
-        "signature_valid": sig_valid,
-        "future_id": future_id,
-        "verdict": verdict,
-        "posterior_prob": round(posterior, 4),
-        "goal": goal,
-        "signer": signer,
-        "trailer": trailer,
-        "trailers": [trailer, winner_trailer],
-        "summary": summary,
-        "receipt": receipt,
-    }
+_format_awmodel_attestation = format_receipt_attestation
 
 
 def _handle_aw(args: dict[str, Any], **_kwargs: Any) -> str:
@@ -1585,22 +1533,7 @@ def _handle_aw(args: dict[str, Any], **_kwargs: Any) -> str:
                 return _dumps(_aw_cli_exec(exe, ["--json"], cwd=cwd, timeout=timeout))
             return _dumps({"ok": False, "error": "awnix-microsec-verify / awzeal-microsec binary not on PATH"})
         payload_ms = str(extra.get("payload") or target or "")
-        low = payload_ms.lower()
-        import re as _re
-
-        rules = (
-            ("shell_pipe_exec", r"(?:curl|wget)[^\n|]*\|\s*(?:sudo\s+)?(?:ba)?sh\b"),
-            ("destructive_rm", r"\brm\s+-rf\s+(?:/|~|\*)(?:\s|$)"),
-            ("world_writable", r"\bchmod\s+(?:-r\s+)?777\b"),
-            ("firewall_bypass", r"\b(?:disable\s+firewall|ufw\s+disable|iptables\s+-f)\b"),
-            ("secret_exfil", r"(?:cat|base64)\s+[^\n]*(?:~/.ssh/id_|\.aws/credentials)|printenv\s*\|\s*curl"),
-        )
-        findings = []
-        for rid, pat in rules:
-            m = _re.search(pat, low)
-            if m:
-                findings.append({"rule_id": rid, "matched": m.group(0)[:80], "severity": "high"})
-        return _dumps({"ok": len(findings) == 0, "tool": "microsec", "verdict": "BLOCK" if findings else "ALLOW", "findings": findings})
+        return _dumps(microsec_triage(payload_ms, upper_verdict=True))
 
     if tool == "awneuron":
         act = (action or "fire").strip().lower()
@@ -1720,6 +1653,8 @@ def _handle_aw(args: dict[str, Any], **_kwargs: Any) -> str:
                 module_fallback="awmodel.cli",
             )
             if not rec_res.get("ok"):
+                if "not installed" in str(rec_res.get("error") or ""):
+                    return _dumps(attest_latest_receipt())
                 return _dumps(
                     {
                         "ok": False,
@@ -2014,4 +1949,9 @@ def register(ctx: Any) -> None:
         )
 
 
-__all__ = ["register"]
+__all__ = [
+    "BRICK_ALIASES",
+    "COGNITIVE_BRICKS",
+    "register",
+    "render_future_pruning_tree",
+]

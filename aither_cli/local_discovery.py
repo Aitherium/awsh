@@ -13,6 +13,7 @@ TLS/context-length lookup, and local-first zero-touch connect.
 from __future__ import annotations
 
 import concurrent.futures
+import http.client
 import json
 import logging
 import os
@@ -27,10 +28,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, Optional
 
-from aither_cli.aither_connect import _ssl_context_for_url
+from aither_cli.aither_connect import _is_tls_scheme_mismatch, _ssl_context_for_url
 
 logger = logging.getLogger(__name__)
-_PROBE_ERRORS = (OSError, ValueError, urllib.error.URLError, json.JSONDecodeError)
+_PROBE_ERRORS = (OSError, ValueError, urllib.error.URLError, http.client.HTTPException, json.JSONDecodeError)
 
 _USER_AGENT = "AitherOS-awsh/1.0"
 _CACHE_TTL_S = 15.0
@@ -362,8 +363,27 @@ def _probe_candidate(cand: _ProbeCandidate) -> Optional[DiscoveredEndpoint]:
         try:
             payload = _http_get_json(f"{cand.base_url}/models", timeout=http_timeout)
             models, owners = _parse_openai_models(payload)
-        except _PROBE_ERRORS:
-            return None
+        except _PROBE_ERRORS as exc:
+            if cand.port == 8150 and _is_tls_scheme_mismatch(exc):
+                alt_scheme = "http" if cand.scheme == "https" else "https"
+                alt_cand = _ProbeCandidate(
+                    provider_key=cand.provider_key,
+                    label=cand.label,
+                    scheme=alt_scheme,
+                    host=cand.host,
+                    port=cand.port,
+                    kind=cand.kind,
+                    ssl_verify=(alt_scheme == "http"),
+                    scope=cand.scope,
+                )
+                try:
+                    payload = _http_get_json(f"{alt_cand.base_url}/models", timeout=http_timeout)
+                    models, owners = _parse_openai_models(payload)
+                    cand = alt_cand
+                except _PROBE_ERRORS:
+                    return None
+            else:
+                return None
     if not models:
         return None
     label = cand.label
@@ -434,9 +454,7 @@ def discover_live_local_endpoints(
 
 def _candidate_for_slug(raw_slug: str) -> Optional[_ProbeCandidate]:
     """Deterministic lookup for ``custom:local-*`` / ``custom:mesh-*`` without scanning offline peers."""
-    key = str(raw_slug or "").strip().lower()
-    if key.startswith("custom:"):
-        key = key[len("custom:"):]
+    key = str(raw_slug or "").strip().lower().removeprefix("custom:")
     if not key.startswith(("local-", "mesh-")):
         return None
     for cand in _build_candidates(include_mesh=key.startswith("mesh-")):
@@ -455,7 +473,7 @@ def resolve_discovered_endpoint(name_or_slug: str) -> Optional[DiscoveredEndpoin
     raw = str(name_or_slug or "").strip().lower()
     if not raw:
         return None
-    bare = raw[len("custom:"):] if raw.startswith("custom:") else raw
+    bare = raw.removeprefix("custom:")
     if not bare.startswith(("local-", "mesh-")):
         return None
     with _CACHE_LOCK:
@@ -511,6 +529,23 @@ def find_discovered_endpoint_by_url(base_url: str, *, cached_only: bool = False)
                 context_length=None,
                 scope=cand.scope,
             )
+    parsed = urllib.parse.urlparse(target)
+    if parsed.port == 8150 and parsed.scheme in ("http", "https"):
+        alt_scheme = "https" if parsed.scheme == "http" else "http"
+        alt_target = urllib.parse.urlunparse(parsed._replace(scheme=alt_scheme))
+        for cand in _build_candidates(include_mesh=True):
+            if _norm_url(cand.base_url) == alt_target:
+                return DiscoveredEndpoint(
+                    slug=cand.slug,
+                    provider_key=cand.provider_key,
+                    name=cand.label,
+                    base_url=f"{parsed.scheme}://{cand.host}:{cand.port}/v1",
+                    models=(),
+                    port=cand.port,
+                    ssl_verify=(parsed.scheme == "http"),
+                    context_length=None,
+                    scope=cand.scope,
+                )
     return None
 
 

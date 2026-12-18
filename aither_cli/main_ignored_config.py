@@ -20,6 +20,11 @@ _RUNS_IGNORING_CONFIG: dict[str, dict[str, frozenset[Any]]] = {
     "config": {"config_command": frozenset({None, "show", "get", "path", "env-path", "check"})},
     "gateway": {"gateway_command": frozenset({"run", "status"})},
     "sessions": {"sessions_action": frozenset({None, "list", "browse", "export", "stats", "pinned"})},
+    "guard": {},
+    "shield": {},
+    "bricks": {"bricks_command": frozenset({None, "status", "probe", "install-plan", "install_plan", "triage", "verify", "attest", "receipts", "list", "outdated"})},
+    "router": {"router_command": frozenset({None, "health", "status", "models", "discover", "posture", "policy", "usage", "bricks", "backends", "resolve", "fit", "self-test"})},
+    "fusion": {"fusion_command": frozenset({None, "presets", "usage"})},
 }
 
 

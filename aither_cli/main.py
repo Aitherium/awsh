@@ -324,6 +324,12 @@ from aither_cli.subcommands.journey import build_journey_parser
 from aither_cli.subcommands.computer_use import build_computer_use_parser
 from aither_cli.subcommands.sessions import build_sessions_parser, cmd_sessions_lazy
 from aither_cli.subcommands.completion import build_completion_parser
+from aither_cli.subcommands.guard import build_guard_parser
+from aither_cli.subcommands.shield import build_shield_parser
+from aither_cli.subcommands.router import build_router_parser
+from aither_cli.subcommands.fusion import build_fusion_parser
+from aither_cli.subcommands.solve import build_solve_parser
+from aither_cli.subcommands.bricks import build_bricks_parser
 
 
 def _require_tty(command_name: str) -> None:
@@ -1644,6 +1650,12 @@ cmd_prompt_size = _forward_command("cmd_prompt_size", "aither_cli.prompt_size", 
 cmd_pairing = _forward_command("cmd_pairing", "aither_cli.pairing", "pairing_command")
 cmd_plugins = _forward_command("cmd_plugins", "aither_cli.plugins_cmd", "plugins_command")
 cmd_mcp = _forward_command("cmd_mcp", "aither_cli.mcp_config", "mcp_command", forward_return=True)
+cmd_guard = _forward_command("cmd_guard", "aither_cli.cognitive_cli", "cmd_guard", forward_return=True, doc="OpenCopilot repository & diff security scanner.")
+cmd_shield = _forward_command("cmd_shield", "aither_cli.cognitive_cli", "cmd_shield", forward_return=True, doc="OpenCopilot prompt-injection firewall & secret redactor.")
+cmd_router = _forward_command("cmd_router", "aither_cli.cognitive_cli", "cmd_router", forward_return=True, doc="Aither Router (:8150 / awrouter) CLI.")
+cmd_fusion = _forward_command("cmd_fusion", "aither_cli.cognitive_cli", "cmd_fusion", forward_return=True, doc="AitherOS Fusion presets, policy, usage & runs.")
+cmd_solve = _forward_command("cmd_solve", "aither_cli.cognitive_cli", "cmd_solve", forward_return=True, doc="Task solver via :8362 /solve or adk solve.")
+cmd_bricks = _forward_command("cmd_bricks", "aither_cli.cognitive_cli", "cmd_bricks", forward_return=True, doc="Unified cognitive stack & brick management.")
 
 
 def cmd_model(args):
@@ -1666,12 +1678,12 @@ def cmd_model(args):
 
 
 def _model_flow_aither_router(config, current_model=""):
-    """Quick flow #1: Auto-probe Aither Router (:8150 TLS), RTX 5090 (:8126), and DGX Spark (:8124)."""
+    """Quick flow #1: Auto-probe Aither Router (:8150 HTTP/TLS), RTX 5090 (:8126), and DGX Spark (:8124)."""
     from aither_cli.aither_connect import (
         AUTO_CONNECT_DEFAULT_MODEL,
         apply_aither_connection,
-        fetch_live_models,
         probe_aither_local_and_mesh,
+        probe_live_models_with_fallback,
         read_aither_auth_json,
     )
     from aither_cli.setup import (
@@ -1683,15 +1695,15 @@ def _model_flow_aither_router(config, current_model=""):
     )
 
     auth = read_aither_auth_json()
-    print_info("Probing Aither Router (:8150 TLS), local RTX 5090 (:8126), and enrolled AitherMesh GPUs...")
+    print_info("Probing Aither Router (:8150), local RTX 5090 (:8126), and enrolled AitherMesh GPUs...")
     probes = probe_aither_local_and_mesh(token=auth["token"], timeout=2.0)
     live = [p for p in probes if p["status"] == "live"]
     if not live:
         print_warning(
-            "No local or AitherMesh GPU endpoint responded (:8150 TLS, :8126 5090, enrolled AitherMesh GPUs)."
+            "No local or AitherMesh GPU endpoint responded (:8150, :8126 5090, enrolled AitherMesh GPUs)."
         )
         base_url = (prompt("Aither Router / GPU OpenAI base URL", "https://127.0.0.1:8150/v1") or "https://127.0.0.1:8150/v1").strip()
-        _, models = fetch_live_models(base_url, token=auth["token"], timeout=3.0)
+        base_url, _, models = probe_live_models_with_fallback(base_url, token=auth["token"], timeout=3.0)
     else:
         ep_labels = [f"{p['label']} — LIVE ({len(p['models'])} models)" for p in live]
         ep_pick = 0 if len(live) == 1 else prompt_choice("Select a live Aither Router / GPU node:", ep_labels, 0)
@@ -2403,6 +2415,7 @@ def _coalesce_session_name_args(argv: list) -> list:
         "sessions", "insights", "update", "uninstall", "profile", "dashboard", "serve", "webapp",
         "desktop", "gui", "claw", "plugins", "security", "acp", "webhook", "peer",
         "memory", "dump", "debug", "backup", "import", "completion", "logs", "usage",
+        "guard", "shield", "router", "fusion", "solve", "bricks",
     }
     _SESSION_FLAGS = {"-c", "--continue", "-r", "--resume"}
     if _SESSION_FLAGS.intersection(argv):  # the active memory provider registers ``hermes <name>``
@@ -2723,6 +2736,7 @@ _BUILTIN_SUBCOMMANDS = frozenset(
         "webhook", "whatsapp", "whatsapp-cloud", "worktree", "chat", "secrets", "security",
         "browser",
         "verify",
+        "guard", "shield", "router", "fusion", "solve", "bricks",
         # Plugin commands missing from top-level --help is an accepted trade-off.
         "help",
     }
@@ -3304,6 +3318,12 @@ def _build_cli_parser():
     build_doctor_parser(subparsers, cmd_doctor=cmd_doctor)
     build_verify_parser(subparsers, cmd_verify=cmd_verify)
     build_security_parser(subparsers, cmd_security=cmd_security)
+    build_guard_parser(subparsers, cmd_guard=cmd_guard)
+    build_shield_parser(subparsers, cmd_shield=cmd_shield)
+    build_router_parser(subparsers, cmd_router=cmd_router)
+    build_fusion_parser(subparsers, cmd_fusion=cmd_fusion)
+    build_solve_parser(subparsers, cmd_solve=cmd_solve)
+    build_bricks_parser(subparsers, cmd_bricks=cmd_bricks)
     build_approvals_parser(subparsers, cmd_approvals=cmd_approvals)
     build_dump_parser(subparsers, cmd_dump=cmd_dump)
     build_debug_parser(subparsers, cmd_debug=cmd_debug)

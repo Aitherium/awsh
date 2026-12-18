@@ -33,9 +33,9 @@ test('resolveLatestWheelUrl picks awsh_tui wheel from GitHub release API', async
           assets: [
             { name: 'SHA256SUMS', browser_download_url: 'https://example.com/SHA256SUMS' },
             {
-              name: 'awsh_tui-4.6.1-py3-none-any.whl',
+              name: 'awsh_tui-4.6.2-py3-none-any.whl',
               browser_download_url:
-                'https://github.com/Aitherium/awsh/releases/download/v4.6.1/awsh_tui-4.6.1-py3-none-any.whl',
+                'https://github.com/Aitherium/awsh/releases/download/v4.6.2/awsh_tui-4.6.2-py3-none-any.whl',
             },
           ],
         };
@@ -44,7 +44,7 @@ test('resolveLatestWheelUrl picks awsh_tui wheel from GitHub release API', async
   });
   assert.equal(
     url,
-    'https://github.com/Aitherium/awsh/releases/download/v4.6.1/awsh_tui-4.6.1-py3-none-any.whl',
+    'https://github.com/Aitherium/awsh/releases/download/v4.6.2/awsh_tui-4.6.2-py3-none-any.whl',
   );
 });
 
@@ -84,9 +84,9 @@ test('findRealAitherBinary skips self symlink and resolves native binary', () =>
   }
 });
 
-test('WHEEL_FALLBACK_URL matches package.json version 4.6.1 and forwards unified subcommands', async () => {
+test('WHEEL_FALLBACK_URL matches package.json version 4.6.2 and forwards unified subcommands', async () => {
   const pkg = JSON.parse(readFileSync(join(PKG_DIR, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '4.6.1');
+  assert.equal(pkg.version, '4.6.2');
   assert.equal(WHEEL_FALLBACK_URL.includes(`/v${pkg.version}/awsh_tui-${pkg.version}-`), true);
 
   if (process.platform === 'win32') return;

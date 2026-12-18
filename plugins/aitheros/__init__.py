@@ -974,12 +974,45 @@ def _handle_gateway(args: dict[str, Any], **_kwargs: Any) -> str:
     return _dumps({"ok": False, "error": f"Unknown gateway action: {action}"})
 
 
+_LIVE_AWZEAL_MODEL_CACHE: dict[str, tuple[float, str]] = {}
+
+
+def _resolve_live_awzeal_model(awzeal_base: str, headers: dict[str, str] | None) -> str:
+    """Query ``<awzeal_base>/v1/models`` (30s cache) instead of hardcoding an unavailable model."""
+    now = time.monotonic()
+    cached = _LIVE_AWZEAL_MODEL_CACHE.get(awzeal_base)
+    if cached and (now - cached[0]) < 30.0 and cached[1]:
+        return cached[1]
+    res = _http_json("GET", f"{awzeal_base}/v1/models", headers=headers, timeout=2.0)
+    data = res.get("data") if isinstance(res, dict) else None
+    if isinstance(data, list):
+        chosen = ""
+        for item in data:
+            if not isinstance(item, dict):
+                continue
+            mid = str(item.get("id") or "").strip()
+            if not mid or "embed" in mid.lower():
+                continue
+            am = item.get("aither")
+            if isinstance(am, dict) and (am.get("available") is False or am.get("parked")):
+                continue
+            if mid.lower() != "default":
+                chosen = mid
+                break
+            if not chosen:
+                chosen = mid
+        if chosen:
+            _LIVE_AWZEAL_MODEL_CACHE[awzeal_base] = (now, chosen)
+            return chosen
+    return (os.environ.get("AITHER_LLM_MODEL") or "default").strip() or "default"
+
+
 def _handle_ask(args: dict[str, Any], **_kwargs: Any) -> str:
     agent = str(args.get("agent") or "aither").strip().lower()
     prompt = str(args.get("prompt") or "").strip()
     if not prompt:
         return _dumps({"ok": False, "error": "Missing required 'prompt'"})
-    # Route through local $0 awzeal-d (:8126) with specialist persona framing
+    # Route through local $0 awzeal-d (:10000 / :8126) with specialist persona framing
     personas = {
         "aither": "You are Aither, Prime Spirit & Executive Orchestrator of AitherOS. Be sharp, direct, concise, and factual.",
         "demi": "You are Demiurge, Code Architect of AitherOS. Give exact code, paths, and verification commands.",
@@ -988,8 +1021,15 @@ def _handle_ask(args: dict[str, Any], **_kwargs: Any) -> str:
         "genesis": "You are GenesisAgent, Infrastructure Architect of AitherOS. Focus on services, containers, and live verification.",
     }
     sys_prompt = personas.get(agent, personas["aither"])
+    awzeal_base = _AWZEAL_URL()
+    ask_hdrs: dict[str, str] | None = None
+    if awzeal_base.startswith("https://") and not any(h in awzeal_base for h in ("127.0.0.1", "localhost")):
+        bt = _cloud_auth_bearer()
+        if bt:
+            ask_hdrs = {"Authorization": f"Bearer {bt}"}
+    req_model = str(args.get("model") or "").strip() or _resolve_live_awzeal_model(awzeal_base, ask_hdrs)
     payload = {
-        "model": str(args.get("model") or "aitherzeal-35b"),
+        "model": req_model,
         "messages": [
             {"role": "system", "content": sys_prompt},
             {"role": "user", "content": prompt},
@@ -999,12 +1039,6 @@ def _handle_ask(args: dict[str, Any], **_kwargs: Any) -> str:
         "priority": "interactive",
         "chat_template_kwargs": {"enable_thinking": False},
     }
-    awzeal_base = _AWZEAL_URL()
-    ask_hdrs: dict[str, str] | None = None
-    if awzeal_base.startswith("https://") and not any(h in awzeal_base for h in ("127.0.0.1", "localhost")):
-        bt = _cloud_auth_bearer()
-        if bt:
-            ask_hdrs = {"Authorization": f"Bearer {bt}"}
     res = _http_json("POST", f"{awzeal_base}/v1/chat/completions", payload=payload, headers=ask_hdrs, timeout=45.0)
     if isinstance(res, dict) and res.get("choices"):
         msg = (res["choices"][0].get("message") or {})

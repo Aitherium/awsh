@@ -26,7 +26,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 
 AITHERIUM_GATEWAY_URL = "https://gateway.aitherium.com/v1"
@@ -842,8 +842,300 @@ def _stop_stale_local_daemon() -> None:
             pass
 
 
-AUTO_CONNECT_DEFAULT_MODEL = "aitherzeal-35b"
+AUTO_CONNECT_DEFAULT_MODEL = AITHERBITS_MODEL_ID
 LEAN_DISABLED_TOOLSETS = ("skills", "rl", "browser", "vision", "tts", "image_generation", "cronjob", "honcho")
+_RECONCILE_CLOUD_PROVIDERS = (
+    "google-ai-ultra",
+    "anthropic",
+    "openai-codex",
+    "nous",
+    "deepseek",
+    "openrouter",
+    "google",
+    "openai-api",
+    "xai",
+)
+
+
+def _is_local_or_mesh_url(url: str) -> bool:
+    host = (urllib.parse.urlparse(str(url or "").strip()).hostname or "").strip().lower().strip("[]")
+    if host in {"127.0.0.1", "localhost", "::1"}:
+        return True
+    try:
+        return ipaddress.ip_address(host) in _AITHERMESH_NET
+    except ValueError:
+        return False
+
+
+def _is_auxiliary_npc_endpoint(ep) -> bool:
+    """True for small local game-NPC / sidecar servers (e.g. xybrid-local 350M-1B) that should
+    not outrank an already-authenticated primary coding/chat provider."""
+    name_low = str(getattr(ep, "name", "") or "").lower()
+    if "xybrid" in name_low:
+        return True
+    models = tuple(getattr(ep, "models", ()) or ())
+    if models and all(("npc" in m.lower() or "350m" in m.lower()) for m in models):
+        return True
+    return False
+
+
+def _evict_provider_models_cache_for_url(base_url: str) -> None:
+    """Remove stale cached model lists for *base_url* from provider_models_cache.json."""
+    target = str(base_url or "").strip().rstrip("/").lower()
+    if not target:
+        return
+    try:
+        from aither_cli.config import get_hermes_home
+        cache_path = Path(get_hermes_home()) / "provider_models_cache.json"
+    except Exception:
+        cache_path = Path.home() / ".aither" / "tui" / "provider_models_cache.json"
+    if not cache_path.is_file():
+        return
+    try:
+        data = json.loads(cache_path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return
+        prefix = f"custom:{target}"
+        drop_keys = [k for k in data if str(k).lower().startswith(prefix)]
+        if drop_keys:
+            for k in drop_keys:
+                data.pop(k, None)
+            cache_path.write_text(json.dumps(data), encoding="utf-8")
+    except (OSError, ValueError):
+        pass
+
+
+def _refresh_custom_provider_entry(config: dict, base_url: str, live_ids: list[str]) -> bool:
+    """Keep matching ``custom_providers`` entries aligned with live ``/v1/models``."""
+    target = str(base_url or "").strip().rstrip("/").lower()
+    cprovs = config.get("custom_providers")
+    if not target or not isinstance(cprovs, list) or not live_ids:
+        return False
+    live_lower = {m.lower() for m in live_ids}
+    primary = live_ids[0]
+    changed = False
+    for entry in cprovs:
+        if not isinstance(entry, dict):
+            continue
+        ebase = str(entry.get("base_url") or "").strip().rstrip("/").lower()
+        if ebase != target:
+            continue
+        cur_m = str(entry.get("model") or "").strip()
+        if cur_m and cur_m.lower() not in live_lower:
+            entry["model"] = primary
+            changed = True
+        models_val = entry.get("models")
+        if isinstance(models_val, dict):
+            stale_keys = [k for k in models_val if str(k).lower() not in live_lower]
+            if stale_keys or primary not in models_val:
+                entry["models"] = {mid: {} for mid in live_ids}
+                changed = True
+        elif isinstance(models_val, list):
+            if any(str(k).lower() not in live_lower for k in models_val) or primary not in models_val:
+                entry["models"] = list(live_ids)
+                changed = True
+    return changed
+
+
+def _pick_first_authenticated_provider() -> Optional[tuple[str, str]]:
+    """Return ``(provider, default_model)`` for the first already-authenticated non-local provider."""
+    try:
+        from aither_cli.runtime_provider import resolve_runtime_provider
+        from aither_cli.models import get_default_model_for_provider
+    except Exception:
+        return None
+    for cand_prov in _RECONCILE_CLOUD_PROVIDERS:
+        try:
+            rt = resolve_runtime_provider(requested=cand_prov)
+        except Exception:
+            continue
+        if not isinstance(rt, dict):
+            continue
+        has_creds = bool(rt.get("api_key") or rt.get("credential_pool"))
+        if not has_creds:
+            continue
+        cand_model = str(rt.get("model") or get_default_model_for_provider(cand_prov) or "").strip()
+        if cand_model:
+            return cand_prov, cand_model
+    return None
+
+
+def reconcile_unavailable_default_model(
+    *,
+    quiet: bool = False,
+    allow_in_tests: bool = False,
+) -> Optional[dict]:
+    """Self-heal a stale local/mesh ``model.default`` that is unreachable or no longer served.
+
+    Only inspects local loopback and AitherMesh (100.64.0.0/10) custom routes — never touches
+    explicitly configured cloud providers. Opt out with ``AITHER_AUTO_RECONCILE_MODEL=0``.
+    """
+    if os.environ.get("AITHER_AUTO_RECONCILE_MODEL", "").strip().lower() in {"0", "false", "no", "off"}:
+        return None
+    if not allow_in_tests and (
+        os.environ.get("HERMES_TEST_ISOLATION") == "1" or os.environ.get("PYTEST_CURRENT_TEST")
+    ):
+        return None
+    try:
+        from aither_cli.config import load_config, save_config
+        config = load_config() or {}
+    except (ImportError, OSError, ValueError):
+        return None
+
+    model_cfg = config.get("model")
+    if not isinstance(model_cfg, dict):
+        return None
+    cur_provider = str(model_cfg.get("provider") or "").strip()
+    cur_base_url = str(model_cfg.get("base_url") or "").strip()
+    cur_model = str(model_cfg.get("default") or "").strip()
+
+    is_custom_local_mesh = (
+        _is_local_or_mesh_url(cur_base_url)
+        or cur_provider.lower().startswith(("custom:local-", "custom:mesh-"))
+    )
+    if not is_custom_local_mesh:
+        return None
+
+    probe_url = cur_base_url
+    if not probe_url and cur_provider:
+        try:
+            from aither_cli.local_discovery import resolve_discovered_endpoint
+            dep = resolve_discovered_endpoint(cur_provider)
+            if dep is not None:
+                probe_url = dep.base_url
+        except Exception:
+            pass
+    if not probe_url:
+        return None
+
+    is_loopback = (urllib.parse.urlparse(probe_url).hostname or "").strip().lower() in {"127.0.0.1", "localhost", "::1"}
+    eff_url, status, live_pairs = probe_live_models_with_fallback(
+        probe_url, token="", timeout=0.8 if is_loopback else 1.2
+    )
+    live_ids = [m[0] for m in live_pairs if m and m[0] and m[0].lower() != "default"] or [
+        m[0] for m in live_pairs if m and m[0]
+    ]
+
+    # Case 1: Configured local/mesh endpoint IS reachable and serving models.
+    if status == "live" and live_ids:
+        live_lower = {m.lower() for m in live_ids}
+        cprov_changed = _refresh_custom_provider_entry(config, eff_url, live_ids)
+        if cur_model and cur_model.lower() in live_lower:
+            if cprov_changed:
+                try:
+                    save_config(config)
+                except (OSError, ValueError):
+                    pass
+                _evict_provider_models_cache_for_url(eff_url)
+            return None
+        new_model = live_ids[0]
+        model_cfg["default"] = new_model
+        model_cfg["base_url"] = eff_url
+        try:
+            save_config(config)
+        except (OSError, ValueError):
+            return None
+        _evict_provider_models_cache_for_url(eff_url)
+        _stop_stale_local_daemon()
+        if not quiet:
+            sys.stderr.write(
+                f"\033[36m◈ Aither\033[0m \033[2m— '{cur_model or '(unset)'}' is not served on {eff_url}; "
+                f"switched default to live '{new_model}'. Use /model to change.\033[0m\n"
+            )
+            sys.stderr.flush()
+        return {
+            "reason": "model_unavailable_on_endpoint",
+            "old_model": cur_model,
+            "new_model": new_model,
+            "provider": cur_provider,
+            "base_url": eff_url,
+        }
+
+    # Case 2: Configured local/mesh endpoint is unreachable or serving 0 models.
+    try:
+        from aither_cli.local_discovery import discover_live_local_endpoints
+        discovered = [
+            ep for ep in discover_live_local_endpoints(refresh=True, include_mesh=True, allow_in_tests=allow_in_tests)
+            if ep.models
+        ]
+    except Exception:
+        discovered = []
+
+    primary_eps = [ep for ep in discovered if not _is_auxiliary_npc_endpoint(ep)]
+    aux_eps = [ep for ep in discovered if _is_auxiliary_npc_endpoint(ep)]
+
+    new_provider = ""
+    new_base_url: Optional[str] = None
+    new_model = ""
+    new_ctx: Optional[int] = None
+    display_target = ""
+
+    if primary_eps:
+        ep = primary_eps[0]
+        new_provider = ep.slug
+        new_base_url = ep.base_url
+        new_model = ep.models[0]
+        new_ctx = ep.context_length
+        display_target = ep.name
+        _refresh_custom_provider_entry(config, ep.base_url, list(ep.models))
+    else:
+        auth_pick = _pick_first_authenticated_provider()
+        if auth_pick is not None:
+            new_provider, new_model = auth_pick
+            display_target = new_provider
+        else:
+            auth = read_aither_auth_json()
+            if auth.get("token"):
+                gw_status, gw_models = fetch_live_models(
+                    AITHERIUM_GATEWAY_URL, token=auth["token"], timeout=2.5
+                )
+                if gw_status == "live" and gw_models:
+                    new_provider = "custom"
+                    new_base_url = AITHERIUM_GATEWAY_URL
+                    new_model = gw_models[0][0]
+                    display_target = AITHERIUM_GATEWAY_URL
+            if not new_model and aux_eps:
+                ep = aux_eps[0]
+                new_provider = ep.slug
+                new_base_url = ep.base_url
+                new_model = ep.models[0]
+                new_ctx = ep.context_length
+                display_target = ep.name
+
+    if not new_provider or not new_model:
+        return None
+
+    new_block: dict = {
+        "provider": new_provider,
+        "default": new_model,
+    }
+    if new_base_url:
+        new_block["base_url"] = new_base_url
+        new_block["api_mode"] = "chat_completions"
+    if new_ctx:
+        new_block["context_length"] = new_ctx
+    config["model"] = new_block
+    try:
+        save_config(config)
+    except (OSError, ValueError):
+        return None
+    _evict_provider_models_cache_for_url(probe_url)
+    _stop_stale_local_daemon()
+    if not quiet:
+        sys.stderr.write(
+            f"\033[36m◈ Aither\033[0m \033[2m— '{cur_model or cur_provider}' ({probe_url}) is offline; "
+            f"switched default to {display_target} ({new_model}). Use /model to change.\033[0m\n"
+        )
+        sys.stderr.flush()
+    return {
+        "reason": "endpoint_unreachable",
+        "old_provider": cur_provider,
+        "old_model": cur_model,
+        "old_base_url": probe_url,
+        "provider": new_provider,
+        "new_model": new_model,
+        "base_url": new_base_url or "",
+    }
 
 
 def auto_connect_from_aither_auth(*, quiet: bool = False) -> bool:
@@ -885,7 +1177,14 @@ def auto_connect_from_aither_auth(*, quiet: bool = False) -> bool:
     else:
         chosen_provider = "custom"
         chosen_url = AITHERIUM_GATEWAY_URL
-        model_id = (os.environ.get("AITHER_DEFAULT_MODEL") or AUTO_CONNECT_DEFAULT_MODEL).strip()
+        env_model = (os.environ.get("AITHER_DEFAULT_MODEL") or "").strip()
+        if env_model:
+            model_id = env_model
+        else:
+            gw_status, gw_models = fetch_live_models(
+                AITHERIUM_GATEWAY_URL, token=auth["token"], timeout=3.0
+            )
+            model_id = gw_models[0][0] if (gw_status == "live" and gw_models) else AUTO_CONNECT_DEFAULT_MODEL
         ctx_len = 65536 if "35b" in model_id or "coding" in model_id else 32768
         display_target = chosen_url
 

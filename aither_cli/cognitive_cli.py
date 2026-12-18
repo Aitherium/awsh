@@ -220,7 +220,7 @@ def cmd_guard(args: Any) -> int:
         sarif_path=getattr(args, "sarif_path", None),
         fail_on=getattr(args, "fail_on", "high"),
         llm_url=getattr(args, "llm_url", None),
-        llm_model=getattr(args, "llm_model", "aitherzeal-35b"),
+        llm_model=getattr(args, "llm_model", None) or os.environ.get("AITHER_LLM_MODEL") or "default",
     )
     print(rendered)
     return int(exit_code)

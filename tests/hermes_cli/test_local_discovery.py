@@ -418,3 +418,116 @@ def test_probe_api_models_omits_placeholder_auth_header_on_loopback():
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_reconcile_switches_stale_model_on_live_local_endpoint(tmp_path: Path, monkeypatch):
+    """When :10000 serves aitherbits-4b-v3-omni but config still names aitherzeal-35b-5070, reconcile heals it."""
+    import aither_cli.aither_connect as ac
+
+    srv = _StubServer({
+        "/v1/models": (200, {
+            "object": "list",
+            "data": [
+                {"id": "aitherbits-4b-v3-omni", "owned_by": "aitherium-awzeal"},
+                {"id": "default", "owned_by": "aitherium-awzeal"},
+            ],
+        }),
+    })
+    try:
+        home = tmp_path / "tui"
+        home.mkdir()
+        monkeypatch.setenv("HERMES_HOME", str(home))
+        monkeypatch.delenv("AITHER_AUTO_RECONCILE_MODEL", raising=False)
+        cfg = {
+            "model": {
+                "provider": "custom:local-awzeal-10000",
+                "base_url": srv.base_url,
+                "default": "aitherzeal-35b-5070",
+                "api_mode": "chat_completions",
+            },
+            "custom_providers": [
+                {
+                    "name": "Local awzeal-d (:10000)",
+                    "base_url": srv.base_url,
+                    "model": "aitherzeal-35b-5070",
+                    "models": {"aitherzeal-35b-5070": {}, "aitherzeal-35b": {}},
+                }
+            ],
+        }
+        saved: dict = {}
+        monkeypatch.setattr("aither_cli.config.load_config", lambda: cfg)
+        monkeypatch.setattr("aither_cli.config.save_config", lambda c: saved.update(c))
+        monkeypatch.setattr(ac, "_stop_stale_local_daemon", lambda: None)
+
+        res = ac.reconcile_unavailable_default_model(quiet=True, allow_in_tests=True)
+        assert res is not None
+        assert res["reason"] == "model_unavailable_on_endpoint"
+        assert res["old_model"] == "aitherzeal-35b-5070"
+        assert res["new_model"] == "aitherbits-4b-v3-omni"
+        assert saved["model"]["default"] == "aitherbits-4b-v3-omni"
+        assert saved["custom_providers"][0]["model"] == "aitherbits-4b-v3-omni"
+        assert "aitherzeal-35b-5070" not in saved["custom_providers"][0]["models"]
+    finally:
+        srv.close()
+
+
+def test_reconcile_switches_dead_mesh_peer_to_authenticated_provider_over_npc_sidecar(tmp_path: Path, monkeypatch):
+    """When dead mesh peer (100.64.0.1:8124) is offline and only xybrid-local NPC server is up, pick google-ai-ultra."""
+    import aither_cli.aither_connect as ac
+    import aither_cli.local_discovery as ld
+
+    home = tmp_path / "tui"
+    home.mkdir()
+    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.delenv("AITHER_AUTO_RECONCILE_MODEL", raising=False)
+    cfg = {
+        "model": {
+            "provider": "custom:mesh-dgx-spark-8124",
+            "base_url": "http://100.64.0.1:8124/v1",
+            "default": "aitherzeal-35b-engineer-mixed",
+            "api_mode": "chat_completions",
+        },
+    }
+    saved: dict = {}
+    monkeypatch.setattr("aither_cli.config.load_config", lambda: cfg)
+    monkeypatch.setattr("aither_cli.config.save_config", lambda c: saved.update(c))
+    monkeypatch.setattr(ac, "probe_live_models_with_fallback", lambda url, **_kw: (url, "unreachable", []))
+    npc_ep = ld.DiscoveredEndpoint(
+        slug="custom:local-server-8200",
+        provider_key="local-server-8200",
+        name="Local · xybrid-local (:8200)",
+        base_url="http://127.0.0.1:8200/v1",
+        models=("gemma3npc-1b", "lfm2.5-350m"),
+        port=8200,
+    )
+    monkeypatch.setattr(ld, "discover_live_local_endpoints", lambda **_kw: [npc_ep])
+    monkeypatch.setattr(ac, "_pick_first_authenticated_provider", lambda: ("google-ai-ultra", "gemini-4-hydrogen"))
+    monkeypatch.setattr(ac, "_stop_stale_local_daemon", lambda: None)
+
+    res = ac.reconcile_unavailable_default_model(quiet=True, allow_in_tests=True)
+    assert res is not None
+    assert res["reason"] == "endpoint_unreachable"
+    assert saved["model"] == {"provider": "google-ai-ultra", "default": "gemini-4-hydrogen"}
+
+
+def test_auto_connect_cloud_probes_live_gateway_models_instead_of_assuming_aitherzeal(tmp_path: Path, monkeypatch):
+    """Fresh zero-touch cloud fallback probes gateway /v1/models and falls back to AITHERBITS_MODEL_ID if unreachable."""
+    import aither_cli.aither_connect as ac
+    import aither_cli.local_discovery as ld
+
+    home = tmp_path / "tui"
+    home.mkdir()
+    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.delenv("AITHER_AUTO_CONNECT", raising=False)
+    monkeypatch.delenv("AITHER_DEFAULT_MODEL", raising=False)
+    monkeypatch.setattr(ac, "read_aither_auth_json", lambda path=None: {"token": "tok", "base_url": "", "profile": "p"})
+    monkeypatch.setattr(ld, "discover_live_local_endpoints", lambda **_kw: [])
+    monkeypatch.setattr(ac, "fetch_live_models", lambda *_a, **_kw: ("live", [("aitherbits-4b-v3-omni", "AitherBits 4B")]))
+    monkeypatch.setattr(ac, "configure_aither_mcp_servers", lambda *_a, **_kw: [])
+
+    saved: dict = {}
+    monkeypatch.setattr("aither_cli.config.load_config", lambda: {"model": ""})
+    monkeypatch.setattr("aither_cli.config.save_config", lambda c: saved.update(c))
+
+    assert ac.auto_connect_from_aither_auth(quiet=True) is True
+    assert saved["model"]["default"] == "aitherbits-4b-v3-omni"

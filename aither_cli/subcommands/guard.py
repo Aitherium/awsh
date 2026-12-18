@@ -25,5 +25,5 @@ def build_guard_parser(subparsers, *, cmd_guard: Callable) -> None:
         guard_parser.add_argument("--sarif", default=None, dest="sarif_path", help="Also write SARIF 2.1.0 output to this file")
         guard_parser.add_argument("--fail-on", default="high", choices=["critical", "high", "medium", "low", "none"])
         guard_parser.add_argument("--llm-url", default=None, help="Optional OpenAI-compatible router URL for local semantic triage")
-        guard_parser.add_argument("--llm-model", default="aitherzeal-35b", help="Model name for optional local semantic triage")
+        guard_parser.add_argument("--llm-model", default=None, help="Model name for optional local semantic triage (auto-detected if omitted)")
     guard_parser.set_defaults(func=cmd_guard)

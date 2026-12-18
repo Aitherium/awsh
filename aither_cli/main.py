@@ -1493,6 +1493,19 @@ def cmd_chat(args):
                 provider_configured = _has_any_provider_configured()
         except Exception:
             pass
+    elif (
+        provider_configured
+        and not user_config_ignored()
+        and not getattr(args, "model", None)
+        and not getattr(args, "provider", None)
+    ):
+        # Self-heal a stale local/mesh default (e.g. aitherzeal-35b when another model is loaded
+        # or an AitherMesh peer is offline) before prewarming the gateway or launching the TUI.
+        try:
+            from aither_cli.aither_connect import reconcile_unavailable_default_model
+            reconcile_unavailable_default_model(quiet=bool(getattr(args, "quiet", False)))
+        except Exception:
+            pass
     if not use_tui and not provider_configured and not user_config_ignored():  # setup is refused under the flag
         _first_run_setup_guard(args)
         return

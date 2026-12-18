@@ -282,12 +282,13 @@ def test_zero_touch_auto_connect_from_aither_auth_json(monkeypatch, tmp_path: Pa
     monkeypatch.setenv("HERMES_HOME", str(home))
     monkeypatch.delenv("AITHER_AUTO_CONNECT", raising=False)
     monkeypatch.setattr(ac, "read_aither_auth_json", lambda path=None: {"token": "tok", "base_url": "", "profile": "p"})
+    monkeypatch.setattr(ac, "fetch_live_models", lambda *_a, **_kw: ("live", [("aitherbits-4b-v3-omni", "AitherBits 4B")]))
     saved: dict = {}
     monkeypatch.setattr("aither_cli.config.load_config", lambda: {"model": ""})
     monkeypatch.setattr("aither_cli.config.save_config", lambda cfg: saved.update(cfg))
     assert ac.auto_connect_from_aither_auth(quiet=True) is True
     assert saved["model"]["base_url"] == "https://gateway.aitherium.com/v1"
-    assert saved["model"]["default"] == "aitherzeal-35b"
+    assert saved["model"]["default"] == "aitherbits-4b-v3-omni"
     assert saved["plugins"]["aitheros"]["enabled"] is True
     assert not (home / ".env").exists(), "auto-connect must not copy the bearer token into .env"
     monkeypatch.setenv("AITHER_AUTO_CONNECT", "0")

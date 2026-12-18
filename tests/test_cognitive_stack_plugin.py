@@ -295,3 +295,88 @@ def test_mcts_verify_http_endpoints_and_fallback() -> None:
     assert "VERIFIED_PASS" in fb["pruning_tree"]
     assert any(u.endswith("/ops/futures/mcts-verify") for u in tried_urls)
     assert any(u.endswith("/v1/fusion/futures/mcts-verify") for u in tried_urls)
+
+
+def test_awmodel_dream_action_posts_to_wm_fast_url(monkeypatch: object) -> None:
+    calls: list[tuple[str, str, dict[str, object] | None]] = []
+
+    def fake_http(
+        method: str, url: str, payload: dict[str, object] | None = None, **_kwargs: object
+    ) -> dict[str, object]:
+        calls.append((method, url, payload))
+        return {
+            "ok": True,
+            "samples_used": 12,
+            "loss_before": 0.42,
+            "loss_after": 0.09,
+            "brier_before": 0.38,
+            "brier_after": 0.11,
+            "weight_norm": 1.24,
+        }
+
+    monkeypatch.delenv("AITHER_WM_FAST_URL", raising=False)  # type: ignore[attr-defined]
+    with mock.patch.object(aitheros_plugin, "_http_json", side_effect=fake_http):
+        res = json.loads(
+            _handle_aw(
+                {
+                    "tool": "awmodel",
+                    "action": "dream",
+                    "args": {"epochs": 30, "min_surprise": 0.1},
+                }
+            )
+        )
+    assert res["ok"] is True
+    assert res["loss_after"] < res["loss_before"]
+    assert calls == [
+        ("POST", "http://127.0.0.1:8129/v1/worldmodel/dream", {"epochs": 30, "min_surprise": 0.1})
+    ]
+
+    monkeypatch.setenv("AITHER_WM_FAST_URL", "http://10.0.0.5:8129/")  # type: ignore[attr-defined]
+    calls.clear()
+    with mock.patch.object(aitheros_plugin, "_http_json", side_effect=fake_http):
+        res2 = json.loads(_handle_aw({"tool": "awmodel", "action": "dream"}))
+    assert res2["ok"] is True
+    assert calls == [("POST", "http://10.0.0.5:8129/v1/worldmodel/dream", {})]
+
+
+def test_awmodel_attest_action_formats_verified_receipt_trailer_and_keeps_schema_budget() -> None:
+    assert len(json.dumps(_AW_STACK_TOOLS[0][2])) < 1400
+
+    captured: list[tuple[str, list[str]]] = []
+    sample_receipt = {
+        "key": "a1b2c3d4e5f6071899aabbccddeeff00",
+        "future_id": "hardened_semver",
+        "verdict": "VERIFIED_PASS",
+        "posterior_prob": 0.96,
+        "goal": "Parse semantic versions safely",
+        "signer": "awseal+hmac-sha256",
+        "signature": "fedcba98765432101122334455667788",
+        "signature_valid": True,
+    }
+
+    def fake_exec(binary: str, argv: list[str], **_kwargs: object) -> dict[str, object]:
+        captured.append((binary, list(argv)))
+        return {
+            "ok": True,
+            "tool": binary,
+            "exit_code": 0,
+            "data": {"ok": True, "count": 1, "receipts": [sample_receipt]},
+        }
+
+    with mock.patch.object(aitheros_plugin, "_aw_cli_exec", side_effect=fake_exec):
+        res = json.loads(_handle_aw({"tool": "awmodel", "action": "attest"}))
+    assert res["ok"] is True
+    assert captured == [("awmodel", ["receipts", "--limit", "1", "--json"])]
+    assert res["trailer"] == "X-Aither-Verified-Receipt: a1b2c3d4e5f60718:fedcba9876543210"
+    assert "X-Aither-Verified-Receipt: a1b2c3d4e5f60718:fedcba9876543210" in res["summary"]
+    assert "hardened_semver" in res["summary"]
+    assert res["signature_valid"] is True
+
+    # Empty ledger returns clean structured error
+    def fake_empty(binary: str, argv: list[str], **_kwargs: object) -> dict[str, object]:
+        return {"ok": True, "tool": binary, "exit_code": 0, "data": {"ok": True, "count": 0, "receipts": []}}
+
+    with mock.patch.object(aitheros_plugin, "_aw_cli_exec", side_effect=fake_empty):
+        empty = json.loads(_handle_aw({"tool": "awmodel", "action": "attest"}))
+    assert empty["ok"] is False
+    assert "No signed" in empty["error"]

@@ -460,3 +460,116 @@ def test_awmodel_observatory_action_returns_url_and_calibration_health(monkeypat
     assert down["healthy"] is False
     assert down["observatory_url"] == "http://127.0.0.1:8129/"
 
+
+def test_awmodel_federate_action_posts_to_wm_fast_url(monkeypatch: object) -> None:
+    assert len(json.dumps(_AW_STACK_TOOLS[0][2])) < 1400
+    calls: list[tuple[str, str, dict[str, object] | None]] = []
+
+    def fake_http(
+        method: str, url: str, payload: dict[str, object] | None = None, **_kwargs: object
+    ) -> dict[str, object]:
+        calls.append((method, url, payload))
+        return {
+            "ok": True,
+            "merged_peers": ["dgx-spark"],
+            "skipped_peers": [],
+            "weights_sha256": "deadbeef" * 8,
+            "weight_norm_before": 1.1,
+            "weight_norm_after": 1.25,
+        }
+
+    monkeypatch.delenv("AITHER_WM_FAST_URL", raising=False)  # type: ignore[attr-defined]
+    with mock.patch.object(aitheros_plugin, "_http_json", side_effect=fake_http):
+        res = json.loads(
+            _handle_aw(
+                {
+                    "tool": "awmodel",
+                    "action": "federate",
+                    "args": {
+                        "peer_urls": ["http://100.64.0.1:8129"],
+                        "local_weight": 0.6,
+                    },
+                }
+            )
+        )
+    assert res["ok"] is True
+    assert res["merged_peers"] == ["dgx-spark"]
+    assert calls == [
+        (
+            "POST",
+            "http://127.0.0.1:8129/v1/worldmodel/federate",
+            {"peer_urls": ["http://100.64.0.1:8129"], "local_weight": 0.6},
+        )
+    ]
+
+    monkeypatch.setenv("AITHER_WM_FAST_URL", "http://10.0.0.9:8129/")  # type: ignore[attr-defined]
+    calls.clear()
+    with mock.patch.object(aitheros_plugin, "_http_json", side_effect=fake_http):
+        res2 = json.loads(_handle_aw({"tool": "awmodel", "action": "federate"}))
+    assert res2["ok"] is True
+    assert calls == [("POST", "http://10.0.0.9:8129/v1/worldmodel/federate", {})]
+
+
+def test_awneuron_evolve_rules_action_runs_rule_evolution_engine() -> None:
+    import sys
+    import types
+
+    assert len(json.dumps(_AW_STACK_TOOLS[0][2])) < 1400
+
+    init_calls: list[dict[str, object]] = []
+    evolve_calls: list[dict[str, object]] = []
+
+    class FakeReport:
+        def to_dict(self) -> dict[str, object]:
+            return {
+                "inspected_receipts": 14,
+                "candidates_distilled": 3,
+                "promoted_rules": 2,
+                "rejected_false_positive": 1,
+                "total_active_rules": 5,
+                "store_path": "/tmp/learned_fuzz_cases.jsonl",
+            }
+
+    class FakeEngine:
+        def __init__(self, **kwargs: object) -> None:
+            init_calls.append(dict(kwargs))
+
+        def evolve_from_ledger(self, **kwargs: object) -> FakeReport:
+            evolve_calls.append(dict(kwargs))
+            return FakeReport()
+
+    fake_pkg = types.ModuleType("awneuron")
+    fake_mod = types.ModuleType("awneuron.rule_evolution")
+    fake_mod.RuleEvolutionEngine = FakeEngine  # type: ignore[attr-defined]
+    fake_pkg.rule_evolution = fake_mod  # type: ignore[attr-defined]
+
+    with mock.patch.dict(sys.modules, {"awneuron": fake_pkg, "awneuron.rule_evolution": fake_mod}):
+        res = json.loads(
+            _handle_aw(
+                {
+                    "tool": "awneuron",
+                    "action": "evolve_rules",
+                    "args": {
+                        "store_path": "/tmp/learned_fuzz_cases.jsonl",
+                        "min_surprise": 0.4,
+                    },
+                }
+            )
+        )
+    assert res["ok"] is True
+    assert res["promoted_rules"] == 2
+    assert res["rejected_false_positive"] == 1
+    assert init_calls == [{"store_path": "/tmp/learned_fuzz_cases.jsonl"}]
+    assert evolve_calls == [{"min_surprise": 0.4}]
+
+
+def test_empirical_verify_workflow_dogfoods_opencopilot_action() -> None:
+    from pathlib import Path
+
+    wf_path = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "empirical-verify.yml"
+    assert wf_path.is_file(), f"Missing {wf_path}"
+    text = wf_path.read_text(encoding="utf-8")
+    assert "pull_request" in text
+    assert "uses: Aitherium/opencopilot/.github/actions/verify-pr@main" in text
+
+

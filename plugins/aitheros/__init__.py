@@ -1614,6 +1614,39 @@ def _handle_aw(args: dict[str, Any], **_kwargs: Any) -> str:
             if extra.get("all"):
                 argv.append("--all")
             return _dumps(_aw_cli_exec("awneuron", argv, cwd=cwd, timeout=timeout, module_fallback="awneuron.cli"))
+        if act in ("evolve_rules", "evolve-rules"):
+            try:
+                from awneuron.rule_evolution import RuleEvolutionEngine
+
+                engine_kwargs: dict[str, Any] = {}
+                if extra.get("store_path"):
+                    engine_kwargs["store_path"] = str(extra["store_path"])
+                if extra.get("ledger_path"):
+                    engine_kwargs["ledger_path"] = str(extra["ledger_path"])
+                engine = RuleEvolutionEngine(**engine_kwargs)
+                evolve_kwargs: dict[str, Any] = {}
+                if extra.get("min_surprise") is not None:
+                    evolve_kwargs["min_surprise"] = float(extra["min_surprise"])
+                report = engine.evolve_from_ledger(**evolve_kwargs)
+                if hasattr(report, "to_dict") and callable(report.to_dict):
+                    out: dict[str, Any] = dict(report.to_dict())
+                elif isinstance(report, dict):
+                    out = dict(report)
+                else:
+                    out = {"result": report}
+                out.setdefault("ok", True)
+                out.setdefault("tool", "awneuron")
+                out.setdefault("action", "evolve_rules")
+                return _dumps(out)
+            except Exception as exc:
+                return _dumps(
+                    {
+                        "ok": False,
+                        "tool": "awneuron",
+                        "action": "evolve_rules",
+                        "error": f"{type(exc).__name__}: {exc}",
+                    }
+                )
         return _dumps({"ok": False, "error": f"Unknown awneuron action: {act}"})
 
     if tool == "awmodel":
@@ -1649,6 +1682,32 @@ def _handle_aw(args: dict[str, Any], **_kwargs: Any) -> str:
                     "POST",
                     f"{wm_url}/v1/worldmodel/dream",
                     payload=dream_payload,
+                    timeout=max(timeout, 15.0),
+                )
+            )
+        if act == "federate":
+            wm_url = str(
+                extra.get("fast_url")
+                or os.environ.get("AITHER_WM_FAST_URL")
+                or "http://127.0.0.1:8129"
+            ).strip().rstrip("/")
+            fed_payload: dict[str, Any] = {}
+            raw_peers = extra.get("peer_urls")
+            if isinstance(raw_peers, str) and raw_peers.strip():
+                fed_payload["peer_urls"] = [u.strip() for u in raw_peers.split(",") if u.strip()]
+            elif isinstance(raw_peers, list):
+                fed_payload["peer_urls"] = [str(u).strip() for u in raw_peers if str(u).strip()]
+            elif target and target.startswith(("http://", "https://")):
+                fed_payload["peer_urls"] = [target]
+            if isinstance(extra.get("peers"), list):
+                fed_payload["peers"] = extra["peers"]
+            if extra.get("local_weight") is not None:
+                fed_payload["local_weight"] = float(extra["local_weight"])
+            return _dumps(
+                _http_json(
+                    "POST",
+                    f"{wm_url}/v1/worldmodel/federate",
+                    payload=fed_payload,
                     timeout=max(timeout, 15.0),
                 )
             )

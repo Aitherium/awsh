@@ -27,9 +27,9 @@ class UnlockRequired(Exception):
 
 
 class LoginBackend(ABC):
-    name: str                # config key: local | onepassword | bitwarden
+    name: str                # config key: local | onepassword | bitwarden | protonpass
     display_name: str        # user-facing
-    prefix: str              # handle prefix ("vault_", "op:", "bw:")
+    prefix: str              # handle prefix ("vault_", "op:", "bw:", "protonpass:")
     needs_unlock: bool = False
 
     def owns(self, handle: str) -> bool:
@@ -103,7 +103,8 @@ def _cfg() -> dict:
 def external_backend_classes():
     from agent.vault_backends.bitwarden import BitwardenLoginBackend
     from agent.vault_backends.onepassword import OnePasswordLoginBackend
-    return (OnePasswordLoginBackend, BitwardenLoginBackend)
+    from agent.vault_backends.protonpass import ProtonPassLoginBackend
+    return (OnePasswordLoginBackend, BitwardenLoginBackend, ProtonPassLoginBackend)
 
 
 def is_installed(name: str) -> bool:
@@ -116,6 +117,9 @@ def is_installed(name: str) -> bool:
     if name == "onepassword":
         from agent.secret_sources.onepassword import find_op
         return find_op() is not None
+    if name == "protonpass":
+        from agent.secret_sources.protonpass import find_pass_cli
+        return find_pass_cli() is not None
     return shutil.which("bw") is not None
 
 

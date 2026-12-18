@@ -2587,7 +2587,7 @@ def get_env_value_prefer_dotenv(key: str) -> Optional[str]:
     would receive a URL instead of a key. Same carve-out as
     ``agent.credential_pool.get_env_prefer_dotenv``."""
     raw = load_env().get(key) or ""
-    if str(raw).lstrip().startswith("op://"):
+    if str(raw).lstrip().startswith(("op://", "pass://")):
         scoped = _scoped_environ_get(key)
         if scoped:
             return scoped

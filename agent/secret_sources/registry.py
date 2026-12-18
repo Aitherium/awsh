@@ -51,6 +51,7 @@ _BOOTSTRAP_DECLS: dict[tuple, tuple] = {}
 _BUILTIN_SOURCES = (
     ("agent.secret_sources.bitwarden", "BitwardenSource", "Bitwarden"),
     ("agent.secret_sources.onepassword", "OnePasswordSource", "1Password"),
+    ("agent.secret_sources.protonpass", "ProtonPassSource", "Proton Pass"),
     ("agent.secret_sources.command", "CommandSource", "command"),
 )
 
@@ -184,10 +185,11 @@ def list_plugin_sources() -> list[SecretSource]:
 
 
 def _bootstrap_decl(source: SecretSource) -> tuple:
-    """``(name, default bootstrap env, token_env_key)`` read from *source*. Read once, at registration,
-    and kept as registry data: a plugin-host proxy answers each attribute with a live request, and a
-    child-env scrub must neither stall on nor fail with another profile's exited host."""
-    return (source.name, source.token_env({}), source.token_env_key)
+    """``(name, default bootstrap env, token_env_key, extra_protected)`` read from *source*. Read once,
+    at registration, and kept as registry data: a plugin-host proxy answers each attribute with a live
+    request, and a child-env scrub must neither stall on nor fail with another profile's exited host."""
+    extra = tuple(getattr(type(source), "extra_protected_env_vars", ()) or ())
+    return (source.name, source.token_env({}), source.token_env_key, extra)
 
 
 def bootstrap_token_names(secrets_cfg: dict) -> frozenset[str]:
@@ -207,8 +209,11 @@ def bootstrap_token_names(secrets_cfg: dict) -> frozenset[str]:
     names = set()
     for key, source in entries:
         decl = known.get(key)
-        name, default, token_key = decl[1:] if decl is not None and decl[0] is source else _bootstrap_decl(source)
+        name, default, token_key, extra = (
+            decl[1:] if decl is not None and decl[0] is source else _bootstrap_decl(source)
+        )
         names.add(default)
+        names.update(extra)
         if token_key:
             names.add(str(_section(cfg, name).get(token_key) or default))
     names.discard("")

@@ -2401,9 +2401,19 @@ DEFAULT_CONFIG: dict[str, Any] = {
             "enabled": True,        # `bw` CLI (Password Manager, not Secrets Manager); run `bw login` once first.
             "binary_path": "",      # absolute path to bw; empty = PATH.
         },
+        "protonpass": {
+            "enabled": True,        # `pass-cli`: Login items with a website URL become fillable handles.
+            "binary_path": "",      # absolute path to pass-cli; empty = PATH.
+            # Env var holding a Personal Access Token / agent token (headless auth). Unset = session unlock.
+            "personal_access_token_env": "PROTON_PASS_PERSONAL_ACCESS_TOKEN",
+            "session_dir": "",      # isolated PROTON_PASS_SESSION_DIR; empty = pass-cli default or env.
+            "key_provider": "",     # env | fs | keyring; empty = pass-cli default or env.
+            "vault": "",            # optional vault name filter; empty = all accessible vaults.
+            "agent_reason": "awsh browser credential vault lookup",
+        },
     },
     "secrets": {
-        # Optional ordering of enabled sources (e.g. [onepassword, bitwarden]); default registration
+        # Optional ordering of enabled sources (e.g. [onepassword, protonpass, bitwarden]); default registration
         # order. Mapped sources (explicit VAR→ref) always beat bulk sources (BSM project dumps);
         # first claim on a var wins, later ones warn. "sources": [],
         "bitwarden": {
@@ -2436,6 +2446,21 @@ DEFAULT_CONFIG: dict[str, Any] = {
             # OP_SERVICE_ACCOUNT_TOKEN). Unset = interactive/desktop op session.
             "service_account_token_env": "OP_SERVICE_ACCOUNT_TOKEN",
             # Absolute path to op, used verbatim (avoids trusting PATH). Empty = PATH.
+            "binary_path": "",
+            # Seconds to cache values in-process and on disk; 0 disables BOTH layers.
+            "cache_ttl_seconds": 300,
+            # Overwrite existing env vars so rotation takes effect; False lets .env win.
+            "override_existing": True,
+        },
+        "protonpass": {
+            "enabled": False,  # When false, pass-cli is never invoked.
+            "env": {},  # env-var name → pass://vault/item/field; each resolved with `pass-cli item view`.
+            # Env var holding a Personal Access Token / audited AI agent token for headless auth.
+            "personal_access_token_env": "PROTON_PASS_PERSONAL_ACCESS_TOKEN",
+            "session_dir": "",  # Isolated PROTON_PASS_SESSION_DIR; empty = pass-cli default or env.
+            "key_provider": "",  # env | fs | keyring; empty = pass-cli default or env.
+            "agent_reason": "awsh secret source startup fetch",  # <= 300 chars audit trail.
+            # Absolute path to pass-cli, used verbatim (avoids trusting PATH). Empty = PATH.
             "binary_path": "",
             # Seconds to cache values in-process and on disk; 0 disables BOTH layers.
             "cache_ttl_seconds": 300,

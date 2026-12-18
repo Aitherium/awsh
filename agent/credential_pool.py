@@ -2579,7 +2579,7 @@ def get_env_prefer_dotenv(key: str) -> str:
     env_file = load_env()
     raw = env_file.get(key, "").strip()
     scoped_value = (_get_secret(key, "") or "").strip()
-    if raw.startswith("op://") and scoped_value:
+    if raw.startswith(("op://", "pass://")) and scoped_value:
         return scoped_value
     return raw or scoped_value
 

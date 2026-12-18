@@ -1148,6 +1148,59 @@ def _aw_mcts_verify(
     return fb
 
 
+def _format_awmodel_attestation(receipt: dict[str, Any]) -> dict[str, Any]:
+    """Format a signed ``awmodel`` verification receipt into canonical git trailers + summary."""
+    tf = receipt.get("tested_future") if isinstance(receipt.get("tested_future"), dict) else {}
+    key_full = str(
+        receipt.get("key")
+        or receipt.get("receipt_key")
+        or receipt.get("id")
+        or receipt.get("future_id")
+        or "unknown"
+    ).strip()
+    receipt_id = key_full[:16]
+    sig_full = str(receipt.get("signature") or receipt.get("receipt_signature") or "").strip()
+    sig_prefix = sig_full[:16] if sig_full else "unsigned"
+    future_id = str(receipt.get("future_id") or tf.get("id") or receipt.get("id") or "unknown").strip()
+    verdict = str(receipt.get("verdict") or tf.get("verdict") or "UNKNOWN").strip()
+    raw_post = receipt.get("posterior_prob") if receipt.get("posterior_prob") is not None else tf.get("posterior_prob", 0.0)
+    try:
+        posterior = float(raw_post or 0.0)
+    except (TypeError, ValueError):
+        posterior = 0.0
+    goal = str(receipt.get("goal") or tf.get("title") or "").strip()
+    signer = str(receipt.get("signer") or "hmac-sha256").strip()
+    sig_valid = receipt.get("signature_valid")
+
+    trailer = f"X-Aither-Verified-Receipt: {receipt_id}:{sig_prefix}"
+    winner_trailer = f"X-Aither-Future-Winner: {future_id} (posterior={posterior * 100.0:.1f}%, verdict={verdict})"
+    summary_parts = [
+        f"Verified receipt {receipt_id} [{verdict}]",
+        f"future={future_id} posterior={posterior * 100.0:.1f}%",
+        f"signer={signer}",
+    ]
+    if goal:
+        summary_parts.append(f"goal={goal[:100]}")
+    summary = " | ".join(summary_parts) + f"\n{trailer}\n{winner_trailer}"
+    return {
+        "ok": True,
+        "tool": "awmodel",
+        "action": "attest",
+        "receipt_id": receipt_id,
+        "signature_prefix": sig_prefix,
+        "signature_valid": sig_valid,
+        "future_id": future_id,
+        "verdict": verdict,
+        "posterior_prob": round(posterior, 4),
+        "goal": goal,
+        "signer": signer,
+        "trailer": trailer,
+        "trailers": [trailer, winner_trailer],
+        "summary": summary,
+        "receipt": receipt,
+    }
+
+
 def _handle_aw(args: dict[str, Any], **_kwargs: Any) -> str:
     """Unified low-token bridge to the native AitherOS ``aw*`` toolchain."""
     tool = str(args.get("tool") or "").strip().lower()
@@ -1580,6 +1633,58 @@ def _handle_aw(args: dict[str, Any], **_kwargs: Any) -> str:
             if extra.get("limit") is not None:
                 argv.extend(["--limit", str(int(extra["limit"]))])
             return _dumps(_aw_cli_exec("awmodel", argv, cwd=cwd, timeout=timeout, module_fallback="awmodel.cli"))
+        if act == "dream":
+            wm_url = str(
+                extra.get("fast_url")
+                or os.environ.get("AITHER_WM_FAST_URL")
+                or "http://127.0.0.1:8129"
+            ).strip().rstrip("/")
+            dream_payload: dict[str, Any] = {}
+            if extra.get("epochs") is not None:
+                dream_payload["epochs"] = int(extra["epochs"])
+            if extra.get("min_surprise") is not None:
+                dream_payload["min_surprise"] = float(extra["min_surprise"])
+            return _dumps(
+                _http_json(
+                    "POST",
+                    f"{wm_url}/v1/worldmodel/dream",
+                    payload=dream_payload,
+                    timeout=max(timeout, 15.0),
+                )
+            )
+        if act == "attest":
+            rec_res = _aw_cli_exec(
+                "awmodel",
+                ["receipts", "--limit", "1", "--json"],
+                cwd=cwd,
+                timeout=timeout,
+                module_fallback="awmodel.cli",
+            )
+            if not rec_res.get("ok"):
+                return _dumps(
+                    {
+                        "ok": False,
+                        "tool": "awmodel",
+                        "action": "attest",
+                        "error": rec_res.get("error") or rec_res.get("stderr") or "awmodel receipts failed",
+                    }
+                )
+            data = rec_res.get("data")
+            receipts = (
+                data.get("receipts")
+                if isinstance(data, dict) and isinstance(data.get("receipts"), list)
+                else (data if isinstance(data, list) else [])
+            )
+            if not receipts or not isinstance(receipts[0], dict):
+                return _dumps(
+                    {
+                        "ok": False,
+                        "tool": "awmodel",
+                        "action": "attest",
+                        "error": "No signed verification receipts found in ledger",
+                    }
+                )
+            return _dumps(_format_awmodel_attestation(receipts[0]))
         if act in ("verify", "verify_futures"):
             goal_str = str(extra.get("goal") or target or "").strip()
             candidates = _parse_json_list_arg(extra.get("candidates"))

@@ -535,8 +535,10 @@ override-dependencies = [
 # `ty` is temporarily bounded to a fixed UTC cutoff right after Astral's stable
 # 1.1.0 upload (2026-12-03T11:10:26Z), so no newer `ty` release can bypass the
 # 3-day quarantine; remove once 1.1.0 clears the 3-day window (after 2026-12-06).
+# `openaw-copilot` is temporarily bounded right after its 0.4.0 PyPI upload
+# (2026-12-18T17:03:55Z); remove once 0.4.0 clears the 3-day window (after 2026-12-21).
 exclude-newer = "3 days"
-exclude-newer-package = { certifi = false, openaw-copilot = false, ty = "2026-12-03T12:00:00Z" }
+exclude-newer-package = { certifi = false, openaw-copilot = "2026-12-18T17:05:00Z", ty = "2026-12-03T12:00:00Z" }
 
 [tool.setuptools]
 # Root single-file modules are derived by setup.py at build time from the

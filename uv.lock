@@ -15,6 +15,7 @@ exclude-newer-span = "P3D"
 
 [options.exclude-newer-package]
 certifi = false
+openaw-copilot = "2026-12-18T17:05:00Z"
 ty = "2026-12-03T12:00:00Z"
 
 [manifest]
@@ -390,7 +391,7 @@ wheels = [
 
 [[package]]
 name = "awsh-tui"
-version = "4.5.1"
+version = "4.6.1"
 source = { editable = "." }
 default-groups = []
 dependencies = [
@@ -407,6 +408,7 @@ dependencies = [
     { name = "jinja2" },
     { name = "markdown" },
     { name = "openai" },
+    { name = "openaw-copilot" },
     { name = "packaging" },
     { name = "pathspec" },
     { name = "pillow" },
@@ -769,6 +771,7 @@ requires-dist = [
     { name = "numpy", marker = "extra == 'voice'", specifier = "==2.5.4" },
     { name = "numpy", marker = "extra == 'wake'", specifier = "==2.5.4" },
     { name = "openai", specifier = ">=2.0.0,<3" },
+    { name = "openaw-copilot", specifier = ">=0.4.0" },
     { name = "openpyxl", marker = "extra == 'documents'", specifier = "==3.1.5" },
     { name = "opentelemetry-exporter-otlp-proto-http", marker = "extra == 'otlp'", specifier = "==1.45.2" },
     { name = "opentelemetry-sdk", marker = "extra == 'otlp'", specifier = "==1.45.2" },
@@ -3434,6 +3437,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/50/9a/8c75e8c8a5b407a0586faeb2afac91674ff955c191ecc1d6d3b6669f6788/openai-2.54.0.tar.gz", hash = "sha256:e3e6f8bc1ba30ddf381ace1a14340eed381cb984a1a59bd0f34b5be3b5d49cfa", size = 1100285, upload-time = "2026-08-11T18:46:59.035Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/64/a8/bb76c7356de8ad57f59d5ff993d434df0607f07f08bcc9c9a5c275e399c0/openai-2.54.0-py3-none-any.whl", hash = "sha256:89089789197ccdb87f173a03145ed1598d00795220c93e96cf712b1cbf5e5f2b", size = 1660351, upload-time = "2026-08-11T18:46:56.684Z" },
+]
+
+[[package]]
+name = "openaw-copilot"
+version = "0.4.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/2a/9c/fb96189e01a867c16617d579d9eaff4bdbaeab7a6020371d5fb08da69423/openaw_copilot-0.4.0.tar.gz", hash = "sha256:0001bfedaa544ffcf9041c9a7251d3b0eb40d7878e28addfab8cf03282a459ff", size = 45172, upload-time = "2026-12-18T17:03:55.764Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d9/08/a1d2acd6f390f23985a7f60e612758765ba39a3a4872c17b5f9cad688134/openaw_copilot-0.4.0-py3-none-any.whl", hash = "sha256:1824477bd0a54828737738014b1572159ef5b34a76eb312dc050e5e35f47a775", size = 36650, upload-time = "2026-12-18T17:03:54.967Z" },
 ]
 
 [[package]]

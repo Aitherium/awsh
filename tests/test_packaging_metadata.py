@@ -60,6 +60,7 @@ CA_TRUST_PACKAGES = {"certifi"}
 # ensures uv rejects any newer release until the exemption is removed.
 # Remove each entry once its release is >= 3 days old.
 TEMPORARY_RELEASE_AGE_EXEMPTIONS: dict[str, tuple[str, str]] = {
+    "openaw-copilot": ("0.4.0", "2026-12-18T17:05:00Z"),  # 2026-12-18: openaw-copilot==0.4.0 unified/released in M1
     "ty": ("1.1.0", "2026-12-03T12:00:00Z"),  # uploaded 2026-12-03; remove after 2026-12-06
 }
 

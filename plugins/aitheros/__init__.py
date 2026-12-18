@@ -1363,6 +1363,22 @@ def _handle_aw(args: dict[str, Any], **_kwargs: Any) -> str:
             if not target:
                 return _dumps({"ok": False, "error": "Provide 'module:Class' in target for awpredict conforms"})
             return _dumps(_aw_cli_exec("awpredict", ["conforms", target], cwd=cwd, timeout=timeout, module_fallback="awpredict.cli"))
+        if act in ("verify", "verify_futures"):
+            goal_str = str(extra.get("goal") or target or "").strip()
+            candidates = extra.get("candidates")
+            if isinstance(candidates, str):
+                try:
+                    candidates = json.loads(candidates)
+                except ValueError:
+                    candidates = None
+            if not goal_str or not isinstance(candidates, list) or not candidates:
+                return _dumps({"ok": False, "error": "Provide goal (target/args.goal) and non-empty args.candidates list for verify_futures"})
+            argv = ["verify", "--goal", goal_str, "--candidates-json", json.dumps(candidates), "--cwd", cwd, "--json"]
+            if extra.get("allow_shell_probes") is False:
+                argv.append("--no-shell")
+            if extra.get("enable_neurons") is False:
+                argv.append("--no-neurons")
+            return _dumps(_aw_cli_exec("awmodel", argv, cwd=cwd, timeout=max(timeout, 30.0), module_fallback="awmodel.cli"))
         return _dumps({"ok": False, "error": f"Unknown awpredict action: {act}"})
 
     if tool == "awm":
@@ -1474,6 +1490,22 @@ def _handle_aw(args: dict[str, Any], **_kwargs: Any) -> str:
             act_name = str(extra.get("action_name") or target or "noop")
             state_json = json.dumps(extra.get("state_slots") or {})
             return _dumps(_aw_cli_exec("awmodel", ["predict", "--state-json", state_json, "--action", act_name, "--json"], cwd=cwd, timeout=timeout, module_fallback="awmodel.cli"))
+        if act in ("verify", "verify_futures"):
+            goal_str = str(extra.get("goal") or target or "").strip()
+            candidates = extra.get("candidates")
+            if isinstance(candidates, str):
+                try:
+                    candidates = json.loads(candidates)
+                except ValueError:
+                    candidates = None
+            if not goal_str or not isinstance(candidates, list) or not candidates:
+                return _dumps({"ok": False, "error": "Provide goal (target/args.goal) and non-empty args.candidates list for awmodel verify_futures"})
+            argv = ["verify", "--goal", goal_str, "--candidates-json", json.dumps(candidates), "--cwd", cwd, "--json"]
+            if extra.get("allow_shell_probes") is False:
+                argv.append("--no-shell")
+            if extra.get("enable_neurons") is False:
+                argv.append("--no-neurons")
+            return _dumps(_aw_cli_exec("awmodel", argv, cwd=cwd, timeout=max(timeout, 30.0), module_fallback="awmodel.cli"))
         return _dumps({"ok": False, "error": f"Unknown awmodel action: {act}"})
 
     if tool == "awharness":

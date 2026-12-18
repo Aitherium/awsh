@@ -1,0 +1,24 @@
+name: Empirical PR Verification
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  empirical-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run OpenCopilot Empirical PR Verification
+        id: verify_pr
+        uses: Aitherium/opencopilot/.github/actions/verify-pr@main
+        with:
+          path: "plugins/aitheros"
+          fail-on: "high"
+          candidates-json: '[{"id":"aitheros_schema_budget","title":"Verify aither_aw schema budget (<1400 chars)","python_probe":"import json; from plugins.aitheros import _AW_STACK_TOOLS; assert len(json.dumps(_AW_STACK_TOOLS[0][2])) < 1400"}]'
+          enable-fuzz: "false"

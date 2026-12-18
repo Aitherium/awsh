@@ -380,3 +380,83 @@ def test_awmodel_attest_action_formats_verified_receipt_trailer_and_keeps_schema
         empty = json.loads(_handle_aw({"tool": "awmodel", "action": "attest"}))
     assert empty["ok"] is False
     assert "No signed" in empty["error"]
+
+
+def test_awmodel_verify_pr_action_invokes_cli_and_attaches_pruning_tree() -> None:
+    assert len(json.dumps(_AW_STACK_TOOLS[0][2])) < 1400
+
+    # Validation error when target is omitted
+    missing = json.loads(_handle_aw({"tool": "awmodel", "action": "verify_pr"}))
+    assert missing["ok"] is False
+    assert "target" in missing["error"]
+
+    captured: list[tuple[str, list[str], str]] = []
+    fake_dossier = {
+        "ok": True,
+        "goal": "Verify PR #21228",
+        "recommended_id": "pr_diff",
+        "futures": [
+            {
+                "id": "pr_diff",
+                "verdict": "VERIFIED_PASS",
+                "prior_prob": 0.5,
+                "posterior_prob": 0.94,
+                "what_worked": ["pytest passed"],
+            }
+        ],
+    }
+
+    def fake_exec(binary: str, argv: list[str], cwd: str = ".", **_kwargs: object) -> dict[str, object]:
+        captured.append((binary, list(argv), cwd))
+        return {"ok": True, "tool": binary, "exit_code": 0, "data": fake_dossier}
+
+    with mock.patch.object(aitheros_plugin, "_aw_cli_exec", side_effect=fake_exec):
+        res = json.loads(
+            _handle_aw(
+                {
+                    "tool": "awmodel",
+                    "action": "verify_pr",
+                    "target": "21228",
+                    "args": {"cwd": "/tmp/demo-repo"},
+                }
+            )
+        )
+    assert res["ok"] is True
+    assert captured == [("awmodel", ["verify-pr", "21228", "--cwd", "/tmp/demo-repo", "--json"], "/tmp/demo-repo")]
+    assert "pruning_tree" in res
+    assert "VERIFIED_PASS" in res["pruning_tree"]
+
+
+def test_awmodel_observatory_action_returns_url_and_calibration_health(monkeypatch: object) -> None:
+    assert len(json.dumps(_AW_STACK_TOOLS[0][2])) < 1400
+    monkeypatch.delenv("AITHER_WM_FAST_URL", raising=False)  # type: ignore[attr-defined]
+
+    seen: list[tuple[str, str]] = []
+
+    def fake_http_ok(method: str, url: str, **_kwargs: object) -> dict[str, object]:
+        seen.append((method, url))
+        return {
+            "observation_count": 291,
+            "bucket_count": 49,
+            "neural_adapter": {"active": True, "trained_steps": 30},
+        }
+
+    with mock.patch.object(aitheros_plugin, "_http_json", side_effect=fake_http_ok):
+        res = json.loads(_handle_aw({"tool": "awmodel", "action": "observatory"}))
+
+    assert res["ok"] is True
+    assert res["healthy"] is True
+    assert res["observatory_url"] == "http://127.0.0.1:8129/"
+    assert res["url"] == "http://127.0.0.1:8129/"
+    assert res["calibration"]["observation_count"] == 291
+    assert seen == [("GET", "http://127.0.0.1:8129/v1/worldmodel/calibration")]
+
+    def fake_http_down(method: str, url: str, **_kwargs: object) -> dict[str, object]:
+        return {"ok": False, "error": "URLError: connection refused", "url": url}
+
+    with mock.patch.object(aitheros_plugin, "_http_json", side_effect=fake_http_down):
+        down = json.loads(_handle_aw({"tool": "awmodel", "action": "observatory"}))
+    assert down["ok"] is False
+    assert down["healthy"] is False
+    assert down["observatory_url"] == "http://127.0.0.1:8129/"
+

@@ -1697,6 +1697,60 @@ def _handle_aw(args: dict[str, Any], **_kwargs: Any) -> str:
             if not goal_str or not branches:
                 return _dumps({"ok": False, "error": "Provide goal (target/args.goal) and non-empty args.branches list for awmodel mcts_verify"})
             return _dumps(_aw_mcts_verify(goal_str, branches, extra, cwd=cwd, timeout=timeout))
+        if act in ("verify_pr", "verify-pr"):
+            pr_target = str(
+                target or extra.get("target") or extra.get("pr") or extra.get("diff") or ""
+            ).strip()
+            if not pr_target:
+                return _dumps(
+                    {
+                        "ok": False,
+                        "error": "Provide target (PR number, diff file, or git ref) for awmodel verify_pr",
+                    }
+                )
+            argv = ["verify-pr", pr_target, "--cwd", cwd]
+            if extra.get("repo"):
+                argv.extend(["--repo", str(extra["repo"])])
+            if extra.get("goal"):
+                argv.extend(["--goal", str(extra["goal"])])
+            if extra.get("enable_fuzz") or extra.get("fuzz"):
+                argv.append("--fuzz")
+            if extra.get("use_cache") is False or extra.get("no_cache"):
+                argv.append("--no-cache")
+            if extra.get("attest"):
+                argv.append("--attest")
+            argv.append("--json")
+            res = _aw_cli_exec(
+                "awmodel",
+                argv,
+                cwd=cwd,
+                timeout=max(timeout, 30.0),
+                module_fallback="awmodel.cli",
+            )
+            if isinstance(res.get("data"), dict) and isinstance(res["data"].get("futures"), list):
+                res["pruning_tree"] = render_future_pruning_tree(res["data"])
+            return _dumps(res)
+        if act == "observatory":
+            wm_url = str(
+                extra.get("fast_url")
+                or os.environ.get("AITHER_WM_FAST_URL")
+                or "http://127.0.0.1:8129"
+            ).strip().rstrip("/")
+            cal_url = f"{wm_url}/v1/worldmodel/calibration"
+            cal = _http_json("GET", cal_url, timeout=min(max(timeout, 2.0), 10.0))
+            cal_ok = isinstance(cal, dict) and cal.get("ok") is not False and "error" not in cal
+            return _dumps(
+                {
+                    "ok": cal_ok,
+                    "tool": "awmodel",
+                    "action": "observatory",
+                    "observatory_url": f"{wm_url}/",
+                    "url": f"{wm_url}/",
+                    "calibration_url": cal_url,
+                    "healthy": cal_ok,
+                    "calibration": cal,
+                }
+            )
         return _dumps({"ok": False, "error": f"Unknown awmodel action: {act}"})
 
     if tool == "awharness":
@@ -1761,7 +1815,7 @@ _AW_STACK_TOOLS: list[tuple[str, str, dict[str, Any], Any]] = [
                     },
                     "action": {
                         "type": "string",
-                        "description": "Sub-action (e.g. status/rollout/engines, recall, query/callers/impact, eval, ask, state/lease/wt, list/add/run, triage, fire, dream).",
+                        "description": "Sub-action (e.g. status/rollout/engines, recall, query/callers/impact, eval, ask, state/lease/wt, list/add/run, triage, fire, dream, verify_pr, observatory).",
                     },
                     "target": {"type": "string", "description": "Query, symbol, path, host, payload, or message."},
                     "paths": {"type": "array", "items": {"type": "string"}, "description": "File paths for diagnose, lease, commit, or recurse."},

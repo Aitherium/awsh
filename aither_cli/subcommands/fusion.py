@@ -24,21 +24,27 @@ def build_fusion_parser(subparsers, *, cmd_fusion: Callable) -> None:
 
     pr_p = fusion_sub.add_parser("presets", help="List available Fusion presets and cost baselines")
     pr_p.add_argument("--router-url", default=argparse.SUPPRESS, help="Override :8150 router URL")
+    pr_p.add_argument("--tenant", default=argparse.SUPPRESS, help="Optional tenant id header")
+    pr_p.add_argument("--workspace", default=argparse.SUPPRESS, help="Optional workspace id header")
     pr_p.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="Emit machine-readable JSON output")
     pr_p.set_defaults(func=cmd_fusion)
 
     po_p = fusion_sub.add_parser("policy", help="Inspect or update active Fusion routing/spend policy")
     po_p.add_argument("--preset", choices=["sovereign", "balanced", "max"], default="", help="Apply Fusion preset")
     po_p.add_argument("--allow-cloud", dest="allow_cloud_egress", action="store_true", default=None)
-    po_p.add_argument("--no-cloud", dest="allow_cloud_egress", action="store_false")
+    po_p.add_argument("--no-cloud", dest="allow_cloud_egress", action="store_false", default=argparse.SUPPRESS)
     po_p.add_argument("--max-task-usd", dest="max_task_usd", type=float, default=None)
     po_p.add_argument("--daily-cap-usd", dest="daily_cap_usd", type=float, default=None)
     po_p.add_argument("--router-url", default=argparse.SUPPRESS, help="Override :8150 router URL")
+    po_p.add_argument("--tenant", default=argparse.SUPPRESS, help="Optional tenant id header")
+    po_p.add_argument("--workspace", default=argparse.SUPPRESS, help="Optional workspace id header")
     po_p.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="Emit machine-readable JSON output")
     po_p.set_defaults(func=cmd_fusion)
 
     us_p = fusion_sub.add_parser("usage", help="Show Fusion token/spend usage and daily budget")
     us_p.add_argument("--router-url", default=argparse.SUPPRESS, help="Override :8150 router URL")
+    us_p.add_argument("--tenant", default=argparse.SUPPRESS, help="Optional tenant id header")
+    us_p.add_argument("--workspace", default=argparse.SUPPRESS, help="Optional workspace id header")
     us_p.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="Emit machine-readable JSON output")
     us_p.set_defaults(func=cmd_fusion)
 
@@ -54,6 +60,8 @@ def build_fusion_parser(subparsers, *, cmd_fusion: Callable) -> None:
     rn_p.add_argument("--budget-seconds", dest="budget_seconds", type=float, default=600.0)
     rn_p.add_argument("--router-url", default=argparse.SUPPRESS, help="Override :8150 router URL")
     rn_p.add_argument("--harness-url", default=argparse.SUPPRESS, help="Fallback :8362 harness URL")
+    rn_p.add_argument("--tenant", default=argparse.SUPPRESS, help="Optional tenant id header")
+    rn_p.add_argument("--workspace", default=argparse.SUPPRESS, help="Optional workspace id header")
     rn_p.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="Emit machine-readable JSON output")
     rn_p.set_defaults(func=cmd_fusion)
 

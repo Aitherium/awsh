@@ -28,10 +28,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, Optional
 
-from aither_cli.aither_connect import _is_tls_scheme_mismatch, _ssl_context_for_url
+from aither_cli.aither_connect import (
+    _is_internal_tls_host,
+    _is_tls_scheme_mismatch,
+    _should_retry_alternate_scheme,
+    _ssl_context_for_url,
+)
 
 logger = logging.getLogger(__name__)
-_PROBE_ERRORS = (OSError, ValueError, urllib.error.URLError, http.client.HTTPException, json.JSONDecodeError)
+_PROBE_ERRORS = (OSError, EOFError, ValueError, urllib.error.URLError, http.client.HTTPException, json.JSONDecodeError)
 
 _USER_AGENT = "AitherOS-awsh/1.0"
 _CACHE_TTL_S = 15.0
@@ -364,7 +369,8 @@ def _probe_candidate(cand: _ProbeCandidate) -> Optional[DiscoveredEndpoint]:
             payload = _http_get_json(f"{cand.base_url}/models", timeout=http_timeout)
             models, owners = _parse_openai_models(payload)
         except _PROBE_ERRORS as exc:
-            if cand.port == 8150 and _is_tls_scheme_mismatch(exc):
+            allow_downgrade = _is_internal_tls_host(cand.host) or cand.port == 8150 or cand.kind == "router"
+            if _should_retry_alternate_scheme(cand.root_url, exc, allow_downgrade=allow_downgrade):
                 alt_scheme = "http" if cand.scheme == "https" else "https"
                 alt_cand = _ProbeCandidate(
                     provider_key=cand.provider_key,
@@ -373,7 +379,7 @@ def _probe_candidate(cand: _ProbeCandidate) -> Optional[DiscoveredEndpoint]:
                     host=cand.host,
                     port=cand.port,
                     kind=cand.kind,
-                    ssl_verify=(alt_scheme == "http"),
+                    ssl_verify=(alt_scheme == "http" or not _is_internal_tls_host(cand.host)),
                     scope=cand.scope,
                 )
                 try:
@@ -530,7 +536,7 @@ def find_discovered_endpoint_by_url(base_url: str, *, cached_only: bool = False)
                 scope=cand.scope,
             )
     parsed = urllib.parse.urlparse(target)
-    if parsed.port == 8150 and parsed.scheme in ("http", "https"):
+    if parsed.scheme in ("http", "https") and (_is_internal_tls_host(parsed.hostname) or parsed.port == 8150):
         alt_scheme = "https" if parsed.scheme == "http" else "http"
         alt_target = urllib.parse.urlunparse(parsed._replace(scheme=alt_scheme))
         for cand in _build_candidates(include_mesh=True):
@@ -542,7 +548,7 @@ def find_discovered_endpoint_by_url(base_url: str, *, cached_only: bool = False)
                     base_url=f"{parsed.scheme}://{cand.host}:{cand.port}/v1",
                     models=(),
                     port=cand.port,
-                    ssl_verify=(parsed.scheme == "http"),
+                    ssl_verify=(parsed.scheme == "http" or not _is_internal_tls_host(cand.host)),
                     context_length=None,
                     scope=cand.scope,
                 )

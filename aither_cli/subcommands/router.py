@@ -30,7 +30,7 @@ def build_router_parser(subparsers, *, cmd_router: Callable) -> None:
         ("bricks", "Probe cognitive stack via :8150 or local bricks"),
     ):
         sp = router_sub.add_parser(name, help=help_txt)
-        if name in ("health", "status", "models"):
+        if name in ("health", "status", "models", "posture", "policy", "usage", "bricks"):
             sp.add_argument("--router-url", default=argparse.SUPPRESS, help="Override router URL")
         sp.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="Emit machine-readable JSON output")
         sp.set_defaults(func=cmd_router)

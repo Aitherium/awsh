@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import http.client
 import importlib
 import importlib.util
+import inspect
 import json
 import os
-import shutil
 import ssl
 import subprocess
 import sys
@@ -16,19 +15,28 @@ import urllib.parse
 import urllib.request
 from typing import Any
 
-
-_TLS_MISMATCH_MARKERS: tuple[str, ...] = (
-    "record layer failure",
-    "wrong version number",
-    "packet length too long",
-    "http request",
-    "bad status line",
-    "remote end closed connection",
-    "eof occurred in violation of protocol",
-    "handshake failure",
-    "tlsv1",
-    "ssl:",
+from aither_cli.aither_connect import (
+    _alternate_scheme_url,
+    _is_tls_scheme_mismatch,
+    _should_retry_alternate_scheme,
 )
+
+
+_is_tls_mismatch = _is_tls_scheme_mismatch
+
+
+def _which_cmd(name: str) -> str | None:
+    from aither_platform.resolver import locate_command
+
+    res = locate_command(name)
+    return res.command[0] if res.found and res.command else None
+
+
+def _find_spec_safe(name: str) -> Any:
+    try:
+        return importlib.util.find_spec(name)
+    except (ModuleNotFoundError, ValueError):
+        return None
 
 
 def _emit(data: Any, *, as_json: bool = False) -> None:
@@ -38,24 +46,6 @@ def _emit(data: Any, *, as_json: bool = False) -> None:
         print(data)
     else:
         print(json.dumps(data, indent=2, ensure_ascii=False))
-
-
-def _is_tls_mismatch(exc: BaseException) -> bool:
-    seen: set[int] = set()
-    cur: BaseException | None = exc
-    while cur is not None and id(cur) not in seen:
-        seen.add(id(cur))
-        if isinstance(cur, (ssl.SSLError, http.client.BadStatusLine, http.client.RemoteDisconnected)):
-            return True
-        msg = str(cur).lower()
-        if any(m in msg for m in _TLS_MISMATCH_MARKERS):
-            return True
-        reason = getattr(cur, "reason", None)
-        if isinstance(reason, BaseException):
-            cur = reason
-            continue
-        cur = cur.__cause__ or cur.__context__
-    return False
 
 
 def _ssl_ctx(url: str) -> ssl.SSLContext | None:
@@ -136,11 +126,13 @@ def _router_request(
     root = _resolve_router_root(router_url)
     url = f"{root}{path}"
     status, body, exc = _http_json_once(method, url, payload=payload, headers=headers, timeout=timeout)
-    if status == 0 and exc is not None and _is_tls_mismatch(exc):
-        parsed = urllib.parse.urlparse(root)
-        if parsed.port == 8150 and parsed.scheme in ("http", "https"):
-            alt_scheme = "http" if parsed.scheme == "https" else "https"
-            alt_root = urllib.parse.urlunparse(parsed._replace(scheme=alt_scheme))
+    if (
+        status == 0
+        and exc is not None
+        and _should_retry_alternate_scheme(root, exc, allow_downgrade=(True if router_url else None))
+    ):
+        alt_root = _alternate_scheme_url(root)
+        if alt_root:
             alt_url = f"{alt_root}{path}"
             alt_status, alt_body, _ = _http_json_once(
                 method, alt_url, payload=payload, headers=headers, timeout=timeout
@@ -148,6 +140,33 @@ def _router_request(
             if alt_status != 0:
                 return alt_status, alt_body, alt_url
     return status, body, url
+
+
+def _invoke_main_callable(fn: Any, module_cli: str, binary_names: tuple[str, ...], argv: list[str]) -> int:
+    try:
+        sig = inspect.signature(fn)
+        takes_positional = any(
+            p.kind in (
+                inspect.Parameter.POSITIONAL_ONLY,
+                inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                inspect.Parameter.VAR_POSITIONAL,
+            )
+            for p in sig.parameters.values()
+        )
+    except (ValueError, TypeError):
+        takes_positional = True
+
+    if takes_positional:
+        rc = fn(argv)
+    else:
+        prog = binary_names[0] if binary_names else module_cli
+        old_argv = sys.argv
+        try:
+            sys.argv = [prog, *argv]
+            rc = fn()
+        finally:
+            sys.argv = old_argv
+    return int(rc) if isinstance(rc, int) else 0
 
 
 def _exec_python_or_bin(
@@ -158,26 +177,31 @@ def _exec_python_or_bin(
     install_hint: str,
 ) -> int:
     mod_top = module_cli.split(".", 1)[0]
-    if mod_top in sys.modules or importlib.util.find_spec(mod_top) is not None:
+    if mod_top in sys.modules or _find_spec_safe(mod_top) is not None:
+        mod = None
         try:
             mod = importlib.import_module(module_cli)
+        except ImportError:
+            mod = None
+        if mod is not None:
             fn = getattr(mod, "main", None)
             if callable(fn):
-                rc = fn(argv)
-                return int(rc) if isinstance(rc, int) else 0
-        except SystemExit as exc:
-            return int(exc.code) if isinstance(exc.code, int) else (1 if exc.code else 0)
-        except Exception as exc:
-            print(f"Error running {module_cli}: {exc}", file=sys.stderr)
-            return 1
+                try:
+                    return _invoke_main_callable(fn, module_cli, binary_names, argv)
+                except SystemExit as exc:
+                    return int(exc.code) if isinstance(exc.code, int) else (1 if exc.code else 0)
+                except Exception as exc:
+                    print(f"Error running {module_cli}: {exc}", file=sys.stderr)
+                    return 1
 
     for name in binary_names:
-        exe = shutil.which(name)
+        exe = _which_cmd(name)
         if exe:
             proc = subprocess.run([exe, *argv], check=False)
             return int(proc.returncode)
 
-    print(f"Error: {binary_names[0]} is not installed. {install_hint}", file=sys.stderr)
+    label = binary_names[0] if binary_names else module_cli
+    print(f"Error: {label} is not installed. {install_hint}", file=sys.stderr)
     return 2
 
 
@@ -253,13 +277,22 @@ def cmd_bricks(args: Any) -> int:
         if as_json:
             argv.append("--json")
         argv.extend(list(getattr(args, "extra_args", None) or []))
-        if "adk.bricks" in sys.modules or importlib.util.find_spec("adk.bricks") is not None:
-            return _exec_python_or_bin(
-                module_cli="adk.bricks",
-                binary_names=("adk",),
-                argv=argv,
-                install_hint="Install awdk (`pip install awdk`) for brick package management.",
-            )
+        has_adk_bricks = "adk.bricks" in sys.modules or (
+            ("adk" in sys.modules or _find_spec_safe("adk") is not None)
+            and _find_spec_safe("adk.bricks") is not None
+        )
+        if has_adk_bricks:
+            try:
+                mod_bricks = importlib.import_module("adk.bricks")
+                if callable(getattr(mod_bricks, "main", None)):
+                    return _exec_python_or_bin(
+                        module_cli="adk.bricks",
+                        binary_names=(),
+                        argv=argv,
+                        install_hint="Install awdk (`pip install awdk`) for brick package management.",
+                    )
+            except ImportError:
+                pass
         return _exec_python_or_bin(
             module_cli="adk.cli",
             binary_names=("adk",),
@@ -314,7 +347,8 @@ def cmd_bricks(args: Any) -> int:
         cand_file = str(getattr(args, "candidates_file", "") or "").strip()
         if cand_file:
             try:
-                raw_cands = json.loads(open(cand_file, encoding="utf-8").read())
+                with open(cand_file, encoding="utf-8") as fh:
+                    raw_cands = json.loads(fh.read())
             except Exception as exc:
                 err = {"ok": False, "error": f"Failed to read candidates file {cand_file}: {exc}"}
                 _emit(err, as_json=as_json)
@@ -411,10 +445,11 @@ def _build_awrouter_argv(subcmd: str, args: Any) -> list[str]:
         if getattr(args, "timeout", None) is not None:
             argv.extend(["--timeout", str(args.timeout)])
 
-    if getattr(args, "config", None):
-        argv.extend(["--config", str(args.config)])
-    if getattr(args, "enable_lumo", False):
-        argv.append("--enable-lumo")
+    if subcmd in ("resolve", "backends", "serve"):
+        if getattr(args, "config", None):
+            argv.extend(["--config", str(args.config)])
+        if getattr(args, "enable_lumo", False):
+            argv.append("--enable-lumo")
     if getattr(args, "json", False) and subcmd in ("resolve", "backends"):
         argv.append("--json")
     return argv
@@ -466,11 +501,37 @@ def cmd_router(args: Any) -> int:
                 print(f"[{state}] {item.get('base_url') or item.get('url')} ({item.get('service', '')})")
         return 0 if out["ok"] else 1
 
-    if subcmd in ("posture", "policy", "usage", "bricks"):
+    if subcmd in ("policy", "usage"):
+        path = "/v1/fusion/policy" if subcmd == "policy" else "/v1/fusion/usage"
+        status, body, url = _router_request("GET", path, router_url=router_url, timeout=10.0)
+        if status == 0 or status >= 400:
+            _emit({"ok": False, "status": status, "url": url, "error": body}, as_json=as_json)
+            return 1
+        _emit(body, as_json=as_json)
+        return 0
+
+    if subcmd == "bricks":
+        status, body, _url = _router_request("GET", "/v1/fusion/cognitive-stack", router_url=router_url, timeout=3.0)
+        if 200 <= status < 300 and isinstance(body, dict) and body.get("ok") and isinstance(body.get("bricks"), dict):
+            _emit(body, as_json=as_json)
+            return 0
+        try:
+            from opencopilot.bricks import probe_bricks
+
+            report = probe_bricks(probe_planes=True)
+            _emit(report, as_json=as_json)
+            return 0 if report.get("ok", True) is not False else 1
+        except Exception as exc:
+            _emit({"ok": False, "error": str(exc)}, as_json=as_json)
+            return 1
+
+    if subcmd == "posture":
         try:
             from plugins import aitheros as aitheros_plugin
 
-            raw = aitheros_plugin._handle_router({"action": subcmd})
+            raw = aitheros_plugin._handle_router(
+                {"action": "posture", **({"router_url": router_url} if router_url else {})}
+            )
             parsed = json.loads(raw)
             _emit(parsed, as_json=as_json)
             return 0 if (isinstance(parsed, dict) and parsed.get("ok", True) is not False) else 1
@@ -506,7 +567,7 @@ def cmd_router(args: Any) -> int:
             "models_status": m_status,
             "backends_snapshot_status": b_status,
             "backends": b_body if 200 <= b_status < 300 else None,
-            "awrouter_installed": importlib.util.find_spec("awrouter") is not None or bool(shutil.which("awrouter")),
+            "awrouter_installed": _find_spec_safe("awrouter") is not None or bool(_which_cmd("awrouter")),
         }
         _emit(out, as_json=as_json)
         return 0 if out["ok"] else 1
@@ -643,21 +704,42 @@ def cmd_fusion(args: Any) -> int:
         )
         if status == 0 or status >= 400:
             # Optional fallback to `adk fusion run` if :8150 Fusion endpoint is unavailable
-            if shutil.which("adk"):
-                adk_argv = ["fusion"]
-                if router_url:
-                    adk_argv.extend(["--router-url", router_url])
-                if getattr(args, "harness_url", ""):
-                    adk_argv.extend(["--harness-url", str(args.harness_url)])
-                if as_json:
-                    adk_argv.append("--json")
-                adk_argv.extend(["run", task, "--preset", preset, "--mode", mode if mode in ("code_edit", "qa") else "code_edit", "--cwd", cwd])
-                return _exec_python_or_bin(
-                    module_cli="adk.cli",
-                    binary_names=("adk",),
-                    argv=adk_argv,
-                    install_hint="Install awdk (`pip install awdk`).",
-                )
+            if (
+                status == 0
+                or status in (404, 405, 501, 502, 503)
+                or bool(getattr(args, "harness_url", ""))
+            ):
+                has_adk_mod = "adk" in sys.modules or _find_spec_safe("adk") is not None
+                if has_adk_mod or _which_cmd("adk"):
+                    adk_argv = ["fusion"]
+                    if router_url:
+                        adk_argv.extend(["--router-url", router_url])
+                    if getattr(args, "harness_url", ""):
+                        adk_argv.extend(["--harness-url", str(args.harness_url)])
+                    if getattr(args, "tenant", ""):
+                        adk_argv.extend(["--tenant", str(args.tenant)])
+                    if getattr(args, "workspace", ""):
+                        adk_argv.extend(["--workspace", str(args.workspace)])
+                    if as_json:
+                        adk_argv.append("--json")
+                    adk_argv.extend([
+                        "run",
+                        task,
+                        "--preset",
+                        preset,
+                        "--mode",
+                        mode if mode in ("code_edit", "qa") else "code_edit",
+                        "--cwd",
+                        cwd,
+                        "--budget-seconds",
+                        str(budget_s),
+                    ])
+                    return _exec_python_or_bin(
+                        module_cli="adk.cli",
+                        binary_names=("adk",),
+                        argv=adk_argv,
+                        install_hint="Install awdk (`pip install awdk`).",
+                    )
             _emit({"ok": False, "status": status, "url": url, "error": body}, as_json=as_json)
             return 2 if status == 0 else 1
         _emit(body, as_json=as_json)
@@ -674,6 +756,7 @@ def _build_adk_solve_argv(args: Any, prompt_text: str, *, as_json: bool) -> list
     if getattr(args, "fusion", False):
         adk_argv.append("--fusion")
     for flag, attr in (
+        ("--work-dir", "cwd"),
         ("--env", "env"),
         ("--preset", "preset"),
         ("--root", "root"),
@@ -746,8 +829,9 @@ def cmd_solve(args: Any) -> int:
         tok = (os.environ.get("AWSH_TOKEN") or os.environ.get("AITHER_HARNESS_TOKEN") or "").strip()
 
     hdrs = {"Authorization": f"Bearer {tok}"} if tok else None
-    status, body, url = _http_json_once(
-        "POST", f"{base}/solve", payload=payload, headers=hdrs, timeout=float(timeout_s + 15)
+    solve_url = f"{base}/solve"
+    status, body, _exc = _http_json_once(
+        "POST", solve_url, payload=payload, headers=hdrs, timeout=float(timeout_s + 15)
     )
     if status in (404, 405, 501):
         try:
@@ -756,6 +840,8 @@ def cmd_solve(args: Any) -> int:
             raw = aitheros_plugin._handle_awsh(
                 {
                     "action": "solve",
+                    "awsh_url": base,
+                    "skip_direct_solve": True,
                     "prompt": prompt_text,
                     "cwd": cwd_val,
                     "harness": harness_val,
@@ -771,19 +857,23 @@ def cmd_solve(args: Any) -> int:
             _emit({"ok": False, "error": str(exc)}, as_json=as_json)
             return 1
 
-    if status == 0 and shutil.which("adk"):
-        adk_argv = ["solve", prompt_text, "--fusion"]
-        if as_json:
-            adk_argv.append("--json")
-        return _exec_python_or_bin(
-            module_cli="adk.cli",
-            binary_names=("adk",),
-            argv=adk_argv,
-            install_hint="Install awdk (`pip install awdk`).",
-        )
+    if status == 0 and not awsh_url:
+        has_adk_mod = "adk" in sys.modules or _find_spec_safe("adk") is not None
+        if has_adk_mod or _which_cmd("adk"):
+            adk_argv = ["solve", prompt_text, "--fusion", "--work-dir", cwd_val]
+            if getattr(args, "preset", None):
+                adk_argv.extend(["--preset", str(args.preset)])
+            if as_json:
+                adk_argv.append("--json")
+            return _exec_python_or_bin(
+                module_cli="adk.cli",
+                binary_names=("adk",),
+                argv=adk_argv,
+                install_hint="Install awdk (`pip install awdk`).",
+            )
 
     if status == 0 or status >= 400:
-        _emit({"ok": False, "status": status, "url": url, "error": body}, as_json=as_json)
+        _emit({"ok": False, "status": status, "url": solve_url, "error": body}, as_json=as_json)
         return 2 if status == 0 else 1
 
     _emit(body, as_json=as_json)

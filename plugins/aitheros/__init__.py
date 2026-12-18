@@ -13,6 +13,7 @@ import ipaddress
 import json
 import os
 import shutil
+import ssl
 import subprocess
 import sys
 import time
@@ -26,9 +27,12 @@ from opencopilot.bricks import (
     COGNITIVE_BRICKS,
     attest_latest_receipt,
     format_receipt_attestation,
+    install_command,
+    install_plan,
     microsec_triage,
     probe_bricks,
     render_future_pruning_tree,
+    run_brick,
     verify_futures,
 )
 from opencopilot.client import _ssl_context_for_url, probe_router_8150
@@ -197,12 +201,20 @@ def _resolve_router_url() -> str:
     cfg_router = str(cfg.get("router_url") or "").strip().rstrip("/")
     if cfg_router:
         parsed_cfg = urllib.parse.urlparse(cfg_router)
-        if parsed_cfg.port == 8150 and parsed_cfg.hostname:
-            cfg_root = _probe_router_host_8150(parsed_cfg.hostname, 8150, timeout=0.6)
-            if cfg_root:
-                _PROBE_CACHE["router"] = (now, cfg_root)
-                return cfg_root
-        elif _probe_ok(f"{cfg_router}/health", timeout=0.8):
+        if parsed_cfg.hostname and parsed_cfg.scheme in ("http", "https"):
+            try:
+                from aither_cli.aither_connect import _is_internal_tls_host
+
+                is_internal = _is_internal_tls_host(parsed_cfg.hostname)
+            except Exception:
+                is_internal = parsed_cfg.hostname in ("127.0.0.1", "localhost", "::1")
+            if parsed_cfg.port == 8150 or is_internal:
+                probe_port = parsed_cfg.port or (443 if parsed_cfg.scheme == "https" else 80)
+                cfg_root = _probe_router_host_8150(parsed_cfg.hostname, probe_port, timeout=0.6)
+                if cfg_root:
+                    _PROBE_CACHE["router"] = (now, cfg_root)
+                    return cfg_root
+        if _probe_ok(f"{cfg_router}/health", timeout=0.8):
             _PROBE_CACHE["router"] = (now, cfg_router)
             return cfg_router
 
@@ -417,16 +429,68 @@ def _probe_local_cognitive_bricks() -> dict[str, Any]:
     return probe_bricks(probe_planes=True)
 
 
+def _synth_exc_from_http_error_msg(err: str) -> BaseException:
+    low = err.lower()
+    if "certificate_verify_failed" in low or "certificate verify failed" in low or "sslcertverificationerror" in low:
+        return ssl.SSLCertVerificationError(err)
+    if "connectionreseterror" in low or "connection reset by peer" in low or "errno 104" in low:
+        return ConnectionResetError(err)
+    if "brokenpipeerror" in low or "broken pipe" in low:
+        return BrokenPipeError(err)
+    if "eoferror" in low:
+        return EOFError(err)
+    if "sslerror" in low:
+        return ssl.SSLError(err)
+    return RuntimeError(err)
+
+
+def _router_http_json(
+    method: str,
+    base_url: str,
+    path: str,
+    *,
+    payload: dict[str, Any] | None = None,
+    headers: dict[str, str] | None = None,
+    timeout: float = 10.0,
+    allow_scheme_fallback: bool = True,
+) -> tuple[str, dict[str, Any]]:
+    res = _http_json(method, f"{base_url}{path}", payload=payload, headers=headers, timeout=timeout)
+    if allow_scheme_fallback and isinstance(res, dict) and res.get("ok") is False and not res.get("http_status"):
+        err_msg = str(res.get("error") or "")
+        if err_msg:
+            try:
+                from aither_cli.aither_connect import _alternate_scheme_url, _should_retry_alternate_scheme
+
+                synth_exc = _synth_exc_from_http_error_msg(err_msg)
+                if _should_retry_alternate_scheme(base_url, synth_exc, allow_downgrade=True):
+                    alt_base = _alternate_scheme_url(base_url)
+                    if alt_base:
+                        alt_res = _http_json(
+                            method, f"{alt_base}{path}", payload=payload, headers=headers, timeout=timeout
+                        )
+                        if isinstance(alt_res, dict) and (
+                            alt_res.get("ok") is not False or alt_res.get("http_status") is not None
+                        ):
+                            return alt_base, alt_res
+            except Exception:
+                pass
+    return base_url, res
+
+
 def _handle_router(args: dict[str, Any], **_kwargs: Any) -> str:
     action = str(args.get("action") or "health").strip().lower()
-    base = _ROUTER_URL()
+    explicit_router = str(args.get("router_url") or "").strip().rstrip("/").removesuffix("/v1")
+    base = explicit_router or _ROUTER_URL()
+    use_fallback = bool(explicit_router or os.environ.get("AITHER_ROUTER_URL", "").strip())
     if action in ("bricks", "cognitive_stack", "cognitive-stack"):
-        remote = _http_json("GET", f"{base}/v1/fusion/cognitive-stack", timeout=3.0)
+        base, remote = _router_http_json(
+            "GET", base, "/v1/fusion/cognitive-stack", timeout=3.0, allow_scheme_fallback=use_fallback
+        )
         if remote.get("ok") and isinstance(remote.get("bricks"), dict):
             return _dumps(remote)
         return _dumps(_probe_local_cognitive_bricks())
     if action == "models":
-        res = _http_json("GET", f"{base}/v1/models", timeout=10.0)
+        base, res = _router_http_json("GET", base, "/v1/models", timeout=10.0, allow_scheme_fallback=use_fallback)
         if isinstance(res.get("data"), list):
             models = []
             embeddings = []
@@ -470,7 +534,7 @@ def _handle_router(args: dict[str, Any], **_kwargs: Any) -> str:
                     spark_host = host
                     break
 
-        models_raw = _http_json("GET", f"{base}/v1/models", timeout=5.0)
+        base, models_raw = _router_http_json("GET", base, "/v1/models", timeout=5.0, allow_scheme_fallback=use_fallback)
         llms: list[str] = []
         embeds: list[str] = []
         if isinstance(models_raw, dict) and isinstance(models_raw.get("data"), list):
@@ -591,16 +655,20 @@ def _handle_router(args: dict[str, Any], **_kwargs: Any) -> str:
     if action == "local_models":
         return _dumps(_http_json("GET", f"{_AWZEAL_URL()}/v1/models", timeout=8.0))
     if action == "policy":
-        return _dumps(_http_json("GET", f"{base}/v1/fusion/policy", timeout=10.0))
+        _, res = _router_http_json("GET", base, "/v1/fusion/policy", timeout=10.0, allow_scheme_fallback=use_fallback)
+        return _dumps(res)
     if action == "usage":
-        return _dumps(_http_json("GET", f"{base}/v1/fusion/usage", timeout=10.0))
-    return _dumps(_http_json("GET", f"{base}/health", timeout=8.0))
+        _, res = _router_http_json("GET", base, "/v1/fusion/usage", timeout=10.0, allow_scheme_fallback=use_fallback)
+        return _dumps(res)
+    _, res = _router_http_json("GET", base, "/health", timeout=8.0, allow_scheme_fallback=use_fallback)
+    return _dumps(res)
 
 
 def _handle_awsh(args: dict[str, Any], **_kwargs: Any) -> str:
     action = str(args.get("action") or "health").strip().lower()
     node_arg = str(args.get("node") or "").strip()
-    base = _AWSH_URL()
+    explicit_awsh = str(args.get("awsh_url") or "").strip().rstrip("/")
+    base = explicit_awsh or _AWSH_URL()
     tok = _awsh_bearer()
     if action in ("nodes", "sessions_all", "broadcast", "swarm_launch") or node_arg:
         try:
@@ -725,15 +793,16 @@ def _handle_awsh(args: dict[str, Any], **_kwargs: Any) -> str:
         if args.get("verify_cmd"):
             solve_payload["verify_cmd"] = str(args["verify_cmd"])
         # Try native POST /solve on :8362 first; fall back to spawning an awdk session on older daemons (404/405/501).
-        direct = _http_json(
-            "POST",
-            f"{base}/solve",
-            payload=solve_payload,
-            headers=hdrs,
-            timeout=float(wait_s + 15),
-        )
-        if isinstance(direct, dict) and direct.get("http_status") not in (404, 405, 501):
-            return _dumps(direct)
+        if not args.get("skip_direct_solve"):
+            direct = _http_json(
+                "POST",
+                f"{base}/solve",
+                payload=solve_payload,
+                headers=hdrs,
+                timeout=float(wait_s + 15),
+            )
+            if isinstance(direct, dict) and direct.get("http_status") not in (404, 405, 501):
+                return _dumps(direct)
         spawn_payload: dict[str, Any] = {
             "harness": harness_val,
             "cwd": cwd_val,
@@ -1049,6 +1118,17 @@ def _parse_json_list_arg(raw: Any) -> list[Any] | None:
     return raw if isinstance(raw, list) and raw else None
 
 
+_PROMOTE_VERIFY_KEYS: tuple[str, ...] = (
+    "recommended_id",
+    "blocked_count",
+    "imagined_count",
+    "tested_count",
+    "pruned_low_voi",
+    "futures",
+    "goal",
+)
+
+
 def _aw_verify_futures(
     goal_str: str,
     candidates: list[Any],
@@ -1094,9 +1174,15 @@ def _aw_verify_futures(
             "data": dossier,
             "pruning_tree": render_future_pruning_tree(dossier),
         }
+        for key in _PROMOTE_VERIFY_KEYS:
+            if key in dossier:
+                out.setdefault(key, dossier[key])
         return out
     if isinstance(res.get("data"), dict):
         res["pruning_tree"] = render_future_pruning_tree(res["data"])
+        for key in _PROMOTE_VERIFY_KEYS:
+            if key in res["data"]:
+                res.setdefault(key, res["data"][key])
     return res
 
 
@@ -1157,8 +1243,9 @@ def _handle_aw(args: dict[str, Any], **_kwargs: Any) -> str:
     raw_paths = args.get("paths")
     paths = [str(p).strip() for p in raw_paths if str(p).strip()] if isinstance(raw_paths, list) else []
     extra = args.get("args") if isinstance(args.get("args"), dict) else {}
-    cwd = str(extra.get("cwd") or args.get("cwd") or os.getcwd())
-    timeout = float(extra.get("timeout") or 30.0)
+    opts = {**args, **extra}
+    cwd = str(opts.get("cwd") or os.getcwd())
+    timeout = float(opts.get("timeout") or 30.0)
 
     if tool == "awgraph":
         act = action or "query"
@@ -1454,17 +1541,17 @@ def _handle_aw(args: dict[str, Any], **_kwargs: Any) -> str:
                 return _dumps({"ok": False, "error": "Provide 'module:Class' in target for awpredict conforms"})
             return _dumps(_aw_cli_exec("awpredict", ["conforms", target], cwd=cwd, timeout=timeout, module_fallback="awpredict.cli"))
         if act in ("verify", "verify_futures"):
-            goal_str = str(extra.get("goal") or target or "").strip()
-            candidates = _parse_json_list_arg(extra.get("candidates"))
+            goal_str = str(opts.get("goal") or target or "").strip()
+            candidates = _parse_json_list_arg(opts.get("candidates"))
             if not goal_str or not candidates:
                 return _dumps({"ok": False, "error": "Provide goal (target/args.goal) and non-empty args.candidates list for verify_futures"})
-            return _dumps(_aw_verify_futures(goal_str, candidates, extra, cwd=cwd, timeout=timeout))
+            return _dumps(_aw_verify_futures(goal_str, candidates, opts, cwd=cwd, timeout=timeout))
         if act in ("mcts_verify", "mcts-verify"):
-            goal_str = str(extra.get("goal") or target or "").strip()
-            branches = _parse_json_list_arg(extra.get("branches") or extra.get("candidates"))
+            goal_str = str(opts.get("goal") or target or "").strip()
+            branches = _parse_json_list_arg(opts.get("branches") or opts.get("candidates"))
             if not goal_str or not branches:
                 return _dumps({"ok": False, "error": "Provide goal (target/args.goal) and non-empty args.branches list for mcts_verify"})
-            return _dumps(_aw_mcts_verify(goal_str, branches, extra, cwd=cwd, timeout=timeout))
+            return _dumps(_aw_mcts_verify(goal_str, branches, opts, cwd=cwd, timeout=timeout))
         return _dumps({"ok": False, "error": f"Unknown awpredict action: {act}"})
 
     if tool == "awm":
@@ -1680,17 +1767,17 @@ def _handle_aw(args: dict[str, Any], **_kwargs: Any) -> str:
                 )
             return _dumps(_format_awmodel_attestation(receipts[0]))
         if act in ("verify", "verify_futures"):
-            goal_str = str(extra.get("goal") or target or "").strip()
-            candidates = _parse_json_list_arg(extra.get("candidates"))
+            goal_str = str(opts.get("goal") or target or "").strip()
+            candidates = _parse_json_list_arg(opts.get("candidates"))
             if not goal_str or not candidates:
                 return _dumps({"ok": False, "error": "Provide goal (target/args.goal) and non-empty args.candidates list for awmodel verify_futures"})
-            return _dumps(_aw_verify_futures(goal_str, candidates, extra, cwd=cwd, timeout=timeout))
+            return _dumps(_aw_verify_futures(goal_str, candidates, opts, cwd=cwd, timeout=timeout))
         if act in ("mcts_verify", "mcts-verify"):
-            goal_str = str(extra.get("goal") or target or "").strip()
-            branches = _parse_json_list_arg(extra.get("branches") or extra.get("candidates"))
+            goal_str = str(opts.get("goal") or target or "").strip()
+            branches = _parse_json_list_arg(opts.get("branches") or opts.get("candidates"))
             if not goal_str or not branches:
                 return _dumps({"ok": False, "error": "Provide goal (target/args.goal) and non-empty args.branches list for awmodel mcts_verify"})
-            return _dumps(_aw_mcts_verify(goal_str, branches, extra, cwd=cwd, timeout=timeout))
+            return _dumps(_aw_mcts_verify(goal_str, branches, opts, cwd=cwd, timeout=timeout))
         if act in ("verify_pr", "verify-pr"):
             pr_target = str(
                 target or extra.get("target") or extra.get("pr") or extra.get("diff") or ""
@@ -1769,16 +1856,47 @@ def _handle_aw(args: dict[str, Any], **_kwargs: Any) -> str:
             return _dumps(_aw_cli_exec("awengine", argv, cwd=cwd, timeout=timeout, module_fallback="awengine.cli"))
         return _dumps({"ok": False, "error": f"Unknown awengine action: {act}"})
 
-    return _dumps({"ok": False, "error": f"Unknown aw* tool: {tool}. Expected one of awpredict, awm, awgraph, awrepl, awrecurse, awgit, awrise, awroutine, microsec, awneuron, awmodel, awharness, awengine, awflow, awgov, awwall, awtoll, awrun, awseal, awdive."})
+    if tool == "bricks":
+        act = (action or "status").strip().lower()
+        if act in ("status", "probe"):
+            if "probe_planes" in opts:
+                probe_planes = bool(opts["probe_planes"])
+            else:
+                probe_planes = not bool(opts.get("no_planes", False))
+            return _dumps(probe_bricks(probe_planes=probe_planes))
+        if act in ("install-plan", "install_plan"):
+            plan = install_plan()
+            if opts.get("include_optional"):
+                plan["install_cmd_with_optional"] = install_command(include_optional=True)
+            return _dumps(plan)
+        if act == "triage":
+            payload_ms = str(opts.get("payload") or target or "")
+            return _dumps(microsec_triage(payload_ms, upper_verdict=True))
+        if act in ("verify", "verify_futures"):
+            goal_str = str(opts.get("goal") or target or "").strip()
+            candidates = _parse_json_list_arg(opts.get("candidates"))
+            if not goal_str or not candidates:
+                return _dumps({"ok": False, "error": "Provide goal (target/args.goal) and non-empty candidates list for bricks verify"})
+            return _dumps(_aw_verify_futures(goal_str, candidates, opts, cwd=cwd, timeout=timeout))
+        if act == "run":
+            brick = str(opts.get("brick") or target or "").strip()
+            if not brick:
+                return _dumps({"ok": False, "error": "Provide brick name in 'target' or args.brick for bricks run"})
+            brick_action = str(opts.get("brick_action") or opts.get("subaction") or "status").strip()
+            brick_target = str(opts.get("brick_target") or "").strip()
+            return _dumps(run_brick(brick, action=brick_action, target=brick_target))
+        return _dumps({"ok": False, "error": f"Unknown bricks action: {act}"})
+
+    return _dumps({"ok": False, "error": f"Unknown aw* tool: {tool}. Expected one of awpredict, awm, awgraph, awrepl, awrecurse, awgit, awrise, awroutine, microsec, awneuron, awmodel, awharness, awengine, awflow, awgov, awwall, awtoll, awrun, awseal, awdive, bricks."})
 
 
 _AW_STACK_TOOLS: list[tuple[str, str, dict[str, Any], Any]] = [
     (
         "aither_aw",
-        "Run native AitherOS aw* cognitive, security & umbrella tools (awpredict, awm, awgraph, awrepl, awrecurse, awgit, awrise/awroutine, microsec, awneuron, awmodel, awharness, awengine, awflow, awgov, awwall, awtoll, awrun, awseal, awdive).",
+        "Run native AitherOS aw* cognitive, security & umbrella tools (awpredict, awm, awgraph, awrepl, awrecurse, awgit, awrise/awroutine, microsec, awneuron, awmodel, awharness, awengine, awflow, awgov, awwall, awtoll, awrun, awseal, awdive, bricks).",
         {
             "name": "aither_aw",
-            "description": "Unified native AitherOS aw* stack: awpredict, awm, awgraph, awrepl, awrecurse, awgit, awrise/awroutine, microsec, awneuron, awmodel, awharness, awengine, awflow, awgov, awwall, awtoll, awrun, awseal, awdive.",
+            "description": "Unified native AitherOS aw* stack: awpredict, awm, awgraph, awrepl, awrecurse, awgit, awrise/awroutine, microsec, awneuron, awmodel, awharness, awengine, awflow, awgov, awwall, awtoll, awrun, awseal, awdive, bricks.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -1805,6 +1923,7 @@ _AW_STACK_TOOLS: list[tuple[str, str, dict[str, Any], Any]] = [
                             "awrun",
                             "awseal",
                             "awdive",
+                            "bricks",
                         ],
                     },
                     "action": {

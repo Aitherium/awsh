@@ -13,6 +13,7 @@ with live Aitherium platform integration:
 from __future__ import annotations
 
 import concurrent.futures
+import errno
 import http.client
 import ipaddress
 import json
@@ -256,46 +257,167 @@ _TLS_MISMATCH_MARKERS: tuple[str, ...] = (
     "wrong version number",
     "packet length too long",
     "http request",
+    "http_request",
     "bad status line",
     "remote end closed connection",
     "eof occurred in violation of protocol",
+    "unexpected_eof_while_reading",
     "handshake failure",
+    "sslv3_alert",
+    "tlsv1_alert",
     "tlsv1",
-    "ssl:",
+)
+
+_CERT_VERIFY_MARKERS: tuple[str, ...] = (
+    "certificate_verify_failed",
+    "certificate verify failed",
+    "self-signed certificate",
+    "self signed certificate",
+    "unable to get local issuer certificate",
+    "hostname mismatch",
+    "doesn't match",
 )
 
 
-def _is_tls_scheme_mismatch(exc: BaseException) -> bool:
-    """True when an HTTP/HTTPS request hit the opposite scheme (e.g. HTTPS to HTTP standby)."""
+def _iter_exc_chain(exc: BaseException):
     seen: set[int] = set()
     cur: BaseException | None = exc
     while cur is not None and id(cur) not in seen:
         seen.add(id(cur))
+        yield cur
+        reason = getattr(cur, "reason", None)
+        if isinstance(reason, BaseException) and id(reason) not in seen:
+            cur = reason
+            continue
+        cur = cur.__cause__ or cur.__context__
+
+
+def _is_cert_verification_error(exc: BaseException) -> bool:
+    """True when TLS failed certificate/hostname verification (never downgrade to HTTP)."""
+    for cur in _iter_exc_chain(exc):
+        if isinstance(cur, ssl.SSLCertVerificationError):
+            return True
+        msg = str(cur).lower()
+        if any(marker in msg for marker in _CERT_VERIFY_MARKERS):
+            return True
+    return False
+
+
+def _is_connection_reset_error(exc: BaseException) -> bool:
+    """True when a peer reset/closed the connection (e.g. TLS listener rejecting plain HTTP)."""
+    for cur in _iter_exc_chain(exc):
+        if isinstance(cur, (ConnectionResetError, BrokenPipeError, EOFError)):
+            return True
+        if getattr(cur, "errno", None) in (errno.ECONNRESET, errno.EPIPE):
+            return True
+        msg = str(cur).lower()
+        if (
+            "connection reset by peer" in msg
+            or "errno 104" in msg
+            or "broken pipe" in msg
+            or "connectionreseterror" in msg
+            or "brokenpipeerror" in msg
+            or "eoferror" in msg
+        ):
+            return True
+    return False
+
+
+def _is_timeout_error(exc: BaseException) -> bool:
+    for cur in _iter_exc_chain(exc):
+        if isinstance(cur, TimeoutError):
+            return True
+        msg = str(cur).lower()
+        if "timed out" in msg or "timeout" in msg:
+            return True
+    return False
+
+
+def _is_tls_scheme_mismatch(exc: BaseException) -> bool:
+    """True when an HTTP/HTTPS request hit the opposite scheme (e.g. HTTPS to HTTP standby)."""
+    if _is_cert_verification_error(exc):
+        return False
+    for cur in _iter_exc_chain(exc):
         if isinstance(cur, (ssl.SSLError, http.client.BadStatusLine, http.client.RemoteDisconnected)):
             return True
         msg = str(cur).lower()
         if any(marker in msg for marker in _TLS_MISMATCH_MARKERS):
             return True
-        reason = getattr(cur, "reason", None)
-        if isinstance(reason, BaseException):
-            cur = reason
-            continue
-        cur = cur.__cause__ or cur.__context__
     return False
 
 
-def _alternate_router_8150_url(base_url: str) -> str | None:
-    """Swap ``https`` <-> ``http`` for internal :8150 Aither Router endpoints."""
+def _alternate_scheme_url(base_url: str) -> str | None:
+    """Swap ``https`` <-> ``http`` for HTTP/HTTPS endpoints with a valid hostname."""
     try:
         parsed = urllib.parse.urlparse(base_url.strip())
     except ValueError:
         return None
-    if parsed.port != 8150 or parsed.scheme.lower() not in ("http", "https"):
+    scheme = parsed.scheme.lower()
+    if scheme not in ("http", "https") or not parsed.hostname:
         return None
-    if not _is_internal_tls_host(parsed.hostname):
-        return None
-    alt_scheme = "http" if parsed.scheme.lower() == "https" else "https"
+    alt_scheme = "http" if scheme == "https" else "https"
     return urllib.parse.urlunparse(parsed._replace(scheme=alt_scheme))
+
+
+_alternate_router_8150_url = _alternate_scheme_url
+
+
+def _allows_https_downgrade(url: str) -> bool:
+    """True when downgrading ``https -> http`` on a scheme mismatch is safe and intended."""
+    try:
+        parsed = urllib.parse.urlparse(url.strip())
+    except ValueError:
+        return False
+    host = (parsed.hostname or "").strip().lower().strip("[]")
+    if not host:
+        return False
+    if _is_internal_tls_host(host) or parsed.port == 8150:
+        return True
+    for env_k in ("AITHER_ROUTER_URL", "AWROUTER_URL", "AITHER_MICROSCHEDULER_URL", "AITHER_ROUTER_HOST"):
+        raw = os.environ.get(env_k, "").strip()
+        if not raw:
+            continue
+        if raw.startswith(("http://", "https://")):
+            env_host = (urllib.parse.urlparse(raw).hostname or "").strip().lower().strip("[]")
+            if env_host and env_host == host:
+                return True
+        elif raw.lower().strip("[]").split(":", 1)[0] == host:
+            return True
+    try:
+        from aither_cli.local_discovery import _enrolled_mesh_peers
+
+        for _slug, _lbl, peer_host in _enrolled_mesh_peers():
+            if peer_host.strip().lower().strip("[]") == host:
+                return True
+    except Exception:
+        pass
+    return False
+
+
+def _should_retry_alternate_scheme(
+    url: str,
+    exc: BaseException,
+    *,
+    allow_downgrade: bool | None = None,
+) -> bool:
+    """True when a failed HTTP/HTTPS request should retry the opposite scheme."""
+    if _is_cert_verification_error(exc):
+        return False
+    try:
+        parsed = urllib.parse.urlparse(url.strip())
+    except ValueError:
+        return False
+    scheme = parsed.scheme.lower()
+    if scheme == "http":
+        return (
+            _is_tls_scheme_mismatch(exc)
+            or _is_connection_reset_error(exc)
+            or (parsed.port == 8150 and _is_timeout_error(exc))
+        )
+    if scheme == "https":
+        can_downgrade = _allows_https_downgrade(url) if allow_downgrade is None else allow_downgrade
+        return bool(can_downgrade and _is_tls_scheme_mismatch(exc))
+    return False
 
 
 def _fetch_live_models_once(
@@ -356,8 +478,8 @@ def probe_live_models_with_fallback(
     Returns ``(effective_base_url, status, models)``.
     """
     status, models, exc = _fetch_live_models_once(base_url, token=token, timeout=timeout)
-    if status == "unreachable" and exc is not None and _is_tls_scheme_mismatch(exc):
-        alt_url = _alternate_router_8150_url(base_url)
+    if status == "unreachable" and exc is not None and _should_retry_alternate_scheme(base_url, exc):
+        alt_url = _alternate_scheme_url(base_url)
         if alt_url:
             alt_status, alt_models, _ = _fetch_live_models_once(alt_url, token=token, timeout=timeout)
             if alt_status != "unreachable":

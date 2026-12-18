@@ -22,6 +22,8 @@ import urllib.parse
 import urllib.request
 from typing import Any
 
+from .future_tree import render_future_pruning_tree
+
 _MESH_NET = ipaddress.ip_network("100.64.0.0/10")
 _USER_AGENT = "AitherOS-awsh/1.0"
 _PROBE_CACHE: dict[str, tuple[float, str]] = {}
@@ -1059,6 +1061,93 @@ def _diagnose_paths_inproc(paths: list[str], cwd: str) -> dict[str, Any]:
     return {"ok": all_ok, "tool": "awgraph", "action": "diagnose", "files": results}
 
 
+def _parse_json_list_arg(raw: Any) -> list[Any] | None:
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            return None
+    return raw if isinstance(raw, list) and raw else None
+
+
+def _aw_verify_futures(
+    goal_str: str,
+    candidates: list[Any],
+    extra: dict[str, Any],
+    *,
+    cwd: str,
+    timeout: float,
+) -> dict[str, Any]:
+    argv = [
+        "verify",
+        "--goal",
+        goal_str,
+        "--candidates-json",
+        json.dumps(candidates),
+        "--cwd",
+        cwd,
+        "--json",
+    ]
+    if extra.get("allow_shell_probes") is False:
+        argv.append("--no-shell")
+    if extra.get("enable_neurons") is False:
+        argv.append("--no-neurons")
+    if extra.get("enable_fuzz"):
+        argv.append("--fuzz")
+    if extra.get("use_cache") is False:
+        argv.append("--no-cache")
+    res = _aw_cli_exec("awmodel", argv, cwd=cwd, timeout=max(timeout, 30.0), module_fallback="awmodel.cli")
+    if isinstance(res.get("data"), dict):
+        res["pruning_tree"] = render_future_pruning_tree(res["data"])
+    return res
+
+
+def _aw_mcts_verify(
+    goal_str: str,
+    branches: list[Any],
+    extra: dict[str, Any],
+    *,
+    cwd: str,
+    timeout: float,
+) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "goal": goal_str,
+        "branches": branches,
+        "top_k": int(extra.get("top_k") or 3),
+        "max_depth": int(extra.get("max_depth") or 2),
+        "cwd": cwd,
+        "allow_shell_probes": extra.get("allow_shell_probes") is not False,
+        "enable_neurons": extra.get("enable_neurons") is not False,
+    }
+    if extra.get("enable_fuzz"):
+        payload["enable_fuzz"] = True
+    if extra.get("use_cache") is False:
+        payload["use_cache"] = False
+
+    ops_base = str(extra.get("ops_url") or os.environ.get("AITHER_AWSH_URL") or "http://127.0.0.1:8362").strip().rstrip("/")
+    router_base = str(extra.get("router_url") or os.environ.get("AITHER_ROUTER_URL") or "https://127.0.0.1:8150").strip().rstrip("/")
+    endpoints = (
+        f"{ops_base}/ops/futures/mcts-verify",
+        f"{router_base}/v1/fusion/futures/mcts-verify",
+    )
+    req_timeout = min(max(float(timeout), 5.0), 30.0)
+    for url in endpoints:
+        resp = _http_json("POST", url, payload=payload, timeout=req_timeout)
+        if (
+            isinstance(resp, dict)
+            and resp.get("ok") is not False
+            and not resp.get("error")
+            and (resp.get("tree") is not None or resp.get("futures") is not None or resp.get("recommended_path") is not None)
+        ):
+            resp.setdefault("ok", True)
+            resp["pruning_tree"] = render_future_pruning_tree(resp)
+            return resp
+
+    fb = _aw_verify_futures(goal_str, branches, extra, cwd=cwd, timeout=timeout)
+    fb["fallback"] = "awmodel_verify"
+    return fb
+
+
 def _handle_aw(args: dict[str, Any], **_kwargs: Any) -> str:
     """Unified low-token bridge to the native AitherOS ``aw*`` toolchain."""
     tool = str(args.get("tool") or "").strip().lower()
@@ -1365,20 +1454,16 @@ def _handle_aw(args: dict[str, Any], **_kwargs: Any) -> str:
             return _dumps(_aw_cli_exec("awpredict", ["conforms", target], cwd=cwd, timeout=timeout, module_fallback="awpredict.cli"))
         if act in ("verify", "verify_futures"):
             goal_str = str(extra.get("goal") or target or "").strip()
-            candidates = extra.get("candidates")
-            if isinstance(candidates, str):
-                try:
-                    candidates = json.loads(candidates)
-                except ValueError:
-                    candidates = None
-            if not goal_str or not isinstance(candidates, list) or not candidates:
+            candidates = _parse_json_list_arg(extra.get("candidates"))
+            if not goal_str or not candidates:
                 return _dumps({"ok": False, "error": "Provide goal (target/args.goal) and non-empty args.candidates list for verify_futures"})
-            argv = ["verify", "--goal", goal_str, "--candidates-json", json.dumps(candidates), "--cwd", cwd, "--json"]
-            if extra.get("allow_shell_probes") is False:
-                argv.append("--no-shell")
-            if extra.get("enable_neurons") is False:
-                argv.append("--no-neurons")
-            return _dumps(_aw_cli_exec("awmodel", argv, cwd=cwd, timeout=max(timeout, 30.0), module_fallback="awmodel.cli"))
+            return _dumps(_aw_verify_futures(goal_str, candidates, extra, cwd=cwd, timeout=timeout))
+        if act in ("mcts_verify", "mcts-verify"):
+            goal_str = str(extra.get("goal") or target or "").strip()
+            branches = _parse_json_list_arg(extra.get("branches") or extra.get("candidates"))
+            if not goal_str or not branches:
+                return _dumps({"ok": False, "error": "Provide goal (target/args.goal) and non-empty args.branches list for mcts_verify"})
+            return _dumps(_aw_mcts_verify(goal_str, branches, extra, cwd=cwd, timeout=timeout))
         return _dumps({"ok": False, "error": f"Unknown awpredict action: {act}"})
 
     if tool == "awm":
@@ -1490,22 +1575,23 @@ def _handle_aw(args: dict[str, Any], **_kwargs: Any) -> str:
             act_name = str(extra.get("action_name") or target or "noop")
             state_json = json.dumps(extra.get("state_slots") or {})
             return _dumps(_aw_cli_exec("awmodel", ["predict", "--state-json", state_json, "--action", act_name, "--json"], cwd=cwd, timeout=timeout, module_fallback="awmodel.cli"))
+        if act == "receipts":
+            argv = ["receipts", "--json"]
+            if extra.get("limit") is not None:
+                argv.extend(["--limit", str(int(extra["limit"]))])
+            return _dumps(_aw_cli_exec("awmodel", argv, cwd=cwd, timeout=timeout, module_fallback="awmodel.cli"))
         if act in ("verify", "verify_futures"):
             goal_str = str(extra.get("goal") or target or "").strip()
-            candidates = extra.get("candidates")
-            if isinstance(candidates, str):
-                try:
-                    candidates = json.loads(candidates)
-                except ValueError:
-                    candidates = None
-            if not goal_str or not isinstance(candidates, list) or not candidates:
+            candidates = _parse_json_list_arg(extra.get("candidates"))
+            if not goal_str or not candidates:
                 return _dumps({"ok": False, "error": "Provide goal (target/args.goal) and non-empty args.candidates list for awmodel verify_futures"})
-            argv = ["verify", "--goal", goal_str, "--candidates-json", json.dumps(candidates), "--cwd", cwd, "--json"]
-            if extra.get("allow_shell_probes") is False:
-                argv.append("--no-shell")
-            if extra.get("enable_neurons") is False:
-                argv.append("--no-neurons")
-            return _dumps(_aw_cli_exec("awmodel", argv, cwd=cwd, timeout=max(timeout, 30.0), module_fallback="awmodel.cli"))
+            return _dumps(_aw_verify_futures(goal_str, candidates, extra, cwd=cwd, timeout=timeout))
+        if act in ("mcts_verify", "mcts-verify"):
+            goal_str = str(extra.get("goal") or target or "").strip()
+            branches = _parse_json_list_arg(extra.get("branches") or extra.get("candidates"))
+            if not goal_str or not branches:
+                return _dumps({"ok": False, "error": "Provide goal (target/args.goal) and non-empty args.branches list for awmodel mcts_verify"})
+            return _dumps(_aw_mcts_verify(goal_str, branches, extra, cwd=cwd, timeout=timeout))
         return _dumps({"ok": False, "error": f"Unknown awmodel action: {act}"})
 
     if tool == "awharness":

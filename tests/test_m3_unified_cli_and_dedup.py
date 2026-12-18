@@ -72,10 +72,12 @@ class _JsonStubServer:
 
 def test_m3_packaging_and_npm_version_parity() -> None:
     from packaging.requirements import Requirement
+    from packaging.version import Version
 
     manifest = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     project = manifest["project"]
-    assert project["version"] == "4.6.0"
+    version = project["version"]
+    assert Version(version) >= Version("4.6.0")
 
     deps = project["dependencies"]
     assert not any(" @ " in dep or "file://" in dep for dep in deps), "Direct-URL pins are forbidden by PyPI/CI"
@@ -84,9 +86,9 @@ def test_m3_packaging_and_npm_version_parity() -> None:
     assert ">=0.4.0" in str(reqs["openaw-copilot"].specifier)
 
     npm_pkg = json.loads((ROOT / "packages" / "awsh-npm" / "package.json").read_text(encoding="utf-8"))
-    assert npm_pkg["version"] == "4.6.0"
+    assert npm_pkg["version"] == version
     mjs = (ROOT / "packages" / "awsh-npm" / "bin" / "awsh.mjs").read_text(encoding="utf-8")
-    assert "v4.6.0/awsh_tui-4.6.0-py3-none-any.whl" in mjs
+    assert f"v{version}/awsh_tui-{version}-py3-none-any.whl" in mjs
 
 
 # ── 2. plugins/aitheros/ Deduplication onto Canonical opencopilot ────────────────────────────────────

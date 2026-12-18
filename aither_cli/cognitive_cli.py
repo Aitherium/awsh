@@ -79,7 +79,7 @@ def _http_json_once(
 ) -> tuple[int, Any, BaseException | None]:
     hdrs: dict[str, str] = {
         "Accept": "application/json",
-        "User-Agent": "AitherOS-awsh/4.6.0",
+        "User-Agent": "AitherOS-awsh/4.6.1",
     }
     if headers:
         hdrs.update(headers)

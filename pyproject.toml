@@ -4,7 +4,7 @@
 
 [project]
 name = "awsh-tui"
-version = "4.6.0"
+version = "4.6.1"
 description = "awsh — Unified MIT AitherOS interactive AI agent shell & OpenTUI (AitherOS Fusion, live-fleet Router, local LLM discovery)"
 readme = "README.md"
 requires-python = ">=3.11,<3.15"
@@ -536,7 +536,7 @@ override-dependencies = [
 # 1.1.0 upload (2026-12-03T11:10:26Z), so no newer `ty` release can bypass the
 # 3-day quarantine; remove once 1.1.0 clears the 3-day window (after 2026-12-06).
 exclude-newer = "3 days"
-exclude-newer-package = { certifi = false, ty = "2026-12-03T12:00:00Z" }
+exclude-newer-package = { certifi = false, openaw-copilot = false, ty = "2026-12-03T12:00:00Z" }
 
 [tool.setuptools]
 # Root single-file modules are derived by setup.py at build time from the

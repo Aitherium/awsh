@@ -283,6 +283,15 @@ def _provider_credential_present(provider: str) -> bool:
         str((auth.get_provider_auth_state("minimax-oauth") or {}).get("refresh_token") or "").strip())
 
 
+def _is_discovered_mesh_or_local_provider(provider: str) -> bool:
+    """True for discovered AitherMesh / local endpoint slugs (``custom:mesh-*`` or ``custom:local-*``)."""
+    low = (provider or "").strip().lower()
+    for prefix in ("custom:mesh-", "custom:local-"):
+        if low.startswith(prefix) and len(low) > len(prefix):
+            return True
+    return False
+
+
 def _config_credential_source(cfg: dict) -> str:
     """Where a turn of the configured provider finds its credential, else ``""``.
 
@@ -311,6 +320,8 @@ def _config_credential_source(cfg: dict) -> str:
     if str(model_cfg.get("api_key") or "").strip() or (key_env and _env_set(key_env)):
         return "from model in config.yaml"
     base_url = str(model_cfg.get("base_url") or "").strip()
+    if _is_discovered_mesh_or_local_provider(provider_raw):
+        return f"custom endpoint {base_url}" if base_url else f"discovered provider '{provider_raw}'"
     if provider_raw.lower() in {"", "auto", "custom"} and _config_base_url_trustworthy_for_bare_custom(base_url, provider_raw):
         return f"custom endpoint {base_url}"
     if source := _direct_alias_credential_source(provider_raw):
@@ -425,6 +436,11 @@ def _validate_model_config(config_path, issues: list) -> None:
             provider_def = resolve_full(provider, cfg.get("providers"), custom_providers)
             catalog_provider = provider_def.id if provider_def is not None else None
             accept.update({catalog_provider} - {None})
+    is_discovered_custom = _is_discovered_mesh_or_local_provider(provider)
+    if is_discovered_custom:
+        valid_provider_ids.add(provider)
+        if catalog_provider is None:
+            catalog_provider = provider
     if provider and provider != "auto" and (catalog_provider is None or (known_providers and not (accept & valid_provider_ids))):
         known_list = ", ".join(sorted(known_providers)) if known_providers else "(unavailable)"
         _fail_and_issue(f"model.provider '{provider_raw}' is not a recognised provider", f"(known: {known_list})",

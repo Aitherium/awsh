@@ -183,10 +183,18 @@ def _probe_router_host_8150(host: str, port: int = 8150, timeout: float = 0.6) -
     return None
 
 
+def _strip_router_v1(url: str) -> str:
+    """Normalize a router root URL by stripping trailing slashes and any ``/v1`` suffix."""
+    cleaned = str(url or "").strip().rstrip("/")
+    if cleaned.lower().endswith("/v1"):
+        cleaned = cleaned[:-3].rstrip("/")
+    return cleaned
+
+
 def _resolve_router_url() -> str:
-    env_u = os.environ.get("AITHER_ROUTER_URL", "").strip()
+    env_u = _strip_router_v1(os.environ.get("AITHER_ROUTER_URL", ""))
     if env_u:
-        return env_u.rstrip("/")
+        return env_u
     now = time.monotonic()
     cached = _PROBE_CACHE.get("router")
     if cached and (now - cached[0]) < _PROBE_TTL_S:
@@ -198,7 +206,7 @@ def _resolve_router_url() -> str:
         _PROBE_CACHE["router"] = (now, local_root)
         return local_root
 
-    cfg_router = str(cfg.get("router_url") or "").strip().rstrip("/")
+    cfg_router = _strip_router_v1(cfg.get("router_url") or "")
     if cfg_router:
         parsed_cfg = urllib.parse.urlparse(cfg_router)
         if parsed_cfg.hostname and parsed_cfg.scheme in ("http", "https"):
@@ -1243,7 +1251,7 @@ def _aw_mcts_verify(
         payload["use_cache"] = False
 
     ops_base = str(extra.get("ops_url") or os.environ.get("AITHER_AWSH_URL") or "http://127.0.0.1:8362").strip().rstrip("/")
-    router_base = str(extra.get("router_url") or os.environ.get("AITHER_ROUTER_URL") or _ROUTER_URL()).strip().rstrip("/")
+    router_base = _strip_router_v1(extra.get("router_url") or os.environ.get("AITHER_ROUTER_URL") or _ROUTER_URL())
     endpoints = (
         f"{ops_base}/ops/futures/mcts-verify",
         f"{router_base}/v1/fusion/futures/mcts-verify",

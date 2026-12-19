@@ -330,7 +330,7 @@ def cmd_bricks(args: Any) -> int:
         return 0
 
     if subcmd == "triage":
-        target = str(getattr(args, "payload", "") or getattr(args, "target", "") or "")
+        target = str(getattr(args, "payload", "") or getattr(args, "target_opt", "") or getattr(args, "target", "") or "")
         if not target and not sys.stdin.isatty():
             target = sys.stdin.read()
         res = oc_bricks.microsec_triage(target, upper_verdict=True)

@@ -35,6 +35,7 @@ def build_bricks_parser(subparsers, *, cmd_bricks: Callable) -> None:
 
     tr_p = bricks_sub.add_parser("triage", help="Run zero-libc MicroSec command/payload triage")
     tr_p.add_argument("target", nargs="?", default="", help="Command or payload text to inspect (or pipe via stdin)")
+    tr_p.add_argument("--target", dest="target_opt", default="", help="Explicit command or payload text to inspect")
     tr_p.add_argument("--payload", default="", help="Explicit payload string")
     tr_p.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="Emit machine-readable JSON output")
     tr_p.set_defaults(func=cmd_bricks)

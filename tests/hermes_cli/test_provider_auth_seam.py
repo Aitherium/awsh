@@ -185,12 +185,12 @@ def test_external_process_plugin_relogin_hint_never_names_a_failing_auth_add(ins
         auth_command(_parse_auth_args(["add", "cli-owned", "--type", "oauth"]))
     assert "ships no auth_handler" in str(excinfo.value)
 
-    assert oauth_relogin_command("cli-owned") == "hermes model"
+    assert oauth_relogin_command("cli-owned") == "aither model"
     assert "auth add" not in relogin_command_hint("cli-owned")
-    # Handler-shipping plugins and built-ins keep their `hermes auth add` command.
+    # Handler-shipping plugins and built-ins keep their `aither auth add` command.
     install_provider("fake-auth")
-    assert oauth_relogin_command("fake-auth") == "hermes auth add fake-auth --type oauth"
-    assert oauth_relogin_command("nous") == "hermes portal"
+    assert oauth_relogin_command("fake-auth") == "aither auth add fake-auth --type oauth"
+    assert oauth_relogin_command("nous") == "aither portal"
 
 
 def _declares_login(monkeypatch, tmp_path, *, cli="vendor cli/vendor", login_args=("auth", "login")):
@@ -264,7 +264,7 @@ def test_external_process_plugin_without_declared_login_keeps_hermes_model(monke
     _declares_login(monkeypatch, tmp_path, login_args=())
     from agent.turn_failure_copy import oauth_relogin_command
 
-    assert oauth_relogin_command("cli-declares") == "hermes model"
+    assert oauth_relogin_command("cli-declares") == "aither model"
 
 
 @pytest.mark.platforms("windows")

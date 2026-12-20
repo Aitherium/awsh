@@ -223,25 +223,28 @@ class CLIInfoMixin:
                 self._show_tool_availability_warnings()
 
         # Low context warning — tied to the runtime guard so guidance cannot drift.
-        from agent.model_metadata import MINIMUM_CONTEXT_LENGTH
+        from agent.model_metadata import effective_minimum_context_length
         from agent.process_transport import is_local_server
-        if ctx_len and ctx_len < MINIMUM_CONTEXT_LENGTH:
+        base_url = getattr(self, "base_url", "") or ""
+        min_ctx = effective_minimum_context_length(
+            getattr(self, "model", "") or "", base_url=base_url, provider=getattr(self, "provider", "") or "",
+        )
+        if ctx_len and ctx_len < min_ctx:
             self._console_print()
             self._console_print(f"[yellow]{t('cli.banner.context_too_low', tokens=f'{ctx_len:,}')}[/]")
-            self._console_print(f"[dim]   {t('cli.banner.context_minimum', tokens=f'{MINIMUM_CONTEXT_LENGTH:,}')}[/]")
-            base_url = getattr(self, "base_url", "") or ""
+            self._console_print(f"[dim]   {t('cli.banner.context_minimum', tokens=f'{min_ctx:,}')}[/]")
             from urllib.parse import urlparse as _urlparse
             try:
                 _port = _urlparse(base_url if "://" in base_url else f"//{base_url}").port
             except ValueError:
                 _port = None
             if _port == 11434 or "ollama" in base_url_hostname(base_url):
-                fix = t("cli.banner.fix_ollama", tokens=str(MINIMUM_CONTEXT_LENGTH))
+                fix = t("cli.banner.fix_ollama", tokens=str(min_ctx))
             elif _port == 1234:
                 fix = t("cli.banner.fix_lm_studio")
             elif is_local_server(base_url, getattr(self, "provider", None)):  # llama.cpp / vLLM / any local server — not Ollama
                 fix = t("cli.banner.fix_local_server",
-                        tokens_k=str(MINIMUM_CONTEXT_LENGTH // 1000), tokens=str(MINIMUM_CONTEXT_LENGTH))
+                        tokens_k=str(min_ctx // 1000), tokens=str(min_ctx))
             else:
                 fix = t("cli.banner.fix_config")
             self._console_print(f"[dim]   {fix}[/]")

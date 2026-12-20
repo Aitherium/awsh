@@ -1042,7 +1042,7 @@ def test_auth_refresh_alias_oauth_pool_names_the_provider_that_renews_it(tmp_pat
     with pytest.raises(SystemExit) as refused:
         auth_refresh_command(type("Args", (), {"provider": "codex", "target": "1"})())
     message = str(refused.value)
-    assert "(a1)" in message and "hermes auth add openai-codex --type oauth" in message
+    assert "(a1)" in message and "aither auth add openai-codex --type oauth" in message
     assert "not a refreshable" not in message
 
 

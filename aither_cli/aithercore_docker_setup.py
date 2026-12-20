@@ -22,13 +22,16 @@ import time
 import urllib.request
 from typing import Any, Dict, List, Optional
 
+from agent.model_metadata import SMALL_MODEL_MINIMUM_CONTEXT_LENGTH
+
 GHCR_IMAGE_CUDA = "ghcr.io/aitherium/aithercore:latest"
 GHCR_IMAGE_CPU = "ghcr.io/aitherium/aithercore:cpu"
 DEFAULT_PORT = 8000
+DEFAULT_CTX = SMALL_MODEL_MINIMUM_CONTEXT_LENGTH
 DEFAULT_VOLUME = "aithercore-models"
 CONTAINER_NAME = "aither-aithercore-local"
 
-AITHERCORE_TIERS: List[Dict[str, Any]] = [
+AITHERCORE_TIERS: list[dict[str, Any]] = [
     # ── AitherCore (Dense Hadamard — CPU or NVIDIA GPU) ─────────────────────
     {
         "family": "AitherCore (Dense — CPU or NVIDIA GPU)",
@@ -134,7 +137,7 @@ AITHERCORE_TIERS: List[Dict[str, Any]] = [
     },
 ]
 
-WORKSTATION_MODELS: List[Dict[str, str]] = [
+WORKSTATION_MODELS: list[dict[str, str]] = [
     {
         "name": "AitherGale-95B / 422B",
         "summary": "28.9–125.7 GB · Mistral-5 MoE (32 GB+ GPU / 48–192 GB unified)",
@@ -156,7 +159,7 @@ WORKSTATION_MODELS: List[Dict[str, str]] = [
     },
 ]
 
-_PRESET_ALIASES: Dict[str, str] = {
+_PRESET_ALIASES: dict[str, str] = {
     "aithercore-3b": "3b",
     "aithercore-8b": "8b",
     "aithercore-14b": "14b",
@@ -218,7 +221,7 @@ def recommended_tier_index(vram_gib: float) -> int:
     return 0  # AitherCore-3B
 
 
-def fit_badge(tier: Dict[str, Any], vram_gib: float, use_gpu: bool, is_recommended: bool) -> str:
+def fit_badge(tier: dict[str, Any], vram_gib: float, use_gpu: bool, is_recommended: bool) -> str:
     if is_recommended:
         return "★ Recommended"
     if tier.get("requires_gpu") and not use_gpu:
@@ -232,14 +235,14 @@ def fit_badge(tier: Dict[str, Any], vram_gib: float, use_gpu: bool, is_recommend
     return f"Needs {int(tier['min_vram_gib'])} GB+ VRAM"
 
 
-def parse_model_selection(raw: str, count: int, default_idx: int) -> List[int]:
+def parse_model_selection(raw: str, count: int, default_idx: int) -> list[int]:
     """Parse user browser selection: '' -> [default], 'all' -> all, '1,3' -> [0, 2]."""
     txt = (raw or "").strip().lower()
     if not txt:
         return [default_idx]
     if txt in ("all", "*"):
         return list(range(count))
-    picked: List[int] = []
+    picked: list[int] = []
     for part in txt.replace(" ", ",").split(","):
         part = part.strip()
         if not part.isdigit():
@@ -250,7 +253,7 @@ def parse_model_selection(raw: str, count: int, default_idx: int) -> List[int]:
     return picked or [default_idx]
 
 
-def discover_mounted_cartridges() -> List[Dict[str, Any]]:
+def discover_mounted_cartridges() -> list[dict[str, Any]]:
     """Return installed FP16 LoRA cartridges registered in ~/.aither/aithercore-cartridges.json."""
     from pathlib import Path
 
@@ -260,7 +263,7 @@ def discover_mounted_cartridges() -> List[Dict[str, Any]]:
     try:
         reg = json.loads(reg_path.read_text(encoding="utf-8"))
         mounted = reg.get("mounted") if isinstance(reg, dict) else {}
-        out: List[Dict[str, Any]] = []
+        out: list[dict[str, Any]] = []
         if isinstance(mounted, dict):
             for cid, entry in mounted.items():
                 if not isinstance(entry, dict):
@@ -279,10 +282,10 @@ def build_container_run_cmd(
     *,
     use_gpu: bool,
     port: int = DEFAULT_PORT,
-    ctx: int = 4096,
+    ctx: int = DEFAULT_CTX,
     volume: str = DEFAULT_VOLUME,
     name: str = CONTAINER_NAME,
-) -> List[str]:
+) -> list[str]:
     """Build the exact docker/podman run command for any runnable Aither model preset."""
     from pathlib import Path
 
@@ -320,7 +323,7 @@ def build_container_run_cmd(
     return cmd
 
 
-def _probe_health(port: int, timeout: float = 3.0) -> Optional[Dict[str, Any]]:
+def _probe_health(port: int, timeout: float = 3.0) -> Optional[dict[str, Any]]:
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{int(port)}/health", timeout=timeout) as resp:
             if resp.status == 200:
@@ -330,7 +333,7 @@ def _probe_health(port: int, timeout: float = 3.0) -> Optional[Dict[str, Any]]:
     return None
 
 
-def _is_health_ok(health: Optional[Dict[str, Any]]) -> bool:
+def _is_health_ok(health: Optional[dict[str, Any]]) -> bool:
     if not health:
         return False
     return bool(health.get("ok")) or str(health.get("status", "")).lower() == "ok"
@@ -385,9 +388,9 @@ def _prestage_extra_model(runtime: str, image: str, preset: str, volume: str = D
 def _persist_awsh_aithercore_config(
     config: dict,
     base_url: str,
-    active_tier: Dict[str, Any],
-    all_selected: List[Dict[str, Any]],
-    ctx: int = 4096,
+    active_tier: dict[str, Any],
+    all_selected: list[dict[str, Any]],
+    ctx: int = DEFAULT_CTX,
 ) -> None:
     """Save active Aither model + any additional selected models into awsh config.yaml."""
     from aither_cli.config import save_config
@@ -407,6 +410,10 @@ def _persist_awsh_aithercore_config(
         "default": active_tier["alias"],
         "context_length": ctx,
     }
+    skills_cfg = config.get("skills")
+    if not isinstance(skills_cfg, dict):
+        skills_cfg = config["skills"] = {}
+    skills_cfg.setdefault("index_mode", "lazy")
     save_config(config)
 
 
@@ -416,7 +423,7 @@ def setup_aithercore_docker(
     non_interactive: bool = False,
     model_preset: Optional[str] = None,
     port: int = DEFAULT_PORT,
-    ctx: int = 4096,
+    ctx: int = DEFAULT_CTX,
 ) -> bool:
     """Interactive model browser or headless auto-setup for the full Aither model lineup."""
     from aither_cli.setup import (

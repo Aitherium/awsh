@@ -33,6 +33,10 @@ def _python_repair_hint() -> str:
     if method in ("docker", "apt"):
         command = recommended_update_command_for_method(method)
         return f"Run `{command}`" + (", then recreate the Hermes container" if method == "docker" else "")
+    if method == "uv":
+        return "Run `uv tool install --reinstall awsh-tui`"
+    if method == "pip":
+        return "Reinstall `awsh-tui` in your Python environment"
     return "Run `aither pm repair`, then restart Hermes"
 
 
@@ -946,8 +950,13 @@ def _resolve_command_entry_point(project_root: Path, f: Finding) -> tuple[Path, 
         f.manual_issues.append(_python_repair_hint())
         return None
     pm_launcher = selected != base_venv(project_root) or resolve_store_python(project_root) is not None
-    entry = project_root / "hermes" if pm_launcher else selected / "bin" / "hermes"
-    return entry, "hermes", False, pm_launcher
+    if pm_launcher:
+        return project_root / "hermes", "hermes", False, True
+    if not (selected / "bin" / "hermes").is_file():
+        for alt in ("awsh", "aither"):
+            if (selected / "bin" / alt).is_file():
+                return selected / "bin" / alt, alt, False, False
+    return selected / "bin" / "hermes", "hermes", False, False
 
 
 def _repair_command_link(
@@ -990,12 +999,27 @@ def _check_command_installation(should_fix: bool, f: Finding) -> None:
 
     method = detect_install_method(PROJECT_ROOT)
     if is_nix_install_method(method) or method in ("docker", "apt"):
-        command = shutil.which("hermes")
+        command = shutil.which("awsh") or shutil.which("aither") or shutil.which("hermes")
         if command:
-            check_ok(f"Hermes command managed by {method} ({command})")
+            check_ok(f"Aither command managed by {method} ({command})")
         else:
-            check_warn(f"Hermes command not on PATH ({method}-managed)")
+            check_warn(f"Aither command not on PATH ({method}-managed)")
             f.manual_issues.append(_python_repair_hint())
+        return
+    if method in ("uv", "pip"):
+        command = shutil.which("awsh") or shutil.which("aither") or shutil.which("hermes")
+        if command:
+            check_ok(f"Aither command managed by {method} ({command})")
+            return
+        exe_bin = Path(sys.executable).parent
+        local_entry = next((exe_bin / name for name in ("awsh", "aither", "hermes") if (exe_bin / name).is_file()), None)
+        if local_entry is not None:
+            hint = "run `uv tool update-shell` or add ~/.local/bin to PATH" if method == "uv" else f"add {exe_bin} to PATH"
+            check_warn(f"Aither command installed ({local_entry}) but not on PATH", f"({hint})")
+            f.manual_issues.append(f"Add Aither CLI to PATH ({hint})")
+            return
+        check_warn(f"Aither command not found on PATH ({method}-managed)")
+        f.manual_issues.append(_python_repair_hint())
         return
     resolved = _resolve_command_entry_point(PROJECT_ROOT, f)
     if resolved is None:

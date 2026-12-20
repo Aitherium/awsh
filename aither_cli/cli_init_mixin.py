@@ -235,6 +235,21 @@ class CLIInitMixin:
         self._explicit_model_override = bool(model)
         self.model = model or _config_model or ""
         _cfg_provider = _model_config.get("provider") or os.getenv("HERMES_INFERENCE_PROVIDER")
+        _shared_base_url = ""
+        if (
+            not self.model
+            and not provider
+            and not base_url
+            and not str(_model_config.get("base_url") or "").strip()
+            and str(_cfg_provider or "").strip().lower() in ("", "auto")
+        ):
+            from aither_cli.aither_connect import read_aither_shared_config
+            _shared = read_aither_shared_config()
+            if _shared.get("inference_url"):
+                _shared_base_url = _shared["inference_url"]
+                _cfg_provider = "custom"
+                if _shared.get("default_model"):
+                    self.model = _shared["default_model"]
         _startup_provider_override = _startup_base_url_override = _startup_api_key_override = ""
         if self.model:
             from aither_cli.model_switch import resolve_startup_model_route
@@ -258,7 +273,7 @@ class CLIInitMixin:
         _moa_provider_override, self.model = _normalize_moa_model(self.model)
 
         if self.model == "":  # auto-detect from a local server
-            _base_url = _model_config.get("base_url") or ""
+            _base_url = _model_config.get("base_url") or _shared_base_url or ""
             if base_url_hostname(_base_url) in ("localhost", "127.0.0.1"):
                 from aither_cli.runtime_provider import _auto_detect_local_model
                 self.model = _auto_detect_local_model(_base_url) or self.model
@@ -311,7 +326,7 @@ class CLIInitMixin:
         self.acp_args: list[str] = []
         self.base_url = (
             base_url or _startup_base_url_override or _model_config.get("base_url", "")
-            or os.getenv("OPENROUTER_BASE_URL", "")
+            or _shared_base_url or os.getenv("OPENROUTER_BASE_URL", "")
         ) or None
         # Key matches the resolved base_url; re-resolved by _ensure_runtime_credentials().
         # This seed can reach /model before the first turn, so openrouter.ai never gets a real OpenAI key here.

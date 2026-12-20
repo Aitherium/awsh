@@ -1,6 +1,6 @@
-"""Turnkey Aither Local model browser & Docker/Podman auto-setup inside ``awsh``.
+"""Turnkey AitherCore Local model browser & Docker/Podman auto-setup inside ``awsh``.
 
-Presents a clean, jargon-free catalog (**Aither Mini**, **Aither**, **Aither Pro**)
+Presents the canonical AitherCore catalog (**AitherCore-3B**, **AitherCore-8B**, **AitherCore-14B**)
 with live hardware-fit badges, supports pressing Enter for the auto-sized
 recommended default OR selecting one or multiple models (e.g. ``1,2`` or ``all``)
 to pre-stage in volume ``aithercore-models`` and register in ``awsh``, plus a
@@ -25,7 +25,7 @@ CONTAINER_NAME = "aither-aithercore-local"
 AITHERCORE_TIERS: List[Dict[str, Any]] = [
     {
         "preset": "3b",
-        "name": "Aither Mini",
+        "name": "AitherCore-3B",
         "alias": "aithercore-3b-mixed",
         "size_gib": 1.77,
         "min_vram_gib": 0.0,
@@ -33,7 +33,7 @@ AITHERCORE_TIERS: List[Dict[str, Any]] = [
     },
     {
         "preset": "8b",
-        "name": "Aither",
+        "name": "AitherCore-8B",
         "alias": "aithercore-8b-mixed",
         "size_gib": 3.98,
         "min_vram_gib": 6.0,
@@ -41,7 +41,7 @@ AITHERCORE_TIERS: List[Dict[str, Any]] = [
     },
     {
         "preset": "14b",
-        "name": "Aither Pro",
+        "name": "AitherCore-14B",
         "alias": "aithercore-14b-mixed",
         "size_gib": 6.04,
         "min_vram_gib": 10.0,
@@ -89,10 +89,10 @@ def detect_nvidia_vram_gib() -> float:
 def recommended_tier_index(vram_gib: float) -> int:
     """Index into AITHERCORE_TIERS best suited for local VRAM."""
     if vram_gib >= 10.0:
-        return 2  # Aither Pro (14b)
+        return 2  # AitherCore-14B
     if vram_gib >= 6.0:
-        return 1  # Aither (8b)
-    return 0  # Aither Mini (3b)
+        return 1  # AitherCore-8B
+    return 0  # AitherCore-3B
 
 
 def fit_badge(tier: Dict[str, Any], vram_gib: float, use_gpu: bool, is_recommended: bool) -> str:
@@ -267,11 +267,11 @@ def setup_aithercore_docker(
         prompt,
     )
 
-    print_header("Aither Local — Browse & Run Free on Your Machine")
+    print_header("AitherCore Local — Browse & Run Free on Your Machine")
 
     runtime = detect_container_runtime()
     if runtime is None:
-        print_error("Docker or Podman is required for Aither Local, but neither is running.")
+        print_error("Docker or Podman is required for AitherCore Local, but neither is running.")
         print_info("Install Docker Desktop (https://docker.com) or Podman, then re-run: awsh setup aithercore")
         return False
 
@@ -295,10 +295,10 @@ def setup_aithercore_docker(
         selected = [AITHERCORE_TIERS[default_idx]]
     else:
         print()
-        print("  Available Aither models:")
+        print("  Available AitherCore models:")
         for i, tier in enumerate(AITHERCORE_TIERS):
             badge = fit_badge(tier, vram_gib, use_gpu, i == default_idx)
-            print(f"    [{i + 1}] {tier['name']:<12s} — {tier['summary']}  [{badge}]")
+            print(f"    [{i + 1}] {tier['name']:<14s} — {tier['summary']}  [{badge}]")
         print("    [4] Browse other open models (Qwen / DeepSeek / llama.cpp)")
         print()
         raw = prompt(
@@ -335,7 +335,7 @@ def setup_aithercore_docker(
     )
     start_r = subprocess.run(run_cmd, capture_output=True, text=True, check=False)
     if start_r.returncode != 0:
-        print_error((start_r.stderr or start_r.stdout or "Failed to start Aither container").strip())
+        print_error((start_r.stderr or start_r.stdout or "Failed to start AitherCore container").strip())
         return False
 
     print_info("Waiting for /health (~1–3 min on first model download, ~2s on restarts)...")
@@ -348,7 +348,7 @@ def setup_aithercore_docker(
         time.sleep(2)
 
     if not health or not health.get("ok"):
-        print_error(f"Aither Local did not become healthy on :{port}. Check: {runtime} logs {CONTAINER_NAME}")
+        print_error(f"AitherCore Local did not become healthy on :{port}. Check: {runtime} logs {CONTAINER_NAME}")
         return False
 
     print_info("Verifying live completion...")

@@ -1799,6 +1799,9 @@ def _model_flow_aitherium_account(config, current_model=""):
 # ``custom:*``, remove-custom and the generic API-key set are the fallthrough
 # branches in select_provider_and_model.
 _PROVIDER_MODEL_FLOWS = {
+    "aithercore-local": lambda c, m, a: __import__(
+        "aither_cli.aithercore_docker_setup", fromlist=["setup_aithercore_docker"]
+    ).setup_aithercore_docker(c),
     "aither-router": lambda c, m, a: _model_flow_aither_router(c, m),
     "aitherium-account": lambda c, m, a: _model_flow_aitherium_account(c, m),
     "openrouter": lambda c, m, a: _model_flow_openrouter(c, m),
@@ -1932,7 +1935,7 @@ def _pick_provider(config, active, provider_labels, custom_provider_map):
             return None
         choice_key = quick_rows[quick_idx][0]
 
-        if choice_key in ("aither-router", "aitherium-account"):
+        if choice_key in ("aithercore-local", "aither-router", "aitherium-account"):
             return choice_key
 
         if choice_key == "frontier-subs":

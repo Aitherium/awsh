@@ -1,6 +1,6 @@
 {
   "name": "@aitherium/awsh",
-  "version": "4.6.3",
+  "version": "4.6.4",
   "description": "awsh — Unified MIT AitherOS interactive AI agent shell & OpenTUI launcher (installs and runs awsh-tui)",
   "license": "MIT",
   "type": "module",

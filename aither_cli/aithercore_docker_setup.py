@@ -1,11 +1,10 @@
-"""Turnkey AitherCore Docker/Podman local setup inside ``awsh setup``.
+"""Turnkey Aither Local model browser & Docker/Podman auto-setup inside ``awsh``.
 
-Auto-detects Docker or Podman + NVIDIA GPU VRAM, pulls the public zero-PyTorch
-``ghcr.io/aitherium/aithercore`` image (``:latest`` for CUDA ``sm_75..sm_120``,
-``:cpu`` for CPU-only), starts the container with persistent model caching,
-verifies ``/health`` and a live ``/v1/chat/completions`` response, and persists
-the local provider directly into ``awsh``'s ``config.yaml`` so ``awsh`` chats
-immediately with zero API keys or manual environment variables.
+Presents a clean, jargon-free catalog (**Aither Mini**, **Aither**, **Aither Pro**)
+with live hardware-fit badges, supports pressing Enter for the auto-sized
+recommended default OR selecting one or multiple models (e.g. ``1,2`` or ``all``)
+to pre-stage in volume ``aithercore-models`` and register in ``awsh``, plus a
+one-click jump to browse other open models (Qwen / DeepSeek / llama.cpp).
 """
 from __future__ import annotations
 
@@ -25,22 +24,28 @@ CONTAINER_NAME = "aither-aithercore-local"
 
 AITHERCORE_TIERS: List[Dict[str, Any]] = [
     {
+        "preset": "3b",
+        "name": "Aither Mini",
+        "alias": "aithercore-3b-mixed",
+        "size_gib": 1.77,
+        "min_vram_gib": 0.0,
+        "summary": "1.8 GB · Fast on CPU or any laptop (~103 tok/s GPU)",
+    },
+    {
         "preset": "8b",
+        "name": "Aither",
         "alias": "aithercore-8b-mixed",
-        "label": "AitherCore-8B-Mixed (3.98 GiB · ~46 tok/s GPU · 5/6 code — best all-rounder)",
+        "size_gib": 3.98,
         "min_vram_gib": 6.0,
+        "summary": "4.0 GB · Everyday coding & chat (~46 tok/s on 8 GB GPU)",
     },
     {
         "preset": "14b",
+        "name": "Aither Pro",
         "alias": "aithercore-14b-mixed",
-        "label": "AitherCore-14B-Mixed (6.04 GiB · ~31 tok/s GPU · flagship 0.6636 AitherBench)",
+        "size_gib": 6.04,
         "min_vram_gib": 10.0,
-    },
-    {
-        "preset": "3b",
-        "alias": "aithercore-3b-mixed",
-        "label": "AitherCore-3B-Mixed (1.77 GiB · ~103 tok/s GPU / fast CPU)",
-        "min_vram_gib": 0.0,
+        "summary": "6.0 GB · Flagship reasoning on 12 GB+ GPU (~31 tok/s)",
     },
 ]
 
@@ -84,10 +89,41 @@ def detect_nvidia_vram_gib() -> float:
 def recommended_tier_index(vram_gib: float) -> int:
     """Index into AITHERCORE_TIERS best suited for local VRAM."""
     if vram_gib >= 10.0:
-        return 1  # 14b
+        return 2  # Aither Pro (14b)
     if vram_gib >= 6.0:
-        return 0  # 8b
-    return 2  # 3b (CPU or <6 GiB)
+        return 1  # Aither (8b)
+    return 0  # Aither Mini (3b)
+
+
+def fit_badge(tier: Dict[str, Any], vram_gib: float, use_gpu: bool, is_recommended: bool) -> str:
+    if is_recommended:
+        return "★ Recommended"
+    if use_gpu and vram_gib >= float(tier["min_vram_gib"]):
+        return "✓ Fits GPU"
+    if not use_gpu and tier["preset"] == "3b":
+        return "✓ CPU ready"
+    if not use_gpu:
+        return "CPU (slower)"
+    return f"Needs {int(tier['min_vram_gib'])} GB+ VRAM"
+
+
+def parse_model_selection(raw: str, count: int, default_idx: int) -> List[int]:
+    """Parse user browser selection: '' -> [default], 'all' -> all, '1,3' -> [0, 2]."""
+    txt = (raw or "").strip().lower()
+    if not txt:
+        return [default_idx]
+    if txt in ("all", "*"):
+        return list(range(count))
+    picked: List[int] = []
+    for part in txt.replace(" ", ",").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if part.isdigit():
+            idx = int(part) - 1
+            if 0 <= idx < count and idx not in picked:
+                picked.append(idx)
+    return picked or [default_idx]
 
 
 def build_container_run_cmd(
@@ -162,22 +198,52 @@ def _smoke_test(port: int, model_alias: str, timeout: float = 90.0) -> bool:
         return False
 
 
-def _persist_awsh_aithercore_config(config: dict, base_url: str, model_alias: str, ctx: int = 4096) -> None:
-    """Save AitherCore Local into awsh's config.yaml as the active provider + saved custom provider."""
+def _prestage_extra_model(runtime: str, image: str, preset: str, volume: str = DEFAULT_VOLUME) -> bool:
+    """Download & SHA-256 verify an extra selected model into the shared Docker volume."""
+    cmd = [
+        runtime,
+        "run",
+        "--rm",
+        "-v",
+        f"{volume}:/models",
+        "-e",
+        f"MODEL={preset}",
+        "--entrypoint",
+        "python3",
+        image,
+        "-c",
+        (
+            "import sys; sys.path.insert(0, '/opt/awzeal'); "
+            "from pathlib import Path; import aithercore_docker_entrypoint as e; "
+            f"e._ensure_model({preset!r}, Path('/models'))"
+        ),
+    ]
+    return subprocess.run(cmd, check=False).returncode == 0
+
+
+def _persist_awsh_aithercore_config(
+    config: dict,
+    base_url: str,
+    active_tier: Dict[str, Any],
+    all_selected: List[Dict[str, Any]],
+    ctx: int = 4096,
+) -> None:
+    """Save active Aither Local model + any additional selected models into awsh config.yaml."""
     from aither_cli.config import save_config
     from aither_cli.main_provider_setup import _save_custom_provider
 
-    _save_custom_provider(
-        base_url=base_url,
-        api_key="local",
-        model=model_alias,
-        context_length=ctx,
-        name="AitherCore Local",
-    )
+    for tier in all_selected:
+        _save_custom_provider(
+            base_url=base_url,
+            api_key="local",
+            model=tier["alias"],
+            context_length=ctx,
+            name=f"{tier['name']} (Local)",
+        )
     config["model"] = {
         "provider": "custom",
         "base_url": base_url,
-        "default": model_alias,
+        "default": active_tier["alias"],
         "context_length": ctx,
     }
     save_config(config)
@@ -191,21 +257,21 @@ def setup_aithercore_docker(
     port: int = DEFAULT_PORT,
     ctx: int = 4096,
 ) -> bool:
-    """Interactive or non-interactive AitherCore Docker/Podman setup for ``awsh setup``."""
+    """Interactive model browser or headless auto-setup for Aither Local."""
     from aither_cli.setup import (
         print_error,
         print_header,
         print_info,
         print_success,
         print_warning,
-        prompt_choice,
+        prompt,
     )
 
-    print_header("AitherCore Local (Zero-PyTorch Docker/Podman)")
+    print_header("Aither Local — Browse & Run Free on Your Machine")
 
     runtime = detect_container_runtime()
     if runtime is None:
-        print_error("Docker or Podman is required for AitherCore Local, but neither is running.")
+        print_error("Docker or Podman is required for Aither Local, but neither is running.")
         print_info("Install Docker Desktop (https://docker.com) or Podman, then re-run: awsh setup aithercore")
         return False
 
@@ -213,44 +279,66 @@ def setup_aithercore_docker(
     force_cpu = os.environ.get("AITHERCORE_FORCE_CPU", "").strip().lower() in ("1", "true", "yes")
     use_gpu = (not force_cpu) and (vram_gib >= 4.0)
     image = GHCR_IMAGE_CUDA if use_gpu else GHCR_IMAGE_CPU
+    default_idx = recommended_tier_index(vram_gib if use_gpu else 0.0)
     print_info(
         f"Runtime: {runtime} | Hardware: "
-        + (f"NVIDIA GPU ({vram_gib:.1f} GiB VRAM)" if use_gpu else "CPU-only")
+        + (f"NVIDIA GPU ({vram_gib:.1f} GB VRAM)" if use_gpu else "CPU-only")
     )
 
     env_preset = (model_preset or os.environ.get("AITHERCORE_MODEL") or "").strip().lower()
-    if env_preset and any(t["preset"] == env_preset for t in AITHERCORE_TIERS):
-        tier = next(t for t in AITHERCORE_TIERS if t["preset"] == env_preset)
+    if env_preset:
+        req_parts = [p.strip() for p in env_preset.split(",") if p.strip()]
+        selected = [t for t in AITHERCORE_TIERS if t["preset"] in req_parts]
+        if not selected:
+            selected = [AITHERCORE_TIERS[default_idx]]
     elif non_interactive:
-        tier = AITHERCORE_TIERS[recommended_tier_index(vram_gib if use_gpu else 0.0)]
+        selected = [AITHERCORE_TIERS[default_idx]]
     else:
-        default_idx = recommended_tier_index(vram_gib if use_gpu else 0.0)
-        labels = [
-            ("★ " if i == default_idx else "  ") + t["label"]
-            for i, t in enumerate(AITHERCORE_TIERS)
-        ]
-        pick = prompt_choice("Select an AitherCore model (★ recommended for this machine):", labels, default_idx)
-        tier = AITHERCORE_TIERS[pick]
+        print()
+        print("  Available Aither models:")
+        for i, tier in enumerate(AITHERCORE_TIERS):
+            badge = fit_badge(tier, vram_gib, use_gpu, i == default_idx)
+            print(f"    [{i + 1}] {tier['name']:<12s} — {tier['summary']}  [{badge}]")
+        print("    [4] Browse other open models (Qwen / DeepSeek / llama.cpp)")
+        print()
+        raw = prompt(
+            f"Pick model(s) (Enter={default_idx + 1}, e.g. 1,2 or all, or 4 for other models)",
+            str(default_idx + 1),
+        )
+        if (raw or "").strip() == "4":
+            from aither_cli.model_setup_flows_local import _model_flow_local
+            _model_flow_local(config)
+            return True
+        idxs = parse_model_selection(raw, len(AITHERCORE_TIERS), default_idx)
+        selected = [AITHERCORE_TIERS[i] for i in idxs]
 
-    print_info(f"Pulling public image {image} (GitHub Container Registry, no login required)...")
+    active_tier = selected[0]
+    extra_tiers = selected[1:]
+
+    print_info(f"Pulling public image {image} (GitHub Container Registry, zero login required)...")
     pull_r = subprocess.run([runtime, "pull", image], check=False)
     if pull_r.returncode != 0:
         print_error(f"Failed to pull {image} via {runtime} (exit {pull_r.returncode}).")
         return False
 
+    for extra in extra_tiers:
+        print_info(f"Caching additional selected model: {extra['name']} ({extra['summary']})...")
+        if not _prestage_extra_model(runtime, image, extra["preset"]):
+            print_warning(f"Could not pre-cache {extra['name']} right now; continuing with {active_tier['name']}.")
+
     subprocess.run([runtime, "rm", "-f", CONTAINER_NAME], capture_output=True, text=True, check=False)
 
-    run_cmd = build_container_run_cmd(runtime, tier["preset"], use_gpu=use_gpu, port=port, ctx=ctx)
+    run_cmd = build_container_run_cmd(runtime, active_tier["preset"], use_gpu=use_gpu, port=port, ctx=ctx)
     print_info(
-        f"Starting {tier['alias']} on http://127.0.0.1:{port}/v1 "
-        "(first boot downloads + SHA-256 verifies the GGUF into volume `aithercore-models`)..."
+        f"Starting {active_tier['name']} on http://127.0.0.1:{port}/v1 "
+        "(first boot downloads + SHA-256 checks weights into volume `aithercore-models`)..."
     )
     start_r = subprocess.run(run_cmd, capture_output=True, text=True, check=False)
     if start_r.returncode != 0:
-        print_error((start_r.stderr or start_r.stdout or "Failed to start AitherCore container").strip())
+        print_error((start_r.stderr or start_r.stdout or "Failed to start Aither container").strip())
         return False
 
-    print_info("Waiting for AitherCore /health (this takes ~1–3 min on first model download, ~2s on restarts)...")
+    print_info("Waiting for /health (~1–3 min on first model download, ~2s on restarts)...")
     deadline = time.monotonic() + 420
     health = None
     while time.monotonic() < deadline:
@@ -260,15 +348,16 @@ def setup_aithercore_docker(
         time.sleep(2)
 
     if not health or not health.get("ok"):
-        print_error(f"AitherCore did not become healthy on :{port}. Check logs with: {runtime} logs {CONTAINER_NAME}")
+        print_error(f"Aither Local did not become healthy on :{port}. Check: {runtime} logs {CONTAINER_NAME}")
         return False
 
-    print_info("Running live /v1/chat/completions smoke test...")
-    if not _smoke_test(port, tier["alias"]):
+    print_info("Verifying live completion...")
+    if not _smoke_test(port, active_tier["alias"]):
         print_warning("Health check passed, but completion smoke test timed out; saving config anyway.")
 
     base_url = f"http://127.0.0.1:{port}/v1"
-    _persist_awsh_aithercore_config(config, base_url, tier["alias"], ctx=ctx)
-    print_success(f"AitherCore Local is live! Model: {tier['alias']} ({base_url})")
-    print_info("Start chatting right now with: awsh")
+    _persist_awsh_aithercore_config(config, base_url, active_tier, selected, ctx=ctx)
+    names = ", ".join(t["name"] for t in selected)
+    print_success(f"Ready! Active: {active_tier['name']} ({base_url}) | Selected: {names}")
+    print_info("Start chatting with `awsh`, or switch models anytime with `awsh model`.")
     return True

@@ -456,6 +456,9 @@ class ModelSwitchResult:
     # provider's route. ``resolved_via_alias`` alone is also set by a built-in shortcut, an endpointless
     # entry or a process provider's declared id, which name a model like a plain pick.
     alias_endpoint_applied: bool = False
+    context_length: Optional[int] = None
+    kv_quant: str = ""
+    status_message: str = ""
 
 
 @dataclass(frozen=True)
@@ -925,6 +928,17 @@ def resolve_display_context_length(
         pass
     if model_info is not None and model_info.context_window:
         return int(model_info.context_window)
+    try:
+        from aither_cli.aither_model_roster import FUSION_MODEL_TO_PRESET, find_roster_entry, strip_picker_badge
+
+        clean_m = strip_picker_badge(model)
+        if clean_m.lower() in FUSION_MODEL_TO_PRESET:
+            return 262144
+        entry = find_roster_entry(clean_m)
+        if entry is not None and entry.context_length:
+            return int(entry.context_length)
+    except Exception:
+        pass
     return None
 
 
@@ -1222,6 +1236,11 @@ class _Switch:
     validation_headers: dict = field(default_factory=dict)
     suppress_ollama_headers: bool = False
     validation: dict = field(default_factory=dict)
+    fusion_fallback_note: str = ""
+    local_activation_note: str = ""
+    local_context_length: Optional[int] = None
+    local_kv_quant: str = ""
+    picker_badge_status: str = ""
 
     def fail(self, message: str, **fields) -> ModelSwitchResult:
         return ModelSwitchResult(success=False, is_global=self.is_global, error_message=message, **fields)
@@ -1457,6 +1476,117 @@ def _switch_provider_label(st: _Switch) -> str:
     return label
 
 
+def _extract_picker_badge_status(raw_input: str) -> str:
+    """Detect whether a `/model` picker selection carried a status badge before stripping."""
+    low = str(raw_input or "").strip().lower()
+    if "[on disk" in low:
+        return "on_disk"
+    if "[installable" in low:
+        return "installable"
+    if "[loaded" in low:
+        return "loaded"
+    if any(tok in low for tok in ("[local $0", "[local fast", "[local 4b", "[cpu $0", "[cloud byok")):
+        return "fusion_preset"
+    return ""
+
+
+def _maybe_apply_fusion_fallback(st: _Switch, *, reason: str = "unavailable") -> bool:
+    """When targeting ``fusion.a30.services`` / Copilot Fusion and missing auth or unhealthy,
+    automatically resolve local ``:8150``, configured BYOK/OAuth tier, or ``mcp.aitherium.com/v1``."""
+    try:
+        from aither_cli.aither_connect import (
+            _discover_aither_bearer_token,
+            is_copilot_fusion_route,
+            resolve_copilot_fusion_fallback,
+        )
+    except Exception:
+        return False
+    if not (
+        is_copilot_fusion_route(st.target_provider, st.base_url)
+        or is_copilot_fusion_route(st.provider_label, st.base_url)
+    ):
+        return False
+    tok = str(st.api_key or "").strip()
+    if (not tok or tok == "no-key-required") and reason in ("missing_token", "auth_required"):
+        discovered = _discover_aither_bearer_token()
+        if discovered:
+            st.api_key = discovered
+            return False
+    fb = resolve_copilot_fusion_fallback(requested_model=st.new_model)
+    if not fb:
+        return False
+    st.target_provider = fb["provider"]
+    st.base_url = fb.get("base_url") or ""
+    st.api_key = fb.get("api_key") or ""
+    st.api_mode = fb.get("api_mode") or ""
+    st.new_model = fb["model"]
+    st.provider_label = fb.get("reason") or fb["provider"]
+    st.validation_headers = {}
+    if fb.get("uses_credential_pool"):
+        with suppress(Exception):
+            st.resolve_runtime(requested=st.target_provider)
+    st.fusion_fallback_note = f"Copilot Fusion unavailable ({reason}); routed to {fb['reason']}."
+    return True
+
+
+def _prepare_aither_model_route(st: _Switch) -> Optional[ModelSwitchResult]:
+    """Activate Copilot Fusion presets or on-disk/installable local Aither models before validation."""
+    try:
+        from aither_cli.aither_model_roster import (
+            FUSION_MODEL_TO_PRESET,
+            activate_local_aither_model,
+            apply_fusion_preset_selection,
+            find_roster_entry,
+            is_local_awzeal_row,
+        )
+    except Exception:
+        return None
+
+    clean_low = st.new_model.strip().lower()
+    if clean_low in FUSION_MODEL_TO_PRESET:
+        ok, msg = apply_fusion_preset_selection(st.new_model, sync_router=True)
+        if not ok:
+            return st.fail_on_target(msg or f"Could not apply Copilot Fusion preset `{st.new_model}`.")
+        st.local_context_length = 262144
+        st.local_kv_quant = "tq2"
+        if msg:
+            st.local_activation_note = msg
+        return None
+
+    is_local_target = (
+        is_local_awzeal_row(st.provider_label, st.base_url, st.target_provider)
+        or st.target_provider.strip().lower() in LLAMACPP_ALIASES
+    )
+    if not is_local_target:
+        return None
+
+    roster_entry = find_roster_entry(st.new_model)
+    needs_activation = (
+        st.picker_badge_status in {"on_disk", "installable", "loaded"}
+        or roster_entry is not None
+    )
+    if not needs_activation:
+        return None
+
+    act = activate_local_aither_model(
+        st.new_model,
+        base_url=st.base_url or "http://127.0.0.1:10000/v1",
+        allow_pull=True,
+    )
+    if not act.ok:
+        return st.fail_on_target(act.error_message or f"Could not load local model `{st.new_model}`.")
+    st.new_model = act.model_id or st.new_model
+    if act.base_url:
+        st.base_url = act.base_url
+    if act.context_length:
+        st.local_context_length = act.context_length
+    if act.kv_quant:
+        st.local_kv_quant = act.kv_quant
+    if act.status_message and not act.already_loaded:
+        st.local_activation_note = act.status_message
+    return None
+
+
 def _creds_for_switched_provider(st: _Switch) -> Optional[ModelSwitchResult]:
     """Credentials when the provider changed or ``--provider`` was given.
 
@@ -1514,6 +1644,8 @@ def _creds_for_switched_provider(st: _Switch) -> Optional[ModelSwitchResult]:
         try:
             st.resolve_runtime(requested=st.target_provider, explicit_base_url=alias_url or None)
         except Exception as e:
+            if _maybe_apply_fusion_fallback(st, reason=str(e)):
+                return None
             if st.target_provider.strip().lower() in LLAMACPP_ALIASES:
                 # A local-runtime alias has no credential to add: the seam's own message ("server
                 # isn't running" / "turned off") is the actionable one, the auth hint below is noise.
@@ -1667,6 +1799,17 @@ def _validate_switch(st: _Switch) -> Optional[ModelSwitchResult]:
             provider_label=st.provider_label,
         )
 
+    # Copilot Fusion presets are virtual router tiers configured via `/fusion preset` and do not
+    # require raw membership in `:8150/v1/models`.
+    try:
+        from aither_cli.aither_model_roster import FUSION_MODEL_TO_PRESET
+
+        if st.new_model.strip().lower() in FUSION_MODEL_TO_PRESET:
+            st.validation = {"accepted": True, "persist": True, "recognized": True, "message": ""}
+            return None
+    except Exception:
+        pass
+
     if st.target_provider.strip().lower() == "ollama":
         headers = {} if st.suppress_ollama_headers else (st.validation_headers or _get_ollama_request_headers())
     else:
@@ -1686,6 +1829,18 @@ def _validate_switch(st: _Switch) -> Optional[ModelSwitchResult]:
         if pdef is not None and pdef.source == "user-config" and (pdef.base_url or ""):
             validate_as = f"custom:{validate_as}"
     try:
+        from aither_cli.aither_connect import is_copilot_fusion_route, probe_live_models_with_fallback
+
+        if is_copilot_fusion_route(st.target_provider, st.base_url) and st.base_url:
+            _eff, _fst, _fmodels = probe_live_models_with_fallback(
+                st.base_url, token=st.api_key, timeout=2.0, allow_fusion_fallback=False
+            )
+            if _fst != "live":
+                _maybe_apply_fusion_fallback(st, reason=_fst)
+                validate_as = st.target_provider
+    except Exception:
+        pass
+    try:
         validation = validate_requested_model(
             st.new_model, validate_as, api_key=st.api_key, base_url=st.base_url,
             api_mode=st.api_mode or None, headers=headers)
@@ -1694,12 +1849,22 @@ def _validate_switch(st: _Switch) -> Optional[ModelSwitchResult]:
                       "message": f"Could not validate `{st.new_model}`: {e}"}
 
     if not validation.get("accepted"):
-        if not _config_declares_model(
+        if _maybe_apply_fusion_fallback(st, reason=validation.get("message", "unavailable")):
+            try:
+                validation = validate_requested_model(
+                    st.new_model, st.target_provider, api_key=st.api_key, base_url=st.base_url,
+                    api_mode=st.api_mode or None, headers=None)
+            except Exception:
+                validation = {"accepted": True, "persist": True, "recognized": True, "message": ""}
+    if not validation.get("accepted"):
+        accepted_local_roster = bool(st.local_activation_note or st.local_context_length)
+        if not accepted_local_roster and not _config_declares_model(
                 st.new_model, st.target_provider, st.base_url, st.user_providers, st.custom_providers):
             return st.fail(
                 validation.get("message", "Invalid model"),
                 new_model=st.new_model, target_provider=st.target_provider, provider_label=st.provider_label)
-        validation = {"accepted": True, "persist": True, "recognized": False, "message": validation.get("message", "")}
+        validation = {"accepted": True, "persist": True, "recognized": accepted_local_roster,
+                      "message": "" if accepted_local_roster else validation.get("message", "")}
     st.validation = validation
     return None
 
@@ -1774,7 +1939,7 @@ def _build_switch_result(st: _Switch) -> ModelSwitchResult:
         is_codex_backend=st.target_provider.strip().lower() == "openai-codex")
     model_info = get_model_info(st.target_provider, st.new_model, allow_network=True)
 
-    warnings = [w for w in (st.validation.get("message"), _check_hermes_model_warning(st.new_model)) if w]
+    warnings = [w for w in (st.fusion_fallback_note, st.validation.get("message"), _check_hermes_model_warning(st.new_model)) if w]
 
     # Carry the switched provider's request_overrides (custom_providers ``extra_body`` such as
     # chat_template_kwargs) so the gateway applies them like the default-provider path does.
@@ -1792,7 +1957,9 @@ def _build_switch_result(st: _Switch) -> ModelSwitchResult:
         provider_label=st.provider_label, resolved_via_alias=st.resolved_alias, capabilities=capabilities,
         runtime_capabilities={
             k: v for k, v in runtime_capabilities.items() if isinstance(k, str) and isinstance(v, bool)},
-        model_info=model_info, is_global=st.is_global, alias_endpoint_applied=st.alias_endpoint_applied)
+        model_info=model_info, is_global=st.is_global, alias_endpoint_applied=st.alias_endpoint_applied,
+        context_length=st.local_context_length, kv_quant=st.local_kv_quant,
+        status_message=st.local_activation_note)
 
 
 def switch_model(
@@ -1801,17 +1968,40 @@ def switch_model(
     user_providers: dict | None = None, custom_providers: list | None = None) -> ModelSwitchResult:
     """Core model-switching pipeline shared between CLI and gateway.
 
-    Route (PATH A with ``--provider``, else PATH B) -> credentials -> validation -> result; each
-    step returns a failure :class:`ModelSwitchResult` to stop the chain, or ``None`` to continue.
-    ``user_providers`` / ``custom_providers`` are the config.yaml ``providers:`` dict and
-    ``custom_providers:`` list."""
+    Route (PATH A with ``--provider``, else PATH B) -> credentials -> local/fusion activation ->
+    validation -> result; each step returns a failure :class:`ModelSwitchResult` to stop the chain,
+    or ``None`` to continue. ``user_providers`` / ``custom_providers`` are the config.yaml
+    ``providers:`` dict and ``custom_providers:`` list."""
+    try:
+        from aither_cli.aither_model_roster import (
+            format_fusion_configure_summary,
+            is_fusion_configure_action,
+            strip_picker_badge,
+        )
+    except Exception:
+        is_fusion_configure_action = lambda _s: False
+        strip_picker_badge = lambda s: str(s or "").strip()
+        format_fusion_configure_summary = lambda: "Run `/fusion` to configure Copilot Fusion tiers."
+
+    if is_fusion_configure_action(raw_input):
+        return ModelSwitchResult(
+            success=False,
+            is_global=is_global,
+            target_provider=explicit_provider or current_provider,
+            error_message=format_fusion_configure_summary(),
+        )
+
+    badge_status = _extract_picker_badge_status(raw_input)
+    cleaned_input = strip_picker_badge(raw_input)
+
     st = _Switch(
-        raw_input=raw_input, current_provider=current_provider, current_model=current_model,
+        raw_input=cleaned_input, current_provider=current_provider, current_model=current_model,
         current_base_url=current_base_url, current_api_key=current_api_key, is_global=is_global,
         explicit_provider=explicit_provider, user_providers=user_providers, custom_providers=custom_providers,
-        new_model=raw_input.strip(), target_provider=current_provider)
+        new_model=cleaned_input.strip(), target_provider=current_provider,
+        picker_badge_status=badge_status)
     route = _route_explicit_provider if explicit_provider else _route_from_model_input
-    for step in (route, _resolve_switch_credentials, _validate_switch):
+    for step in (route, _resolve_switch_credentials, _prepare_aither_model_route, _validate_switch):
         fail = step(st)
         if fail is not None:
             return fail

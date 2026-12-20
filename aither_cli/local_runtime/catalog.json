@@ -421,6 +421,558 @@
       },
       "quality": 45,
       "decode_fraction": 1.0
+    },
+    {
+      "id": "aitherbits-4b-v3-omni",
+      "family": "AitherBits",
+      "display_name": "AitherBits 4B v3 Omni",
+      "description": "1.40 GiB Hadamard omni model (CPU/GPU, 256K tq2, audio+vision)",
+      "repo": "Aitherium/AitherBits-4B-v3-Omni",
+      "adk_id": "aitherbits-4b-v3-omni",
+      "variants": [
+        {
+          "quant": "Hadamard-PTQ2_A32",
+          "files": [
+            {
+              "path": "AitherBits-4B-v3-Hadamard-PTQ2_A32.gguf",
+              "size_bytes": 1502550848
+            }
+          ]
+        }
+      ],
+      "n_ctx_train": 262144,
+      "kv_quant": "tq2",
+      "full_layers": 8,
+      "recurrent_layers": 24,
+      "per_layer_f16": 4096,
+      "n_vocab": 248320,
+      "architecture": "qwen35",
+      "supports_vision": true,
+      "supports_audio": true,
+      "cpu_ok": true,
+      "min_vram_mb": 1800,
+      "min_ram_mb": 2500,
+      "recommend": false,
+      "quality": 68,
+      "decode_fraction": 1.0
+    },
+    {
+      "id": "aitherbits-4b-v2",
+      "family": "AitherBits",
+      "display_name": "AitherBits 4B v2",
+      "description": "2.39 GiB clean-room ternary PTQ1_0 edge model (CPU/GPU, 128K tq2)",
+      "repo": "Aitherium/AitherBits-4B-v2-PTQ1_0",
+      "adk_id": "aitherbits-4b-v2",
+      "variants": [
+        {
+          "quant": "PTQ1_0",
+          "files": [
+            {
+              "path": "AitherBits-4B-v2-Qwen35-PTQ1_0.gguf",
+              "size_bytes": 2571373856
+            }
+          ]
+        }
+      ],
+      "n_ctx_train": 131072,
+      "kv_quant": "tq2",
+      "full_layers": 8,
+      "recurrent_layers": 24,
+      "per_layer_f16": 4096,
+      "n_vocab": 248320,
+      "architecture": "qwen35",
+      "cpu_ok": true,
+      "min_vram_mb": 2800,
+      "min_ram_mb": 3500,
+      "recommend": false,
+      "quality": 62,
+      "decode_fraction": 1.0
+    },
+    {
+      "id": "aithercore-3b-mixed",
+      "family": "AitherCore",
+      "display_name": "AitherCore 3B Mixed",
+      "description": "1.77 GiB dense Hadamard Mixed (Q8_0-Attn + PTQ2_A32, CPU/GPU, 256K tq2)",
+      "repo": "Aitherium/AitherCore-3B-Hadamard-PTQ2_A32",
+      "adk_id": "aithercore-3b-mixed",
+      "variants": [
+        {
+          "quant": "Hadamard-Mixed",
+          "files": [
+            {
+              "path": "AitherCore-3B-Hadamard-Mixed.gguf",
+              "size_bytes": 1897942592
+            }
+          ]
+        }
+      ],
+      "n_ctx_train": 262144,
+      "kv_quant": "tq2",
+      "full_layers": 26,
+      "recurrent_layers": 0,
+      "per_layer_f16": 4096,
+      "n_vocab": 131072,
+      "architecture": "mistral3",
+      "cpu_ok": true,
+      "min_vram_mb": 2200,
+      "min_ram_mb": 2800,
+      "recommend": false,
+      "quality": 64,
+      "decode_fraction": 1.0
+    },
+    {
+      "id": "aithercore-3b-ptq2",
+      "family": "AitherCore",
+      "display_name": "AitherCore 3B PTQ2",
+      "description": "1.20 GiB ultra-compact Hadamard PTQ2_A32 edge model (CPU/GPU, 256K tq2)",
+      "repo": "Aitherium/AitherCore-3B-Hadamard-PTQ2_A32",
+      "adk_id": "aithercore-3b-ptq2",
+      "variants": [
+        {
+          "quant": "Hadamard-PTQ2_A32",
+          "files": [
+            {
+              "path": "AitherCore-3B-Hadamard-PTQ2_A32.gguf",
+              "size_bytes": 1284525632
+            }
+          ]
+        }
+      ],
+      "n_ctx_train": 262144,
+      "kv_quant": "tq2",
+      "full_layers": 26,
+      "recurrent_layers": 0,
+      "per_layer_f16": 4096,
+      "n_vocab": 131072,
+      "architecture": "mistral3",
+      "cpu_ok": true,
+      "min_vram_mb": 1600,
+      "min_ram_mb": 2200,
+      "recommend": false,
+      "quality": 58,
+      "decode_fraction": 1.0
+    },
+    {
+      "id": "aithercore-8b-mixed",
+      "family": "AitherCore",
+      "display_name": "AitherCore 8B Mixed",
+      "description": "3.98 GiB dense Hadamard Mixed coding model (CPU or 6 GB+ GPU, 256K tq2)",
+      "repo": "Aitherium/AitherCore-8B-Hadamard-PTQ2_A32",
+      "adk_id": "aithercore-8b-mixed",
+      "variants": [
+        {
+          "quant": "Hadamard-Mixed",
+          "files": [
+            {
+              "path": "AitherCore-8B-Hadamard-Mixed.gguf",
+              "size_bytes": 4276727616
+            }
+          ]
+        }
+      ],
+      "n_ctx_train": 262144,
+      "kv_quant": "tq2",
+      "full_layers": 34,
+      "recurrent_layers": 0,
+      "per_layer_f16": 4096,
+      "n_vocab": 131072,
+      "architecture": "mistral3",
+      "cpu_ok": true,
+      "min_vram_mb": 4800,
+      "min_ram_mb": 6000,
+      "recommend": false,
+      "quality": 74,
+      "decode_fraction": 1.0
+    },
+    {
+      "id": "aithercore-8b-ptq2",
+      "family": "AitherCore",
+      "display_name": "AitherCore 8B PTQ2",
+      "description": "2.99 GiB compact Hadamard PTQ2_A32 coding model (CPU or 4 GB+ GPU, 256K tq2)",
+      "repo": "Aitherium/AitherCore-8B-Hadamard-PTQ2_A32",
+      "adk_id": "aithercore-8b-ptq2",
+      "variants": [
+        {
+          "quant": "Hadamard-PTQ2_A32",
+          "files": [
+            {
+              "path": "AitherCore-8B-Hadamard-PTQ2_A32.gguf",
+              "size_bytes": 3207180096
+            }
+          ]
+        }
+      ],
+      "n_ctx_train": 262144,
+      "kv_quant": "tq2",
+      "full_layers": 34,
+      "recurrent_layers": 0,
+      "per_layer_f16": 4096,
+      "n_vocab": 131072,
+      "architecture": "mistral3",
+      "cpu_ok": true,
+      "min_vram_mb": 3600,
+      "min_ram_mb": 4800,
+      "recommend": false,
+      "quality": 70,
+      "decode_fraction": 1.0
+    },
+    {
+      "id": "aithercore-14b-mixed",
+      "family": "AitherCore",
+      "display_name": "AitherCore 14B Mixed",
+      "description": "6.04 GiB dense Hadamard coding and chat flagship (CPU or 8 GB+ GPU, 256K tq2)",
+      "repo": "Aitherium/AitherCore-14B-Hadamard-PTQ2_A32",
+      "adk_id": "aithercore-14b-mixed",
+      "variants": [
+        {
+          "quant": "Hadamard-Mixed",
+          "files": [
+            {
+              "path": "AitherCore-14B-Hadamard-Mixed.gguf",
+              "size_bytes": 6484511712
+            }
+          ]
+        }
+      ],
+      "n_ctx_train": 262144,
+      "kv_quant": "tq2",
+      "full_layers": 40,
+      "recurrent_layers": 0,
+      "per_layer_f16": 5120,
+      "n_vocab": 131072,
+      "architecture": "mistral3",
+      "cpu_ok": true,
+      "min_vram_mb": 7200,
+      "min_ram_mb": 9000,
+      "recommend": false,
+      "quality": 82,
+      "decode_fraction": 1.0
+    },
+    {
+      "id": "aithercore-14b-ptq2",
+      "family": "AitherCore",
+      "display_name": "AitherCore 14B PTQ2",
+      "description": "4.57 GiB compact dense Hadamard PTQ2_A32 workstation model (CPU or 6 GB+ GPU, 256K tq2)",
+      "repo": "Aitherium/AitherCore-14B-Hadamard-PTQ2_A32",
+      "adk_id": "aithercore-14b-ptq2",
+      "variants": [
+        {
+          "quant": "Hadamard-PTQ2_A32",
+          "files": [
+            {
+              "path": "AitherCore-14B-Hadamard-PTQ2_A32.gguf",
+              "size_bytes": 4911647712
+            }
+          ]
+        }
+      ],
+      "n_ctx_train": 262144,
+      "kv_quant": "tq2",
+      "full_layers": 40,
+      "recurrent_layers": 0,
+      "per_layer_f16": 5120,
+      "n_vocab": 131072,
+      "architecture": "mistral3",
+      "cpu_ok": true,
+      "min_vram_mb": 5600,
+      "min_ram_mb": 7200,
+      "recommend": false,
+      "quality": 78,
+      "decode_fraction": 1.0
+    },
+    {
+      "id": "aitherzeal-35b-lb2",
+      "family": "AitherZeal",
+      "display_name": "AitherZeal 35B LB2",
+      "description": "5.21 GiB sub-1-bit MoE (3B active, 256K+ tq2) for 8 GB+ GPUs",
+      "repo": "Aitherium/AitherZeal-35B-v2-LB2-v2",
+      "adk_id": "aitherzeal-35b-v2-lb2",
+      "variants": [
+        {
+          "quant": "LB2",
+          "files": [
+            {
+              "path": "AitherZeal-35B-v2-LB2-v2.gguf",
+              "size_bytes": 5591492480
+            }
+          ]
+        }
+      ],
+      "n_ctx_train": 1048576,
+      "kv_quant": "tq2",
+      "full_layers": 10,
+      "recurrent_layers": 30,
+      "per_layer_f16": 2560,
+      "moe": true,
+      "n_vocab": 248320,
+      "architecture": "qwen4exp",
+      "min_vram_mb": 6800,
+      "min_ram_mb": 10000,
+      "recommend": false,
+      "quality": 86,
+      "decode_fraction": 0.1
+    },
+    {
+      "id": "aitherzeal-35b-128e",
+      "family": "AitherZeal",
+      "display_name": "AitherZeal 35B v2 128E",
+      "description": "128-expert Qwen4 MoTE (5.49 GiB VRAM via PLE, 256K+ tq2, vision)",
+      "repo": "Aitherium/AitherZeal-35B-v2-128E-PTQ1_0-MoTE",
+      "adk_id": "aitherzeal-35b-v2-128e",
+      "variants": [
+        {
+          "quant": "PTQ1_0-MoTE",
+          "files": [
+            {
+              "path": "AitherZeal-35B-v2-128E-PTQ1_0-MoTE.gguf",
+              "size_bytes": 19985674272
+            }
+          ]
+        }
+      ],
+      "n_ctx_train": 1048576,
+      "kv_quant": "tq2",
+      "full_layers": 10,
+      "recurrent_layers": 30,
+      "per_layer_f16": 2560,
+      "moe": true,
+      "n_vocab": 248320,
+      "architecture": "qwen4exp",
+      "supports_vision": true,
+      "min_vram_mb": 6800,
+      "min_ram_mb": 12000,
+      "recommend": false,
+      "quality": 90,
+      "decode_fraction": 0.1
+    },
+    {
+      "id": "aitherzeal-35b-v2.1",
+      "family": "AitherZeal",
+      "display_name": "AitherZeal 35B v2.1",
+      "description": "256-expert Qwen4 MoTE (8.81 GiB VRAM via PLE, 256K+ tq2, vision)",
+      "repo": "Aitherium/AitherZeal-35B-v2.1-PTQ1_0-MoTE",
+      "adk_id": "aitherzeal-35b-v2.1",
+      "variants": [
+        {
+          "quant": "PTQ1_0-MoTE",
+          "files": [
+            {
+              "path": "AitherZeal-35B-v2.1-PTQ1_0-MoTE.gguf",
+              "size_bytes": 23550832512
+            }
+          ]
+        }
+      ],
+      "n_ctx_train": 1048576,
+      "kv_quant": "tq2",
+      "full_layers": 10,
+      "recurrent_layers": 30,
+      "per_layer_f16": 2560,
+      "moe": true,
+      "n_vocab": 248320,
+      "architecture": "qwen4exp",
+      "supports_vision": true,
+      "min_vram_mb": 10500,
+      "min_ram_mb": 16000,
+      "recommend": false,
+      "quality": 93,
+      "decode_fraction": 0.1
+    },
+    {
+      "id": "aitherzeal-35b-orchestrator",
+      "family": "AitherZeal",
+      "display_name": "AitherZeal 35B Orchestrator",
+      "description": "256-expert Qwen4 Orchestrator MoTE (8.81 GiB VRAM via PLE, vision)",
+      "repo": "Aitherium/AitherZeal-35B-v2-PTQ1_0-MoTE",
+      "adk_id": "aitherzeal-35b-v2",
+      "variants": [
+        {
+          "quant": "PTQ1_0-MoTE",
+          "files": [
+            {
+              "path": "AitherZeal-35B-v2-PTQ1_0-MoTE.gguf",
+              "size_bytes": 23550832512
+            }
+          ]
+        }
+      ],
+      "n_ctx_train": 1048576,
+      "kv_quant": "tq2",
+      "full_layers": 10,
+      "recurrent_layers": 30,
+      "per_layer_f16": 2560,
+      "moe": true,
+      "n_vocab": 248320,
+      "architecture": "qwen4exp",
+      "supports_vision": true,
+      "min_vram_mb": 10500,
+      "min_ram_mb": 16000,
+      "recommend": false,
+      "quality": 92,
+      "decode_fraction": 0.1
+    },
+    {
+      "id": "aitherzeal-35b-engineer",
+      "family": "AitherZeal",
+      "display_name": "AitherZeal 35B Engineer",
+      "description": "Higher-precision Engineer-Mixed 35B MoE coding flagship (14.3 GiB + PLE, vision)",
+      "repo": "Aitherium/AitherZeal-35B-Engineer-v1-Mixed",
+      "adk_id": "aitherzeal-35b-engineer-mixed",
+      "variants": [
+        {
+          "quant": "Q4_K+PTQ1_0",
+          "files": [
+            {
+              "path": "AitherZeal-35B-Engineer-v1-Mixed-body.gguf",
+              "size_bytes": 15376097088
+            }
+          ]
+        }
+      ],
+      "n_ctx_train": 1048576,
+      "kv_quant": "tq2",
+      "full_layers": 10,
+      "recurrent_layers": 30,
+      "per_layer_f16": 2560,
+      "moe": true,
+      "n_vocab": 248320,
+      "architecture": "qwen4exp",
+      "supports_vision": true,
+      "min_vram_mb": 16000,
+      "min_ram_mb": 12000,
+      "recommend": false,
+      "quality": 94,
+      "decode_fraction": 0.12
+    },
+    {
+      "id": "aithergale-95b-mixedv3",
+      "family": "AitherGale",
+      "display_name": "AitherGale 95B MixedV3",
+      "description": "28.9 GiB Mistral-5 Nano 95B-A7B MixedV3-Hadamard MoE (32 GB+ GPU / unified, vision)",
+      "repo": "Aitherium/AitherGale-95B-MixedV3-Hadamard",
+      "adk_id": "aithergale-95b-mixedv3",
+      "variants": [
+        {
+          "quant": "MixedV3-Hadamard",
+          "files": [
+            {
+              "path": "AitherGale-95B-MixedV3-Hadamard.gguf",
+              "size_bytes": 30978106944
+            }
+          ]
+        }
+      ],
+      "n_ctx_train": 262144,
+      "kv_quant": "tq2",
+      "full_layers": 48,
+      "recurrent_layers": 0,
+      "per_layer_f16": 4096,
+      "moe": true,
+      "n_vocab": 131072,
+      "architecture": "nemochonk",
+      "supports_vision": true,
+      "min_vram_mb": 32768,
+      "min_ram_mb": 40960,
+      "recommend": false,
+      "quality": 96,
+      "decode_fraction": 0.12
+    },
+    {
+      "id": "aithergale-95b-ptq1",
+      "family": "AitherGale",
+      "display_name": "AitherGale 95B PTQ1",
+      "description": "23.8 GiB Mistral-5 Nano 95B-A7B PTQ1_0 MoE (26 GB+ GPU / 32 GB+ unified, vision)",
+      "repo": "Aitherium/AitherGale-95B-PTQ1_0",
+      "adk_id": "aithergale-95b-ptq1",
+      "variants": [
+        {
+          "quant": "PTQ1_0",
+          "files": [
+            {
+              "path": "AitherGale-95B-PTQ1_0.gguf",
+              "size_bytes": 25602632512
+            }
+          ]
+        }
+      ],
+      "n_ctx_train": 262144,
+      "kv_quant": "tq2",
+      "full_layers": 48,
+      "recurrent_layers": 0,
+      "per_layer_f16": 4096,
+      "moe": true,
+      "n_vocab": 131072,
+      "architecture": "nemochonk",
+      "supports_vision": true,
+      "min_vram_mb": 26624,
+      "min_ram_mb": 32768,
+      "recommend": false,
+      "quality": 95,
+      "decode_fraction": 0.12
+    },
+    {
+      "id": "aitherapex-284b",
+      "family": "AitherApex",
+      "display_name": "AitherApex 284B",
+      "description": "63.0 GiB DeepSeek-V4.1 284B PTQ1_0-MoTE frontier pruned tier (96–128 GB unified)",
+      "repo": "Aitherium/AitherApex-552B-PTQ1_0-Pruned192",
+      "adk_id": "aitherapex-284b",
+      "variants": [
+        {
+          "quant": "PTQ1_0-MoTE",
+          "files": [
+            {
+              "path": "AitherApex-284B-PTQ1_0-MoTE.gguf",
+              "size_bytes": 67651092480
+            }
+          ]
+        }
+      ],
+      "n_ctx_train": 262144,
+      "kv_quant": "tq2",
+      "full_layers": 61,
+      "recurrent_layers": 0,
+      "per_layer_f16": 4096,
+      "moe": true,
+      "n_vocab": 129280,
+      "architecture": "deepseek2",
+      "min_vram_mb": 65536,
+      "min_ram_mb": 98304,
+      "recommend": false,
+      "quality": 97,
+      "decode_fraction": 0.08
+    },
+    {
+      "id": "aitherapex-552b",
+      "family": "AitherApex",
+      "display_name": "AitherApex 552B",
+      "description": "61.2 GiB DeepSeek-V4.1 552B PTQ1_0 Pruned192 flagship (128 GB DGX Spark / unified)",
+      "repo": "Aitherium/AitherApex-552B-PTQ1_0-Pruned192",
+      "adk_id": "aitherapex-552b",
+      "variants": [
+        {
+          "quant": "PTQ1_0-MoTE",
+          "files": [
+            {
+              "path": "AitherApex-552B-PTQ1_0-Pruned192.gguf",
+              "size_bytes": 65713574336
+            }
+          ]
+        }
+      ],
+      "n_ctx_train": 262144,
+      "kv_quant": "tq2",
+      "full_layers": 61,
+      "recurrent_layers": 0,
+      "per_layer_f16": 4096,
+      "moe": true,
+      "n_vocab": 129280,
+      "architecture": "deepseek2",
+      "min_vram_mb": 65536,
+      "min_ram_mb": 122880,
+      "recommend": false,
+      "quality": 99,
+      "decode_fraction": 0.06
     }
   ]
 }

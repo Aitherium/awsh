@@ -1,0 +1,791 @@
+"""Comprehensive tests for the awsh `/model` picker UX and complete 5-family Aither Model Roster."""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from aither_cli.aither_model_roster import (
+    AITHER_5_FAMILY_ROSTER,
+    FUSION_CONFIGURE_ACTION,
+    LocalActivationResult,
+    activate_local_aither_model,
+    build_local_aither_roster_models,
+    clear_roster_caches,
+    deduplicate_awzeal_model_ids,
+    enrich_picker_rows,
+    find_roster_entry,
+    hardware_fit_label,
+    is_fusion_configure_action,
+    match_gguf_to_roster,
+    resolve_loaded_canonical_id,
+    scan_local_aither_ggufs,
+    strip_picker_badge,
+)
+
+
+EXPECTED_5_FAMILY_IDS = {
+    # AitherBits
+    "aitherbits-4b-v3-omni",
+    "aitherbits-4b-v2",
+    # AitherCore
+    "aithercore-3b-mixed",
+    "aithercore-3b-ptq2",
+    "aithercore-8b-mixed",
+    "aithercore-8b-ptq2",
+    "aithercore-14b-mixed",
+    "aithercore-14b-ptq2",
+    # AitherZeal
+    "aitherzeal-35b-lb2",
+    "aitherzeal-35b-128e",
+    "aitherzeal-35b-v2.1",
+    "aitherzeal-35b-orchestrator",
+    "aitherzeal-35b-engineer",
+    # AitherGale
+    "aithergale-95b-mixedv3",
+    "aithergale-95b-ptq1",
+    # AitherApex
+    "aitherapex-284b",
+    "aitherapex-552b",
+}
+
+EXPECTED_FUSION_PRESETS = {
+    "aither-fusion-sovereign",
+    "aither-fusion-balanced",
+    "aither-fusion-hybrid-deepseek-neon",
+    "aither-fusion-local-cpu",
+    "aither-fusion-cloud-byok",
+}
+
+
+# ---------------------------------------------------------------------------
+# 1. Complete 5-Family Aither Model Roster across roster, catalog.json, static catalog
+# ---------------------------------------------------------------------------
+
+
+def test_5_family_roster_complete_in_all_sources():
+    roster_ids = {e.id for e in AITHER_5_FAMILY_ROSTER}
+    assert roster_ids == EXPECTED_5_FAMILY_IDS
+    assert {e.family for e in AITHER_5_FAMILY_ROSTER} == {
+        "AitherBits",
+        "AitherCore",
+        "AitherZeal",
+        "AitherGale",
+        "AitherApex",
+    }
+
+    # local_runtime/catalog.json
+    from aither_cli.local_runtime.catalog import CATALOG
+
+    catalog_ids = {entry.id for entry in CATALOG}
+    missing_catalog = EXPECTED_5_FAMILY_IDS - catalog_ids
+    assert not missing_catalog, f"Missing from catalog.json: {missing_catalog}"
+    # Upstream entries stay intact.
+    assert "qwen3.8-27b" in catalog_ids
+
+    # models_catalog_static.py
+    from aither_cli.models_catalog_static import AITHER_MODEL_FAMILIES, COPILOT_FUSION_PRESETS
+
+    assert {item["family"] for item in AITHER_MODEL_FAMILIES} == {
+        "AitherBits",
+        "AitherCore",
+        "AitherZeal",
+        "AitherGale",
+        "AitherApex",
+    }
+    static_ids = {mid for item in AITHER_MODEL_FAMILIES for mid in item["models"]}
+    assert EXPECTED_5_FAMILY_IDS <= static_ids
+    assert set(COPILOT_FUSION_PRESETS) == EXPECTED_FUSION_PRESETS
+
+
+# ---------------------------------------------------------------------------
+# 2. Alias Deduplication (:10000 awzeal & :8150 standby router)
+# ---------------------------------------------------------------------------
+
+
+def test_deduplicate_7_awzeal_35b_aliases_to_one_canonical_loaded_entry():
+    raw_aliases = [
+        "aitherzeal-35b-5070",
+        "aitherzeal-35b",
+        "aitherzeal-35b-v2",
+        "aitherzeal-35b-v2-128e",
+        "aither-zeal-35b",
+        "aither-vision",
+        "default",
+    ]
+    health = {
+        "status": "ok",
+        "engine": "awzeal-qwen4-v2",
+        "model": "aitherzeal-35b-5070",
+        "gguf": "AitherZeal-35B-v2-128E-PTQ1_0-MoTE.gguf",
+        "vision": True,
+        "max_ctx": 262144,
+        "kv_quant": "tq2",
+        "kv_tokens_capacity": 524288,
+    }
+
+    deduped = deduplicate_awzeal_model_ids(raw_aliases, health=health)
+    assert deduped == ["aitherzeal-35b-v2-128e"]
+
+    # Heuristic dedup (no /health available, e.g. cached config.yaml list) still collapses all 7!
+    deduped_no_health = deduplicate_awzeal_model_ids(raw_aliases, health=None)
+    assert deduped_no_health == ["aitherzeal-35b-v2-128e"]
+
+    # Preserves :lora variants alongside the single canonical base entry.
+    deduped_lora = deduplicate_awzeal_model_ids([*raw_aliases, "aitherzeal-35b-v2-128e:ignis"], health=health)
+    assert deduped_lora == ["aitherzeal-35b-v2-128e", "aitherzeal-35b-v2-128e:ignis"]
+
+    # Rendered picker label matches the exact canonical badge contract.
+    models, meta = build_local_aither_roster_models(
+        raw_aliases,
+        health=health,
+        on_disk_map={},
+        extra_ggufs=[],
+        vram_mb=12231,
+        ram_mb=30720,
+    )
+    assert models[0] == "aitherzeal-35b-v2-128e  [loaded · 256K tq2 · vision]"
+    assert meta[models[0]]["context_length"] == 262144
+    assert meta[models[0]]["kv_quant"] == "tq2"
+    assert meta[models[0]]["aitherkvcache"] is True
+    # None of the duplicate aliases appear anywhere in the picker list.
+    bare_ids = {strip_picker_badge(m) for m in models}
+    for dup in ("aitherzeal-35b-5070", "aitherzeal-35b", "aitherzeal-35b-v2", "aither-zeal-35b", "aither-vision", "default"):
+        assert dup not in bare_ids
+
+
+def test_deduplicate_awzeal_bonsai_c_and_respect_live_vision_flag():
+    raw_aliases = [
+        "aitherbits-4b-v3-omni",
+        "aitherbits-4b",
+        "aither-bits-4b",
+        "aitherbits-4b-omni",
+    ]
+    health = {
+        "status": "ok",
+        "engine": "awzeal-bonsai-c",
+        "model": "aitherbits-4b-v3-omni",
+        "gguf": "AitherBits-4B-v3-Hadamard-PTQ2_A32.gguf",
+        "mmproj": None,
+        "vision": False,
+        "n_ctx": 32768,
+    }
+    models, _meta = build_local_aither_roster_models(
+        raw_aliases,
+        health=health,
+        on_disk_map={},
+        extra_ggufs=[],
+        vram_mb=12231,
+        ram_mb=30720,
+    )
+    assert models[0] == "aitherbits-4b-v3-omni  [loaded · 32K tq2]"
+    # Because aitherbits-4b-v3-omni is loaded, it must not be duplicated later as installable/on-disk.
+    assert sum(1 for m in models if strip_picker_badge(m) == "aitherbits-4b-v3-omni") == 1
+
+
+def test_local_discovery_probe_awzeal_details_deduplicates_qwen4_v2_and_extracts_kv():
+    from aither_cli.local_discovery import _ProbeCandidate, _probe_awzeal_details
+
+    health_payload = {
+        "status": "ok",
+        "engine": "awzeal-qwen4-v2",
+        "model": "aitherzeal-35b-5070",
+        "gguf": "AitherZeal-35B-v2-128E-PTQ1_0-MoTE.gguf",
+        "max_ctx": 262144,
+        "kv_quant": "tq2",
+        "kv_tokens_capacity": 524288,
+    }
+    raw_models = [
+        "aitherzeal-35b-5070",
+        "aitherzeal-35b",
+        "aitherzeal-35b-v2",
+        "aitherzeal-35b-v2-128e",
+        "aither-zeal-35b",
+        "aither-vision",
+        "default",
+    ]
+    cand = _ProbeCandidate(
+        host="127.0.0.1",
+        port=10000,
+        kind="awzeal",
+        label="Local awzeal-d (:10000)",
+        provider_key="local-awzeal-10000",
+        scope="local",
+        scheme="http",
+        ssl_verify=False,
+    )
+    with patch("aither_cli.local_discovery._http_get_json", return_value=health_payload):
+        _label, models, ctx, kv_q, kv_cap, akv = _probe_awzeal_details(cand, raw_models, None, 0.5)
+    assert models == ["aitherzeal-35b-v2-128e"]
+    assert ctx == 262144
+    assert kv_q == "tq2"
+    assert kv_cap == 524288
+    assert akv is True
+
+
+# ---------------------------------------------------------------------------
+# 3. Multi-Dir GGUF Scanning & Companion / MoLoRA-Router Filtering
+# ---------------------------------------------------------------------------
+
+
+def test_scan_local_aither_ggufs_finds_all_dirs_and_excludes_companions(tmp_path: Path):
+    awnix_dir = tmp_path / ".local" / "share" / "awnix" / "models"
+    gale_dir = awnix_dir / "aithergale-95b"
+    src_dir = awnix_dir / "aitherbits-src"
+    aither_dir = tmp_path / ".aither" / "models"
+    audit_dir = tmp_path / ".cache" / "aither-audit-models"
+    for d in (awnix_dir, gale_dir, src_dir, aither_dir, audit_dir):
+        d.mkdir(parents=True, exist_ok=True)
+
+    # Real servable GGUFs across all 3 directories + subdir
+    (awnix_dir / "AitherBits-4B-v3-Hadamard-PTQ2_A32.gguf").write_bytes(b"GGUF" + b"\0" * 64)
+    (awnix_dir / "AitherCore-8B-Hadamard-Mixed.gguf").write_bytes(b"GGUF" + b"\0" * 64)
+    (awnix_dir / "AitherZeal-35B-v2-128E-PTQ1_0-MoTE.gguf").write_bytes(b"GGUF" + b"\0" * 64)
+    (gale_dir / "AitherGale-95B-MixedV3-Hadamard.gguf").write_bytes(b"GGUF" + b"\0" * 64)
+    (aither_dir / "AitherCore-14B-Hadamard-PTQ2_A32.gguf").write_bytes(b"GGUF" + b"\0" * 64)
+    # Duplicate in audit cache (must dedupe) + unique 3B in audit cache
+    (audit_dir / "AitherBits-4B-v3-Hadamard-PTQ2_A32.gguf").write_bytes(b"GGUF" + b"\0" * 64)
+    (audit_dir / "AitherCore-3B-Hadamard-Mixed.gguf").write_bytes(b"GGUF" + b"\0" * 64)
+
+    # Companion / non-servable GGUFs that MUST be excluded
+    (awnix_dir / "mmproj-AitherBits-4B-v3-F16.gguf").write_bytes(b"GGUF" + b"\0" * 32)
+    (awnix_dir / "audioproj-AitherBits-4B-v3-F16.gguf").write_bytes(b"GGUF" + b"\0" * 32)
+    (awnix_dir / "AitherCore-14B-Mixed-5Expert-MoLoRA-Router.gguf").write_bytes(b"GGUF" + b"\0" * 32)
+    (awnix_dir / "AitherCore-14B-Rank64-Delta.gguf").write_bytes(b"GGUF" + b"\0" * 32)
+    (awnix_dir / "AitherCore-14B-Reasoning-LoRA.gguf").write_bytes(b"GGUF" + b"\0" * 32)
+    (src_dir / "draft-weight.gguf").write_bytes(b"GGUF" + b"\0" * 32)
+
+    by_id, extras = scan_local_aither_ggufs(extra_dirs=[awnix_dir, aither_dir, audit_dir])
+    assert set(by_id) == {
+        "aitherbits-4b-v3-omni",
+        "aithercore-3b-mixed",
+        "aithercore-8b-mixed",
+        "aithercore-14b-ptq2",
+        "aitherzeal-35b-128e",
+        "aithergale-95b-mixedv3",
+    }
+    assert extras == []
+    # Deduplicated to the first (awnix) path.
+    assert by_id["aitherbits-4b-v3-omni"].parent == awnix_dir
+
+
+# ---------------------------------------------------------------------------
+# 4. Full build_models_payload() + Copilot Fusion Presets + Badges
+# ---------------------------------------------------------------------------
+
+
+def test_build_models_payload_complete_roster_and_clean_fusion_presets(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path / ".aither"))
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path / ".aither" / "tui"))
+    monkeypatch.setenv("AITHER_DISABLE_LOCAL_DISCOVERY", "1")
+    clear_roster_caches()
+
+    # Stage representative GGUFs across families on disk
+    awnix_dir = tmp_path / ".local" / "share" / "awnix" / "models"
+    gale_dir = awnix_dir / "aithergale-95b"
+    gale_dir.mkdir(parents=True, exist_ok=True)
+    (awnix_dir / "AitherBits-4B-v3-Hadamard-PTQ2_A32.gguf").write_bytes(b"GGUF" + b"\0" * 64)
+    (awnix_dir / "AitherCore-3B-Hadamard-Mixed.gguf").write_bytes(b"GGUF" + b"\0" * 64)
+    (awnix_dir / "AitherCore-8B-Hadamard-Mixed.gguf").write_bytes(b"GGUF" + b"\0" * 64)
+    (awnix_dir / "AitherCore-14B-Hadamard-Mixed.gguf").write_bytes(b"GGUF" + b"\0" * 64)
+    (awnix_dir / "AitherZeal-35B-v2-128E-PTQ1_0-MoTE.gguf").write_bytes(b"GGUF" + b"\0" * 64)
+    (gale_dir / "AitherGale-95B-MixedV3-Hadamard.gguf").write_bytes(b"GGUF" + b"\0" * 64)
+
+    from aither_cli.inventory import ConfigContext, build_models_payload
+
+    stale_awzeal_aliases = [
+        "aitherzeal-35b-5070",
+        "aitherzeal-35b",
+        "aitherzeal-35b-v2",
+        "aitherzeal-35b-v2-128e",
+        "aither-zeal-35b",
+        "aither-vision",
+        "default",
+    ]
+    stale_fusion_dump = [
+        *stale_awzeal_aliases,
+        "aither-small",
+        "aither-orchestrator",
+        "deepseek-v4-flash-pool",
+        "aither-coding",
+    ]
+    custom_providers = [
+        {
+            "name": "Local awzeal-d (:10000)",
+            "base_url": "http://127.0.0.1:10000/v1",
+            "api_key": "no-key-required",
+            "models": stale_awzeal_aliases,
+        },
+        {
+            "name": "Aither Copilot Fusion (Sovereign $0)",
+            "base_url": "http://127.0.0.1:8150/v1",
+            "api_key": "no-key-required",
+            "models": stale_fusion_dump,
+        },
+    ]
+    ctx = ConfigContext(
+        current_provider="custom:local-awzeal-d-(:10000)",
+        current_model="aitherzeal-35b-5070",
+        current_base_url="http://127.0.0.1:10000/v1",
+        user_providers={},
+        custom_providers=custom_providers,
+    )
+
+    fake_health = {
+        "status": "ok",
+        "engine": "awzeal-qwen4-v2",
+        "model": "aitherzeal-35b-5070",
+        "gguf": "AitherZeal-35B-v2-128E-PTQ1_0-MoTE.gguf",
+        "vision": True,
+        "max_ctx": 262144,
+        "kv_quant": "tq2",
+        "kv_tokens_capacity": 524288,
+    }
+    with (
+        patch("aither_cli.aither_model_roster.probe_loopback_health", return_value=fake_health),
+        patch("aither_cli.aither_model_roster.probe_host_memory_mb", return_value=(12231, 30720, "RTX 5070")),
+    ):
+        payload = build_models_payload(
+            ctx,
+            capabilities=True,
+            for_picker=True,
+            probe_custom_providers=False,
+            probe_current_custom_provider=False,
+            non_blocking_catalogs=True,
+        )
+
+    providers_by_name = {p["name"]: p for p in payload["providers"]}
+    assert "Local awzeal-d (:10000)" in providers_by_name
+    assert "Aither Copilot Fusion (Sovereign $0)" in providers_by_name
+
+    # ── Local awzeal-d (:10000) assertions ──
+    local_row = providers_by_name["Local awzeal-d (:10000)"]
+    local_models = local_row["models"]
+    assert local_models[0] == "aitherzeal-35b-v2-128e  [loaded · 256K tq2 · vision]"
+    # Zero duplicate alias spam (including current_model not re-prepended as bare alias!)
+    bare_local = [strip_picker_badge(m) for m in local_models]
+    for spam in ("aitherzeal-35b-5070", "aitherzeal-35b", "aitherzeal-35b-v2", "aither-zeal-35b", "aither-vision", "default"):
+        assert spam not in bare_local
+    # All 5 families present with [on disk] and [installable] badges!
+    assert any(m.startswith("aitherbits-4b-v3-omni  [on disk") and "audio+vision" in m for m in local_models)
+    assert any(m.startswith("aithercore-3b-mixed  [on disk") for m in local_models)
+    assert any(m.startswith("aithercore-8b-mixed  [on disk") for m in local_models)
+    assert any(m.startswith("aithercore-14b-mixed  [on disk") for m in local_models)
+    assert any(m.startswith("aithergale-95b-mixedv3  [on disk") for m in local_models)
+    assert any(m.startswith("aitherzeal-35b-lb2  [installable") and "fits GPU" in m for m in local_models)
+    assert any(m.startswith("aitherapex-284b  [installable") for m in local_models)
+    assert any(m.startswith("aitherapex-552b  [installable") for m in local_models)
+    # Capabilities populated cleanly for badged & clean keys
+    assert local_row["capabilities"][local_models[0]]["context_window"] == 262144
+    assert local_row["capabilities"][local_models[0]]["kv_quant"] == "tq2"
+    assert local_row["capabilities"][local_models[0]]["aitherkvcache"] is True
+
+    # ── Aither Copilot Fusion assertions ──
+    fusion_row = providers_by_name["Aither Copilot Fusion (Sovereign $0)"]
+    fusion_models = fusion_row["models"]
+    assert len(fusion_models) == 6
+    bare_fusion = [strip_picker_badge(m) for m in fusion_models[:-1]]
+    assert set(bare_fusion) == EXPECTED_FUSION_PRESETS
+    assert fusion_models[-1] == FUSION_CONFIGURE_ACTION
+    # ZERO raw dump / virtual alias spam
+    for forbidden in ("aither-small", "deepseek-v4-flash-pool", "aither-orchestrator", "aitherzeal-35b-5070", "default"):
+        assert all(forbidden not in m for m in fusion_models)
+    # Action row skips reasoning step in Ink + Classic pickers
+    assert fusion_row["capabilities"][FUSION_CONFIGURE_ACTION] == {"fast": False, "reasoning": False}
+
+
+def test_public_fusion_row_not_stripped_by_whitespace_filter(tmp_path: Path, monkeypatch):
+    """A Copilot Fusion row backed by https://fusion.a30.services/v1 keeps its badged presets & action."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    rows = [
+        {
+            "slug": "aither-copilot-fusion",
+            "name": "Aither Copilot Fusion",
+            "api_url": "https://fusion.a30.services/v1",
+            "models": ["aither-small", "deepseek-v4-flash-pool"],
+            "total_models": 2,
+            "is_user_defined": True,
+        }
+    ]
+    enrich_picker_rows(rows)
+    assert rows[0]["fusion_presets"] is True
+    assert len(rows[0]["models"]) == 6
+    assert rows[0]["models"][-1] == FUSION_CONFIGURE_ACTION
+    # Simulates inventory.py / model_switch_providers.py filtering guard
+    from aither_cli.models_validate import drop_unofferable_model_ids
+
+    drop_unofferable_model_ids([r for r in rows if not (r.get("aither_roster_enriched") or r.get("fusion_presets"))])
+    assert len(rows[0]["models"]) == 6
+
+
+# ---------------------------------------------------------------------------
+# 5. Badge Stripping, Flag Parsing & Local Model Activation
+# ---------------------------------------------------------------------------
+
+
+def test_strip_picker_badge_and_parse_model_switch_args():
+    from aither_cli.model_switch import parse_model_switch_args
+
+    badged = "aitherbits-4b-v3-omni  [on disk · 1.4 GiB · 256K tq2 · audio+vision · select to switch]"
+    assert strip_picker_badge(badged) == "aitherbits-4b-v3-omni"
+    assert strip_picker_badge("aitherzeal-35b-v2-128e  [loaded · 256K tq2 · vision]") == "aitherzeal-35b-v2-128e"
+    assert strip_picker_badge("aitherzeal-35b-lb2  [installable · 5.2 GiB · fits GPU]") == "aitherzeal-35b-lb2"
+    assert strip_picker_badge("aither-fusion-balanced  [Local fast · DeepSeek V4 Flash · Gemini 4 Neon]") == "aither-fusion-balanced"
+    assert strip_picker_badge(FUSION_CONFIGURE_ACTION) == FUSION_CONFIGURE_ACTION
+    assert is_fusion_configure_action(FUSION_CONFIGURE_ACTION) is True
+
+    # Ink TUI emits `/model <badged> --provider <slug> --session`
+    req = parse_model_switch_args(f"{badged} --provider custom:local-awzeal-d-10000 --session")
+    assert req.errors == ()
+    assert req.explicit_provider == "custom:local-awzeal-d-10000"
+    assert req.is_session is True
+    assert strip_picker_badge(req.target) == "aitherbits-4b-v3-omni"
+
+
+def test_activate_local_aither_model_already_loaded():
+    health = {
+        "status": "ok",
+        "engine": "awzeal-qwen4-v2",
+        "model": "aitherzeal-35b-5070",
+        "gguf": "AitherZeal-35B-v2-128E-PTQ1_0-MoTE.gguf",
+        "max_ctx": 262144,
+        "kv_quant": "tq2",
+    }
+    called = []
+
+    def _never_run(*args, **kwargs):
+        called.append(args)
+        raise AssertionError("Should not invoke subprocess when already loaded")
+
+    res = activate_local_aither_model(
+        "aitherzeal-35b-v2-128e  [loaded · 256K tq2 · vision]",
+        base_url="http://127.0.0.1:10000/v1",
+        run_cmd=_never_run,
+        probe_health_fn=lambda _u: health,
+        scan_ggufs_fn=lambda: ({}, []),
+    )
+    assert res.ok is True
+    assert res.already_loaded is True
+    assert res.model_id == "aitherzeal-35b-v2-128e"
+    assert res.context_length == 262144
+    assert res.kv_quant == "tq2"
+    assert called == []
+
+
+def test_activate_local_aither_model_on_disk_via_systemd_unit(tmp_path: Path):
+    gguf = tmp_path / "AitherBits-4B-v3-Hadamard-PTQ2_A32.gguf"
+    gguf.write_bytes(b"GGUF" + b"\0" * 64)
+    cmds: list[list[str]] = []
+    probe_state = {"switched": False}
+
+    def _fake_run(cmd, **kwargs):
+        cmds.append(list(cmd))
+        if cmd[:3] == ["systemctl", "--user", "cat"]:
+            return subprocess.CompletedProcess(cmd, 0, stdout="[Unit]\n", stderr="")
+        if cmd[:3] == ["systemctl", "--user", "start"]:
+            probe_state["switched"] = True
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+        return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="unexpected")
+
+    def _fake_probe(_url):
+        if probe_state["switched"]:
+            return {
+                "status": "ok",
+                "engine": "awzeal-qwen4-v2",
+                "model": "aitherbits-4b-v3-omni",
+                "gguf": gguf.name,
+                "max_ctx": 262144,
+                "kv_quant": "tq2",
+            }
+        return {"status": "ok", "model": "aitherzeal-35b-5070", "gguf": "AitherZeal-35B-v2-128E-PTQ1_0-MoTE.gguf"}
+
+    with patch("aither_cli.aither_model_roster._drain_awzeal_gpu") as drain_mock:
+        res = activate_local_aither_model(
+            "aitherbits-4b-v3-omni  [on disk · 1.4 GiB · 256K tq2 · audio+vision · select to switch]",
+            base_url="http://127.0.0.1:10000/v1",
+            wait_s=2.0,
+            run_cmd=_fake_run,
+            probe_health_fn=_fake_probe,
+            scan_ggufs_fn=lambda: ({"aitherbits-4b-v3-omni": gguf}, []),
+        )
+
+    assert res.ok is True
+    assert res.model_id == "aitherbits-4b-v3-omni"
+    assert res.context_length == 262144
+    assert res.kv_quant == "tq2"
+    assert "awzeal-aitherbits-4b-omni.service" in res.status_message
+    drain_mock.assert_called_once()
+    assert ["systemctl", "--user", "start", "awzeal-aitherbits-4b-omni.service"] in cmds
+
+
+def test_activate_local_aither_model_on_disk_cpu_via_orchestrator_posture(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path / ".aither"))
+    gguf = tmp_path / "AitherCore-8B-Hadamard-Mixed.gguf"
+    gguf.write_bytes(b"GGUF" + b"\0" * 64)
+    cmds: list[list[str]] = []
+    switched = {"done": False}
+
+    def _fake_run(cmd, **kwargs):
+        cmds.append(list(cmd))
+        if cmd[:3] == ["systemctl", "--user", "cat"] and cmd[3] == "awzeal-orchestrator.service":
+            return subprocess.CompletedProcess(cmd, 0, stdout="[Unit]\n", stderr="")
+        if cmd[:4] == ["systemctl", "--user", "restart", "awzeal-orchestrator.service"]:
+            switched["done"] = True
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+        return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="")
+
+    def _fake_probe(_url):
+        if switched["done"]:
+            return {"status": "ok", "model": "aithercore-8b-mixed", "gguf": gguf.name, "max_ctx": 131072, "kv_quant": "tq2"}
+        return {"status": "ok", "model": "aitherzeal-35b-5070", "gguf": "AitherZeal-35B-v2-128E-PTQ1_0-MoTE.gguf"}
+
+    with patch("aither_cli.aither_model_roster._drain_awzeal_gpu"):
+        res = activate_local_aither_model(
+            "aithercore-8b-mixed  [on disk · 4.0 GiB · 256K tq2 · select to switch]",
+            base_url="http://127.0.0.1:10000/v1",
+            wait_s=2.0,
+            run_cmd=_fake_run,
+            probe_health_fn=_fake_probe,
+            scan_ggufs_fn=lambda: ({"aithercore-8b-mixed": gguf}, []),
+        )
+
+    assert res.ok is True
+    assert res.model_id == "aithercore-8b-mixed"
+    assert res.context_length == 131072
+    posture_env = (tmp_path / ".aither" / "awzeal-posture.env").read_text(encoding="utf-8")
+    assert f"AWZEAL_ORCH_MODEL={gguf}" in posture_env
+    assert "AWZEAL_ORCH_ALIAS=aithercore-8b-mixed" in posture_env
+    assert "AWZEAL_ORCH_KV_QUANT=tq2" in posture_env
+
+
+def test_activate_local_aither_model_installable_pulls_then_uses_adk(tmp_path: Path):
+    gguf = tmp_path / "AitherZeal-35B-v2-LB2-v2.gguf"
+    cmds: list[list[str]] = []
+    pulled_state = {"on_disk": False}
+
+    def _fake_scan():
+        if pulled_state["on_disk"]:
+            return ({"aitherzeal-35b-lb2": gguf}, [])
+        return ({}, [])
+
+    def _fake_run(cmd, **kwargs):
+        cmds.append(list(cmd))
+        if cmd[:3] == ["adk", "models", "pull"]:
+            gguf.write_bytes(b"GGUF" + b"\0" * 64)
+            pulled_state["on_disk"] = True
+            return subprocess.CompletedProcess(cmd, 0, stdout="Downloaded OK\n", stderr="")
+        if cmd[:3] == ["adk", "models", "use"]:
+            return subprocess.CompletedProcess(
+                cmd, 0, stdout="Serving on http://127.0.0.1:8126/v1\n", stderr=""
+            )
+        return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="no unit")
+
+    def _fake_probe(url):
+        if ":8126" in url:
+            return {"status": "ok", "model": "aitherzeal-35b-lb2", "max_ctx": 262144, "kv_quant": "tq2"}
+        return {"status": "ok", "model": "aitherzeal-35b-5070", "gguf": "AitherZeal-35B-v2-128E-PTQ1_0-MoTE.gguf"}
+
+    res = activate_local_aither_model(
+        "aitherzeal-35b-lb2  [installable · 5.2 GiB · fits GPU]",
+        base_url="http://127.0.0.1:10000/v1",
+        wait_s=2.0,
+        run_cmd=_fake_run,
+        probe_health_fn=_fake_probe,
+        scan_ggufs_fn=_fake_scan,
+    )
+    assert res.ok is True
+    assert res.pulled is True
+    assert res.model_id == "aitherzeal-35b-lb2"
+    assert res.base_url == "http://127.0.0.1:8126/v1"
+    assert res.context_length == 262144
+    assert res.kv_quant == "tq2"
+    assert ["adk", "models", "pull", "aitherzeal-35b-v2-lb2"] in cmds
+    assert any(c[:4] == ["adk", "models", "use", "aitherzeal-35b-v2-lb2"] and "--kv-quant" in c for c in cmds)
+
+
+# ---------------------------------------------------------------------------
+# 6. End-to-End switch_model() & CLI Picker Action Routing
+# ---------------------------------------------------------------------------
+
+
+def test_switch_model_handles_badged_on_disk_local_model():
+    from aither_cli.model_switch import switch_model
+
+    custom_providers = [
+        {
+            "name": "Local awzeal-d (:10000)",
+            "base_url": "http://127.0.0.1:10000/v1",
+            "api_key": "no-key-required",
+            "models": ["aitherzeal-35b-v2-128e"],
+        }
+    ]
+    fake_act = LocalActivationResult(
+        ok=True,
+        model_id="aitherbits-4b-v3-omni",
+        base_url="http://127.0.0.1:10000/v1",
+        context_length=262144,
+        kv_quant="tq2",
+        aitherkvcache=True,
+        status_message="Switched local awzeal (:10000) via awzeal-aitherbits-4b-omni.service",
+    )
+    with (
+        patch("aither_cli.aither_model_roster.activate_local_aither_model", return_value=fake_act) as act_mock,
+        patch(
+            "aither_cli.models_validate.validate_requested_model",
+            return_value={"accepted": True, "persist": True, "recognized": True, "message": None},
+        ),
+        patch(
+            "aither_cli.runtime_provider.resolve_runtime_provider",
+            return_value={
+                "provider": "custom:local-awzeal-d-(:10000)",
+                "api_key": "no-key-required",
+                "base_url": "http://127.0.0.1:10000/v1",
+                "api_mode": "chat_completions",
+            },
+        ),
+    ):
+        res = switch_model(
+            raw_input="aitherbits-4b-v3-omni  [on disk · 1.4 GiB · 256K tq2 · audio+vision · select to switch]",
+            current_provider="google-ai-ultra",
+            current_model="gemini-4-neon",
+            explicit_provider="custom:local-awzeal-d-(:10000)",
+            custom_providers=custom_providers,
+        )
+
+    assert res.success is True
+    assert res.new_model == "aitherbits-4b-v3-omni"
+    assert "[" not in res.new_model
+    assert res.context_length == 262144
+    assert res.kv_quant == "tq2"
+    assert "awzeal-aitherbits-4b-omni.service" in res.status_message
+    act_mock.assert_called_once()
+
+
+def test_switch_model_handles_copilot_fusion_preset_cleanly():
+    from aither_cli.model_switch import switch_model
+
+    custom_providers = [
+        {
+            "name": "Aither Copilot Fusion (Sovereign $0)",
+            "base_url": "http://127.0.0.1:8150/v1",
+            "api_key": "no-key-required",
+            "models": ["aither-fusion-sovereign"],
+        }
+    ]
+    with (
+        patch(
+            "aither_cli.aither_model_roster.apply_fusion_preset_selection",
+            return_value=(True, "Fusion preset set to 'balanced'"),
+        ) as preset_mock,
+        patch(
+            "aither_cli.runtime_provider.resolve_runtime_provider",
+            return_value={
+                "provider": "custom:aither-copilot-fusion-(sovereign-$0)",
+                "api_key": "no-key-required",
+                "base_url": "http://127.0.0.1:8150/v1",
+                "api_mode": "chat_completions",
+            },
+        ),
+    ):
+        res = switch_model(
+            raw_input="aither-fusion-balanced  [Local fast · DeepSeek V4 Flash · Gemini 4 Neon]",
+            current_provider="google-ai-ultra",
+            current_model="gemini-4-neon",
+            explicit_provider="custom:aither-copilot-fusion-(sovereign-$0)",
+            custom_providers=custom_providers,
+        )
+
+    assert res.success is True
+    assert res.new_model == "aither-fusion-balanced"
+    assert res.context_length == 262144
+    assert res.kv_quant == "tq2"
+    assert "balanced" in res.status_message
+    preset_mock.assert_called_once_with("aither-fusion-balanced", sync_router=True)
+
+
+def test_cli_model_picker_and_command_launch_fusion_configure_action():
+    from aither_cli.cli_model_switch_mixin import CLIModelSwitchMixin, _picker_offers_reasoning
+
+    # Reasoning step is skipped for the Fusion configure action, and badge-aware for badged rows.
+    provider_data = {
+        "slug": "custom:aither-copilot-fusion-(sovereign-$0)",
+        "fusion_presets": True,
+        "capabilities": {
+            FUSION_CONFIGURE_ACTION: {"fast": False, "reasoning": False},
+            "aither-fusion-sovereign": {"fast": False, "reasoning": True},
+        },
+    }
+    assert _picker_offers_reasoning(provider_data, FUSION_CONFIGURE_ACTION) is False
+    assert _picker_offers_reasoning(provider_data, "aither-fusion-sovereign  [Local $0 · AitherBits + AitherZeal]") is True
+
+    # Selecting "+ Configure Fusion tiers ..." in the model picker closes it and invokes _cmd_fusion("/fusion")
+    fusion_calls: list[str] = []
+    closed = {"flag": False}
+
+    class _StubCLI(CLIModelSwitchMixin):
+        model = "gemini-4-neon"
+        provider = "google-ai-ultra"
+        base_url = ""
+        api_key = ""
+
+        def _close_model_picker(self):
+            closed["flag"] = True
+            self._model_picker_state = None
+
+        def _invalidate(self, min_interval: float = 0.0):
+            pass
+
+        def _cmd_fusion(self, cmd: str):
+            fusion_calls.append(cmd)
+
+    cli = _StubCLI()
+    cli._model_picker_state = {
+        "stage": "model",
+        "provider_data": provider_data,
+        "model_list": ["aither-fusion-sovereign  [Local $0 · AitherBits + AitherZeal]", FUSION_CONFIGURE_ACTION],
+        "selected": 1,
+        "providers": [provider_data],
+    }
+    cli._handle_model_picker_selection(persist_global=False)
+    assert closed["flag"] is True
+    assert fusion_calls == ["/fusion"]
+    assert cli.model == "gemini-4-neon"
+
+    # Also works via `/model + Configure Fusion tiers (Local / DeepSeek Flash / Neon) --provider ... --session`
+    fusion_calls.clear()
+    with patch("aither_cli.inventory.load_picker_context", return_value=SimpleNamespace(
+        with_overrides=lambda **kw: SimpleNamespace(user_providers={}, custom_providers=[])
+    )):
+        cli._handle_model_switch(
+            f"/model {FUSION_CONFIGURE_ACTION} --provider custom:aither-copilot-fusion-(sovereign-$0) --session"
+        )
+    assert fusion_calls == ["/fusion"]
+    assert cli.model == "gemini-4-neon"
+
+
+def test_hardware_fit_and_roster_lookup_helpers():
+    bits = find_roster_entry("AitherBits-4B-v3-Hadamard-PTQ2_A32.gguf")
+    assert bits is not None and bits.id == "aitherbits-4b-v3-omni"
+    assert match_gguf_to_roster("/tmp/AitherZeal-35B-v2-128E-PTQ1_0-MoTE.gguf") is find_roster_entry("aitherzeal-35b-128e")
+
+    compat_gpu, label_gpu = hardware_fit_label(bits, vram_mb=12231, ram_mb=30720)
+    assert compat_gpu is True and label_gpu == "fits GPU/CPU"
+
+    compat_cpu, label_cpu = hardware_fit_label(bits, vram_mb=0, ram_mb=16384)
+    assert compat_cpu is True and label_cpu == "fits CPU"
+
+    apex = find_roster_entry("aitherapex-552b")
+    assert apex is not None
+    compat_apex, label_apex = hardware_fit_label(apex, vram_mb=12231, ram_mb=30720)
+    assert compat_apex is False and "DGX" in label_apex
+
+    canon, matched = resolve_loaded_canonical_id(
+        ["aitherzeal-35b-5070", "aitherzeal-35b-v2-128e", "default"],
+        health={"gguf": "AitherZeal-35B-v2-128E-PTQ1_0-MoTE.gguf"},
+    )
+    assert canon == "aitherzeal-35b-v2-128e"
+    assert matched is find_roster_entry("aitherzeal-35b-128e")
+

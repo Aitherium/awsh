@@ -1184,9 +1184,21 @@ def _lap_custom_provider_rows(b: _PickerBuild, custom_providers: list) -> None:
             grp["models"] = discovered
             if probe_live:  # a successful live probe persists the catalog for no-probe surfaces
                 try:
-                    _save_discovered_models_to_config(
-                        api_url, discovered, api_mode=grp.get("api_mode"), headers=grp.get("extra_headers") or None,
-                        credential_identity=grp["credential_identity"])
+                    from aither_cli.aither_model_roster import (
+                        deduplicate_awzeal_model_ids,
+                        is_copilot_fusion_row,
+                        is_local_awzeal_row,
+                    )
+                    if is_copilot_fusion_row(name=grp["name"], api_url=api_url, slug=slug):
+                        to_save = None
+                    elif is_local_awzeal_row(name=grp["name"], api_url=api_url, slug=slug):
+                        to_save = deduplicate_awzeal_model_ids(discovered, health=None, single_model_server=False)
+                    else:
+                        to_save = discovered
+                    if to_save:
+                        _save_discovered_models_to_config(
+                            api_url, to_save, api_mode=grp.get("api_mode"), headers=grp.get("extra_headers") or None,
+                            credential_identity=grp["credential_identity"])
                 except Exception:
                     pass
         b.add_endpoint_row(slug, grp["name"], grp["api_url"], grp["models"], is_current, native_catalog_empty)
@@ -1344,11 +1356,23 @@ def _finalize_picker_rows(results: list, user_providers, current_model: str) -> 
     # picker (main and MoA slot pickers read these rows); inject it at the front of the current
     # provider's row.
     if current_model:
+        try:
+            from aither_cli.aither_model_roster import find_roster_entry, strip_picker_badge
+        except Exception:
+            strip_picker_badge = lambda m: str(m or "").strip()
+            find_roster_entry = lambda _m: None
+        cur_clean = strip_picker_badge(current_model).lower()
+        cur_roster = find_roster_entry(current_model)
         for row in results:
             if not row.get("is_current") or row.get("native_catalog_empty"):
                 continue
             models = row.get("models") or []
-            if current_model not in models:
+            already_listed = (
+                current_model in models
+                or any(strip_picker_badge(m).lower() == cur_clean for m in models)
+                or (cur_roster is not None and any(find_roster_entry(m) is cur_roster for m in models))
+            )
+            if not already_listed:
                 from aither_cli.model_retirement import model_retirement
                 from aither_cli.models import _model_requires_account_discovery
 
@@ -1441,9 +1465,17 @@ def list_picker_providers(
         is_custom_endpoint = bool(p.get("is_user_defined")) and bool(p.get("api_url"))
         if p.get("models") or is_custom_endpoint:
             filtered.append(p)
+    try:
+        from aither_cli.aither_model_roster import enrich_picker_rows
+
+        enrich_picker_rows(filtered)
+    except Exception:
+        logger.debug("Aither picker row enrichment skipped in list_picker_providers", exc_info=True)
     from aither_cli.models_validate import drop_unofferable_model_ids
 
-    drop_unofferable_model_ids(filtered)
+    drop_unofferable_model_ids(
+        [r for r in filtered if not (r.get("aither_roster_enriched") or r.get("fusion_presets"))]
+    )
     _attach_window_model_notes(filtered)
     return filtered
 

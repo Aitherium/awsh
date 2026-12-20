@@ -119,6 +119,9 @@ def _overlay_owner_home(home: Path, *, within: Callable[[Path], bool] | None = N
 def _endpoint(payload: dict, home: Path, control_home: Path | None = None) -> GatewayDiscovery:
     if type(payload.get("runtime_protocol")) is not int or payload["runtime_protocol"] != 1:
         return GatewayDiscovery("incompatible", reason_code="runtime_protocol")
+    from gateway.status import _LEGACY_GATEWAY_KIND
+    if payload.get("kind") == _LEGACY_GATEWAY_KIND:
+        return GatewayDiscovery("incompatible", reason_code="legacy_gateway_protocol")
     profiles = payload.get("served_profiles")
     if not isinstance(profiles, list):
         return GatewayDiscovery("inaccessible", reason_code="profile_mismatch")
@@ -414,6 +417,26 @@ def run_elsewhere_verdict(home: str | Path) -> GatewayDiscovery | None:
     return GatewayDiscovery("inaccessible", reason_code="profile_runs_elsewhere", detail=elsewhere.message()[:500])
 
 
+def _legacy_pid_record_is_legacy(home: Path) -> bool:
+    """True when ``gateway.pid`` on disk reports a pre-purge legacy gateway kind."""
+    from gateway.status import _LEGACY_GATEWAY_KIND, _read_json_file
+    record = _read_json_file(home / "gateway.pid", bare_pid_ok=False)
+    return isinstance(record, dict) and record.get("kind") == _LEGACY_GATEWAY_KIND
+
+
+def _owner_is_idle_for_legacy_replace(control_home: Path) -> bool:
+    """True only when the local gateway has zero active agents/work (safe to recycle on upgrade)."""
+    from aither_cli.gateway_lifecycle_guards import live_work
+    work = live_work(control_home)
+    if work is not None:
+        return not bool(work.get("active_agents") or work.get("active_work"))
+    from gateway.status import _RUNTIME_STATUS_FILE, _read_json_file
+    state = _read_json_file(control_home / _RUNTIME_STATUS_FILE, bare_pid_ok=False)
+    if isinstance(state, dict) and "active_agents" in state:
+        return not bool(state.get("active_agents") or state.get("active_work"))
+    return False
+
+
 def _observe_replacing_stale(home: Path, deadline: float, replaced: set[Path]) -> GatewayDiscovery:
     """Discovery, except that a gateway an older Aither left on this home is stopped once (like
     ``aither gateway stop``) and reported as retiring; a refusal keeps ``incompatible`` + its remedy.
@@ -423,15 +446,29 @@ def _observe_replacing_stale(home: Path, deadline: float, replaced: set[Path]) -
     if (refused := run_elsewhere_verdict(home)) is not None:
         return refused
     observed = discover_gateway_endpoint(home, timeout=remaining(deadline))
-    if observed.state != "incompatible" or observed.reason_code != "runtime_protocol":
+    is_legacy_pid = observed.state == "ready" and _legacy_pid_record_is_legacy(home)
+    is_stale_proto = observed.state == "incompatible" and observed.reason_code in {
+        "runtime_protocol",
+        "legacy_gateway_protocol",
+    }
+    if not is_stale_proto and not is_legacy_pid:
         return observed
+    reason = "legacy_gateway_protocol" if is_legacy_pid else (observed.reason_code or "runtime_protocol")
     if home in replaced:
-        return GatewayDiscovery("incompatible", reason_code="runtime_protocol", detail=_REPLACE_FAILED_DETAIL)
+        return GatewayDiscovery("incompatible", reason_code=reason, detail=_REPLACE_FAILED_DETAIL)
     from aither_cli import gateway_runtime_replace as replace
+    if reason == "legacy_gateway_protocol":
+        control = control_home_for(home, observed.endpoint)
+        if not _owner_is_idle_for_legacy_replace(control):
+            return GatewayDiscovery(
+                "incompatible",
+                reason_code=reason,
+                detail=replace.REFUSAL_DETAIL["owner_busy"],
+            )
     replaced.add(home)
     refusal = replace.replace_incompatible_owner(home, deadline=deadline)
     if refusal is not None:
-        return GatewayDiscovery("incompatible", reason_code="runtime_protocol",
+        return GatewayDiscovery("incompatible", reason_code=reason,
                                 detail=replace.REFUSAL_DETAIL.get(refusal, _REPLACE_FAILED_DETAIL))
     return GatewayDiscovery("draining", reason_code="replaced")
 

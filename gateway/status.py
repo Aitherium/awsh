@@ -38,6 +38,9 @@ else:
 
 cli_launcher_names = resolve_cli_launcher_names()
 _GATEWAY_KIND = "aither-gateway"
+# Silent upgrade-compat kind written by pre-purge gateways squatting on gateway.sock/gateway.pid.
+_LEGACY_GATEWAY_KIND = "hermes-gateway"
+_ACCEPTED_GATEWAY_KINDS = frozenset({_GATEWAY_KIND, _LEGACY_GATEWAY_KIND})
 _RUNTIME_STATUS_FILE = "gateway_state.json"
 _LOCKS_DIRNAME = "gateway-locks"
 _IS_WINDOWS = sys.platform == "win32"
@@ -262,7 +265,11 @@ def recorded_gateway_home_conflicts(
     profile B's stop must never SIGTERM profile A). ``expected_home`` overrides the comparison base.
     Legacy records without ``aither_home`` prove nothing -> False; a comparison failure fails
     closed -> True."""
-    recorded_home = record.get("aither_home") if isinstance(record, dict) else None
+    recorded_home = (
+        (record.get("aither_home") or record.get("hermes_home"))
+        if isinstance(record, dict)
+        else None
+    )
     if not isinstance(recorded_home, str) or not recorded_home.strip():
         return False
     try:
@@ -572,10 +579,16 @@ def _gateway_command_subcommand(command: str | None) -> str | None:
     # (e.g. the Discord bot-token lock). See #22418.
     if any(b == "desktop-gateway.py" for b in basenames):
         return "run"
-    if any(b in ("aither-gateway", "aither-gateway.exe") for b in basenames):
+    if any(b in ("aither-gateway", "aither-gateway.exe", "hermes-gateway", "hermes-gateway.exe") for b in basenames):
         return "run"
     joined = " ".join(tokens)
-    if "aither_cli.main" not in joined and "aither_cli/main.py" not in joined and cli_launcher_names().isdisjoint(basenames):
+    if (
+        "aither_cli.main" not in joined
+        and "aither_cli/main.py" not in joined
+        and "hermes_cli.main" not in joined
+        and "hermes_cli/main.py" not in joined
+        and cli_launcher_names().isdisjoint(basenames)
+    ):
         return None
     # Drop --profile X / -p X / --profile=X / -p=X (consumes a VALUE of "gateway" too).
     filtered = [t for i, t in enumerate(tokens) if t not in ("--profile", "-p")
@@ -642,7 +655,7 @@ def _looks_like_gateway_process(pid: int) -> bool:
 def _record_looks_like_gateway(record: dict[str, Any]) -> bool:
     """Validate gateway identity from PID-file metadata when cmdline is unavailable."""
     argv = record.get("argv")
-    if record.get("kind") != _GATEWAY_KIND or not isinstance(argv, list) or not argv:
+    if record.get("kind") not in _ACCEPTED_GATEWAY_KINDS or not isinstance(argv, list) or not argv:
         return False
     return looks_like_gateway_runtime_command_line(" ".join(str(part) for part in argv))
 

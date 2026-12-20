@@ -30,6 +30,7 @@ REFUSAL_DETAIL = {
     "owner_newer": "a newer Aither's gateway owns this profile; update Aither or run: aither gateway stop",
     "foreign_install": "another Aither install's gateway owns this profile; stop it there: aither gateway stop",
     "owner_unverified": "an older Aither gateway owns this profile and was not verified; run: aither gateway stop",
+    "owner_busy": "an older gateway with active turns owns this profile; wait for turns to finish or run: aither gateway stop",
     "owner_did_not_exit": "an older Aither gateway owns this profile and did not stop; run: aither gateway stop",
     "owner_unreachable": "an older Aither gateway owns this profile; run: aither gateway stop",
 }
@@ -68,14 +69,15 @@ def _within_install(home: Path, root: Path) -> bool:
 
 
 def _verified_owner(control: Path, payload: dict) -> tuple[int, Any] | str:
-    from gateway.status import _GATEWAY_KIND, _pid_exists, get_process_start_time, start_time_fingerprints_match
+    from gateway.status import _ACCEPTED_GATEWAY_KINDS, _pid_exists, get_process_start_time, start_time_fingerprints_match
     protocol = payload.get("runtime_protocol")
     if type(protocol) is int and protocol > 1:
         return "owner_newer"
-    if not _within_install(control, _install_root()) or not _same(payload.get("aither_home"), control):
+    owner_home = payload.get("aither_home") or payload.get("hermes_home")
+    if not _within_install(control, _install_root()) or not _same(owner_home, control):
         return "foreign_install"
     pid, recorded = payload.get("pid"), payload.get("start_time")
-    if (payload.get("kind") != _GATEWAY_KIND or type(pid) is not int or pid <= 1
+    if (payload.get("kind") not in _ACCEPTED_GATEWAY_KINDS or type(pid) is not int or pid <= 1
             or pid in {os.getpid(), os.getppid()} or recorded is None or not _pid_exists(pid)):
         return "owner_unverified"
     current = get_process_start_time(pid)

@@ -341,6 +341,23 @@ def outside_restart_wait():
         _REFUSE_RESTART_WAIT.reset(token)
 
 
+class _ProtocolMismatchError(Exception):
+    """Internal signal for a WebSocket subprotocol mismatch eligible for one idle-owner recycle."""
+
+
+def _recycle_idle_mismatched_gateway(home: Path, endpoint) -> bool:
+    """Stop an idle local gateway whose WebSocket upgrade failed with ``InvalidStatus`` or a
+    subprotocol mismatch (e.g. a stale pre-purge daemon still squatting on ``gateway.sock``).
+    Returns True only when the owner was verified idle and stopped cleanly."""
+    from aither_cli.gateway_runtime import _owner_is_idle_for_legacy_replace, control_home_for
+    from aither_cli.gateway_runtime_replace import replace_incompatible_owner
+
+    control = control_home_for(home, endpoint)
+    if not _owner_is_idle_for_legacy_replace(control):
+        return False
+    return replace_incompatible_owner(home, deadline=time.monotonic() + 15.0) is None
+
+
 @asynccontextmanager
 async def connect_gateway(endpoint=None, subject=None, *, max_size=DEFAULT_MAX_FRAME_BYTES):
     """Attach to this home's owner. ``endpoint``: an already-discovered ready owner to dial as-is
@@ -352,64 +369,102 @@ async def connect_gateway(endpoint=None, subject=None, *, max_size=DEFAULT_MAX_F
     ``draining`` (``restart_wait``) instead of attached, and the ticket carries that policy so the
     owner also refuses the socket when the wait opens between discovery and the dial."""
     from websockets.asyncio.client import connect
+    try:
+        from websockets.exceptions import InvalidStatus
+    except ImportError:  # pragma: no cover - older websockets
+        InvalidStatus = ()  # type: ignore[assignment]
     from aither_constants import get_aither_home
     from aither_cli.gateway_runtime import (attachable, ensure_gateway_runtime, gateway_profile_home,
                                            run_elsewhere_verdict)
     from aither_cli.gateway_runtime_discovery import DiscoveryError
 
-    remote = "" if endpoint is not None else os.environ.get("AITHER_TUI_GATEWAY_URL", "").strip()
-    protocols = None
-    if endpoint is not None:
-        ticket = await asyncio.to_thread(_session_ticket, gateway_profile_home(get_aither_home()), endpoint,
-                                         subject=subject)
-        url, protocols = gateway_ws_target(endpoint, ticket)
-    elif remote:
-        parsed = urlsplit(remote)
-        if parsed.scheme not in {"ws", "wss"} or not parsed.hostname:
-            raise GatewayClientError("Invalid explicit gateway WebSocket URL; no local fallback")
-        url = remote
-    else:
-        # A per-task overlay home is served by the profile its symlinked lock names (#138949).
-        refused = run_elsewhere_verdict(get_aither_home())  # as given: resolving may lead out of the root
-        home = gateway_profile_home(get_aither_home())
-        if not refused:
-            # cmd_chat may already be starting this daemon from a prewarm thread: join it, never race it.
-            from aither_cli.gateway_runtime_attach import await_prewarm
-            await asyncio.to_thread(await_prewarm, 90.0)
-        # A client's own start: the daemon it may launch ends itself once idle (no client, adapter,
-        # cron/kanban work or admission), and the next client starts a fresh one.
-        result = refused or await asyncio.to_thread(ensure_gateway_runtime, home, idle_exit=True)
-        if not attachable(result) or (_REFUSE_RESTART_WAIT.get() and result.state != "ready"):
-            detail = getattr(result, "detail", None)
-            if result.reason_code == "runtime_exited" and detail:
-                # A multi-line startup report (redacted traceback tail + where the full log is).
-                raise GatewayUnavailableError(f"Gateway could not start: {detail}", result.state, result.reason_code)
-            detail = f" ({detail})" if detail else ""
-            raise GatewayUnavailableError(f"Gateway {result.state}: {result.reason_code or 'not_ready'}{detail}",
-                                          result.state, result.reason_code)
-        endpoint = result.endpoint
+    explicit_endpoint = endpoint
+    remote = "" if explicit_endpoint is not None else os.environ.get("AITHER_TUI_GATEWAY_URL", "").strip()
+    local_managed = explicit_endpoint is None and not remote
+    recycled = False
+
+    while True:
+        protocols = None
+        home: Path | None = None
+        current_endpoint = explicit_endpoint
+        if explicit_endpoint is not None:
+            home = gateway_profile_home(get_aither_home())
+            ticket = await asyncio.to_thread(_session_ticket, home, explicit_endpoint, subject=subject)
+            url, protocols = gateway_ws_target(explicit_endpoint, ticket)
+        elif remote:
+            parsed = urlsplit(remote)
+            if parsed.scheme not in {"ws", "wss"} or not parsed.hostname:
+                raise GatewayClientError("Invalid explicit gateway WebSocket URL; no local fallback")
+            url = remote
+        else:
+            # A per-task overlay home is served by the profile its symlinked lock names (#138949).
+            refused = run_elsewhere_verdict(get_aither_home())  # as given: resolving may lead out of the root
+            home = gateway_profile_home(get_aither_home())
+            if not refused:
+                # cmd_chat may already be starting this daemon from a prewarm thread: join it, never race it.
+                from aither_cli.gateway_runtime_attach import await_prewarm
+                await asyncio.to_thread(await_prewarm, 90.0)
+            # A client's own start: the daemon it may launch ends itself once idle (no client, adapter,
+            # cron/kanban work or admission), and the next client starts a fresh one.
+            result = refused or await asyncio.to_thread(ensure_gateway_runtime, home, idle_exit=True)
+            if not attachable(result) or (_REFUSE_RESTART_WAIT.get() and result.state != "ready"):
+                detail = getattr(result, "detail", None)
+                if result.reason_code == "runtime_exited" and detail:
+                    # A multi-line startup report (redacted traceback tail + where the full log is).
+                    raise GatewayUnavailableError(f"Gateway could not start: {detail}", result.state, result.reason_code)
+                detail = f" ({detail})" if detail else ""
+                raise GatewayUnavailableError(f"Gateway {result.state}: {result.reason_code or 'not_ready'}{detail}",
+                                              result.state, result.reason_code)
+            current_endpoint = result.endpoint
+            try:
+                policy: dict = {"refuse_restart_wait": True} if _REFUSE_RESTART_WAIT.get() else {}
+                ticket = await asyncio.to_thread(_session_ticket, home, current_endpoint, **policy)
+            except DiscoveryError as exc:
+                # The control socket refused the ticket: the verdict discovery gives the same refusal.
+                detail = exc.bounded_detail(500)
+                raise GatewayUnavailableError(f"Gateway inaccessible: {exc.reason}" + (f" ({detail})" if detail else ""),
+                                              "inaccessible", exc.reason) from exc
+            url, protocols = gateway_ws_target(current_endpoint, ticket)
+        # Explicit URLs can be tunnel entrances even when their address is loopback.
+        keepalive = {} if remote else gateway_owner_keepalive(url)
+        connected = False
         try:
-            policy: dict = {"refuse_restart_wait": True} if _REFUSE_RESTART_WAIT.get() else {}
-            ticket = await asyncio.to_thread(_session_ticket, home, endpoint, **policy)
-        except DiscoveryError as exc:
-            # The control socket refused the ticket: the verdict discovery gives the same refusal.
-            detail = exc.bounded_detail(500)
-            raise GatewayUnavailableError(f"Gateway inaccessible: {exc.reason}" + (f" ({detail})" if detail else ""),
-                                          "inaccessible", exc.reason) from exc
-        url, protocols = gateway_ws_target(endpoint, ticket)
-    # Explicit URLs can be tunnel entrances even when their address is loopback.
-    keepalive = {} if remote else gateway_owner_keepalive(url)
-    try:
-        # The gateway is a loopback (or explicitly named) peer, never something to route through the
-        # user's HTTP(S) proxy; websockets>=14 reads HTTP_PROXY/HTTPS_PROXY by default and a proxy that
-        # cannot reach 127.0.0.1 turns every launch into a 10 s open timeout.
-        async with connect(url, subprotocols=protocols, open_timeout=10, max_size=max_size,
-                           proxy=None, **keepalive) as ws:
-            if protocols and ws.subprotocol != GATEWAY_WS_PROTOCOL:
-                raise GatewayClientError("Gateway protocol mismatch; update/restart required")
-            async with GatewayClient(ws) as client:
-                yield client
-    except GatewayClientError:
-        raise
-    except (OSError, TimeoutError) as exc:
-        raise GatewayClientError("Gateway connection failed; no local fallback") from exc
+            # The gateway is a loopback (or explicitly named) peer, never something to route through the
+            # user's HTTP(S) proxy; websockets>=14 reads HTTP_PROXY/HTTPS_PROXY by default and a proxy that
+            # cannot reach 127.0.0.1 turns every launch into a 10 s open timeout.
+            async with connect(url, subprotocols=protocols, open_timeout=10, max_size=max_size,
+                               proxy=None, **keepalive) as ws:
+                if protocols and ws.subprotocol != GATEWAY_WS_PROTOCOL:
+                    raise _ProtocolMismatchError("Gateway protocol mismatch; update/restart required")
+                async with GatewayClient(ws) as client:
+                    connected = True
+                    yield client
+                    return
+        except _ProtocolMismatchError as exc:
+            if (
+                not connected
+                and not recycled
+                and local_managed
+                and home is not None
+                and await asyncio.to_thread(_recycle_idle_mismatched_gateway, home, current_endpoint)
+            ):
+                recycled = True
+                continue
+            raise GatewayClientError(str(exc)) from None
+        except InvalidStatus as exc:
+            if (
+                not connected
+                and not recycled
+                and local_managed
+                and home is not None
+                and await asyncio.to_thread(_recycle_idle_mismatched_gateway, home, current_endpoint)
+            ):
+                recycled = True
+                continue
+            raise GatewayClientError(
+                f"Gateway connection failed; no local fallback ({type(exc).__name__})"
+            ) from exc
+        except GatewayClientError:
+            raise
+        except (OSError, TimeoutError) as exc:
+            raise GatewayClientError("Gateway connection failed; no local fallback") from exc

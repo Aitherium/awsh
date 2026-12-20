@@ -169,3 +169,184 @@ def test_replacement_never_targets_itself(home, monkeypatch):
     monkeypatch.setattr(replace, "_install_root", lambda: home)
     monkeypatch.setattr(replace, "_identify", lambda h, timeout: (home, _owner_payload(home, os.getpid(), 1)))
     assert replace.replace_incompatible_owner(home, deadline=time.monotonic() + 5) == "owner_unverified"
+
+
+# --- legacy pre-purge hermes-gateway & InvalidStatus auto-recovery --------------------------------
+
+
+def _legacy_hermes_payload(home: Path, pid: int, start_time):
+    return {
+        "protocol": 1,
+        "kind": "hermes-gateway",
+        "pid": pid,
+        "start_time": start_time,
+        "hermes_home": str(home),
+        "runtime_protocol": 1,
+        "authority_epoch": 16,
+        "instance_id": "legacy-inst",
+        "state": "ready",
+        "api_origin": "http://127.0.0.1:51499",
+        "supervisor": "none",
+        "served_profiles": [{"profile_id": str(home), "home": str(home)}],
+        "capabilities": ["session-authority-v1"],
+    }
+
+
+def test_endpoint_flags_legacy_hermes_gateway_as_incompatible(home):
+    verdict = runtime._endpoint(_legacy_hermes_payload(home, 4242, 12345), home)
+    assert verdict.state == "incompatible"
+    assert verdict.reason_code == "legacy_gateway_protocol"
+
+
+def test_ensure_replaces_idle_legacy_hermes_gateway_and_spawns_aither_gateway(home, monkeypatch):
+    stopped = []
+    _script(monkeypatch, [
+        GatewayDiscovery("incompatible", reason_code="legacy_gateway_protocol"),
+        GatewayDiscovery("absent"),
+        _ready(home),
+    ])
+    monkeypatch.setattr(runtime, "_owner_is_idle_for_legacy_replace", lambda _c: True)
+    monkeypatch.setattr(replace, "replace_incompatible_owner",
+                        lambda h, *, deadline: stopped.append(h) or None)
+    from aither_cli import gateway_runtime_service as service, gateway_runtime_start as start
+    monkeypatch.setattr(service, "discover_existing_gateway_service", lambda h, deadline: None)
+    monkeypatch.setattr(start, "spawn_unmanaged_gateway",
+                        lambda h, deadline, idle_exit=False: SimpleNamespace(poll=lambda: None, pid=1))
+    monkeypatch.setattr(start, "stdio_log_size", lambda h: 0)
+
+    result = runtime.ensure_gateway_runtime(home, timeout=5)
+
+    assert result.state == "ready"
+    assert stopped == [home]
+
+
+def test_ensure_refuses_busy_legacy_hermes_gateway_without_killing(home, monkeypatch):
+    stopped = []
+    _script(monkeypatch, [GatewayDiscovery("incompatible", reason_code="legacy_gateway_protocol")])
+    monkeypatch.setattr(runtime, "_owner_is_idle_for_legacy_replace", lambda _c: False)
+    monkeypatch.setattr(replace, "replace_incompatible_owner",
+                        lambda h, *, deadline: stopped.append(h) or None)
+
+    result = runtime.ensure_gateway_runtime(home, timeout=5)
+
+    assert result.state == "incompatible"
+    assert result.reason_code == "legacy_gateway_protocol"
+    assert result.detail == replace.REFUSAL_DETAIL["owner_busy"]
+    assert stopped == []
+
+
+@pytest.mark.platforms("linux")
+def test_replacement_verifies_and_stops_legacy_hermes_gateway_payload(home, monkeypatch):
+    import subprocess
+    import sys
+    import time
+    from gateway.status import get_process_start_time
+
+    proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        monkeypatch.setattr(replace, "_install_root", lambda: home)
+        monkeypatch.setattr(
+            replace,
+            "_identify",
+            lambda h, timeout: (home, _legacy_hermes_payload(home, proc.pid, get_process_start_time(proc.pid))),
+        )
+        refusal = replace.replace_incompatible_owner(home, deadline=time.monotonic() + 15)
+        assert refusal is None
+        assert proc.wait(5) is not None
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+        proc.wait()
+
+
+def test_connect_gateway_recycles_idle_owner_on_invalid_status_and_connects(home, monkeypatch):
+    import asyncio
+    from contextlib import asynccontextmanager
+    from websockets.exceptions import InvalidStatus
+    from websockets.http11 import Response
+    from websockets.datastructures import Headers
+    from aither_cli import gateway_client as gc
+    from aither_cli import gateway_runtime_attach as attach
+
+    monkeypatch.setenv("AITHER_HOME", str(home))
+    monkeypatch.delenv("AITHER_TUI_GATEWAY_URL", raising=False)
+    monkeypatch.setattr(attach, "await_prewarm", lambda _t=90.0: None)
+    monkeypatch.setattr(runtime, "run_elsewhere_verdict", lambda _h: None)
+
+    ensure_calls: list[Path] = []
+    recycle_calls: list[Path] = []
+    dial_attempts = {"n": 0}
+
+    def fake_ensure(h, *, idle_exit=False):
+        ensure_calls.append(h)
+        return _ready(home)
+
+    monkeypatch.setattr(runtime, "ensure_gateway_runtime", fake_ensure)
+    monkeypatch.setattr(gc, "_session_ticket", lambda _h, _ep, **_kw: "tok-123")
+    monkeypatch.setattr(
+        gc,
+        "_recycle_idle_mismatched_gateway",
+        lambda h, _ep: recycle_calls.append(h) or True,
+    )
+
+    class _FakeWS:
+        subprotocol = gc.GATEWAY_WS_PROTOCOL
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            await asyncio.sleep(3600)
+            raise StopAsyncIteration
+
+    @asynccontextmanager
+    async def fake_connect(url, **kwargs):
+        dial_attempts["n"] += 1
+        if dial_attempts["n"] == 1:
+            raise InvalidStatus(Response(403, "Forbidden", Headers()))
+        yield _FakeWS()
+
+    import websockets.asyncio.client as ws_client
+    monkeypatch.setattr(ws_client, "connect", fake_connect)
+
+    async def _run():
+        async with gc.connect_gateway() as client:
+            assert client is not None
+
+    asyncio.run(_run())
+    assert dial_attempts["n"] == 2
+    assert len(recycle_calls) == 1
+    assert len(ensure_calls) == 2
+
+
+def test_connect_gateway_invalid_status_does_not_loop_when_owner_busy(home, monkeypatch):
+    import asyncio
+    from contextlib import asynccontextmanager
+    from websockets.exceptions import InvalidStatus
+    from websockets.http11 import Response
+    from websockets.datastructures import Headers
+    from aither_cli import gateway_client as gc
+    from aither_cli import gateway_runtime_attach as attach
+
+    monkeypatch.setenv("AITHER_HOME", str(home))
+    monkeypatch.delenv("AITHER_TUI_GATEWAY_URL", raising=False)
+    monkeypatch.setattr(attach, "await_prewarm", lambda _t=90.0: None)
+    monkeypatch.setattr(runtime, "run_elsewhere_verdict", lambda _h: None)
+    monkeypatch.setattr(runtime, "ensure_gateway_runtime", lambda h, *, idle_exit=False: _ready(home))
+    monkeypatch.setattr(gc, "_session_ticket", lambda _h, _ep, **_kw: "tok-123")
+    monkeypatch.setattr(gc, "_recycle_idle_mismatched_gateway", lambda _h, _ep: False)
+
+    @asynccontextmanager
+    async def fake_connect(url, **kwargs):
+        raise InvalidStatus(Response(403, "Forbidden", Headers()))
+        yield  # pragma: no cover
+
+    import websockets.asyncio.client as ws_client
+    monkeypatch.setattr(ws_client, "connect", fake_connect)
+
+    async def _run():
+        async with gc.connect_gateway():
+            pass
+
+    with pytest.raises(gc.GatewayClientError, match="InvalidStatus"):
+        asyncio.run(_run())

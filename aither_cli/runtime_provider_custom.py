@@ -11,6 +11,7 @@ import logging
 import os
 from typing import Any, Callable, Dict, Optional, Tuple
 
+from aither_cli.aither_connect import expand_env_secret_ref
 from aither_cli.providers import custom_provider_aliases, custom_provider_slug, normalize_provider
 from agent.custom_entry_pool import (bare_custom_key_owner, bare_custom_withheld, custom_entry_for_endpoint,
                                      entry_declares_credential, entry_scoped_pool)
@@ -300,7 +301,8 @@ def _match_new_style_provider(
         key_env = _clean(entry.get("key_env") or entry.get("api_key_env"))
         api_key = get_secret_str(key_env, "").strip() if key_env and resolve_credentials else ""
         result: dict[str, Any] = {"name": entry.get("name", ep_name), "base_url": base_url.strip(),
-                                  "api_key": api_key or _clean(entry.get("api_key", "")), "model": entry.get("default_model", "")}
+                                  "api_key": api_key or expand_env_secret_ref(_clean(entry.get("api_key", ""))),
+                                  "model": entry.get("default_model", "")}
         # Command that PRINTS a short-lived credential; wrapped in a per-request token provider.
         key_cmd = _clean(entry.get("key_cmd", ""))
         if key_cmd:
@@ -324,7 +326,7 @@ def _match_legacy_custom_provider(requested_norm: str, custom_providers) -> Opti
         provider_key = _clean(entry.get("provider_key", ""))
         if requested_norm not in custom_provider_aliases(name, provider_key):
             continue
-        result = {"name": name.strip(), "base_url": base_url.strip(), "api_key": _clean(entry.get("api_key", ""))}
+        result = {"name": name.strip(), "base_url": base_url.strip(), "api_key": expand_env_secret_ref(_clean(entry.get("api_key", "")))}
         model_name = _clean(entry.get("model", ""))
         if model_name:
             result["model"] = model_name
@@ -746,7 +748,7 @@ def _entry_credential(rp, entry: dict[str, Any], name: str) -> Any:
         from agent.command_token_source import build_command_token_provider
         if (token_provider := build_command_token_provider(key_cmd, name)) is not None:
             return token_provider
-    candidates = (_clean(entry.get("api_key")), _key_env_secret(entry, f"custom provider '{name}'"))
+    candidates = (expand_env_secret_ref(_clean(entry.get("api_key"))), _key_env_secret(entry, f"custom provider '{name}'"))
     return next((c for c in candidates if rp.has_usable_secret(c)), "")
 
 
@@ -927,7 +929,7 @@ def _resolve_direct_alias_runtime(requested_provider: str, explicit_api_key: Opt
     declared, entry_key = _owning_entry_credential(rp, base_url)
     model_cfg = rp._get_model_config()
     own_block = _is_model_base_url(model_cfg, base_url) and _clean(model_cfg.get("provider")).lower() == "custom"
-    model_literal = _clean(model_cfg.get("api_key") or model_cfg.get("api")) if own_block else ""
+    model_literal = expand_env_secret_ref(_clean(model_cfg.get("api_key") or model_cfg.get("api"))) if own_block else ""
     candidates = [(explicit_api_key or "").strip(), "" if "${" in model_literal else model_literal,
                   _model_cfg_key_env_for(model_cfg, base_url),
                   *([] if declared else rp._host_gated_env_key_candidates(base_url, ollama=True))]

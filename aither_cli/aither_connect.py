@@ -18,6 +18,7 @@ import http.client
 import ipaddress
 import json
 import os
+import re
 import shutil
 import ssl
 import subprocess
@@ -30,8 +31,12 @@ from typing import Any, Optional
 
 
 AITHERIUM_GATEWAY_URL = "https://gateway.aitherium.com/v1"
+AITHERIUM_MCP_V1_URL = "https://mcp.aitherium.com/v1"
 AITHERIUM_MCP_URL = "https://mcp.aitherium.com/mcp"
 AITHERIUM_MCP_HEALTH_URL = "https://mcp.aitherium.com/health"
+FUSION_CLOUD_URL = "https://fusion.a30.services/v1"
+LOCAL_FUSION_URL = "https://127.0.0.1:8150/v1"
+LOCAL_FUSION_HTTP_URL = "http://127.0.0.1:8150/v1"
 AITHERBITS_MODEL_ID = "aitherbits-4b-v2"
 AITHERBITS_LABEL = "AitherBits-4B-v2 (2.40 GiB PTQ1_0 on-device CPU/Edge)"
 
@@ -87,13 +92,23 @@ def _ssl_context_for_url(url: str) -> ssl.SSLContext | None:
     return ssl.create_default_context()
 
 
+def _aither_dir(aither_dir: Path | None = None) -> Path:
+    """Resolve the Aither state directory (``$AITHER_HOME`` or ``~/.aither``)."""
+    if aither_dir is not None:
+        return aither_dir
+    raw = (os.environ.get("AITHER_HOME") or "").strip()
+    if raw:
+        return Path(raw).expanduser()
+    return Path.home() / ".aither"
+
+
 def read_aither_auth_json(path: Path | None = None) -> dict[str, str]:
     """Read ``~/.aither/auth.json`` (never logs or prints secret tokens).
 
     Supports both flat ``{access_token, token, base_url}`` and multi-profile
     ``{active_profile, profiles: {name: {access_token, token, base_url}}}``.
     """
-    auth_path = path if path is not None else (Path.home() / ".aither" / "auth.json")
+    auth_path = path if path is not None else (_aither_dir() / "auth.json")
     empty = {"token": "", "base_url": "", "profile": ""}
     if not auth_path.is_file():
         return empty
@@ -139,7 +154,7 @@ def read_aither_auth_json(path: Path | None = None) -> dict[str, str]:
 
 def read_aither_config_json(path: Path | None = None) -> dict[str, Any]:
     """Read ``~/.aither/config.json`` safely (never logs or prints secrets)."""
-    cfg_path = path if path is not None else (Path.home() / ".aither" / "config.json")
+    cfg_path = path if path is not None else (_aither_dir() / "config.json")
     if not cfg_path.is_file():
         return {}
     try:
@@ -480,22 +495,590 @@ def _fetch_live_models_once(
         return "unreachable", [], exc
 
 
+def is_fusion_cloud_url(base_url: str | None) -> bool:
+    """True when *base_url* targets the cloud Copilot Fusion endpoint (``fusion.a30.services``)."""
+    raw = str(base_url or "").strip()
+    if not raw:
+        return False
+    host = (urllib.parse.urlparse(raw).hostname or "").strip().lower()
+    return host == "fusion.a30.services"
+
+
+def is_copilot_fusion_route(
+    provider: str | None = None,
+    base_url: str | None = None,
+    *,
+    model: str | None = None,
+    config: dict[str, Any] | None = None,
+) -> bool:
+    """True when a provider label, base URL, model, or config entry denotes ``Aither Copilot Fusion``."""
+    if is_fusion_cloud_url(base_url):
+        return True
+    pl = str(provider or "").strip().lower()
+    if "copilot fusion" in pl or "fusion.a30.services" in pl:
+        return True
+    ml = str(model or "").strip().lower()
+    if ml.startswith("aither-fusion"):
+        return True
+    bu = str(base_url or "").strip().rstrip("/").lower()
+    if bu and isinstance(config, dict):
+        for cp in (config.get("custom_providers") or []):
+            if not isinstance(cp, dict):
+                continue
+            cp_url = str(cp.get("base_url") or "").strip().rstrip("/").lower()
+            cp_name = str(cp.get("name") or "").strip().lower()
+            if cp_url == bu and ("copilot fusion" in cp_name or "fusion.a30.services" in cp_name):
+                return True
+        provs = config.get("providers")
+        if isinstance(provs, dict):
+            for p_name, p_entry in provs.items():
+                if not isinstance(p_entry, dict):
+                    continue
+                p_url = str(p_entry.get("base_url") or "").strip().rstrip("/").lower()
+                label = f"{p_name} {p_entry.get('name') or ''}".strip().lower()
+                if p_url == bu and ("copilot fusion" in label or "fusion.a30.services" in label):
+                    return True
+    return False
+
+
+_ENV_BRACE_REF_RE = re.compile(r"^\$\{(?:env:)?([A-Za-z_][A-Za-z0-9_]*)\}$")
+
+
+def expand_env_secret_ref(value: Any) -> str:
+    """Expand ``env:VAR``, ``${env:VAR}``, or ``${VAR}`` credential references.
+
+    Returns ``""`` when the referenced variable is unset/empty — never returns
+    a literal ``env:...`` or ``${...}`` placeholder string.
+    """
+    raw = value.strip() if isinstance(value, str) else ""
+    if not raw:
+        return ""
+    var_name = ""
+    if raw[:4].lower() == "env:":
+        var_name = raw[4:].strip()
+    else:
+        m = _ENV_BRACE_REF_RE.fullmatch(raw)
+        if m:
+            var_name = m.group(1).strip()
+    if not var_name:
+        return raw
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", var_name):
+        return ""
+    try:
+        from agent.secret_scope import get_secret_str
+
+        val = get_secret_str(var_name, "").strip()
+        if val:
+            return val
+    except Exception:
+        pass
+    val = (os.environ.get(var_name) or "").strip()
+    if val:
+        return val
+    try:
+        val = (_get_hermes_env_map().get(var_name) or "").strip()
+        if val:
+            return val
+    except Exception:
+        pass
+    return ""
+
+
+def _normalize_v1_url(raw: str) -> str:
+    cleaned = str(raw or "").strip().rstrip("/")
+    if not cleaned:
+        return ""
+    if cleaned.endswith("/chat/completions"):
+        cleaned = cleaned[: -len("/chat/completions")].rstrip("/")
+    parsed = urllib.parse.urlparse(cleaned)
+    path = (parsed.path or "").rstrip("/")
+    if path in ("", "/"):
+        return f"{cleaned}/v1"
+    return cleaned
+
+
+def _read_dotenv_vars(env_path: Path) -> dict[str, str]:
+    """Parse ``KEY=VALUE`` pairs from a ``.env`` file without mutating ``os.environ``."""
+    out: dict[str, str] = {}
+    if not env_path.is_file():
+        return out
+    try:
+        for raw_line in env_path.read_text(encoding="utf-8", errors="replace").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            if line.startswith("export "):
+                line = line[7:].strip()
+            k, v = line.split("=", 1)
+            k = k.strip()
+            v = v.strip()
+            if len(v) >= 2 and v[0] == v[-1] and v[0] in {"'", '"'}:
+                v = v[1:-1]
+            if k and v:
+                out[k] = v
+    except OSError:
+        pass
+    return out
+
+
+def _read_provider_keys_json(path: Path | None = None) -> dict[str, str]:
+    """Read ``~/.aither/provider_keys.json`` safely (never prints secrets)."""
+    pk_path = path if path is not None else (_aither_dir() / "provider_keys.json")
+    if not pk_path.is_file():
+        return {}
+    try:
+        data = json.loads(pk_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    out: dict[str, str] = {}
+    for k, v in data.items():
+        if isinstance(v, str) and v.strip():
+            out[str(k).strip().lower()] = v.strip()
+        elif isinstance(v, dict):
+            tok = str(v.get("api_key") or v.get("key") or v.get("token") or "").strip()
+            if tok:
+                out[str(k).strip().lower()] = tok
+    return out
+
+
+def _get_hermes_env_map() -> dict[str, str]:
+    try:
+        from aither_cli.config import get_hermes_home
+        env_path = Path(get_hermes_home()) / ".env"
+    except Exception:
+        env_path = _aither_dir() / "tui" / ".env"
+    return _read_dotenv_vars(env_path)
+
+
+def _discover_aither_bearer_token() -> str:
+    """Resolve an Aither auth token from env, ``.env``, ``session-bearer``, ``auth.json``, or ``provider_keys.json``."""
+    env_map = _get_hermes_env_map()
+    for var in ("AITHER_AUTH_TOKEN", "AITHER_API_KEY"):
+        val = (os.environ.get(var) or env_map.get(var) or "").strip()
+        if val:
+            return val
+    bearer_path = _aither_dir() / "session-bearer"
+    if bearer_path.is_file():
+        try:
+            tok = bearer_path.read_text(encoding="utf-8").strip()
+            if tok:
+                return tok
+        except OSError:
+            pass
+    auth_tok = str(read_aither_auth_json().get("token") or "").strip()
+    if auth_tok:
+        return auth_tok
+    pkeys = _read_provider_keys_json()
+    return str(pkeys.get("aither") or pkeys.get("aitherium") or "").strip()
+
+
+def _has_google_ai_ultra_oauth() -> bool:
+    """True when a non-empty ``google-ai-ultra`` OAuth credential pool exists."""
+    try:
+        from agent.credential_pool import load_pool
+        pool = load_pool("google-ai-ultra")
+        if pool and any(pool.credentials):
+            return True
+    except Exception:
+        pass
+    try:
+        from aither_cli.config import get_hermes_home
+        pool_dir = Path(get_hermes_home())
+    except Exception:
+        pool_dir = _aither_dir() / "tui"
+    for fname in ("google_ai_ultra_oauth.json", "google-ai-ultra.json"):
+        p = pool_dir / fname
+        if p.is_file():
+            try:
+                data = json.loads(p.read_text(encoding="utf-8"))
+                if data:
+                    return True
+            except (OSError, ValueError):
+                pass
+    return False
+
+
+def _discover_fusion_secrets() -> dict[str, tuple[str, str]]:
+    """Return ``{provider_slug: (secret_or_marker, source_label)}`` for Fusion providers (internal only)."""
+    env_map = _get_hermes_env_map()
+    pkeys = _read_provider_keys_json()
+    found: dict[str, tuple[str, str]] = {}
+
+    def _pick_env_or_json(slug: str, env_vars: tuple[str, ...], json_keys: tuple[str, ...]) -> None:
+        for ev in env_vars:
+            val = (os.environ.get(ev) or "").strip()
+            if val:
+                found[slug] = (val, f"env:{ev}")
+                return
+        for ev in env_vars:
+            val = (env_map.get(ev) or "").strip()
+            if val:
+                found[slug] = (val, f".env:{ev}")
+                return
+        for jk in json_keys:
+            val = (pkeys.get(jk) or "").strip()
+            if val:
+                found[slug] = (val, f"provider_keys.json:{jk}")
+                return
+
+    aither_tok = _discover_aither_bearer_token()
+    if aither_tok:
+        found["aither"] = (aither_tok, "aither-auth")
+    _pick_env_or_json("deepseek", ("DEEPSEEK_API_KEY",), ("deepseek",))
+    if _has_google_ai_ultra_oauth():
+        found["google-ai-ultra"] = ("oauth-pool", "oauth:google-ai-ultra")
+    _pick_env_or_json("google", ("GEMINI_API_KEY", "GOOGLE_API_KEY"), ("google", "gemini"))
+    _pick_env_or_json("anthropic", ("ANTHROPIC_API_KEY", "ANTHROPIC_TOKEN"), ("anthropic", "claude"))
+    _pick_env_or_json("openai", ("OPENAI_API_KEY",), ("openai", "openai-api"))
+    _pick_env_or_json("openrouter", ("OPENROUTER_API_KEY",), ("openrouter",))
+    return found
+
+
+def get_fusion_provider_status() -> dict[str, dict[str, Any]]:
+    """Return masked configuration booleans + source names (never raw tokens) for ``/fusion``."""
+    secrets = _discover_fusion_secrets()
+    all_keys = ("aither", "deepseek", "google-ai-ultra", "google", "anthropic", "openai", "openrouter")
+    status: dict[str, dict[str, Any]] = {}
+    for slug in all_keys:
+        if slug in secrets:
+            _val, src = secrets[slug]
+            status[slug] = {"configured": True, "source": src}
+        else:
+            status[slug] = {"configured": False, "source": ""}
+    return status
+
+
+def _probe_local_fusion_router(token: str = "", timeout: float = 1.0) -> tuple[str, str, list[tuple[str, str]]]:
+    """Probe local Aither Router (:8150) over HTTPS then HTTP (respecting AITHER_ROUTER_URL / AWROUTER_URL)."""
+    env_candidates: list[str] = []
+    for env_k in ("AITHER_ROUTER_URL", "AWROUTER_URL"):
+        raw = (os.environ.get(env_k) or "").strip()
+        if raw:
+            norm = _normalize_v1_url(raw)
+            if norm and norm not in env_candidates:
+                env_candidates.append(norm)
+    if env_candidates:
+        for cand in env_candidates:
+            status, models, exc = _fetch_live_models_once(cand, token=token, timeout=timeout)
+            if status == "live":
+                return cand, status, models
+            if exc is not None and _should_retry_alternate_scheme(cand, exc):
+                alt = _alternate_scheme_url(cand)
+                if alt:
+                    st2, m2, _ = _fetch_live_models_once(alt, token=token, timeout=timeout)
+                    if st2 == "live":
+                        return alt, st2, m2
+        return env_candidates[0], "unreachable", []
+
+    if (os.environ.get("AITHER_DISABLE_LOCAL_DISCOVERY") or "").strip().lower() in ("1", "true", "yes", "on"):
+        return LOCAL_FUSION_URL, "unreachable", []
+
+    for cand in (LOCAL_FUSION_URL, LOCAL_FUSION_HTTP_URL):
+        status, models, _exc = _fetch_live_models_once(cand, token=token, timeout=timeout)
+        if status == "live":
+            return cand, status, models
+    return LOCAL_FUSION_URL, "unreachable", []
+
+
+def _choose_fallback_model_for_provider(
+    provider: str,
+    requested_model: str,
+    fusion_cfg: dict[str, Any] | None = None,
+) -> str:
+    """Pick an executable model ID for a Fusion fallback provider."""
+    req = str(requested_model or "").strip()
+    req_low = req.lower()
+    # Respect explicit Fusion tier binding if the tier points to this provider
+    if isinstance(fusion_cfg, dict):
+        tiers = fusion_cfg.get("tiers")
+        if isinstance(tiers, dict):
+            for tier_name in ("fast", "builder", "architect", "closer"):
+                val = str(tiers.get(tier_name) or "").strip()
+                if ":" in val:
+                    t_prov, t_mod = val.split(":", 1)
+                    if t_prov.strip().lower() == provider and t_mod.strip():
+                        return t_mod.strip()
+
+    if provider == "deepseek":
+        if "deepseek" in req_low and not req_low.startswith("deepseek/"):
+            return req
+        return "deepseek-v4-flash"
+    if provider in ("google-ai-ultra", "google", "gemini"):
+        if "gemini" in req_low and not req_low.startswith("google/"):
+            return req
+        return "gemini-4-neon"
+    if provider == "anthropic":
+        if "claude" in req_low and not req_low.startswith("anthropic/"):
+            return req
+        return "claude-sonnet-4-6"
+    if provider == "openai":
+        if (req_low.startswith(("gpt-", "o1", "o3", "o4", "codex")) or "codex" in req_low) and "/" not in req_low:
+            return req
+        return "gpt-5.4"
+    if provider == "openrouter":
+        if "/" in req:
+            return req
+        return "deepseek/deepseek-v4-flash"
+    return req or "aither-fusion-balanced"
+
+
+def resolve_copilot_fusion_fallback(
+    *,
+    requested_model: str = "",
+    config: dict[str, Any] | None = None,
+    timeout: float = 1.2,
+    skip_local_8150: bool = False,
+    skip_mcp_probe: bool = False,
+    exclude_urls: tuple[str, ...] | set[str] | list[str] | None = None,
+) -> dict[str, Any] | None:
+    """Resolve an automatic fallback when ``fusion.a30.services`` returns 502 or lacks ``AITHER_AUTH_TOKEN``.
+
+    Fallback order:
+      1. Healthy local Aither Router ``:8150`` (``AITHER_ROUTER_URL`` / ``https://127.0.0.1:8150/v1``)
+         and configured ``~/.aither/config.json`` inference/router URLs,
+      2. Configured Fusion BYOK / OAuth tier (``deepseek`` -> ``deepseek-v4-flash``,
+         ``google-ai-ultra`` OAuth / ``GEMINI_API_KEY`` -> ``gemini-4-neon``,
+         ``anthropic``, ``openai``, ``openrouter``),
+      3. ``AITHERIUM_GATEWAY_URL`` / ``https://mcp.aitherium.com/v1`` when Aitherium-authenticated
+         or reachable for free-floor models (skipped when ``AITHER_OFFLINE=1``).
+    """
+    if config is None:
+        try:
+            from aither_cli.config import load_config
+            config = load_config() or {}
+        except Exception:
+            config = {}
+    fusion_cfg = config.get("fusion") if isinstance(config.get("fusion"), dict) else {}
+    secrets = _discover_fusion_secrets()
+    aither_tok = secrets.get("aither", ("", ""))[0]
+    excluded = {
+        _normalize_v1_url(u).rstrip("/").lower()
+        for u in (exclude_urls or ())
+        if str(u or "").strip()
+    }
+
+    # 1. Local :8150 Aither Router (honoring AITHER_ROUTER_URL / AWROUTER_URL)
+    if not skip_local_8150:
+        eff_8150, st_8150, models_8150 = _probe_local_fusion_router(token=aither_tok, timeout=timeout)
+        if st_8150 == "live" and _normalize_v1_url(eff_8150).rstrip("/").lower() not in excluded:
+            live_ids = [m[0] for m in models_8150 if m and m[0]]
+            chosen_model = (
+                requested_model
+                if requested_model and (not live_ids or requested_model in live_ids or requested_model.startswith("aither-fusion"))
+                else (live_ids[0] if live_ids else "aither-fusion-balanced")
+            )
+            return {
+                "provider": "custom",
+                "base_url": eff_8150,
+                "api_key": aither_tok or "aither-local",
+                "api_mode": "chat_completions",
+                "model": chosen_model,
+                "tier": "local-8150",
+                "reason": f"Local Aither Router ({eff_8150})",
+                "models": live_ids,
+            }
+
+        # 1b. Configured ~/.aither/config.json inference/router URLs
+        cfg_json = read_aither_config_json()
+        cfg_urls: list[str] = []
+        for k in ("router_url", "inference_url", "local_inference_url", "gateway_inference_url"):
+            raw_u = str(cfg_json.get(k) or "").strip()
+            if not raw_u:
+                continue
+            norm_u = _normalize_v1_url(raw_u)
+            if norm_u and norm_u.rstrip("/").lower() not in excluded and not is_fusion_cloud_url(norm_u):
+                if norm_u not in cfg_urls:
+                    cfg_urls.append(norm_u)
+        for cand_u in cfg_urls:
+            st_c, models_c, _ = _fetch_live_models_once(cand_u, token=aither_tok, timeout=timeout)
+            if st_c == "live":
+                live_ids = [m[0] for m in models_c if m and m[0]]
+                chosen_model = (
+                    requested_model
+                    if requested_model and (not live_ids or requested_model in live_ids or requested_model.startswith("aither-fusion"))
+                    else (live_ids[0] if live_ids else str(cfg_json.get("inference_model") or "aither-fusion-balanced"))
+                )
+                return {
+                    "provider": "custom",
+                    "base_url": cand_u,
+                    "api_key": aither_tok or "aither-local",
+                    "api_mode": "chat_completions",
+                    "model": chosen_model,
+                    "tier": "aither-config",
+                    "reason": f"Configured Aither endpoint ({cand_u})",
+                    "models": live_ids,
+                }
+
+    # 2. Configured Fusion BYOK / OAuth tiers
+    if "deepseek" in secrets:
+        ds_key = secrets["deepseek"][0]
+        ds_model = _choose_fallback_model_for_provider("deepseek", requested_model, fusion_cfg)
+        return {
+            "provider": "deepseek",
+            "base_url": "https://api.deepseek.com/v1",
+            "api_key": ds_key,
+            "api_mode": "chat_completions",
+            "model": ds_model,
+            "tier": "byok-deepseek",
+            "reason": f"DeepSeek BYOK ({ds_model})",
+        }
+
+    if "google-ai-ultra" in secrets:
+        g_model = _choose_fallback_model_for_provider("google-ai-ultra", requested_model, fusion_cfg)
+        return {
+            "provider": "google-ai-ultra",
+            "base_url": None,
+            "api_key": "",
+            "api_mode": None,
+            "model": g_model,
+            "tier": "oauth-google-ai-ultra",
+            "reason": f"Google AI Ultra OAuth ({g_model})",
+            "uses_credential_pool": True,
+        }
+
+    if "google" in secrets:
+        gem_key = secrets["google"][0]
+        gem_model = _choose_fallback_model_for_provider("google", requested_model, fusion_cfg)
+        return {
+            "provider": "custom",
+            "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
+            "api_key": gem_key,
+            "api_mode": "chat_completions",
+            "model": gem_model,
+            "tier": "byok-google",
+            "reason": f"Gemini BYOK ({gem_model})",
+        }
+
+    if "anthropic" in secrets:
+        ant_key = secrets["anthropic"][0]
+        ant_model = _choose_fallback_model_for_provider("anthropic", requested_model, fusion_cfg)
+        return {
+            "provider": "anthropic",
+            "base_url": "https://api.anthropic.com",
+            "api_key": ant_key,
+            "api_mode": None,
+            "model": ant_model,
+            "tier": "byok-anthropic",
+            "reason": f"Anthropic BYOK ({ant_model})",
+        }
+
+    if "openai" in secrets:
+        oa_key = secrets["openai"][0]
+        oa_model = _choose_fallback_model_for_provider("openai", requested_model, fusion_cfg)
+        return {
+            "provider": "openai-api",
+            "base_url": "https://api.openai.com/v1",
+            "api_key": oa_key,
+            "api_mode": "chat_completions",
+            "model": oa_model,
+            "tier": "byok-openai",
+            "reason": f"OpenAI BYOK ({oa_model})",
+        }
+
+    if "openrouter" in secrets:
+        or_key = secrets["openrouter"][0]
+        or_model = _choose_fallback_model_for_provider("openrouter", requested_model, fusion_cfg)
+        return {
+            "provider": "openrouter",
+            "base_url": "https://openrouter.ai/api/v1",
+            "api_key": or_key,
+            "api_mode": "chat_completions",
+            "model": or_model,
+            "tier": "byok-openrouter",
+            "reason": f"OpenRouter BYOK ({or_model})",
+        }
+
+    # 3. AITHERIUM_GATEWAY_URL or https://mcp.aitherium.com/v1 (Aitherium-authenticated or free-floor model)
+    offline = (os.environ.get("AITHER_OFFLINE") or "").strip().lower() in ("1", "true", "yes", "on")
+    explicit_gw = (os.environ.get("AITHERIUM_GATEWAY_URL") or "").strip()
+    disable_local = (os.environ.get("AITHER_DISABLE_LOCAL_DISCOVERY") or "").strip().lower() in (
+        "1", "true", "yes", "on",
+    )
+    target_gw_url = _normalize_v1_url(explicit_gw) if explicit_gw else AITHERIUM_MCP_V1_URL
+    if offline and not _is_internal_tls_host(urllib.parse.urlparse(target_gw_url).hostname):
+        return None
+    if target_gw_url.rstrip("/").lower() in excluded:
+        return None
+    if not skip_mcp_probe:
+        mcp_status, mcp_models, _ = _fetch_live_models_once(target_gw_url, token=aither_tok, timeout=timeout)
+        if mcp_status == "live":
+            live_ids = [m[0] for m in mcp_models if m and m[0]]
+            chosen = (
+                requested_model
+                if requested_model and (not live_ids or requested_model in live_ids)
+                else (live_ids[0] if live_ids else "aitherbits-4b-v3-omni")
+            )
+            return {
+                "provider": "custom",
+                "base_url": target_gw_url,
+                "api_key": aither_tok or "aither-free",
+                "api_mode": "chat_completions",
+                "model": chosen,
+                "tier": "aitherium-mcp",
+                "reason": f"Aitherium Gateway ({target_gw_url})",
+                "models": live_ids,
+            }
+        if explicit_gw and (disable_local or not aither_tok or mcp_status == "unreachable"):
+            return None
+    if aither_tok and not explicit_gw and not disable_local:
+        return {
+            "provider": "custom",
+            "base_url": target_gw_url,
+            "api_key": aither_tok,
+            "api_mode": "chat_completions",
+            "model": requested_model or "aither-fusion-balanced",
+            "tier": "aitherium-mcp",
+            "reason": f"Aitherium Gateway ({target_gw_url})",
+        }
+    return None
+
+
 def probe_live_models_with_fallback(
     base_url: str,
     token: str = "",
     timeout: float = 5.0,
+    *,
+    allow_fusion_fallback: bool = True,
 ) -> tuple[str, str, list[tuple[str, str]]]:
-    """Fetch ``/models`` and auto-negotiate ``https``/``http`` on internal :8150 standby mismatches.
+    """Fetch ``/models`` and auto-negotiate ``https``/``http`` on internal :8150 standby mismatches,
+    plus local ``:8150`` / ``mcp.aitherium.com/v1`` failover when ``fusion.a30.services`` returns 502/503 or lacks a token.
 
     Returns ``(effective_base_url, status, models)``.
     """
-    status, models, exc = _fetch_live_models_once(base_url, token=token, timeout=timeout)
+    eff_token = (token or "").strip()
+    if is_fusion_cloud_url(base_url):
+        if not eff_token:
+            eff_token = _discover_aither_bearer_token()
+        if allow_fusion_fallback and not eff_token:
+            eff_8150, st_8150, models_8150 = _probe_local_fusion_router(token="", timeout=min(timeout, 1.5))
+            if st_8150 == "live":
+                return eff_8150, st_8150, models_8150
+            mcp_st, mcp_models, _ = _fetch_live_models_once(AITHERIUM_MCP_V1_URL, token="", timeout=min(timeout, 2.0))
+            if mcp_st == "live":
+                return AITHERIUM_MCP_V1_URL, mcp_st, mcp_models
+
+    status, models, exc = _fetch_live_models_once(base_url, token=eff_token, timeout=timeout)
     if status == "unreachable" and exc is not None and _should_retry_alternate_scheme(base_url, exc):
         alt_url = _alternate_scheme_url(base_url)
         if alt_url:
-            alt_status, alt_models, _ = _fetch_live_models_once(alt_url, token=token, timeout=timeout)
+            alt_status, alt_models, _ = _fetch_live_models_once(alt_url, token=eff_token, timeout=timeout)
             if alt_status != "unreachable":
                 return alt_url, alt_status, alt_models
+
+    if (
+        allow_fusion_fallback
+        and is_fusion_cloud_url(base_url)
+        and status in ("auth_required", "unreachable", "http_502", "http_503", "http_504")
+    ):
+        eff_8150, st_8150, models_8150 = _probe_local_fusion_router(token=eff_token, timeout=min(timeout, 1.5))
+        if st_8150 == "live":
+            return eff_8150, st_8150, models_8150
+        mcp_st, mcp_models, _ = _fetch_live_models_once(AITHERIUM_MCP_V1_URL, token=eff_token, timeout=min(timeout, 2.0))
+        if mcp_st == "live":
+            return AITHERIUM_MCP_V1_URL, mcp_st, mcp_models
+
     return base_url, status, models
 
 
@@ -836,7 +1419,7 @@ def _stop_stale_local_daemon() -> None:
         from aither_cli.config import get_hermes_home
         home = get_hermes_home()
     except Exception:
-        home = Path.home() / ".aither" / "tui"
+        home = _aither_dir() / "tui"
     pid_file = home / "gateway.pid"
     if pid_file.is_file():
         try:
@@ -900,7 +1483,7 @@ def _evict_provider_models_cache_for_url(base_url: str) -> None:
         from aither_cli.config import get_hermes_home
         cache_path = Path(get_hermes_home()) / "provider_models_cache.json"
     except Exception:
-        cache_path = Path.home() / ".aither" / "tui" / "provider_models_cache.json"
+        cache_path = _aither_dir() / "tui" / "provider_models_cache.json"
     if not cache_path.is_file():
         return
     try:
@@ -1001,14 +1584,16 @@ def reconcile_unavailable_default_model(
     cur_base_url = str(model_cfg.get("base_url") or "").strip()
     cur_model = str(model_cfg.get("default") or "").strip()
 
+    is_fusion = is_copilot_fusion_route(cur_provider, cur_base_url)
     is_custom_local_mesh = (
-        _is_local_or_mesh_url(cur_base_url)
+        is_fusion
+        or _is_local_or_mesh_url(cur_base_url)
         or cur_provider.lower().startswith(("custom:local-", "custom:mesh-"))
     )
     if not is_custom_local_mesh:
         return None
 
-    probe_url = cur_base_url
+    probe_url = cur_base_url or (FUSION_CLOUD_URL if is_fusion else "")
     if not probe_url and cur_provider:
         try:
             from aither_cli.local_discovery import resolve_discovered_endpoint
@@ -1021,12 +1606,53 @@ def reconcile_unavailable_default_model(
         return None
 
     is_loopback = (urllib.parse.urlparse(probe_url).hostname or "").strip().lower() in {"127.0.0.1", "localhost", "::1"}
-    eff_url, status, live_pairs = probe_live_models_with_fallback(
-        probe_url, token="", timeout=0.8 if is_loopback else 1.2
-    )
+    probe_token = _discover_aither_bearer_token() if is_fusion else ""
+    if is_fusion and not probe_token:
+        eff_url, status, live_pairs = probe_url, "auth_required", []
+    else:
+        eff_url, status, live_pairs = probe_live_models_with_fallback(
+            probe_url,
+            token=probe_token,
+            timeout=0.8 if is_loopback else 1.2,
+            allow_fusion_fallback=False,
+        )
     live_ids = [m[0] for m in live_pairs if m and m[0] and m[0].lower() != "default"] or [
         m[0] for m in live_pairs if m and m[0]
     ]
+
+    if is_fusion and status != "live":
+        fb = resolve_copilot_fusion_fallback(requested_model=cur_model, config=config)
+        if fb:
+            new_block: dict[str, Any] = {
+                "provider": fb["provider"],
+                "default": fb["model"],
+            }
+            if fb.get("base_url"):
+                new_block["base_url"] = fb["base_url"]
+            if fb.get("api_mode"):
+                new_block["api_mode"] = fb["api_mode"]
+            config["model"] = new_block
+            try:
+                save_config(config)
+            except (OSError, ValueError):
+                return None
+            _evict_provider_models_cache_for_url(probe_url)
+            if not quiet:
+                sys.stderr.write(
+                    f"\033[36m◈ Aither\033[0m \033[2m— '{probe_url}' unavailable ({status}); "
+                    f"routed Copilot Fusion to {fb['reason']}. Use /fusion or /model to change.\033[0m\n"
+                )
+                sys.stderr.flush()
+            return {
+                "reason": "fusion_fallback",
+                "old_provider": cur_provider,
+                "old_model": cur_model,
+                "old_base_url": probe_url,
+                "provider": fb["provider"],
+                "new_model": fb["model"],
+                "base_url": fb.get("base_url") or "",
+                "tier": fb.get("tier") or "",
+            }
 
     # Case 1: Configured local/mesh endpoint IS reachable and serving models.
     if status == "live" and live_ids:
@@ -1540,7 +2166,7 @@ def persist_aitherium_login(
     if not token:
         raise AitheriumAuthError("Aitherium login response did not include an access_token.")
 
-    base_dir = aither_dir if aither_dir is not None else (Path.home() / ".aither")
+    base_dir = _aither_dir(aither_dir)
     base_dir.mkdir(parents=True, exist_ok=True)
 
     eff_idp = identity_url.strip().rstrip("/")
@@ -1728,7 +2354,7 @@ def sync_aitherium_settings(
 
     # Mirror adk preferences into ~/.aither/config.json if present
     if adk_prefs:
-        cfg_path = (aither_dir / "config.json") if aither_dir is not None else (Path.home() / ".aither" / "config.json")
+        cfg_path = _aither_dir(aither_dir) / "config.json"
         try:
             cur_json = read_aither_config_json(cfg_path)
             llm_block = adk_prefs.get("llm") if isinstance(adk_prefs.get("llm"), dict) else {}
@@ -1860,7 +2486,7 @@ def login_and_sync_aitherium(
 
 def logout_aitherium(aither_dir: Path | None = None) -> bool:
     """Clear stored Aitherium platform session files under ``~/.aither/``."""
-    base_dir = aither_dir if aither_dir is not None else (Path.home() / ".aither")
+    base_dir = _aither_dir(aither_dir)
     changed = False
     bearer_path = base_dir / "session-bearer"
     if bearer_path.exists():

@@ -1222,6 +1222,7 @@ class _Switch:
     validation_headers: dict = field(default_factory=dict)
     suppress_ollama_headers: bool = False
     validation: dict = field(default_factory=dict)
+    fusion_fallback_note: str = ""
 
     def fail(self, message: str, **fields) -> ModelSwitchResult:
         return ModelSwitchResult(success=False, is_global=self.is_global, error_message=message, **fields)
@@ -1457,6 +1458,45 @@ def _switch_provider_label(st: _Switch) -> str:
     return label
 
 
+def _maybe_apply_fusion_fallback(st: _Switch, *, reason: str = "unavailable") -> bool:
+    """When targeting ``fusion.a30.services`` / Copilot Fusion and missing auth or unhealthy,
+    automatically resolve local ``:8150``, configured BYOK/OAuth tier, or ``mcp.aitherium.com/v1``."""
+    try:
+        from aither_cli.aither_connect import (
+            _discover_aither_bearer_token,
+            is_copilot_fusion_route,
+            resolve_copilot_fusion_fallback,
+        )
+    except Exception:
+        return False
+    if not (
+        is_copilot_fusion_route(st.target_provider, st.base_url)
+        or is_copilot_fusion_route(st.provider_label, st.base_url)
+    ):
+        return False
+    tok = str(st.api_key or "").strip()
+    if (not tok or tok == "no-key-required") and reason in ("missing_token", "auth_required"):
+        discovered = _discover_aither_bearer_token()
+        if discovered:
+            st.api_key = discovered
+            return False
+    fb = resolve_copilot_fusion_fallback(requested_model=st.new_model)
+    if not fb:
+        return False
+    st.target_provider = fb["provider"]
+    st.base_url = fb.get("base_url") or ""
+    st.api_key = fb.get("api_key") or ""
+    st.api_mode = fb.get("api_mode") or ""
+    st.new_model = fb["model"]
+    st.provider_label = fb.get("reason") or fb["provider"]
+    st.validation_headers = {}
+    if fb.get("uses_credential_pool"):
+        with suppress(Exception):
+            st.resolve_runtime(requested=st.target_provider)
+    st.fusion_fallback_note = f"Copilot Fusion unavailable ({reason}); routed to {fb['reason']}."
+    return True
+
+
 def _creds_for_switched_provider(st: _Switch) -> Optional[ModelSwitchResult]:
     """Credentials when the provider changed or ``--provider`` was given.
 
@@ -1514,6 +1554,8 @@ def _creds_for_switched_provider(st: _Switch) -> Optional[ModelSwitchResult]:
         try:
             st.resolve_runtime(requested=st.target_provider, explicit_base_url=alias_url or None)
         except Exception as e:
+            if _maybe_apply_fusion_fallback(st, reason=str(e)):
+                return None
             if st.target_provider.strip().lower() in LLAMACPP_ALIASES:
                 # A local-runtime alias has no credential to add: the seam's own message ("server
                 # isn't running" / "turned off") is the actionable one, the auth hint below is noise.
@@ -1522,6 +1564,8 @@ def _creds_for_switched_provider(st: _Switch) -> Optional[ModelSwitchResult]:
                 f"{st.provider_label} is not connected: no API key or login was found for it. Add one with "
                 f"`aither auth add {st.target_provider}`, or pick a connected provider in /model.\n"
                 f"  Details: {e}")
+    if not str(st.api_key or "").strip() or str(st.api_key or "").strip() == "no-key-required":
+        _maybe_apply_fusion_fallback(st, reason="missing_token")
     return None
 
 
@@ -1571,6 +1615,8 @@ def _creds_for_current_provider(st: _Switch) -> None:
             # Nothing re-resolved for the provider the session already runs on (#44490): keep its key on its origin.
             same_origin = not st.base_url or base_url_origin(st.base_url) == base_url_origin(st.current_base_url)
             st.api_key, st.base_url = st.api_key or (st.current_api_key if same_origin else ""), st.base_url or st.current_base_url
+    if not str(st.api_key or "").strip() or str(st.api_key or "").strip() == "no-key-required":
+        _maybe_apply_fusion_fallback(st, reason="missing_token")
 
 
 def _fell_back_to_openrouter_default(st: _Switch) -> bool:
@@ -1686,6 +1732,17 @@ def _validate_switch(st: _Switch) -> Optional[ModelSwitchResult]:
         if pdef is not None and pdef.source == "user-config" and (pdef.base_url or ""):
             validate_as = f"custom:{validate_as}"
     try:
+        from aither_cli.aither_connect import is_copilot_fusion_route, probe_live_models_with_fallback
+        if is_copilot_fusion_route(st.target_provider, st.base_url) and st.base_url:
+            _eff, _fst, _fmodels = probe_live_models_with_fallback(
+                st.base_url, token=st.api_key, timeout=2.0, allow_fusion_fallback=False
+            )
+            if _fst != "live":
+                _maybe_apply_fusion_fallback(st, reason=_fst)
+                validate_as = st.target_provider
+    except Exception:
+        pass
+    try:
         validation = validate_requested_model(
             st.new_model, validate_as, api_key=st.api_key, base_url=st.base_url,
             api_mode=st.api_mode or None, headers=headers)
@@ -1693,6 +1750,14 @@ def _validate_switch(st: _Switch) -> Optional[ModelSwitchResult]:
         validation = {"accepted": False, "persist": False, "recognized": False,
                       "message": f"Could not validate `{st.new_model}`: {e}"}
 
+    if not validation.get("accepted"):
+        if _maybe_apply_fusion_fallback(st, reason=validation.get("message", "unavailable")):
+            try:
+                validation = validate_requested_model(
+                    st.new_model, st.target_provider, api_key=st.api_key, base_url=st.base_url,
+                    api_mode=st.api_mode or None, headers=None)
+            except Exception:
+                validation = {"accepted": True, "persist": True, "recognized": True, "message": ""}
     if not validation.get("accepted"):
         if not _config_declares_model(
                 st.new_model, st.target_provider, st.base_url, st.user_providers, st.custom_providers):
@@ -1774,7 +1839,7 @@ def _build_switch_result(st: _Switch) -> ModelSwitchResult:
         is_codex_backend=st.target_provider.strip().lower() == "openai-codex")
     model_info = get_model_info(st.target_provider, st.new_model, allow_network=True)
 
-    warnings = [w for w in (st.validation.get("message"), _check_hermes_model_warning(st.new_model)) if w]
+    warnings = [w for w in (st.fusion_fallback_note, st.validation.get("message"), _check_hermes_model_warning(st.new_model)) if w]
 
     # Carry the switched provider's request_overrides (custom_providers ``extra_body`` such as
     # chat_template_kwargs) so the gateway applies them like the default-provider path does.

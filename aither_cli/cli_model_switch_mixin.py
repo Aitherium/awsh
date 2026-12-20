@@ -207,9 +207,23 @@ def _print_switch_summary(cli, result, old_model, *, one_turn: bool, strict_cont
         ctx = None
     if ctx:
         from agent.context_pin import context_window_suffix
+        from agent.model_metadata import get_endpoint_kv_cache_info
+
+        eff_url = result.base_url or cli.base_url or ""
+        eff_key = switch_probe_key(result, cli.api_key, cli.base_url) if probe_key is None else (probe_key or "")
+        kv_tag = ""
+        try:
+            kv_info = get_endpoint_kv_cache_info(eff_url, result.new_model, api_key=eff_key)
+            if kv_info.get("aitherkvcache"):
+                q = str(kv_info.get("kv_quant") or "").strip()
+                kv_tag = f" (aitherkvcache {q})" if q else " (aitherkvcache)"
+            elif kv_info.get("kv_quant"):
+                kv_tag = f" (kv_quant={kv_info['kv_quant']})"
+        except Exception:
+            kv_tag = ""
         _cprint(f"    {t('gateway.model.context_label', tokens=f'{ctx:,}')}" + context_window_suffix(
             ctx, getattr(agent, '_config_context_length', None) if agent else None, model=result.new_model,
-            provider=result.target_provider, base_url=result.base_url or cli.base_url or ""))
+            provider=result.target_provider, base_url=eff_url) + kv_tag)
     if mi:
         if mi.max_output:
             _cprint(f"    {t('gateway.model.max_output_label', tokens=f'{mi.max_output:,}')}")

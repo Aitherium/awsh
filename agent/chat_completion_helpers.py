@@ -1979,6 +1979,29 @@ def try_activate_fallback(agent, reason: FailoverReason | None = None, reset_at=
     cooldown_seconds = _arm_rate_limit_cooldown(agent, reason, reset_at=reset_at)
     while True:
         if agent._fallback_index >= len(agent._fallback_chain):
+            if not getattr(agent, "_copilot_fusion_fallback_checked", False):
+                agent._copilot_fusion_fallback_checked = True
+                try:
+                    from aither_cli.aither_connect import is_copilot_fusion_route, resolve_copilot_fusion_fallback
+                    if is_copilot_fusion_route(getattr(agent, "provider", None), getattr(agent, "base_url", None)):
+                        dyn_fb = resolve_copilot_fusion_fallback(
+                            requested_model=str(getattr(agent, "model", "") or ""),
+                        )
+                        if dyn_fb:
+                            dyn_entry: dict[str, Any] = {
+                                "provider": dyn_fb["provider"],
+                                "model": dyn_fb["model"],
+                            }
+                            if dyn_fb.get("base_url"):
+                                dyn_entry["base_url"] = dyn_fb["base_url"]
+                            if dyn_fb.get("api_key"):
+                                dyn_entry["api_key"] = dyn_fb["api_key"]
+                            if dyn_fb.get("api_mode"):
+                                dyn_entry["api_mode"] = dyn_fb["api_mode"]
+                            agent._fallback_chain.append(dyn_entry)
+                            continue
+                except Exception as _fusion_fb_err:
+                    logger.debug("Copilot Fusion fallback resolution failed: %s", _fusion_fb_err)
             return _fallback_chain_exhausted(agent, reason)
         fb = agent._fallback_chain[agent._fallback_index]
         agent._fallback_index += 1

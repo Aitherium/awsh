@@ -1189,6 +1189,34 @@ def _lap_custom_provider_rows(b: _PickerBuild, custom_providers: list) -> None:
                         credential_identity=grp["credential_identity"])
                 except Exception:
                     pass
+        try:
+            from aither_cli.aither_connect import get_fusion_provider_status, is_copilot_fusion_route
+            if is_copilot_fusion_route(grp["name"], api_url) and not probe_live:
+                from aither_cli.local_runtime.bootstrap import staged_model_ids
+                from aither_cli.models_catalog_static import FUSION_CLOUD_MODELS
+
+                f_status = get_fusion_provider_status()
+                extra_models: list[str] = []
+                if f_status.get("deepseek", {}).get("configured"):
+                    extra_models.extend(["deepseek-v4-flash", "deepseek-chat", "deepseek-reasoner", "deepseek-v4-pro"])
+                if f_status.get("google-ai-ultra", {}).get("configured") or f_status.get("google", {}).get("configured"):
+                    extra_models.extend(["gemini-4-neon", "gemini-4-hydrogen", "gemini-2.5-pro"])
+                if f_status.get("anthropic", {}).get("configured"):
+                    extra_models.extend(["claude-sonnet-4-6", "claude-opus-4-7"])
+                if f_status.get("openai", {}).get("configured"):
+                    extra_models.extend(["gpt-5.3-codex", "gpt-5.4"])
+                for mid in staged_model_ids():
+                    if mid not in extra_models:
+                        extra_models.append(mid)
+                if not extra_models:
+                    extra_models = list(FUSION_CLOUD_MODELS)
+                existing_low = {m.lower() for m in grp["models"]}
+                for em in extra_models:
+                    if em.lower() not in existing_low:
+                        grp["models"].append(em)
+                        existing_low.add(em.lower())
+        except Exception:
+            pass
         b.add_endpoint_row(slug, grp["name"], grp["api_url"], grp["models"], is_current, native_catalog_empty)
         section4_slugs.add(slug.lower())
 

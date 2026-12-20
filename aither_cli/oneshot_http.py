@@ -15,8 +15,11 @@ from typing import Any
 from aither_cli.aither_connect import (
     _is_internal_tls_host,
     _ssl_context_for_url,
+    expand_env_secret_ref,
+    is_copilot_fusion_route,
     read_aither_auth_json,
     read_aither_config_json,
+    resolve_copilot_fusion_fallback,
 )
 from aither_cli.local_discovery import is_placeholder_local_key
 
@@ -174,6 +177,8 @@ def _should_omit_auth_header(api_key: str, url: str) -> bool:
     key = (api_key or "").strip()
     if not key:
         return True
+    if key.lower().startswith("env:") or (key.startswith("${") and key.endswith("}")):
+        return True
     if key.lower() in {"no-key-required", "aither-local", "not-needed", "lm-studio", "ollama"}:
         return True
     host = urllib.parse.urlparse(url).hostname
@@ -310,7 +315,7 @@ def resolve_oneshot_http_target(args: Any) -> dict[str, Any] | None:
                     return None
             except Exception:
                 pass
-        api_key = explicit_api_key
+        api_key = expand_env_secret_ref(explicit_api_key)
         if not api_key:
             cands = _host_gated_env_key_candidates(explicit_base_url, ollama=False)
             api_key = next((str(c).strip() for c in cands if str(c or "").strip()), "")
@@ -345,7 +350,7 @@ def resolve_oneshot_http_target(args: Any) -> dict[str, Any] | None:
             if api_mode != "chat_completions":
                 return None
             rt_base = str(rt.get("base_url") or "").strip()
-            rt_key = explicit_api_key or str(rt.get("api_key") or "").strip()
+            rt_key = expand_env_secret_ref(explicit_api_key or str(rt.get("api_key") or "").strip())
             rt_prov = str(rt.get("provider") or explicit_provider or "custom").strip()
             # Do not treat a bare key-less OpenRouter fallback as configured unless explicitly requested.
             if (
@@ -428,7 +433,8 @@ def resolve_oneshot_http_target(args: Any) -> dict[str, Any] | None:
     env_gw = os.environ.get("AITHERIUM_GATEWAY_URL", "").strip()
     if env_gw and env_gw not in candidates:
         candidates.append(env_gw)
-    if not in_test_isolation and _PUBLIC_AITHERIUM_INFERENCE_URL not in candidates:
+    offline = (os.environ.get("AITHER_OFFLINE") or "").strip().lower() in ("1", "true", "yes", "on")
+    if not in_test_isolation and not env_gw and not offline and _PUBLIC_AITHERIUM_INFERENCE_URL not in candidates:
         candidates.append(_PUBLIC_AITHERIUM_INFERENCE_URL)
 
     for cand_url in candidates:
@@ -562,7 +568,7 @@ def run_direct_http_oneshot(args: Any) -> int | None:
     prompt = str(prompt)
     timeout = _resolve_timeout_seconds(args)
     chat_url = target["chat_url"]
-    api_key = str(target.get("api_key") or "")
+    api_key = expand_env_secret_ref(str(target.get("api_key") or ""))
     model = str(target.get("model") or "")
     stream = bool(target.get("stream", False))
 
@@ -579,70 +585,183 @@ def run_direct_http_oneshot(args: Any) -> int | None:
     if reasoning:
         body["reasoning_effort"] = reasoning
 
-    headers = {
-        "Content-Type": "application/json",
-        "Accept": "text/event-stream, application/json",
-        "User-Agent": _AWSH_USER_AGENT,
-    }
-    parsed = urllib.parse.urlparse(chat_url)
-    if _is_internal_tls_host(parsed.hostname):
-        headers["X-Priority"] = "critical"
-        headers["X-Caller-Priority"] = "0"
-    if isinstance(target.get("extra_headers"), dict):
-        for k, v in target["extra_headers"].items():
-            headers[str(k)] = str(v)
-    if not _should_omit_auth_header(api_key, chat_url):
-        headers["Authorization"] = f"Bearer {api_key}"
+    def _build_headers(req_url: str, req_key: str) -> dict[str, str]:
+        hdrs = {
+            "Content-Type": "application/json",
+            "Accept": "text/event-stream, application/json",
+            "User-Agent": _AWSH_USER_AGENT,
+        }
+        parsed = urllib.parse.urlparse(req_url)
+        if _is_internal_tls_host(parsed.hostname):
+            hdrs["X-Priority"] = "critical"
+            hdrs["X-Caller-Priority"] = "0"
+        if isinstance(target.get("extra_headers"), dict):
+            for k, v in target["extra_headers"].items():
+                hdrs[str(k)] = str(v)
+        if not _should_omit_auth_header(req_key, req_url):
+            hdrs["Authorization"] = f"Bearer {req_key}"
+        return hdrs
+
+    def _send_once(req_url: str, req_body: dict[str, Any], req_key: str) -> tuple[str, dict[str, Any]]:
+        req_headers = _build_headers(req_url, req_key)
+        req_obj = urllib.request.Request(
+            req_url,
+            data=json.dumps(req_body).encode("utf-8"),
+            headers=req_headers,
+            method="POST",
+        )
+        ctx = _ssl_context_for_url(req_url)
+        with urllib.request.urlopen(req_obj, timeout=timeout, context=ctx) as resp:
+            ctype = (resp.headers.get("Content-Type") or "").lower()
+            if "text/event-stream" in ctype:
+                return _read_sse_stream(resp)
+            raw_text = resp.read().decode("utf-8", errors="replace")
+            if raw_text.lstrip().startswith("data:"):
+                return _read_sse_stream(raw_text.encode("utf-8").splitlines(keepends=True))
+            data = json.loads(raw_text) if raw_text.strip() else {}
+            if isinstance(data, dict):
+                return _extract_reply_and_usage_from_json(data)
+            return "", {}
+
+    def _resolve_fusion_failover_target() -> dict[str, str] | None:
+        user_cfg: dict[str, Any] = {}
+        try:
+            from aither_cli.config import load_config
+            from aither_cli.gateway_chat import bypass_launch
+
+            if not bypass_launch(args):
+                loaded = load_config()
+                if isinstance(loaded, dict):
+                    user_cfg = loaded
+        except Exception:
+            user_cfg = {}
+        if not is_copilot_fusion_route(
+            str(target.get("provider") or ""),
+            str(target.get("base_url") or chat_url),
+            model=model,
+            config=user_cfg,
+        ):
+            return None
+        fb = resolve_copilot_fusion_fallback(
+            requested_model=model,
+            config=user_cfg,
+            exclude_urls=(str(target.get("base_url") or ""), chat_url),
+        )
+        if not fb or not fb.get("base_url"):
+            return None
+        if str(fb.get("api_mode") or "chat_completions").strip() != "chat_completions":
+            return None
+        fb_base = str(fb["base_url"]).strip()
+        fb_chat_url = _chat_completions_url(fb_base)
+        if fb_chat_url.rstrip("/").lower() == chat_url.rstrip("/").lower():
+            return None
+        return {
+            "provider": str(fb.get("provider") or "custom"),
+            "chat_url": fb_chat_url,
+            "api_key": expand_env_secret_ref(fb.get("api_key") or ""),
+            "model": str(fb.get("model") or model).strip() or model,
+        }
 
     from aither_cli.oneshot import _write_usage_file
 
-    req = urllib.request.Request(
-        chat_url,
-        data=json.dumps(body).encode("utf-8"),
-        headers=headers,
-        method="POST",
-    )
-    ctx = _ssl_context_for_url(chat_url)
     started = time.monotonic()
     reply = ""
     usage: dict[str, Any] = {}
+    active_provider = str(target.get("provider") or "")
     try:
-        with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
-            ctype = (resp.headers.get("Content-Type") or "").lower()
-            if "text/event-stream" in ctype:
-                reply, usage = _read_sse_stream(resp)
-            else:
-                raw_text = resp.read().decode("utf-8", errors="replace")
-                if raw_text.lstrip().startswith("data:"):
-                    reply, usage = _read_sse_stream(raw_text.encode("utf-8").splitlines(keepends=True))
-                else:
-                    data = json.loads(raw_text) if raw_text.strip() else {}
-                    if isinstance(data, dict):
-                        reply, usage = _extract_reply_and_usage_from_json(data)
+        reply, usage = _send_once(chat_url, body, api_key)
     except urllib.error.HTTPError as exc:
-        err_detail = f"HTTP {exc.code}"
-        try:
-            err_body = exc.read().decode("utf-8", errors="replace")[:300].strip()
-            if err_body:
-                err_detail = f"{err_detail}: {err_body}"
-        except OSError:
-            pass
-        _write_usage_file(
-            usage_file,
-            {"model": model, "provider": target.get("provider"), "api_calls": 1, "completed": False, "failed": True},
-            failure=err_detail,
-        )
-        print(f"Error: request to {chat_url} failed ({err_detail}).", file=sys.stderr)
-        return fail_code
+        fb_target = _resolve_fusion_failover_target() if exc.code in (502, 503, 504) else None
+        if fb_target is not None:
+            try:
+                chat_url = fb_target["chat_url"]
+                api_key = fb_target["api_key"]
+                model = fb_target["model"]
+                active_provider = fb_target["provider"]
+                body["model"] = model
+                reply, usage = _send_once(chat_url, body, api_key)
+            except urllib.error.HTTPError as fb_exc:
+                err_detail = f"HTTP {fb_exc.code}"
+                try:
+                    err_body = fb_exc.read().decode("utf-8", errors="replace")[:300].strip()
+                    if err_body:
+                        err_detail = f"{err_detail}: {err_body}"
+                except OSError:
+                    pass
+                _write_usage_file(
+                    usage_file,
+                    {"model": model, "provider": active_provider, "api_calls": 1, "completed": False, "failed": True},
+                    failure=err_detail,
+                )
+                print(f"Error: request to {chat_url} failed ({err_detail}).", file=sys.stderr)
+                return fail_code
+            except (urllib.error.URLError, OSError, TimeoutError, ValueError) as fb_exc:
+                err_detail = str(fb_exc)
+                _write_usage_file(
+                    usage_file,
+                    {"model": model, "provider": active_provider, "api_calls": 1, "completed": False, "failed": True},
+                    failure=err_detail,
+                )
+                print(f"Error: request to {chat_url} failed ({err_detail}).", file=sys.stderr)
+                return fail_code
+        else:
+            err_detail = f"HTTP {exc.code}"
+            try:
+                err_body = exc.read().decode("utf-8", errors="replace")[:300].strip()
+                if err_body:
+                    err_detail = f"{err_detail}: {err_body}"
+            except OSError:
+                pass
+            _write_usage_file(
+                usage_file,
+                {"model": model, "provider": active_provider, "api_calls": 1, "completed": False, "failed": True},
+                failure=err_detail,
+            )
+            print(f"Error: request to {chat_url} failed ({err_detail}).", file=sys.stderr)
+            return fail_code
     except (urllib.error.URLError, OSError, TimeoutError, ValueError) as exc:
-        err_detail = str(exc)
-        _write_usage_file(
-            usage_file,
-            {"model": model, "provider": target.get("provider"), "api_calls": 1, "completed": False, "failed": True},
-            failure=err_detail,
-        )
-        print(f"Error: request to {chat_url} failed ({err_detail}).", file=sys.stderr)
-        return fail_code
+        fb_target = _resolve_fusion_failover_target() if not isinstance(exc, ValueError) else None
+        if fb_target is not None:
+            try:
+                chat_url = fb_target["chat_url"]
+                api_key = fb_target["api_key"]
+                model = fb_target["model"]
+                active_provider = fb_target["provider"]
+                body["model"] = model
+                reply, usage = _send_once(chat_url, body, api_key)
+            except urllib.error.HTTPError as fb_exc:
+                err_detail = f"HTTP {fb_exc.code}"
+                try:
+                    err_body = fb_exc.read().decode("utf-8", errors="replace")[:300].strip()
+                    if err_body:
+                        err_detail = f"{err_detail}: {err_body}"
+                except OSError:
+                    pass
+                _write_usage_file(
+                    usage_file,
+                    {"model": model, "provider": active_provider, "api_calls": 1, "completed": False, "failed": True},
+                    failure=err_detail,
+                )
+                print(f"Error: request to {chat_url} failed ({err_detail}).", file=sys.stderr)
+                return fail_code
+            except (urllib.error.URLError, OSError, TimeoutError, ValueError) as fb_exc:
+                err_detail = str(fb_exc)
+                _write_usage_file(
+                    usage_file,
+                    {"model": model, "provider": active_provider, "api_calls": 1, "completed": False, "failed": True},
+                    failure=err_detail,
+                )
+                print(f"Error: request to {chat_url} failed ({err_detail}).", file=sys.stderr)
+                return fail_code
+        else:
+            err_detail = str(exc)
+            _write_usage_file(
+                usage_file,
+                {"model": model, "provider": active_provider, "api_calls": 1, "completed": False, "failed": True},
+                failure=err_detail,
+            )
+            print(f"Error: request to {chat_url} failed ({err_detail}).", file=sys.stderr)
+            return fail_code
 
     elapsed_ms = int((time.monotonic() - started) * 1000)
     in_tok = int(usage.get("prompt_tokens") or usage.get("input_tokens") or 0)

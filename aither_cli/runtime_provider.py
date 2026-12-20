@@ -587,9 +587,9 @@ def _host_gated_env_key_candidates(base_url: str, *, ollama: bool) -> list:
         )
         if not aither_tok:
             try:
-                from aither_cli.aither_connect import read_aither_auth_json, read_aither_config_json
+                from aither_cli.aither_connect import _discover_aither_bearer_token, read_aither_config_json
                 aither_tok = (
-                    read_aither_auth_json().get("token", "").strip()
+                    _discover_aither_bearer_token()
                     or str(read_aither_config_json().get("api_key") or "").strip()
                 )
             except Exception:
@@ -1401,6 +1401,67 @@ def resolve_runtime_provider(*, requested: Optional[str] = None, explicit_api_ke
     requested_provider, explicit_base_url = expand_direct_api_alias(requested_provider, explicit_base_url)
     _raise_if_local_alias_missing_endpoint(requested_provider, explicit_base_url)
     runtime = next(r for r in _ladder_rungs(requested_provider, explicit_api_key, explicit_base_url, target_model) if r)
+    try:
+        from aither_cli.aither_connect import (
+            _discover_aither_bearer_token,
+            expand_env_secret_ref,
+            is_copilot_fusion_route,
+            resolve_copilot_fusion_fallback,
+        )
+        from aither_cli.runtime_provider_missing_key import NO_KEY_PLACEHOLDER
+
+        _rt_base = str(runtime.get("base_url") or explicit_base_url or "")
+        _raw_rt_key = str(runtime.get("api_key") or "").strip()
+        _rt_key = expand_env_secret_ref(_raw_rt_key)
+        if _rt_key != _raw_rt_key:
+            runtime["api_key"] = _rt_key
+        _eff_model = str(target_model or runtime.get("model") or _get_model_config().get("default") or "")
+        try:
+            _cfg_snapshot = load_config() or {}
+        except Exception:
+            _cfg_snapshot = {}
+        if is_copilot_fusion_route(
+            requested_provider,
+            _rt_base,
+            model=_eff_model,
+            config=_cfg_snapshot,
+        ) and (not _rt_key or _rt_key == NO_KEY_PLACEHOLDER):
+            tok = _discover_aither_bearer_token()
+            if tok:
+                runtime["api_key"] = tok
+            else:
+                fb = resolve_copilot_fusion_fallback(
+                    requested_model=_eff_model,
+                    config=_cfg_snapshot,
+                    exclude_urls=(_rt_base,) if _rt_base else None,
+                )
+                if fb:
+                    runtime = {
+                        "provider": fb["provider"],
+                        "api_key": fb.get("api_key") or NO_KEY_PLACEHOLDER,
+                        "base_url": fb.get("base_url"),
+                        "api_mode": fb.get("api_mode") or "chat_completions",
+                        "source": f"fusion_fallback:{fb.get('tier') or 'auto'}",
+                        "model": fb["model"],
+                        "fallback_reason": fb.get("reason") or "",
+                    }
+                    if fb.get("uses_credential_pool") and fb["provider"] == "google-ai-ultra":
+                        pool_rt = _resolve_from_pool(
+                            "google-ai-ultra",
+                            "google-ai-ultra",
+                            _get_model_config(),
+                            None,
+                            None,
+                            fb["model"],
+                        )
+                        if pool_rt:
+                            pool_rt["model"] = fb["model"]
+                            pool_rt["fallback_reason"] = fb.get("reason") or ""
+                            runtime = pool_rt
+                elif not runtime.get("api_key") and _rt_base and runtime.get("provider") == "custom":
+                    runtime["api_key"] = NO_KEY_PLACEHOLDER
+    except Exception:
+        pass
     _raise_for_credentialless_bare_custom(requested_provider, runtime)
     # model.openai_runtime is applied ONCE, after the ladder: every rung (pool, OAuth store,
     # explicit --api-key/--base-url, env key) hardcodes the wire api_mode for openai/openai-codex,

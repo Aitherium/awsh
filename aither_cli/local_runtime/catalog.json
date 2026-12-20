@@ -421,6 +421,139 @@
       },
       "quality": 45,
       "decode_fraction": 1.0
+    },
+    {
+      "id": "aitherbits-4b-v3-omni",
+      "display_name": "AitherBits 4B v3 Omni",
+      "description": "1.4 GB Hadamard omni edge model for CPU or GPU",
+      "repo": "Aitherium/AitherBits-4B-v3-Omni",
+      "variants": [
+        {
+          "quant": "PTQ1_0",
+          "files": [
+            {
+              "path": "AitherBits-4B-v3-Omni.gguf",
+              "size_bytes": 1503238554
+            }
+          ]
+        }
+      ],
+      "n_ctx_train": 131072,
+      "full_layers": 8,
+      "recurrent_layers": 24,
+      "per_layer_f16": 4096,
+      "n_vocab": 248320,
+      "architecture": "qwen35",
+      "recommend": false,
+      "quality": 65,
+      "decode_fraction": 1.0
+    },
+    {
+      "id": "aithercore-14b-mixed",
+      "display_name": "AitherCore 14B",
+      "description": "Dense Hadamard coding and chat flagship (CPU or 10 GB+ GPU)",
+      "repo": "Aitherium/AitherCore-14B-MixedV3-Hadamard",
+      "variants": [
+        {
+          "quant": "MIXED",
+          "files": [
+            {
+              "path": "AitherCore-14B-MixedV3.gguf",
+              "size_bytes": 6485400780
+            }
+          ]
+        }
+      ],
+      "n_ctx_train": 131072,
+      "full_layers": 40,
+      "recurrent_layers": 0,
+      "per_layer_f16": 5120,
+      "n_vocab": 151936,
+      "architecture": "qwen3",
+      "recommend": false,
+      "quality": 78,
+      "decode_fraction": 1.0
+    },
+    {
+      "id": "aitherzeal-35b-v2.1",
+      "display_name": "AitherZeal 35B v2.1",
+      "description": "256-expert Qwen4 MoE (3B active, ~8.8 GB VRAM via PLE)",
+      "repo": "Aitherium/AitherZeal-35B-v2.1",
+      "variants": [
+        {
+          "quant": "MoTE",
+          "files": [
+            {
+              "path": "AitherZeal-35B-v2.1.gguf",
+              "size_bytes": 23547157872
+            }
+          ]
+        }
+      ],
+      "n_ctx_train": 131072,
+      "full_layers": 10,
+      "recurrent_layers": 30,
+      "per_layer_f16": 2560,
+      "moe": true,
+      "n_vocab": 248320,
+      "architecture": "qwen4exp",
+      "recommend": false,
+      "quality": 92,
+      "decode_fraction": 0.1
+    },
+    {
+      "id": "aithergale-95b",
+      "display_name": "AitherGale 95B",
+      "description": "Mistral-5 MoE workstation model (32 GB+ GPU or 48 GB+ unified)",
+      "repo": "Aitherium/AitherGale-95B-MixedV3-Hadamard",
+      "variants": [
+        {
+          "quant": "MIXED",
+          "files": [
+            {
+              "path": "AitherGale-95B-MixedV3.gguf",
+              "size_bytes": 31031138714
+            }
+          ]
+        }
+      ],
+      "n_ctx_train": 262144,
+      "full_layers": 48,
+      "recurrent_layers": 0,
+      "per_layer_f16": 4096,
+      "moe": true,
+      "n_vocab": 131072,
+      "architecture": "mistral",
+      "recommend": false,
+      "quality": 95,
+      "decode_fraction": 0.12
+    },
+    {
+      "id": "aitherapex-552b",
+      "display_name": "AitherApex 552B",
+      "description": "DeepSeek-V4.1 552B MoE flagship for DGX Spark / high-RAM workstations",
+      "repo": "Aitherium/AitherApex-552B-1214-MixedV3-Hadamard",
+      "variants": [
+        {
+          "quant": "MIXED",
+          "files": [
+            {
+              "path": "AitherApex-552B-1214-MixedV3.gguf",
+              "size_bytes": 249430235546
+            }
+          ]
+        }
+      ],
+      "n_ctx_train": 262144,
+      "full_layers": 61,
+      "recurrent_layers": 0,
+      "per_layer_f16": 4096,
+      "moe": true,
+      "n_vocab": 129280,
+      "architecture": "deepseek2",
+      "recommend": false,
+      "quality": 98,
+      "decode_fraction": 0.06
     }
   ]
 }

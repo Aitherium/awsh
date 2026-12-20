@@ -577,6 +577,14 @@ def _apply_capabilities(rows: list[dict], *, metadata_config: dict | None = None
                 entry["daybreak"] = True
             if (window := extended_context_window(model, provider=slug, base_url=row.get("api_url"))):
                 entry["context_window"] = window  # the Desktop 900K toggle labels this account's real budget
+            elif isinstance(row.get("context_length"), int) and row["context_length"] > 0:
+                entry["context_window"] = row["context_length"]
+            if row.get("aitherkvcache"):
+                entry["aitherkvcache"] = True
+            if row.get("kv_quant"):
+                entry["kv_quant"] = row["kv_quant"]
+            if row.get("kv_tokens_capacity"):
+                entry["kv_tokens_capacity"] = row["kv_tokens_capacity"]
             if reasoning and (levels := _explicit_efforts(slug, model, row.get("api_url"))):
                 # The model's own declared levels (#164122): the same answer the entry clamp uses.
                 entry["reasoning_efforts"] = list(levels)
@@ -1108,6 +1116,14 @@ def inject_live_local_rows(
             warning=None, api_url=ep.base_url,
         )
         row["is_user_defined"] = True
+        if getattr(ep, "context_length", None):
+            row["context_length"] = ep.context_length
+        if getattr(ep, "kv_quant", None):
+            row["kv_quant"] = ep.kv_quant
+        if getattr(ep, "kv_tokens_capacity", None):
+            row["kv_tokens_capacity"] = ep.kv_tokens_capacity
+        if getattr(ep, "aitherkvcache", False):
+            row["aitherkvcache"] = True
         added.append(row)
 
     if not added:

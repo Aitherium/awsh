@@ -250,6 +250,29 @@ def parse_model_selection(raw: str, count: int, default_idx: int) -> List[int]:
     return picked or [default_idx]
 
 
+def discover_mounted_cartridges() -> List[Dict[str, Any]]:
+    """Return installed FP16 LoRA cartridges registered in ~/.aither/aithercore-cartridges.json."""
+    from pathlib import Path
+
+    reg_path = Path.home() / ".aither" / "aithercore-cartridges.json"
+    if not reg_path.is_file():
+        return []
+    try:
+        reg = json.loads(reg_path.read_text(encoding="utf-8"))
+        mounted = reg.get("mounted") if isinstance(reg, dict) else {}
+        out: List[Dict[str, Any]] = []
+        if isinstance(mounted, dict):
+            for cid, entry in mounted.items():
+                if not isinstance(entry, dict):
+                    continue
+                p = Path(str(entry.get("path") or ""))
+                if p.is_file() and p.stat().st_size > 0:
+                    out.append({"id": cid, "alias": entry.get("alias", f"aithercore/{cid}"), "path": str(p), "file": p.name})
+        return out
+    except Exception:
+        return []
+
+
 def build_container_run_cmd(
     runtime: str,
     preset: str,
@@ -261,6 +284,8 @@ def build_container_run_cmd(
     name: str = CONTAINER_NAME,
 ) -> List[str]:
     """Build the exact docker/podman run command for any runnable Aither model preset."""
+    from pathlib import Path
+
     image = GHCR_IMAGE_CUDA if use_gpu else GHCR_IMAGE_CPU
     cmd = [
         runtime,
@@ -279,6 +304,11 @@ def build_container_run_cmd(
         "-e",
         f"CTX={int(ctx)}",
     ]
+    cartridges = discover_mounted_cartridges()
+    if cartridges:
+        cdir = str(Path(cartridges[0]["path"]).parent)
+        specs = ",".join(f"{c['alias']}=/cartridges/{c['file']}" for c in cartridges)
+        cmd.extend(["-v", f"{cdir}:/cartridges:ro", "-e", f"AITHER_LORA_CARTRIDGES={specs}"])
     if use_gpu:
         if runtime == "podman":
             cmd.extend(["--device", "nvidia.com/gpu=all"])

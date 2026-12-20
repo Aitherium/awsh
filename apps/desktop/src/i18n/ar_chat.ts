@@ -7,11 +7,11 @@ export const arChat = {
     switchingProfileSlow: 'لا يزال الاتصال جاريًا. الرسائل التي ترسلها الآن ستنتظر ثم تُرسل إلى هذا الوكيل.',
     switchProfileFailed: profile => `تعذّر التبديل إلى ${profile}`,
     willSendTo: profile => `سيُرسل إلى ${profile}`,
-    placeholderStarting: 'جار بدء Hermes...',
+    placeholderStarting: 'جار بدء Aither...',
     placeholderReconnecting: 'جار إعادة الاتصال...',
     placeholderFollowUp: 'اكتب متابعة...',
     browseAllSessions: 'تصفح كل الجلسات…',
-    newSessionPlaceholders: ['اسأل Hermes عن شيء...', 'اطلب من Hermes تنفيذ مهمة...', 'ابدأ محادثة جديدة...'],
+    newSessionPlaceholders: ['اسأل Aither عن شيء...', 'اطلب من Aither تنفيذ مهمة...', 'ابدأ محادثة جديدة...'],
     followUpPlaceholders: ['اكتب متابعة...', 'أضف توجيها...', 'اسأل سؤالا آخر...'],
     startVoice: 'بدء الصوت',
     openDirective: 'فتح',
@@ -48,7 +48,7 @@ export const arChat = {
       '/resume': 'استئناف جلسة محفوظة',
       '/details': 'التحكم في مستوى تفاصيل النص',
       '/copy': 'نسخ التحديد أو آخر رسالة من المساعد',
-      '/quit': 'الخروج من hermes',
+      '/quit': 'الخروج من aither',
       '/start': 'تأكيد طلب بدء المنصة دون إرسال رد',
       '/new': 'بدء محادثة جديدة في تطبيق سطح المكتب',
       '/topic': 'تفعيل مواضيع الرسائل الخاصة في Telegram أو عرضها',
@@ -72,16 +72,16 @@ export const arChat = {
       '/journey': 'فتح رسم الذاكرة لعرض المهارات والذكريات عبر الزمن',
       '/queue': 'إضافة طلبات للدور التالي أو عرضها أو تعديلها أو حذفها أو نقلها أو مسحها',
       '/steer': 'إدراج رسالة بعد استدعاء الأداة التالي دون مقاطعة العمل',
-      '/goal': 'تحديد هدف مستمر يعمل عليه Hermes حتى إنجازه',
+      '/goal': 'تحديد هدف مستمر يعمل عليه Aither حتى إنجازه',
       '/refine': 'مراجعة هذه المحادثة وحفظ الدروس في الذاكرة أو المهارات',
       '/review': 'تشغيل وكيل فرعي مستقل لمراجعة العمل الذي نوقش',
       '/loop': 'تكرار طلب على فترات منتظمة في هذه الجلسة',
-      '/plan': 'كتابة خطة تنفيذ بتنسيق Markdown في .hermes/plans/ دون تنفيذها',
+      '/plan': 'كتابة خطة تنفيذ بتنسيق Markdown في .aither/plans/ دون تنفيذها',
       '/moa': 'تشغيل طلب باستخدام Mixture of Agents ثم استعادة النموذج',
       '/status': 'عرض حالة الجلسة الحالية',
       '/context': 'عرض استخدام السياق وتفاصيله وإحصاءات الضغط ومعدل المعالجة',
       '/whoami': 'عرض صلاحية الوصول إلى أوامر الشرطة المائلة',
-      '/profile': 'تبديل ملف Hermes الشخصي النشط',
+      '/profile': 'تبديل ملف Aither الشخصي النشط',
       '/personality': 'اختيار شخصية محددة مسبقًا',
       '/timestamps': 'تبديل الطوابع الزمنية في الرسائل و /history',
       '/diff': 'عرض تغييرات Git في مجلد العمل',
@@ -103,7 +103,7 @@ export const arChat = {
       '/palette': 'فتح لوحة الأوامر',
       '/usage': 'عرض استخدام الرموز وحدود الطلبات؛ reset يسترد إعادة ضبط محفوظة لحدود Codex',
       '/platform': 'إيقاف منصة بوابة متعثرة مؤقتًا أو استئنافها أو عرضها',
-      '/version': 'عرض إصدار Hermes Agent',
+      '/version': 'عرض إصدار Aither',
       '/debug': 'تقرير تصحيح الأخطاء (الإصدارات وأسماء مفاتيح الإعداد وأعداد الأخطاء؛ دون نص السجلات): يعرض إشعار الخصوصية أولًا؛ /debug upload يشارك الروابط',
       '/model': 'تبديل نموذج هذه الجلسة'
     },
@@ -120,7 +120,7 @@ export const arChat = {
     attachUrlTitle: 'إرفاق رابط',
     attachUrlDesc: 'أضف رابطا إلى الرسالة.',
     urlPlaceholder: 'https://example.com',
-    urlHintPre: 'سيقرأ Hermes الرابط ضمن السياق.',
+    urlHintPre: 'سيقرأ Aither الرابط ضمن السياق.',
     attach: 'إرفاق',
     queued: count => `${count} في الطابور`,
     attachmentOnly: 'إرفاق فقط',
@@ -335,7 +335,7 @@ export const arChat = {
       createPr: 'إنشاء PR',
       openPr: 'فتح PR',
       ghMissing: 'ثبّت GitHub CLI (gh) وسجّل الدخول لفتح طلبات السحب',
-      agentShip: 'اطلب من Hermes فتح PR',
+      agentShip: 'اطلب من Aither فتح PR',
       agentShipUnavailable: 'المحادثة التي تملك هذه التغييرات ليست على الشاشة.',
       agentShipPrompt: 'راجع التغييرات الحالية، وأودعها برسالة إيداع تقليدية واضحة، وادفع الفرع، وافتح طلب سحب.',
       newBranch: 'فرع جديد',
@@ -356,10 +356,10 @@ export const arChat = {
     secretSendFailed: 'فشل إرسال السر',
     sudoTitle: 'مطلوب sudo',
     sudoDesc:
-      'راجع الأمر قبل إدخال كلمة مرور sudo. يحتفظ بها Hermes في الذاكرة ويمرّرها إلى sudo، لا إلى النموذج، لهذا الأمر ولأي أمر sudo لاحق في هذه الجلسة. لا يزال ناتج الأمر يُرسل إلى النموذج.',
+      'راجع الأمر قبل إدخال كلمة مرور sudo. يحتفظ بها Aither في الذاكرة ويمرّرها إلى sudo، لا إلى النموذج، لهذا الأمر ولأي أمر sudo لاحق في هذه الجلسة. لا يزال ناتج الأمر يُرسل إلى النموذج.',
     sudoCommandUnavailable: 'لم يقدّم هذا الوكيل الأمر. ألغِ الطلب إذا لم تتمكن من التحقق منه في المحادثة.',
     sudoInstallDesc:
-      'يحتاج Hermes إلى كلمة مرور sudo لتثبيت حزم Bot Screen (TigerVNC + Xfce) على مضيف البوابة. تُرسل إلى ذلك المضيف فقط.',
+      'يحتاج Aither إلى كلمة مرور sudo لتثبيت حزم Bot Screen (TigerVNC + Xfce) على مضيف البوابة. تُرسل إلى ذلك المضيف فقط.',
     sudoPlaceholder: 'كلمة المرور',
     secretTitle: 'مطلوب سر',
     secretDesc: 'أدخل القيمة المطلوبة لمتابعة المهمة.',
@@ -374,7 +374,7 @@ export const arChat = {
     vaultSaveSendFailed: 'تعذر حفظ بيانات الدخول',
     vaultSaveTitle: site => `حفظ بيانات الدخول إلى ${site}؟`,
     vaultSaveDesc: origin =>
-      `وصل Hermes إلى صفحة تسجيل الدخول في ${origin} ولا توجد بيانات دخول محفوظة لها. أدخلها هنا مرة واحدة؛ تُشفَّر على هذا الجهاز وتُملأ في الصفحة مباشرة، ولا يرى النموذج كلمة المرور أبدًا.`,
+      `وصل Aither إلى صفحة تسجيل الدخول في ${origin} ولا توجد بيانات دخول محفوظة لها. أدخلها هنا مرة واحدة؛ تُشفَّر على هذا الجهاز وتُملأ في الصفحة مباشرة، ولا يرى النموذج كلمة المرور أبدًا.`,
     vaultSaveIdentifierLabel: 'البريد الإلكتروني أو اسم المستخدم',
     vaultSaveIdentifierPlaceholder: 'you@example.com',
     vaultSavePasswordPlaceholder: 'كلمة المرور',
@@ -384,10 +384,10 @@ export const arChat = {
     vaultCodeSendFailed: 'تعذر إرسال الرمز',
     vaultCodeTitle: site => `رمز التحقق لـ ${site}`,
     vaultCodeDesc: site =>
-      `يطلب ${site} رمزًا لمرة واحدة (رسالة نصية أو بريد إلكتروني أو تطبيق مصادقة). أدخله هنا وسيكتبه Hermes في الصفحة؛ لا يراه النموذج أبدًا.`,
+      `يطلب ${site} رمزًا لمرة واحدة (رسالة نصية أو بريد إلكتروني أو تطبيق مصادقة). أدخله هنا وسيكتبه Aither في الصفحة؛ لا يراه النموذج أبدًا.`,
     vaultCodeLabel: 'الرمز',
     vaultCodeFootnote:
-      'تلميح: احفظ مفتاح المصادقة مع بيانات الدخول هذه في الإعدادات ← كلمات المرور وتسجيلات الدخول وسيُدخل Hermes الرموز نيابةً عنك.',
+      'تلميح: احفظ مفتاح المصادقة مع بيانات الدخول هذه في الإعدادات ← كلمات المرور وتسجيلات الدخول وسيُدخل Aither الرموز نيابةً عنك.',
     vaultCodeSkip: 'تخطٍ',
     vaultCodeConfirm: 'إدخال الرمز'
   },
@@ -491,7 +491,7 @@ export const arChat = {
       success: platform => `تم التسليم إلى ${platform}. استأنف هنا في أي وقت.`,
       systemNote: platform => `↻ تم التسليم إلى ${platform} — استأنف هنا في أي وقت.`,
       failed: error => `فشل التسليم: ${error}`,
-      timedOut: 'انتهت المهلة في انتظار البوابة. هل `hermes gateway` قيد التشغيل؟'
+      timedOut: 'انتهت المهلة في انتظار البوابة. هل `aither gateway` قيد التشغيل؟'
     }
   },
   tips: {
@@ -503,14 +503,14 @@ export const arChat = {
       },
       skills: {
         title: 'علّمه مرة واحدة',
-        text: 'المهارات مجلدات من التعليمات يحمّلها Hermes عندما يقتضي العمل ذلك.'
+        text: 'المهارات مجلدات من التعليمات يحمّلها Aither عندما يقتضي العمل ذلك.'
       },
       messaging: {
-        title: 'Hermes بعيدًا عن مكتبك',
+        title: 'Aither بعيدًا عن مكتبك',
         text: 'اربطه بـ Telegram وDiscord وSlack وغيرها — الوكيل نفسه والذاكرة نفسها.'
       },
       artifacts: {
-        title: 'كل ما صنعه Hermes',
+        title: 'كل ما صنعه Aither',
         text: 'الصور والملفات والروابط من كل الجلسات، مفهرسة في مكان واحد.'
       },
       cron: {
@@ -523,7 +523,7 @@ export const arChat = {
       },
       profiles: {
         title: 'الملفات الشخصية منفصلة',
-        text: 'كل واحد منها Hermes مستقل — مفاتيحه وذاكرته وجلساته الخاصة.'
+        text: 'كل واحد منها Aither مستقل — مفاتيحه وذاكرته وجلساته الخاصة.'
       },
       'composer-mentions': {
         title: 'المرفقات والأوامر',

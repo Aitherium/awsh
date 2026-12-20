@@ -24,7 +24,7 @@ interface RosterSourceReach {
   reachable?: boolean
 }
 
-/** What a machine's saved row adds to its state: a Hermes Cloud link (*cloud*), and a real failure
+/** What a machine's saved row adds to its state: a Aither Cloud link (*cloud*), and a real failure
  *  the user's own dial of it met (*failed*: stopped, access lost; see store/cloud-dial-failure). */
 export interface MachineRowFacts {
   cloud: boolean
@@ -47,7 +47,7 @@ export function machineRowFacts(
 }
 
 /** A machine's state as the app knows it: the gateway's own for the window's machine, the roster's
- *  reach for another. A Hermes Cloud machine (*cloud*: its saved row carries the machine link) that
+ *  reach for another. A Aither Cloud machine (*cloud*: its saved row carries the machine link) that
  *  is asleep or waiting on a Nous sign-in (never one whose dial met a real failure, *failed*) is
  *  available, Connected, everywhere: the roster only stops
  *  BACKGROUND contact with it (it is not asked, so it is not woken), and the user's open, send or

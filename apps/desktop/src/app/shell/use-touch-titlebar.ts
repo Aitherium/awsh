@@ -85,7 +85,7 @@ export function installTitlebarBandProperty(root: HTMLElement = document.documen
     const customControls =
       !connection?.isFullscreen &&
       controlsEnd > 0 &&
-      (connection?.customWindowControls ?? window.hermesDesktop?.windowControls?.custom ?? false)
+      (connection?.customWindowControls ?? window.aitherDesktop?.windowControls?.custom ?? false)
     root.style.setProperty('--window-native-start', `${chrome?.start ?? 0}px`)
     root.style.setProperty(
       '--window-native-top',

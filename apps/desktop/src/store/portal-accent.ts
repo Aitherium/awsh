@@ -20,7 +20,7 @@ export const PORTAL_ACCENTS = ['blue', 'violet', 'pink', 'red', 'orange', 'yello
 
 export type PortalAccent = (typeof PORTAL_ACCENTS)[number]
 
-export const PORTAL_ACCENT_KEY = 'hermes.desktop.portalAccent.v1'
+export const PORTAL_ACCENT_KEY = 'aither.desktop.portalAccent.v1'
 
 const isAccent = (value: string): value is PortalAccent => (PORTAL_ACCENTS as readonly string[]).includes(value)
 

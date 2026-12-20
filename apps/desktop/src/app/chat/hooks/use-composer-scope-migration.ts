@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import { migrateSessionDraft } from '@/store/composer'
 import { migrateQueuedPrompts } from '@/store/composer-queue'
 import { shouldMigrateComposerScope } from '@/store/session'
-import type { SessionInfo } from '@/types/hermes'
+import type { SessionInfo } from '@/types/aither'
 
 /**
  * Move a draft and its queued prompts onto the durable lineage key when

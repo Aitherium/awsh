@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { JsonRpcGatewayError } from '@hermes/shared'
+import { JsonRpcGatewayError } from '@aither/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { refreshLegacyGoal } = vi.hoisted(() => ({ refreshLegacyGoal: vi.fn() }))

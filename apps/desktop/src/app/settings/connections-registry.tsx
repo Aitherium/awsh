@@ -45,7 +45,7 @@ export interface EditorState {
   label: string
   host: string
   keyPath: string
-  remoteHermesPath: string
+  remoteAitherPath: string
   // ssh remote profile, hydrated on edit so the duplicate key matches the
   // main-process one (user@host:port + profile); the editor doesn't expose it.
   remoteProfile: string
@@ -69,7 +69,7 @@ function editorFromConnection(conn: DesktopRegistryConnection): EditorState {
     // would silently resurrect the old values.
     host: conn.host ? `${conn.user ? `${conn.user}@` : ''}${conn.host}${conn.port ? `:${conn.port}` : ''}` : '',
     keyPath: conn.keyPath || '',
-    remoteHermesPath: conn.remoteHermesPath || '',
+    remoteAitherPath: conn.remoteAitherPath || '',
     remoteProfile: conn.remoteProfile || '',
     headers: (conn.headerNames || []).map(name => ({ name, stored: true, value: '' }))
   }
@@ -82,7 +82,7 @@ function emptyEditor(kind: DesktopConnectionKind): EditorState {
     label: '',
     host: '',
     keyPath: '',
-    remoteHermesPath: '',
+    remoteAitherPath: '',
     remoteProfile: '',
     headers: []
   }
@@ -188,7 +188,7 @@ function scrollableAncestor(element: HTMLElement): HTMLElement | null {
  * registry repair changed the list: show it without a spinner or closing an open editor.
  */
 function useRegistryChanges(
-  bridge: Window['hermesDesktop']['connections'],
+  bridge: Window['aitherDesktop']['connections'],
   publish: (next: DesktopConnectionsRegistry) => void
 ): void {
   useEffect(
@@ -253,7 +253,7 @@ function ComposeCard({ dialogs, fields }: { dialogs: ReactNode; fields: ReactNod
 
 /**
  * The connections registry section of Settings → Gateways: manage the named
- * agent sources (local runtime + any number of remote gateways / Hermes Cloud
+ * agent sources (local runtime + any number of remote gateways / Aither Cloud
  * machines / SSH hosts). Storage-level management — the active/primary
  * switchover UX is the connection-mode controls above this section.
  */
@@ -327,7 +327,7 @@ export function ConnectionsRegistrySection({
 
   remoteAuthModeRef.current = remote.credentials.authMode
 
-  const bridge = window.hermesDesktop?.connections
+  const bridge = window.aitherDesktop?.connections
   const cloud = useCloudRegistryWiring(editor, s.removeConfirmDesc, registry?.connections)
   const hasLocal = Boolean(registry?.connections.some(c => c.kind === 'local'))
 
@@ -431,7 +431,7 @@ export function ConnectionsRegistrySection({
           // of truth — never send separate user/port (see editorFromConnection).
           payload.host = editor.host
           payload.keyPath = editor.keyPath || undefined
-          payload.remoteHermesPath = editor.remoteHermesPath.trim()
+          payload.remoteAitherPath = editor.remoteAitherPath.trim()
         }
 
         const result = await bridge.save(payload)
@@ -575,9 +575,9 @@ export function ConnectionsRegistrySection({
     [s]
   )
 
-  // Fan out `hermes update` to every eligible source; per-connection results
+  // Fan out `aither update` to every eligible source; per-connection results
   // land as individual toasts so one dead box doesn't hide the others. Every
-  // listed machine updates and restarts, so ask first and name them; Hermes
+  // listed machine updates and restarts, so ask first and name them; Aither
   // Cloud updates its own agents and is skipped by the fan-out.
   const updateAll = useCallback(async () => {
     if (!bridge?.updateAll) {
@@ -588,7 +588,7 @@ export function ConnectionsRegistrySection({
     // led to when the dialog drew. A machine added meanwhile is not in the plan, and a listed id
     // pointed elsewhere meanwhile is refused, so nothing is updated without being named.
     const listed = registry?.connections ?? []
-    // A Hermes Cloud machine (by its machine link: an adopted `remote` row too) is updated by the platform.
+    // A Aither Cloud machine (by its machine link: an adopted `remote` row too) is updated by the platform.
     const targets = listed.filter(connection => connection.kind !== 'cloud' && !cloudMachineLink(connection))
 
     const confirmed = await confirm({

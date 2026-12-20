@@ -45,7 +45,7 @@ describe('downloadRemoteFile', () => {
   beforeEach(() => {
     clearNotifications()
     saveGatewayFile.mockReset()
-    vi.stubGlobal('hermesDesktop', { saveGatewayFile })
+    vi.stubGlobal('aitherDesktop', { saveGatewayFile })
   })
 
   afterEach(() => {
@@ -71,7 +71,7 @@ describe('downloadRemoteFile', () => {
   })
 
   it('toasts when the gateway download fails', async () => {
-    vi.stubGlobal('hermesDesktop', {})
+    vi.stubGlobal('aitherDesktop', {})
 
     await downloadRemoteFile('/home/linux/project/notes.md')
 
@@ -99,7 +99,7 @@ describe('executeFileRename and inline rename lifecycle', () => {
       ok: true,
       path: body?.path === '/work/notes.txt' ? '/work/notes.md' : '/work/docs-v2'
     }))
-    vi.stubGlobal('hermesDesktop', { api })
+    vi.stubGlobal('aitherDesktop', { api })
     $connection.set({ connectionId: 'gw-1', mode: 'remote', profile: 'default' } as never)
 
     openPreview({
@@ -177,7 +177,7 @@ describe('executeFileRename and inline rename lifecycle', () => {
               : '/work/docs-v2'
       }
     })
-    vi.stubGlobal('hermesDesktop', { api })
+    vi.stubGlobal('aitherDesktop', { api })
 
     $sessions.set([
       { connection_id: 'gw-a', id: 'sess-a', profile: 'default' } as never,
@@ -417,7 +417,7 @@ describe('executeFileRename and inline rename lifecycle', () => {
         resolveConnectionRename = resolve
       })
     })
-    vi.stubGlobal('hermesDesktop', { api })
+    vi.stubGlobal('aitherDesktop', { api })
 
     try {
       // Case 1: switch profile while rename is in flight (`work` -> `personal`).
@@ -601,7 +601,7 @@ describe('executeFileRename and inline rename lifecycle', () => {
 
   it('isolates switched-away legacy tabs, preserves mid-rename children, and rejects stale queued renames', async () => {
     const api = vi.fn()
-    vi.stubGlobal('hermesDesktop', { api })
+    vi.stubGlobal('aitherDesktop', { api })
 
     try {
       // Case 4 (A2 + A8): Legacy connection with NO `connectionId`:

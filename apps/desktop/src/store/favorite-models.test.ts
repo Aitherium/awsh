@@ -9,7 +9,7 @@ import {
   toggleFavoriteModel
 } from './favorite-models'
 
-const STORAGE_KEY = 'hermes.desktop.favorite-models'
+const STORAGE_KEY = 'aither.desktop.favorite-models'
 
 beforeEach(() => {
   window.localStorage.clear()

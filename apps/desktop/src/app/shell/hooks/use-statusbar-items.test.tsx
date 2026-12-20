@@ -1,4 +1,4 @@
-import type { ModelOptionsResult, PlanUsage } from '@hermes/shared'
+import type { ModelOptionsResult, PlanUsage } from '@aither/shared'
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import type { WritableAtom } from 'nanostores'
 import { isValidElement, type ReactNode } from 'react'
@@ -44,7 +44,7 @@ import {
   $updateStatus,
   resetUpdateApplyState
 } from '@/store/updates'
-import type { ContextBreakdown, FreeTierStatus, StatusResponse, UsageStats } from '@/types/hermes'
+import type { ContextBreakdown, FreeTierStatus, StatusResponse, UsageStats } from '@/types/aither'
 
 import { useStatusbarItems } from './use-statusbar-items'
 
@@ -170,7 +170,7 @@ describe('statusbar update channel vocabulary', () => {
       $desktopVersion.set({
         appVersion: '0.21.6',
         electronVersion: '37',
-        hermesRoot: '/h',
+        aitherRoot: '/h',
         nodeVersion: '22',
         platform: 'linux'
       })
@@ -194,7 +194,7 @@ describe('statusbar update channel vocabulary', () => {
       $desktopVersion.set({
         appVersion: '0.21.7',
         electronVersion: '37',
-        hermesRoot: '/h',
+        aitherRoot: '/h',
         nodeVersion: '22',
         platform: 'linux'
       })
@@ -617,7 +617,7 @@ describe('backend statusbar pill when /api/status reports an unknown version', (
         appVersion: '0.23.6',
         backendVersion: 'git.f035e45',
         electronVersion: '40',
-        hermesRoot: '/h',
+        aitherRoot: '/h',
         nodeVersion: '26',
         platform: 'linux'
       })
@@ -670,7 +670,7 @@ describe('backend statusbar pill when /api/status reports an unknown version', (
         appVersion: '0.23.6',
         backendVersion: '0.23.6+10',
         electronVersion: '40',
-        hermesRoot: '/h',
+        aitherRoot: '/h',
         nodeVersion: '26',
         platform: 'linux'
       })

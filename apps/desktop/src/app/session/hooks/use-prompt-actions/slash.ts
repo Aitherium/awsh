@@ -1,11 +1,11 @@
-import { LOCAL_CONNECTION_ID, skillInvocationText } from '@hermes/shared'
-import { mergeUsage, parseCommandDispatch, parseSlashCommand, randomUuid } from '@hermes/shared'
+import { LOCAL_CONNECTION_ID, skillInvocationText } from '@aither/shared'
+import { mergeUsage, parseCommandDispatch, parseSlashCommand, randomUuid } from '@aither/shared'
 import { type MutableRefObject, useCallback, useRef } from 'react'
 
 import { mergeOlderTranscriptPage } from '@/app/chat/transcript-backfill'
 import { prepareDefaultNewSession, prepareNewSessionFor } from '@/app/session/new-session-route'
 import { invalidateContextBreakdown } from '@/app/shell/hooks/use-context-breakdown'
-import { getProfiles } from '@/hermes'
+import { getProfiles } from '@/aither'
 import type { Translations } from '@/i18n'
 import { translateNow } from '@/i18n/runtime'
 import { type ChatMessage, toChatMessages } from '@/lib/chat-messages'
@@ -125,7 +125,7 @@ const renderWakeStatus = (status: WakeStatusResponse): string => {
   const lines = [
     'Wake Word Status',
     `State: ${status.listening ? 'LISTENING' : 'OFF'}`,
-    `Phrase: "${status.phrase?.trim() || 'hey hermes'}"`,
+    `Phrase: "${status.phrase?.trim() || 'hey aither'}"`,
     `Provider: ${status.provider?.trim() || 'unknown'}`,
     `Surface: ${status.owner_surface?.trim() || status.configured_surface?.trim() || 'auto'}`,
     `Input: ${wakeDeviceLabel(status.input_device)}`
@@ -802,7 +802,7 @@ export function useSlashCommand(deps: SlashCommandDeps) {
         // /background (alias /bg) starts a detached background turn via the
         // gateway's prompt.background RPC — the TUI's path
         // (ui-tui/src/app/slash/commands/session.ts). It must NOT go through
-        // runExec: the slash worker's HermesCLI prints the completion from a
+        // runExec: the slash worker's AitherCLI prints the completion from a
         // fire-and-forget thread after process_command already returned, past
         // the worker's stdout capture window, so the result never reached the
         // conversation that started the task (#97635, #57444). The RPC replies
@@ -1116,7 +1116,7 @@ export function useSlashCommand(deps: SlashCommandDeps) {
           }
         },
         // /wake must stay in the gateway process that owns the Desktop wake
-        // lease. Sending it through slash.exec creates a separate HermesCLI in
+        // lease. Sending it through slash.exec creates a separate AitherCLI in
         // the slash worker, which can claim the machine-wide microphone lock
         // while the Desktop UI still reports the GUI listener as off.
         wake: async ctx => {

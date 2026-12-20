@@ -18,8 +18,8 @@ const windowControls = {
   toggleMaximize: vi.fn()
 }
 
-const desktopWindow = window as unknown as { hermesDesktop?: Window['hermesDesktop'] }
-const originalHermesDesktop = desktopWindow.hermesDesktop
+const desktopWindow = window as unknown as { aitherDesktop?: Window['aitherDesktop'] }
+const originalAitherDesktop = desktopWindow.aitherDesktop
 
 function renderControls(isMaximized = false, path = '/', isFullscreen = false) {
   return render(
@@ -33,10 +33,10 @@ afterEach(() => {
   cleanup()
   vi.clearAllMocks()
 
-  if (originalHermesDesktop) {
-    desktopWindow.hermesDesktop = originalHermesDesktop
+  if (originalAitherDesktop) {
+    desktopWindow.aitherDesktop = originalAitherDesktop
   } else {
-    delete desktopWindow.hermesDesktop
+    delete desktopWindow.aitherDesktop
   }
 })
 
@@ -61,7 +61,7 @@ function press(button: Element) {
 
 describe('WindowControls', () => {
   it('routes minimize, maximize and close through the desktop bridge', () => {
-    desktopWindow.hermesDesktop = { windowControls } as unknown as Window['hermesDesktop']
+    desktopWindow.aitherDesktop = { windowControls } as unknown as Window['aitherDesktop']
 
     renderControls()
 
@@ -78,7 +78,7 @@ describe('WindowControls', () => {
   })
 
   it('exposes restore semantics while maximized', () => {
-    desktopWindow.hermesDesktop = { windowControls } as unknown as Window['hermesDesktop']
+    desktopWindow.aitherDesktop = { windowControls } as unknown as Window['aitherDesktop']
 
     renderControls(true)
 
@@ -86,7 +86,7 @@ describe('WindowControls', () => {
   })
 
   it('stays hidden while the BrowserWindow is fullscreen', () => {
-    desktopWindow.hermesDesktop = { windowControls } as unknown as Window['hermesDesktop']
+    desktopWindow.aitherDesktop = { windowControls } as unknown as Window['aitherDesktop']
 
     renderControls(false, '/', true)
 
@@ -94,7 +94,7 @@ describe('WindowControls', () => {
   })
 
   it('draws a 138 × 34 transparent cluster above every sheet layer', () => {
-    desktopWindow.hermesDesktop = { windowControls } as unknown as Window['hermesDesktop']
+    desktopWindow.aitherDesktop = { windowControls } as unknown as Window['aitherDesktop']
 
     renderControls()
 
@@ -124,7 +124,7 @@ describe('WindowControls', () => {
   })
 
   it('returns nothing where the desktop bridge is absent (browser/webapp host)', () => {
-    delete desktopWindow.hermesDesktop
+    delete desktopWindow.aitherDesktop
 
     const { container } = renderControls()
 
@@ -132,7 +132,7 @@ describe('WindowControls', () => {
   })
 
   it('sizes the cluster and its glyphs in rem so both follow the app font size', () => {
-    desktopWindow.hermesDesktop = { windowControls } as unknown as Window['hermesDesktop']
+    desktopWindow.aitherDesktop = { windowControls } as unknown as Window['aitherDesktop']
 
     const { container } = renderControls()
     const icons = container.querySelectorAll<HTMLElement>('[data-window-controls] .codicon')
@@ -145,7 +145,7 @@ describe('WindowControls', () => {
   })
 
   it('stays clickable over an open modal Sheet without dismissing it', () => {
-    desktopWindow.hermesDesktop = { windowControls } as unknown as Window['hermesDesktop']
+    desktopWindow.aitherDesktop = { windowControls } as unknown as Window['aitherDesktop']
     const onOpenChange = vi.fn()
 
     const { container } = render(
@@ -184,7 +184,7 @@ describe('WindowControls', () => {
   })
 
   it('keeps the caption buttons live over a modal Sheet after Radix installs its outside listener', async () => {
-    desktopWindow.hermesDesktop = { windowControls } as unknown as Window['hermesDesktop']
+    desktopWindow.aitherDesktop = { windowControls } as unknown as Window['aitherDesktop']
     const onOpenChange = vi.fn()
 
     const { container } = render(
@@ -232,7 +232,7 @@ describe('WindowControls', () => {
   })
 
   it('keeps the caption buttons live over a modal Dialog after Radix installs its outside listener', async () => {
-    desktopWindow.hermesDesktop = { windowControls } as unknown as Window['hermesDesktop']
+    desktopWindow.aitherDesktop = { windowControls } as unknown as Window['aitherDesktop']
     const onOpenChange = vi.fn()
 
     const { container } = render(
@@ -266,7 +266,7 @@ describe('WindowControls', () => {
   })
 
   it('stops pointerdown propagation without cancelling the click', () => {
-    desktopWindow.hermesDesktop = { windowControls } as unknown as Window['hermesDesktop']
+    desktopWindow.aitherDesktop = { windowControls } as unknown as Window['aitherDesktop']
     renderControls()
     const event = new MouseEvent('pointerdown', { bubbles: true, cancelable: true })
 

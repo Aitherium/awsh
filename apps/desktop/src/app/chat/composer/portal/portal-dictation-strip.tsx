@@ -33,7 +33,7 @@ function DictationWaveform({ levelStore }: { levelStore: ReadableAtom<number> })
   const [bars, setBars] = useState<number[]>(() => Array.from({ length: WAVE_BARS }, () => 0))
   const smoothed = useRef(0)
 
-  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- local, non-atom bookkeeping (waveform smoothing / rotation cursor / metric edge)
+  // eslint-disable-next-line aither-desktop/no-atom-mirrored-ref -- local, non-atom bookkeeping (waveform smoothing / rotation cursor / metric edge)
   useEffect(() => {
     const timer = window.setInterval(() => {
       const level = Math.min(1, Math.max(0, levelStore.get()))

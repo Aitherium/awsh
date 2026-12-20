@@ -29,7 +29,7 @@ function hostnameRun(userDevice: boolean): ThreadMessage {
   return {
     content: [
       call('t1', userDevice ? { command: 'hostname', device: 'user' } : { command: 'hostname' }, 1, 'LAPTOP'),
-      call('t2', { command: 'hostname' }, 3, 'hermes-cloud-vm')
+      call('t2', { command: 'hostname' }, 3, 'aither-cloud-vm')
     ],
     createdAt,
     id: 'assistant-hostname-run',

@@ -15,7 +15,7 @@ import {
 const homes: string[] = []
 
 function makeHome(): string {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'hermes-dp-root-'))
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aither-dp-root-'))
   homes.push(home)
 
   return home
@@ -28,7 +28,7 @@ function write(file: string, text: string) {
 
 /** Whether this host's temporary folder ignores case: create `X`, look for `x`. */
 function caseInsensitiveTmp(): boolean {
-  const probe = fs.mkdtempSync(path.join(os.tmpdir(), 'hermes-dp-case-'))
+  const probe = fs.mkdtempSync(path.join(os.tmpdir(), 'aither-dp-case-'))
 
   try {
     fs.mkdirSync(path.join(probe, 'Desktop'))
@@ -119,7 +119,7 @@ describe('reconcileUnifiedDesktopHalves', () => {
   it.skipIf(process.platform === 'win32')(
     'materializes a SYMLINKED dev package and re-syncs on any byte change, even with an older mtime',
     async () => {
-      // `ln -s ~/src/my-plugin ~/.hermes/plugins/` is how a plugin is developed in
+      // `ln -s ~/src/my-plugin ~/.aither/plugins/` is how a plugin is developed in
       // place; the Python loader follows it, but the reconcile skipped the link
       // (Dirent.isDirectory() is false for a symlink) — the desktop half never loaded.
       const home = makeHome()
@@ -217,7 +217,7 @@ describe('reconcileUnifiedDesktopHalves', () => {
     const appRoot = path.join(home, 'desktop-plugins')
     write(path.join(home, 'plugins', 'cat', 'desktop', 'plugin.js'), 'x')
     write(
-      path.join(home, 'plugins', 'cat', '.hermes-catalog.json'),
+      path.join(home, 'plugins', 'cat', '.aither-catalog.json'),
       JSON.stringify({ catalog_name: 'cat', repo: 'https://github.com/o/cat.git', sha: 'deadbeef' })
     )
     write(path.join(home, 'plugins', 'raw', 'desktop', 'plugin.js'), 'y')

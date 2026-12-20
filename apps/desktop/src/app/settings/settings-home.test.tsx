@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { HermesConnection } from '@/global'
+import type { AitherConnection } from '@/global'
 import { en } from '@/i18n/en'
 import { DOCS_URL } from '@/lib/docs'
 import type * as ExternalLinkModule from '@/lib/external-link'
@@ -58,7 +58,7 @@ function home() {
   return screen.getByTestId('settings-home')
 }
 
-const originalDesktop = window.hermesDesktop
+const originalDesktop = window.aitherDesktop
 
 beforeEach(() => {
   $shellChoice.set(true)
@@ -70,15 +70,15 @@ beforeEach(() => {
   $commandPalettePage.set(null)
   $commandPaletteSeed.set(null)
   vi.mocked(openExternalLink).mockClear()
-  window.hermesDesktop = {
+  window.aitherDesktop = {
     ...originalDesktop,
     api: vi.fn(async () => ({ ok: false, status: 503, error: 'offline' }))
-  } as typeof window.hermesDesktop
+  } as typeof window.aitherDesktop
 })
 
 afterEach(() => {
   cleanup()
-  window.hermesDesktop = originalDesktop
+  window.aitherDesktop = originalDesktop
   $shellChoice.set(null)
   previewInterfaceMode(null)
   $activeGatewayProfile.set('default')
@@ -126,10 +126,10 @@ describe('the full-page Settings home (HADESK-440)', () => {
     simple.unmount()
 
     previewInterfaceMode(null)
-    window.hermesDesktop = {
+    window.aitherDesktop = {
       ...originalDesktop,
       api: vi.fn(async () => ({ ok: false, status: 503, error: 'offline' }))
-    } as typeof window.hermesDesktop
+    } as typeof window.aitherDesktop
     renderSettings('/settings')
     expect(collect()).toEqual(advanced)
   })
@@ -167,7 +167,7 @@ describe('the full-page Settings home (HADESK-440)', () => {
 
   it('opens Providers & Keys on the active agent page, preserving the active agent and connection', () => {
     $activeGatewayProfile.set('research')
-    $connection.set({ connectionId: 'studio-mac' } as HermesConnection)
+    $connection.set({ connectionId: 'studio-mac' } as AitherConnection)
     renderSettings('/settings')
     fireEvent.click(within(home()).getByRole('button', { name: /^Providers & Keys/ }))
 

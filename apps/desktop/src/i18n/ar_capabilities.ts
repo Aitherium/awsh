@@ -32,12 +32,12 @@ export const arCapabilities = {
       ...arPluginUpdateAll,
       pageBlurb: 'يمكن للإضافة توسيع هذا التطبيق أو الوكيل أو كليهما — ولكل جزء مفتاح تشغيل مستقل.',
       restartRequired: 'يتطلب إعادة التشغيل',
-      restartRequiredTip: 'أعد تشغيل Hermes حتى يبدأ مفعول هذه الإضافة.',
-      restartRequiredToast: (name: string) => `تم تفعيل ${name}. أعد تشغيل Hermes حتى يبدأ مفعولها.`,
+      restartRequiredTip: 'أعد تشغيل Aither حتى يبدأ مفعول هذه الإضافة.',
+      restartRequiredToast: (name: string) => `تم تفعيل ${name}. أعد تشغيل Aither حتى يبدأ مفعولها.`,
       restartRequiredBanner: (count: number, names: string) =>
         count === 1
-          ? `تحتاج الإضافة ${names} إلى إعادة تشغيل Hermes حتى يبدأ مفعولها.`
-          : `تحتاج ${count} إضافات إلى إعادة تشغيل Hermes حتى يبدأ مفعولها: ${names}.`,
+          ? `تحتاج الإضافة ${names} إلى إعادة تشغيل Aither حتى يبدأ مفعولها.`
+          : `تحتاج ${count} إضافات إلى إعادة تشغيل Aither حتى يبدأ مفعولها: ${names}.`,
       folderAccess: {
         title: 'الوصول إلى المجلدات',
         hint: (name: string) => `يمكن لـ ${name} قراءة الملفات وتعديلها في هذه المجلدات. يسري الإلغاء فورًا.`,
@@ -48,7 +48,7 @@ export const arCapabilities = {
         pickerTitle: (name: string) => `اختر مجلدًا لـ ${name}`,
         pickerButton: 'السماح بالوصول',
         refusedProtected: (name: string) =>
-          `لا يمكن لـ ${name} استخدام هذا المجلد: فهو يحتوي على إعدادات Hermes أو مفاتيحه أو بيانات الإضافات. اختر مجلدًا لا يحتويها.`,
+          `لا يمكن لـ ${name} استخدام هذا المجلد: فهو يحتوي على إعدادات Aither أو مفاتيحه أو بيانات الإضافات. اختر مجلدًا لا يحتويها.`,
         loadFailed: (name: string) => `تعذّر تحميل المجلدات المشتركة مع ${name}.`
       }
     },

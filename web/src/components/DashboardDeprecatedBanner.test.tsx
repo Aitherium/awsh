@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The deprecation banner of `hermes dashboard`: shown on every page until dismissed for the session.
+// The deprecation banner of `aither dashboard`: shown on every page until dismissed for the session.
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -32,19 +32,19 @@ describe("DashboardDeprecatedBanner", () => {
     await render();
     const text = banner()?.textContent ?? "";
     expect(text).toContain("deprecated");
-    expect(text).toContain("the gateway's Webapp (`hermes webapp`) and Hermes Desktop replace it");
-    expect(text).toContain("`hermes gateway migrate --backends --apply --dry-run`");
-    expect(text).not.toContain("hermes update");
+    expect(text).toContain("the gateway's Webapp (`aither webapp`) and Aither Desktop replace it");
+    expect(text).toContain("`aither gateway migrate --backends --apply --dry-run`");
+    expect(text).not.toContain("aither update");
   });
 
   it("keeps the English string and the fallback in step", () => {
     expect(en.app.dashboardDeprecatedBanner).toBe(DASHBOARD_DEPRECATED_TEXT);
   });
 
-  it("never promises that `hermes update` moves anything, in the string or the fallback", () => {
+  it("never promises that `aither update` moves anything, in the string or the fallback", () => {
     for (const text of [en.app.dashboardDeprecatedBanner ?? "", DASHBOARD_DEPRECATED_TEXT]) {
-      expect(text).not.toContain("`hermes update` moves");
-      expect(text).toContain("`hermes gateway migrate --backends --apply --dry-run`");
+      expect(text).not.toContain("`aither update` moves");
+      expect(text).toContain("`aither gateway migrate --backends --apply --dry-run`");
     }
   });
 

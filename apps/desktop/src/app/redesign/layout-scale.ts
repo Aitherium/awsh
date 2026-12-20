@@ -57,9 +57,9 @@ const scaleDocument = (scale: number) => [...document.styleSheets].forEach(sheet
  * behaviour it has on main.
  */
 export function installLayoutScale(): void {
-  const zoom = window.hermesDesktop?.zoom
+  const zoom = window.aitherDesktop?.zoom
 
-  if (document.documentElement.dataset.hermesDesktopHost !== 'browser' || !zoom?.factor) {
+  if (document.documentElement.dataset.aitherDesktopHost !== 'browser' || !zoom?.factor) {
     return
   }
 

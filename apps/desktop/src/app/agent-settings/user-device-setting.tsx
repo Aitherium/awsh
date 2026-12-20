@@ -1,10 +1,10 @@
-import { agentUserDeviceMode, USER_DEVICE_MODES, type UserDeviceMode, type UserDeviceState } from '@hermes/shared'
+import { agentUserDeviceMode, USER_DEVICE_MODES, type UserDeviceMode, type UserDeviceState } from '@aither/shared'
 import { useStore } from '@nanostores/react'
 import { useEffect } from 'react'
 
 import { reachesOtherMachine } from '@/api/client'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import type { HermesConnection } from '@/global'
+import type { AitherConnection } from '@/global'
 import { useI18n } from '@/i18n'
 import { AlertCircle } from '@/lib/icons'
 import { cn } from '@/lib/utils'
@@ -24,7 +24,7 @@ import { agentMachine } from './landing'
 
 /** A registry connection other than This device is another machine; so is a primary configured
  *  without a registry entry (an env-set remote URL), whose agents are spelled `local` too. */
-function agentOnAnotherMachine(owner: AgentRouteOwner, primary: HermesConnection | null): boolean {
+function agentOnAnotherMachine(owner: AgentRouteOwner, primary: AitherConnection | null): boolean {
   if (agentMachine(owner.connectionId) !== 'local') {
     return true
   }
@@ -89,7 +89,7 @@ function UserDeviceStatus({ state }: { state: UserDeviceState }) {
 
 /**
  * Agent settings ▸ Safety ▸ This computer: whether THIS agent, running on another machine (remote, SSH,
- * Hermes Cloud), may act on this computer. Each agent has its own setting; one nobody set is on (Ask
+ * Aither Cloud), may act on this computer. Each agent has its own setting; one nobody set is on (Ask
  * every time). Electron only, and only for an agent on another machine: one on this computer already
  * acts here, and the Webapp has no bridge.
  */

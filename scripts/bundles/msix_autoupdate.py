@@ -181,7 +181,7 @@ def _receipt_arch_digests(manifest: dict) -> dict[str, str] | None:
             continue
         name = item.get("path")
         sha = item.get("sha256")
-        if not isinstance(name, str) or name.startswith(("Store-", "HermesLight-")) or not _is_sha256(sha):
+        if not isinstance(name, str) or name.startswith(("Store-", "AitherLight-")) or not _is_sha256(sha):
             continue
         for arch in ARCHES:
             if name.endswith(f"-win-{arch}.msixbundle"):

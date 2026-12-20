@@ -21,7 +21,7 @@ import { PortalPlaceholder } from './portal-placeholder'
 import { PortalVoiceOptionsMenu } from './portal-voice-options-menu'
 import { PortalVoiceStrip } from './portal-voice-strip'
 
-const WAKE = { available: true, enabled: false, listening: false, notice: '', pending: false, phrase: 'hey hermes' }
+const WAKE = { available: true, enabled: false, listening: false, notice: '', pending: false, phrase: 'hey aither' }
 
 const captured = vi.hoisted(() => ({ props: null as null | Record<string, unknown> }))
 
@@ -51,17 +51,17 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   $composerAttachments.set([])
-  Reflect.deleteProperty(window, 'hermesDesktop')
+  Reflect.deleteProperty(window, 'aitherDesktop')
   vi.restoreAllMocks()
 })
 
 describe('simplified composer (HADESK-378)', () => {
   it('renders the placeholder as an aria-hidden visual overlay', () => {
-    const view = wrap(<PortalPlaceholder animated leaving={null} phrase="Ask Hermes anything" />)
+    const view = wrap(<PortalPlaceholder animated leaving={null} phrase="Ask Aither anything" />)
     const overlay = view.container.querySelector('[data-slot="portal-composer-placeholder"]')
 
     expect(overlay?.getAttribute('aria-hidden')).toBe('true')
-    expect(overlay?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Ask Hermes anything')
+    expect(overlay?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Ask Aither anything')
   })
 
   it('offers only files/photos + link and the paste hint in Simple', async () => {
@@ -104,7 +104,7 @@ describe('simplified composer (HADESK-378)', () => {
     const selectPaths = vi.fn(async () => ['/client/photo.png', '/workspace/readme.md'])
     const readFileDataUrl = vi.fn(async () => 'data:image/png;base64,cGhvdG8=')
 
-    Object.defineProperty(window, 'hermesDesktop', {
+    Object.defineProperty(window, 'aitherDesktop', {
       configurable: true,
       value: { readFileDataUrl, selectPaths }
     })
@@ -177,7 +177,7 @@ describe('simplified composer (HADESK-378)', () => {
     const wake = screen.getByRole('menuitemcheckbox', { name: /Wake word/ })
     expect(wake.getAttribute('aria-checked')).toBe('false')
     expect(wake.querySelector('.sw')).toBeTruthy()
-    expect(screen.getByText('Say "Hey Hermes" to start')).toBeTruthy()
+    expect(screen.getByText('Say "Hey Aither" to start')).toBeTruthy()
     expect(screen.getByRole('menuitemcheckbox', { name: /Read replies aloud/ })).toBeTruthy()
     expect(screen.getByRole('menuitem', { name: /Voice settings/ })).toBeTruthy()
     expect(screen.queryByText(/GPT-Live/)).toBeNull()

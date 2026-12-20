@@ -16,7 +16,7 @@ import {
 const tempDirs: string[] = []
 
 function makeTempDir(): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hermes-source-mig-'))
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aither-source-mig-'))
   tempDirs.push(dir)
 
   return dir
@@ -52,15 +52,15 @@ function makeStableStamp(overrides: Partial<InstallStamp> = {}): InstallStamp {
 function makeInspection(overrides: Partial<SourceInspectionReport> = {}): SourceInspectionReport {
   return {
     found: true,
-    source_root: '/home/u/.hermes/hermes-agent',
+    source_root: '/home/u/.aither/aither-agent',
     detected_via: ['default_root', 'cli_shim'],
-    hermes_home: '/home/u/.hermes',
+    aither_home: '/home/u/.aither',
     git: {
       is_git_repo: true,
       is_worktree: false,
       is_clean: true,
       has_unpushed_commits: false,
-      origin_url: 'https://github.com/NousResearch/hermes-agent.git',
+      origin_url: 'https://github.com/Aitherium/awsh-tui.git',
       is_official_origin: true,
       branch: 'main',
       commit: '1111111111111',
@@ -86,12 +86,12 @@ function makeInspection(overrides: Partial<SourceInspectionReport> = {}): Source
       {
         kind: 'systemd_user',
         profile: 'default',
-        identifier: 'hermes-gateway.service',
-        path: '/home/u/.config/systemd/user/hermes-gateway.service',
+        identifier: 'aither-gateway.service',
+        path: '/home/u/.config/systemd/user/aither-gateway.service',
         enabled: true
       }
     ],
-    cli_shims: ['/home/u/.local/bin/hermes'],
+    cli_shims: ['/home/u/.local/bin/aither'],
     dangling_shims: [],
     gui_leftovers: [],
     stale_install_keys: [],
@@ -105,12 +105,12 @@ function makeMigrationResult(overrides: Partial<SourceMigrationExecutionResult> 
   return {
     ok: true,
     status: 'migrated',
-    source_root: '/home/u/.hermes/hermes-agent',
+    source_root: '/home/u/.aither/aither-agent',
     deleted_checkout: true,
     stopped_pids: [12345],
-    removed_services: ['hermes-gateway.service'],
-    reregistered_services: ['hermes-gateway.service'],
-    removed_shims: ['/home/u/.local/bin/hermes'],
+    removed_services: ['aither-gateway.service'],
+    reregistered_services: ['aither-gateway.service'],
+    removed_shims: ['/home/u/.local/bin/aither'],
     removed_gui_leftovers: [],
     removed_runtime_trees: [],
     pruned_config_keys: [],
@@ -134,14 +134,14 @@ function makeDeps(overrides: Partial<SourceMigrationGuardDeps> = {}) {
 
   const deps: SourceMigrationGuardDeps = {
     dialog,
-    appName: 'Hermes Agent',
+    appName: 'Aither',
     isPackaged: true,
     installStamp: makeStableStamp(),
     userDataDir,
-    hermesHome: '/home/u/.hermes',
-    payloadRoot: '/Applications/Hermes Agent.app/Contents/Resources/agent-payload',
+    aitherHome: '/home/u/.aither',
+    payloadRoot: '/Applications/Aither.app/Contents/Resources/agent-payload',
     env: {},
-    argv: ['Hermes Agent'],
+    argv: ['Aither'],
     inspectSource,
     migrateSource,
     afterMigrate,
@@ -202,7 +202,7 @@ describe('guardSourceToBundleMigration', () => {
     )
     expect(migrateSource).toHaveBeenCalledWith(
       expect.objectContaining({
-        sourceRoot: '/home/u/.hermes/hermes-agent',
+        sourceRoot: '/home/u/.aither/aither-agent',
         keepCheckout: false,
         forceStop: false
       })
@@ -211,7 +211,7 @@ describe('guardSourceToBundleMigration', () => {
     expect(readSourceMigrationPreference(userDataDir)).toEqual({
       dismissed: true,
       outcome: 'migrated-deleted',
-      sourceRoot: '/home/u/.hermes/hermes-agent'
+      sourceRoot: '/home/u/.aither/aither-agent'
     })
   })
 
@@ -338,7 +338,7 @@ describe('guardSourceToBundleMigration', () => {
           running_gateway_pids: [],
           services: [],
           cli_shims: [],
-          dangling_shims: ['/home/u/.local/bin/hermes']
+          dangling_shims: ['/home/u/.local/bin/aither']
         })
       ),
       migrateSource: vi.fn(async () =>

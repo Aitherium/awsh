@@ -18,7 +18,7 @@ import {
 import { __resetNativeNotifyBaselineForTests, markNativeNotifyBaseline } from './notify-baseline'
 import { setActiveSessionId } from './session'
 
-const desktopWindow = window as unknown as { hermesDesktop?: Window['hermesDesktop'] }
+const desktopWindow = window as unknown as { aitherDesktop?: Window['aitherDesktop'] }
 const shown: string[] = []
 
 class FakeNotification {
@@ -48,8 +48,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  delete desktopWindow.hermesDesktop
-  delete document.documentElement.dataset.hermesDesktopHost
+  delete desktopWindow.aitherDesktop
+  delete document.documentElement.dataset.aitherDesktopHost
   setActiveSessionId(null)
   __resetTrackedDesktopChatSessionsForTests()
   vi.unstubAllGlobals()
@@ -71,7 +71,7 @@ describe('turnDoneNotificationWouldFire', () => {
     'Desktop: enabled %s, turnDone %s, quiet %s, focused %s, hidden %s, active %s agrees with dispatch',
     async (enabled, turnDone, quiet, focused, hidden, active) => {
       const supported = Promise.resolve(true)
-      desktopWindow.hermesDesktop = { notify: vi.fn(async () => true), notifySupported: () => supported } as unknown as Window['hermesDesktop']
+      desktopWindow.aitherDesktop = { notify: vi.fn(async () => true), notifySupported: () => supported } as unknown as Window['aitherDesktop']
       const sessionId = `session-${(counter += 1)}`
       setNativeNotifyEnabled(enabled)
       setNativeNotifyKind('turnDone', turnDone)
@@ -99,7 +99,7 @@ describe('turnDoneNotificationWouldFire', () => {
     let answer = (_supported: boolean) => undefined as void
     const reply = new Promise<boolean>(resolve => (answer = resolve))
     const notifySupported = vi.fn(() => reply)
-    desktopWindow.hermesDesktop = { notify: vi.fn(async () => true), notifySupported } as unknown as Window['hermesDesktop']
+    desktopWindow.aitherDesktop = { notify: vi.fn(async () => true), notifySupported } as unknown as Window['aitherDesktop']
     const sessionId = `session-${(counter += 1)}`
     setActiveSessionId(sessionId)
     setWindow({ focused: false, hidden: true })
@@ -125,8 +125,8 @@ describe('turnDoneNotificationWouldFire', () => {
   })
 
   it.each(['granted', 'denied', 'default'] as const)('Webapp: live permission %s agrees with what the browser shows', permission => {
-    document.documentElement.dataset.hermesDesktopHost = 'browser'
-    desktopWindow.hermesDesktop = { notify: async (payload: BrowserNotifyPayload) => showBrowserNotification(payload) } as unknown as Window['hermesDesktop']
+    document.documentElement.dataset.aitherDesktopHost = 'browser'
+    desktopWindow.aitherDesktop = { notify: async (payload: BrowserNotifyPayload) => showBrowserNotification(payload) } as unknown as Window['aitherDesktop']
     FakeNotification.permission = permission
     const sessionId = `session-${(counter += 1)}`
     setActiveSessionId(sessionId)
@@ -141,7 +141,7 @@ describe('turnDoneNotificationWouldFire', () => {
 
   it('agrees with dispatch for tracked non-active Desktop chats when backgrounded and when focused', async () => {
     const supported = Promise.resolve(true)
-    desktopWindow.hermesDesktop = { notify: vi.fn(async () => true), notifySupported: () => supported } as unknown as Window['hermesDesktop']
+    desktopWindow.aitherDesktop = { notify: vi.fn(async () => true), notifySupported: () => supported } as unknown as Window['aitherDesktop']
     const trackedId = `session-${(counter += 1)}`
     setActiveSessionId('other-chat')
     noteDesktopChatSession(trackedId)
@@ -161,7 +161,7 @@ describe('turnDoneNotificationWouldFire', () => {
 describe('turnDoneHostCanAlert', () => {
   it('checks prefs, turnDone kind, baseline, and Desktop host support independent of active session', async () => {
     const supported = Promise.resolve(true)
-    desktopWindow.hermesDesktop = { notify: vi.fn(async () => true), notifySupported: () => supported } as unknown as Window['hermesDesktop']
+    desktopWindow.aitherDesktop = { notify: vi.fn(async () => true), notifySupported: () => supported } as unknown as Window['aitherDesktop']
     setActiveSessionId(null)
     setWindow({ focused: true, hidden: false })
 
@@ -185,8 +185,8 @@ describe('turnDoneHostCanAlert', () => {
   })
 
   it.each(['granted', 'denied', 'default'] as const)('Webapp: live permission %s', permission => {
-    document.documentElement.dataset.hermesDesktopHost = 'browser'
-    desktopWindow.hermesDesktop = { notify: async (payload: BrowserNotifyPayload) => showBrowserNotification(payload) } as unknown as Window['hermesDesktop']
+    document.documentElement.dataset.aitherDesktopHost = 'browser'
+    desktopWindow.aitherDesktop = { notify: async (payload: BrowserNotifyPayload) => showBrowserNotification(payload) } as unknown as Window['aitherDesktop']
     FakeNotification.permission = permission
 
     expect(turnDoneHostCanAlert()).toBe(permission === 'granted')

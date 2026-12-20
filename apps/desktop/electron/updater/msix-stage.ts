@@ -234,7 +234,7 @@ function parseStageLine(line: string): StageLinePayload | null {
 
 /**
  * Download and stage (never register) the target MSIX/MSIXBundle via WinRT
- * `PackageManager.StagePackageByUriAsync` while Hermes and its bundled backend continue running.
+ * `PackageManager.StagePackageByUriAsync` while Aither and its bundled backend continue running.
  * The result names the full name the relaunch waiter may register: the installed family at the
  * descriptor's version. Returns `null` only if the staging script is unavailable or staging is
  * unsupported, so callers can fall back to App Installer UI.
@@ -259,7 +259,7 @@ export async function stageMsixPackage(
     options.identityName
   )
 
-  const stageDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'hermes-msix-stage-'))
+  const stageDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'aither-msix-stage-'))
   const copiedScript = path.join(stageDir, STAGE_MSIX_SCRIPT)
 
   try {
@@ -323,7 +323,7 @@ export async function stageMsixPackage(
 
           options.onProgress?.({
             stage: parsed.stage || 'fetch',
-            message: parsed.message || 'Downloading and staging the Hermes update.',
+            message: parsed.message || 'Downloading and staging the Aither update.',
             percent: typeof parsed.percent === 'number' ? parsed.percent : null
           })
 

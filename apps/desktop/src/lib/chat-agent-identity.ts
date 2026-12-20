@@ -1,7 +1,7 @@
 import type { DesktopAgentRoster } from '@/global'
 import { defaultAgentDisplayName, profileLabel } from '@/store/profile'
 import { sessionMatchesStoredId } from '@/store/session'
-import type { ProfileInfo, SessionInfo } from '@/types/hermes'
+import type { ProfileInfo, SessionInfo } from '@/types/aither'
 
 /** The agent a chat belongs to, as a floating chip shows it. */
 export interface ChatAgentIdentity {

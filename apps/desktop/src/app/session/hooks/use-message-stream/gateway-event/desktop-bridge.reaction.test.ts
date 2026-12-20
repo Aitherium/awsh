@@ -11,7 +11,7 @@ vi.mock('@/app/right-sidebar/terminal/terminals', () => ({ closeAgentTerminalByP
 vi.mock('@/store/composer-status', () => ({ ensureBackgroundProcessListed: vi.fn() }))
 vi.mock('@/store/pane-focus', () => ({ applyDesktopLayoutPreset: vi.fn(), revealDesktopPane: vi.fn() }))
 vi.mock('@/store/reactions-local', async () => {
-  const { registryBackendScopeKey } = await import('@hermes/shared')
+  const { registryBackendScopeKey } = await import('@aither/shared')
 
   return {
     recordAgentReaction: vi.fn(),

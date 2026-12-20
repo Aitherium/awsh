@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { HermesApiRequest } from '@/global'
-import type { MoaConfigResponse } from '@/types/hermes'
+import type { AitherApiRequest } from '@/global'
+import type { MoaConfigResponse } from '@/types/aither'
 
 import { type ProfileScope, setApiRequestConnection, setApiRequestProfile } from './client'
 import {
@@ -11,8 +11,8 @@ import {
   disconnectOAuthProvider,
   getCustomEndpoints,
   getEnvVars,
-  getHermesConfig,
-  getHermesConfigSchema,
+  getAitherConfig,
+  getAitherConfigSchema,
   saveCustomEndpoint,
   validateCustomEndpoint
 } from './config'
@@ -42,14 +42,14 @@ const moa: MoaConfigResponse = {
 }
 
 // Only the preload transport is replaced; the wrappers and ambient/explicit
-// scope resolution run unchanged, including hermesApi's ambient connection tag.
+// scope resolution run unchanged, including aitherApi's ambient connection tag.
 const operations: Array<{
   name: string
-  request: HermesApiRequest
+  request: AitherApiRequest
   run: (scope?: ProfileScope) => Promise<unknown>
 }> = [
-  { name: 'config', request: { path: '/api/config' }, run: getHermesConfig },
-  { name: 'schema', request: { path: '/api/config/schema' }, run: getHermesConfigSchema },
+  { name: 'config', request: { path: '/api/config' }, run: getAitherConfig },
+  { name: 'schema', request: { path: '/api/config/schema' }, run: getAitherConfigSchema },
   { name: 'credentials', request: { path: '/api/env' }, run: getEnvVars },
   { name: 'endpoints', request: { path: '/api/providers/custom-endpoints' }, run: getCustomEndpoints },
   {
@@ -114,11 +114,11 @@ const operations: Array<{
 ]
 
 describe('settings API owner scope', () => {
-  const api = vi.fn(async (_request: HermesApiRequest) => ({}))
+  const api = vi.fn(async (_request: AitherApiRequest) => ({}))
 
   beforeEach(() => {
     api.mockClear()
-    Object.defineProperty(window, 'hermesDesktop', { configurable: true, value: { api } })
+    Object.defineProperty(window, 'aitherDesktop', { configurable: true, value: { api } })
     setApiRequestConnection('ambient-gateway')
     setApiRequestProfile('ambient-profile')
   })
@@ -126,7 +126,7 @@ describe('settings API owner scope', () => {
   afterEach(() => {
     setApiRequestConnection(null)
     setApiRequestProfile(null)
-    Reflect.deleteProperty(window, 'hermesDesktop')
+    Reflect.deleteProperty(window, 'aitherDesktop')
   })
 
   it.each(operations)('$name isolates same-named profiles on distinct gateways', async ({ run, request }) => {

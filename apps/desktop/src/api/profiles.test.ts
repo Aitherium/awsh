@@ -4,15 +4,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createProfile, PROFILE_CREATE_TIMEOUT_MS } from './profiles'
 
 describe('createProfile request timeout', () => {
-  const originalDesktop = window.hermesDesktop
+  const originalDesktop = window.aitherDesktop
 
   afterEach(() => {
-    window.hermesDesktop = originalDesktop
+    window.aitherDesktop = originalDesktop
   })
 
   it('passes a timeout exceeding default-plugins preflight (120s) + skill seeding (60s)', async () => {
     const api = vi.fn(async () => ({ name: 'work', ok: true, path: '/tmp/work' }))
-    window.hermesDesktop = { api } as unknown as Window['hermesDesktop']
+    window.aitherDesktop = { api } as unknown as Window['aitherDesktop']
 
     await createProfile({ name: 'work' })
 

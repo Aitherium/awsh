@@ -26,7 +26,7 @@ import {
   PORTAL_AGENTS_URL,
   transferRequest as request,
   transferAvailable
-} from '@/lib/hermes-cloud-agents'
+} from '@/lib/aither-cloud-agents'
 import { hostHas } from '@/lib/host-capabilities'
 import { Archive, CloudUpload } from '@/lib/icons'
 import { $activeConnectionId } from '@/store/connections'
@@ -70,7 +70,7 @@ function UnavailableNote({ copy }: { copy: Copy }) {
   return <p className="mt-2 text-xs text-muted-foreground">{copy.unavailableHere}</p>
 }
 
-/** `hermes backup` of the whole Hermes home, saved to a file the user picks. Off, with the reason,
+/** `aither backup` of the whole Aither home, saved to a file the user picks. Off, with the reason,
  *  where the backend has no config.yaml to copy (`unavailable`). */
 function BackupCard({
   copy,

@@ -159,7 +159,7 @@ runs:
         _PM_PACKAGES: ${{ inputs.packages }}
       run: |
         "$_PM_BOOTSTRAP" -S "$_PM_ACTION/../../../scripts/ci/setup_toolchain.py" archive-inputs \
-          --toolchain "$_PM_TOOLCHAIN" --packages "$_PM_PACKAGES" --home "$HERMES_HOME"
+          --toolchain "$_PM_TOOLCHAIN" --packages "$_PM_PACKAGES" --home "$AITHER_HOME"
 
     - name: Install and verify tools through PM
       id: install
@@ -171,7 +171,7 @@ runs:
         _PM_PACKAGES: ${{ inputs.packages }}
       run: |
         "$_PM_BOOTSTRAP" -S "$_PM_ACTION/../../../scripts/ci/setup_toolchain.py" install \
-          --toolchain "$_PM_TOOLCHAIN" --packages "$_PM_PACKAGES" --home "$HERMES_HOME"
+          --toolchain "$_PM_TOOLCHAIN" --packages "$_PM_PACKAGES" --home "$AITHER_HOME"
 
     - name: Cache uv dependency downloads and builds
       id: python-cache
@@ -257,8 +257,8 @@ runs:
         _PM_TOOLCHAIN: ${{ inputs.toolchain }}
         _PM_EXTRAS: ${{ inputs.extras }}
       run: |
-        "$HERMES_PYTHON" -S "$_PM_ACTION/../../../scripts/ci/setup_toolchain.py" dependencies \
-          --toolchain "$_PM_TOOLCHAIN" --extras "$_PM_EXTRAS" --home "$HERMES_HOME" \
+        "$AITHER_PYTHON" -S "$_PM_ACTION/../../../scripts/ci/setup_toolchain.py" dependencies \
+          --toolchain "$_PM_TOOLCHAIN" --extras "$_PM_EXTRAS" --home "$AITHER_HOME" \
           --test-environment --skip-native-build
 
     - name: Set up native ARM64 build dependencies
@@ -281,8 +281,8 @@ runs:
       run: |
         args=()
         if [ "$_PM_TEST_ENVIRONMENT" = true ]; then args+=(--test-environment); fi
-        "$HERMES_PYTHON" -S "$_PM_ACTION/../../../scripts/ci/setup_toolchain.py" dependencies \
-          --toolchain "$_PM_TOOLCHAIN" --extras "$_PM_EXTRAS" --home "$HERMES_HOME" "${args[@]}"
+        "$AITHER_PYTHON" -S "$_PM_ACTION/../../../scripts/ci/setup_toolchain.py" dependencies \
+          --toolchain "$_PM_TOOLCHAIN" --extras "$_PM_EXTRAS" --home "$AITHER_HOME" "${args[@]}"
 
     - name: Log PM cache restore results and save policy
       if: always()

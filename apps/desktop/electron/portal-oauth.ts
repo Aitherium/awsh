@@ -1,7 +1,7 @@
 /**
  * portal-oauth.ts
  *
- * Pure, electron-free wire helpers for Hermes Desktop as the portal's public
+ * Pure, electron-free wire helpers for Aither Desktop as the portal's public
  * OAuth client `hermes-desktop` (RFC 8252 loopback + PKCE S256). Every literal
  * here is fixed by the desktop ⇄ portal wire contract:
  *
@@ -86,7 +86,7 @@ export function refreshTokenGrant(refreshToken: string) {
   }
 }
 
-/** §5 audience for a Hermes Cloud AgentInstance. */
+/** §5 audience for a Aither Cloud AgentInstance. */
 export function agentAudience(agentId: string): string {
   return `agent:${agentId}`
 }
@@ -137,11 +137,11 @@ export function parsePortalTokenResponse(body: any, nowSeconds: number): NativeT
   const refreshToken = String(body?.refresh_token || '')
 
   if (!accessToken) {
-    throw new Error('Hermes Cloud token response missing access_token')
+    throw new Error('Aither Cloud token response missing access_token')
   }
 
   if (!refreshToken) {
-    throw new Error('Hermes Cloud token response missing refresh_token')
+    throw new Error('Aither Cloud token response missing refresh_token')
   }
 
   return {
@@ -158,7 +158,7 @@ export function parseAgentTokenResponse(body: any, agentId: string, nowSeconds: 
   const accessToken = String(body?.access_token || '')
 
   if (!accessToken) {
-    throw new Error('Hermes Cloud token exchange response missing access_token')
+    throw new Error('Aither Cloud token exchange response missing access_token')
   }
 
   return {

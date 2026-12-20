@@ -65,9 +65,9 @@ afterEach(() => {
 it('keeps global navigation while the sidebar is closed, and picking Chats from a page leaves it folded', () => {
   mount()
   act(() => setSidebarOpen(false))
-  expect(screen.getByRole('navigation', { name: 'Hermes' })).toBeTruthy()
+  expect(screen.getByRole('navigation', { name: 'Aither' })).toBeTruthy()
   // A destination with no panel leaves the folded sidebar alone.
-  fireEvent.click(screen.getByRole('button', { name: 'Hermes Market' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Aither Market' }))
   expect($routeCollapsedPanes.get().has('sessions')).toBe(true)
   expect($sidebarOpen.get()).toBe(false)
   fireEvent.click(screen.getByRole('button', { name: 'Chats' }))

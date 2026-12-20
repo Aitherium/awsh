@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 
-import type { AnalyticsResponse } from '@/types/hermes'
+import type { AnalyticsResponse } from '@/types/aither'
 
 import { mergeUsageAnalytics } from './aggregate'
 

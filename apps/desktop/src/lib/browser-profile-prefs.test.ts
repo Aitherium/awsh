@@ -18,26 +18,26 @@ import {
 } from './browser-settings'
 import { browserStartupProfileKey } from './browser-startup-profile'
 
-type BootstrapWindow = Window & { __HERMES_BASE_PATH__?: string; __HERMES_DASHBOARD_PROFILE__?: string }
+type BootstrapWindow = Window & { __AITHER_BASE_PATH__?: string; __AITHER_DASHBOARD_PROFILE__?: string }
 
 const win = window as BootstrapWindow
 
-function host(basePath = '/hermes') {
-  document.documentElement.dataset.hermesDesktopHost = 'browser'
-  win.__HERMES_BASE_PATH__ = basePath
+function host(basePath = '/aither') {
+  document.documentElement.dataset.aitherDesktopHost = 'browser'
+  win.__AITHER_BASE_PATH__ = basePath
 }
 
 function unhost() {
-  delete document.documentElement.dataset.hermesDesktopHost
-  delete win.__HERMES_BASE_PATH__
-  delete win.__HERMES_DASHBOARD_PROFILE__
+  delete document.documentElement.dataset.aitherDesktopHost
+  delete win.__AITHER_BASE_PATH__
+  delete win.__AITHER_DASHBOARD_PROFILE__
 }
 
-function putFolder(profile: string, dir: string, basePath = '/hermes') {
+function putFolder(profile: string, dir: string, basePath = '/aither') {
   localStorage.setItem(browserDefaultProjectDirKey(basePath, profile), dir)
 }
 
-function putStartup(profile: string, basePath = '/hermes', connectionId: null | string = null) {
+function putStartup(profile: string, basePath = '/aither', connectionId: null | string = null) {
   localStorage.setItem(browserStartupProfileKey(basePath), JSON.stringify({ connectionId, profile }))
 }
 
@@ -63,7 +63,7 @@ afterEach(() => {
 
 describe('browser profile folder for a new chat', () => {
   it('starts a chat or tile in profile B in B folder, and stays detached when B never chose one', () => {
-    expect(browserDefaultProjectDirKey('/hermes', 'beta')).toBe('hermes:browser:default-project-dir:["/hermes","beta"]')
+    expect(browserDefaultProjectDirKey('/aither', 'beta')).toBe('aither:browser:default-project-dir:["/aither","beta"]')
     host()
     putFolder('alpha', '/srv/alpha')
     putFolder('beta', '/srv/beta')
@@ -72,7 +72,7 @@ describe('browser profile folder for a new chat', () => {
     expect(resolveNewSessionCwd()).toBe('/srv/alpha')
     expect(resolveNewSessionCwd('beta')).toBe('/srv/beta')
 
-    localStorage.removeItem(browserDefaultProjectDirKey('/hermes', 'beta'))
+    localStorage.removeItem(browserDefaultProjectDirKey('/aither', 'beta'))
 
     expect(resolveNewSessionCwd('beta')).toBe('')
     $newChatProfile.set('beta')
@@ -111,18 +111,18 @@ describe('browser profile prefs follow rename and delete', () => {
     putFolder('alpha', '/srv/alpha')
     putFolder('beta', '/srv/beta')
     putFolder('alpha', '/srv/other-alpha', '/other')
-    putStartup('alpha', '/hermes', 'local')
+    putStartup('alpha', '/aither', 'local')
     putStartup('alpha', '/other', 'remote-box')
     $defaultProfileRoute.set({ connectionId: 'local', profile: 'alpha' })
 
     await migrateTilesForProfile('alpha', 'renamed')
 
-    expect(localStorage.getItem(browserDefaultProjectDirKey('/hermes', 'alpha'))).toBeNull()
-    expect(localStorage.getItem(browserDefaultProjectDirKey('/hermes', 'renamed'))).toBe('/srv/alpha')
-    expect(localStorage.getItem(browserDefaultProjectDirKey('/hermes', 'beta'))).toBe('/srv/beta')
+    expect(localStorage.getItem(browserDefaultProjectDirKey('/aither', 'alpha'))).toBeNull()
+    expect(localStorage.getItem(browserDefaultProjectDirKey('/aither', 'renamed'))).toBe('/srv/alpha')
+    expect(localStorage.getItem(browserDefaultProjectDirKey('/aither', 'beta'))).toBe('/srv/beta')
     expect(localStorage.getItem(browserDefaultProjectDirKey('/other', 'alpha'))).toBe('/srv/other-alpha')
     // Marked as a rename, so other tabs keep their own new-chat picks.
-    expect(JSON.parse(localStorage.getItem(browserStartupProfileKey('/hermes'))!)).toEqual({
+    expect(JSON.parse(localStorage.getItem(browserStartupProfileKey('/aither'))!)).toEqual({
       change: 'renamed',
       connectionId: 'local',
       profile: 'renamed'
@@ -146,7 +146,7 @@ describe('browser profile prefs follow rename and delete', () => {
     async ({ expected, research }) => {
       host()
       putFolder('work', '/srv/deleted-work')
-      putStartup('work', '/hermes', 'local')
+      putStartup('work', '/aither', 'local')
       $defaultProfileRoute.set({ connectionId: 'local', profile: 'work' })
 
       if (research) {
@@ -156,8 +156,8 @@ describe('browser profile prefs follow rename and delete', () => {
       await migrateTilesForProfile('research', 'work')
 
       expect(resolveNewSessionCwd('work')).toBe(expected)
-      expect(localStorage.getItem(browserDefaultProjectDirKey('/hermes', 'research'))).toBeNull()
-      expect(localStorage.getItem(browserStartupProfileKey('/hermes'))).toBeNull()
+      expect(localStorage.getItem(browserDefaultProjectDirKey('/aither', 'research'))).toBeNull()
+      expect(localStorage.getItem(browserStartupProfileKey('/aither'))).toBeNull()
       expect($defaultProfileRoute.get()).toBeNull()
     }
   )
@@ -168,8 +168,8 @@ describe('browser profile prefs follow rename and delete', () => {
 
     await migrateTilesForProfile('alpha', 'renamed')
 
-    expect(localStorage.getItem(browserDefaultProjectDirKey('/hermes', 'alpha'))).toBeNull()
-    expect(localStorage.getItem(browserDefaultProjectDirKey('/hermes', 'renamed'))).toBeNull()
+    expect(localStorage.getItem(browserDefaultProjectDirKey('/aither', 'alpha'))).toBeNull()
+    expect(localStorage.getItem(browserDefaultProjectDirKey('/aither', 'renamed'))).toBeNull()
   })
 
   it('rewrites startup storage when this window is not currently mirroring it', async () => {
@@ -178,7 +178,7 @@ describe('browser profile prefs follow rename and delete', () => {
 
     await migrateTilesForProfile('alpha', 'renamed')
 
-    expect(JSON.parse(localStorage.getItem(browserStartupProfileKey('/hermes'))!).profile).toBe('renamed')
+    expect(JSON.parse(localStorage.getItem(browserStartupProfileKey('/aither'))!).profile).toBe('renamed')
     expect($defaultProfileRoute.get()).toBeNull()
   })
 
@@ -190,8 +190,8 @@ describe('browser profile prefs follow rename and delete', () => {
 
     await migrateTilesForProfile('alpha', 'renamed')
 
-    expect(localStorage.getItem(browserDefaultProjectDirKey('/hermes', 'renamed'))).toBe('/srv/alpha')
-    expect(JSON.parse(localStorage.getItem(browserStartupProfileKey('/hermes'))!).profile).toBe('renamed')
+    expect(localStorage.getItem(browserDefaultProjectDirKey('/aither', 'renamed'))).toBe('/srv/alpha')
+    expect(JSON.parse(localStorage.getItem(browserStartupProfileKey('/aither'))!).profile).toBe('renamed')
     expect($defaultProfileRoute.get()).toEqual({ connectionId: null, profile: 'beta' })
   })
 
@@ -199,15 +199,15 @@ describe('browser profile prefs follow rename and delete', () => {
     host()
     putFolder('alpha', '/srv/alpha')
     putFolder('beta', '/srv/beta')
-    putStartup('alpha', '/hermes', 'local')
+    putStartup('alpha', '/aither', 'local')
     putStartup('alpha', '/other', 'remote-box')
     $defaultProfileRoute.set({ connectionId: 'local', profile: 'alpha' })
 
     dropTilesForProfile('alpha')
 
-    expect(localStorage.getItem(browserDefaultProjectDirKey('/hermes', 'alpha'))).toBeNull()
-    expect(localStorage.getItem(browserDefaultProjectDirKey('/hermes', 'beta'))).toBe('/srv/beta')
-    expect(localStorage.getItem(browserStartupProfileKey('/hermes'))).toBeNull()
+    expect(localStorage.getItem(browserDefaultProjectDirKey('/aither', 'alpha'))).toBeNull()
+    expect(localStorage.getItem(browserDefaultProjectDirKey('/aither', 'beta'))).toBe('/srv/beta')
+    expect(localStorage.getItem(browserStartupProfileKey('/aither'))).toBeNull()
     expect(JSON.parse(localStorage.getItem(browserStartupProfileKey('/other'))!).profile).toBe('alpha')
     expect($defaultProfileRoute.get()).toBeNull()
     expect(resolveNewSessionCwd('alpha')).toBe('')
@@ -215,34 +215,34 @@ describe('browser profile prefs follow rename and delete', () => {
 
   it('leaves a stored startup route the profile bridge does not read as one', async () => {
     host()
-    const bridge = createBrowserProfileBridge({ basePath: '/hermes', currentProfile: () => null, openWindow: async () => ({ ok: true }) })
+    const bridge = createBrowserProfileBridge({ basePath: '/aither', currentProfile: () => null, openWindow: async () => ({ ok: true }) })
 
     for (const stored of [
       { connectionId: 'remote-1', profile: 'work' },
       { connectionId: null, profile: ' work ' }
     ]) {
       const raw = JSON.stringify(stored)
-      localStorage.setItem(browserStartupProfileKey('/hermes'), raw)
+      localStorage.setItem(browserStartupProfileKey('/aither'), raw)
       await expect(bridge.profile.getDefault()).resolves.toBeNull()
 
       await migrateTilesForProfile('work', 'renamed')
-      expect(localStorage.getItem(browserStartupProfileKey('/hermes'))).toBe(raw)
+      expect(localStorage.getItem(browserStartupProfileKey('/aither'))).toBe(raw)
 
       dropTilesForProfile('work')
-      expect(localStorage.getItem(browserStartupProfileKey('/hermes'))).toBe(raw)
+      expect(localStorage.getItem(browserStartupProfileKey('/aither'))).toBe(raw)
     }
   })
 
   it('leaves a startup profile that names someone else', () => {
     host()
     putFolder('alpha', '/srv/alpha')
-    putStartup('beta', '/hermes', 'local')
+    putStartup('beta', '/aither', 'local')
     $defaultProfileRoute.set({ connectionId: 'local', profile: 'beta' })
 
     dropTilesForProfile('alpha')
 
-    expect(localStorage.getItem(browserDefaultProjectDirKey('/hermes', 'alpha'))).toBeNull()
-    expect(JSON.parse(localStorage.getItem(browserStartupProfileKey('/hermes'))!)).toEqual({
+    expect(localStorage.getItem(browserDefaultProjectDirKey('/aither', 'alpha'))).toBeNull()
+    expect(JSON.parse(localStorage.getItem(browserStartupProfileKey('/aither'))!)).toEqual({
       connectionId: 'local',
       profile: 'beta'
     })
@@ -250,7 +250,7 @@ describe('browser profile prefs follow rename and delete', () => {
   })
 
   it('keeps folder and startup prefs when this page is not the browser host', async () => {
-    win.__HERMES_BASE_PATH__ = '/hermes'
+    win.__AITHER_BASE_PATH__ = '/aither'
     putFolder('alpha', '/srv/alpha')
     putStartup('alpha')
     $defaultProfileRoute.set({ connectionId: null, profile: 'alpha' })
@@ -258,9 +258,9 @@ describe('browser profile prefs follow rename and delete', () => {
     await migrateTilesForProfile('alpha', 'renamed')
     dropTilesForProfile('alpha')
 
-    expect(localStorage.getItem(browserDefaultProjectDirKey('/hermes', 'alpha'))).toBe('/srv/alpha')
-    expect(localStorage.getItem(browserDefaultProjectDirKey('/hermes', 'renamed'))).toBeNull()
-    expect(JSON.parse(localStorage.getItem(browserStartupProfileKey('/hermes'))!).profile).toBe('alpha')
+    expect(localStorage.getItem(browserDefaultProjectDirKey('/aither', 'alpha'))).toBe('/srv/alpha')
+    expect(localStorage.getItem(browserDefaultProjectDirKey('/aither', 'renamed'))).toBeNull()
+    expect(JSON.parse(localStorage.getItem(browserStartupProfileKey('/aither'))!).profile).toBe('alpha')
     expect($defaultProfileRoute.get()).toEqual({ connectionId: null, profile: 'alpha' })
   })
 })
@@ -270,12 +270,12 @@ describe('browser profile prefs follow rename and delete', () => {
 // folder alpha's tab chose sits under 'default'. A tab that named
 // `?profile=default` saved there too, so whose folder it is stays unknown.
 describe('browser folder saved by an older build', () => {
-  const legacyKey = 'hermes:browser:default-project-dir:["/hermes","default"]'
-  const alphaKey = 'hermes:browser:default-project-dir:["/hermes","alpha"]'
+  const legacyKey = 'aither:browser:default-project-dir:["/aither","default"]'
+  const alphaKey = 'aither:browser:default-project-dir:["/aither","alpha"]'
 
   function serveAlphaWithLegacy(dir: string) {
     host()
-    win.__HERMES_DASHBOARD_PROFILE__ = 'alpha'
+    win.__AITHER_DASHBOARD_PROFILE__ = 'alpha'
     localStorage.setItem(legacyKey, dir)
   }
 
@@ -315,8 +315,8 @@ describe('browser folder saved by an older build', () => {
   it('shows the copied folder in Settings for a tab that names no profile, and for default', async () => {
     serveAlphaWithLegacy('/srv/legacy')
 
-    const unnamed = createBrowserSettings({ basePath: () => '/hermes', currentProfile: () => null })
-    const named = createBrowserSettings({ basePath: () => '/hermes', currentProfile: () => 'default' })
+    const unnamed = createBrowserSettings({ basePath: () => '/aither', currentProfile: () => null })
+    const named = createBrowserSettings({ basePath: () => '/aither', currentProfile: () => 'default' })
 
     await expect(unnamed.getDefaultProjectDir()).resolves.toMatchObject({ dir: '/srv/legacy' })
     await expect(named.getDefaultProjectDir()).resolves.toMatchObject({ dir: '/srv/legacy' })
@@ -336,7 +336,7 @@ describe('browser folder saved by an older build', () => {
 
     expect(resolveNewSessionCwd('default')).toBe('/srv/default')
 
-    win.__HERMES_DASHBOARD_PROFILE__ = 'alpha'
+    win.__AITHER_DASHBOARD_PROFILE__ = 'alpha'
 
     expect(resolveNewSessionCwd('alpha')).toBe('')
     expect(resolveNewSessionCwd('default')).toBe('/srv/default')
@@ -378,14 +378,14 @@ describe('browser folder saved by an older build', () => {
 
     expect(resolveNewSessionCwd('alpha')).toBe('/srv/legacy')
 
-    migrateBrowserFolderPref('/hermes', 'alpha', 'beta')
+    migrateBrowserFolderPref('/aither', 'alpha', 'beta')
 
     expect(resolveNewSessionCwd('beta')).toBe('/srv/legacy')
     expect(resolveNewSessionCwd('alpha')).toBe('')
     expect(resolveNewSessionCwd('default')).toBe('/srv/legacy')
 
-    migrateBrowserFolderPref('/hermes', 'beta', 'alpha')
-    dropBrowserFolderPref('/hermes', 'alpha')
+    migrateBrowserFolderPref('/aither', 'beta', 'alpha')
+    dropBrowserFolderPref('/aither', 'alpha')
 
     expect(resolveNewSessionCwd('alpha')).toBe('')
     expect(resolveNewSessionCwd('default')).toBe('/srv/legacy')

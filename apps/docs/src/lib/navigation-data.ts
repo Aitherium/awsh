@@ -5,7 +5,7 @@ const navigation: NavigationConfig = {
     'user-stories',
     // The Skills and Plugins catalogs live on the marketplace (MARKETPLACE_URL in urls.ts). The
     // navbar links there too, but a phone opens the doc sidebar first, so the sidebar repeats it.
-    {type: 'link', label: 'Browse the Marketplace', href: 'https://hermesagent.com/marketplace'},
+    {type: 'link', label: 'Browse the Marketplace', href: 'https://aitheragent.com/marketplace'},
     {
       type: 'category',
       label: 'Getting Started',
@@ -23,7 +23,7 @@ const navigation: NavigationConfig = {
     },
     {
       type: 'category',
-      label: 'Using Hermes',
+      label: 'Using Aither',
       collapsed: true,
       items: [
         'user-guide/cli',
@@ -188,7 +188,7 @@ const navigation: NavigationConfig = {
                     'user-guide/skills/bundled/autonomous-ai-agents/autonomous-ai-agents-claude-code',
                     'user-guide/skills/bundled/autonomous-ai-agents/autonomous-ai-agents-codex',
                     'user-guide/skills/bundled/autonomous-ai-agents/autonomous-ai-agents-computer-use',
-                    'user-guide/skills/bundled/autonomous-ai-agents/autonomous-ai-agents-hermes-agent',
+                    'user-guide/skills/bundled/autonomous-ai-agents/autonomous-ai-agents-aither-agent',
                   ],
                 },
                 {
@@ -405,7 +405,7 @@ const navigation: NavigationConfig = {
                   items: [
                     'user-guide/skills/optional/devops/devops-actual-setup',
                     'user-guide/skills/optional/devops/devops-docker-management',
-                    'user-guide/skills/optional/devops/devops-hermes-s6-container-supervision',
+                    'user-guide/skills/optional/devops/devops-aither-s6-container-supervision',
                     'user-guide/skills/optional/devops/devops-inference-sh-cli',
                     'user-guide/skills/optional/devops/devops-pinggy-tunnel',
                     'user-guide/skills/optional/devops/devops-setup-wizard-generator',
@@ -609,8 +609,8 @@ const navigation: NavigationConfig = {
                     'user-guide/skills/optional/software-development/software-development-ast-grep',
                     'user-guide/skills/optional/software-development/software-development-code-wiki',
                     'user-guide/skills/optional/software-development/software-development-grill-me',
-                    'user-guide/skills/optional/software-development/software-development-hermes-agent-skill-authoring',
-                    'user-guide/skills/optional/software-development/software-development-inspecting-hermes-desktop-dom',
+                    'user-guide/skills/optional/software-development/software-development-aither-agent-skill-authoring',
+                    'user-guide/skills/optional/software-development/software-development-inspecting-aither-desktop-dom',
                     'user-guide/skills/optional/software-development/software-development-node-inspect-debugger',
                     'user-guide/skills/optional/software-development/software-development-pr-lens',
                     'user-guide/skills/optional/software-development/software-development-python-debugpy',
@@ -726,17 +726,17 @@ const navigation: NavigationConfig = {
       collapsed: true,
       items: [
         'guides/run-nemotron-3-ultra-free',
-        'guides/run-hermes-with-nous-portal',
+        'guides/run-aither-with-nous-portal',
         'guides/tips',
-        'guides/secure-hermes-on-a-work-machine',
+        'guides/secure-aither-on-a-work-machine',
         'guides/local-llm-on-mac',
         'guides/daily-briefing-bot',
         'guides/team-telegram-assistant',
         'guides/python-library',
-        'guides/use-mcp-with-hermes',
-        'guides/manage-hermes-cloud-with-mcp',
-        'guides/use-soul-with-hermes',
-        'guides/use-voice-mode-with-hermes',
+        'guides/use-mcp-with-aither',
+        'guides/manage-aither-cloud-with-mcp',
+        'guides/use-soul-with-aither',
+        'guides/use-voice-mode-with-aither',
         'guides/automate-with-cron',
         'guides/cron-script-only',
         'guides/automation-blueprints',
@@ -897,8 +897,8 @@ const navigation: NavigationConfig = {
     },
     {
       type: 'link',
-      label: 'Compare Hermes Agent',
-      href: 'https://hermesagent.com/compare',
+      label: 'Compare Aither',
+      href: 'https://aitheragent.com/compare',
     },
   ],
 };

@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type * as HermesModule from '@/hermes'
-import type { ProfileInfo, SessionInfo } from '@/types/hermes'
+import type * as AitherModule from '@/aither'
+import type { ProfileInfo, SessionInfo } from '@/types/aither'
 
 const getSessionMock = vi.fn<(id: string, profile?: null | string) => Promise<SessionInfo>>()
 
-vi.mock('@/hermes', async importOriginal => {
-  const actual = await importOriginal<typeof HermesModule>()
+vi.mock('@/aither', async importOriginal => {
+  const actual = await importOriginal<typeof AitherModule>()
 
   return {
     ...actual,
@@ -41,7 +41,7 @@ const notFound = () => new Error('404: {"detail":"Session not found"}')
 
 beforeAll(() => {
   ;(globalThis as { window?: unknown }).window ??= {}
-  ;(window as unknown as { hermesDesktop: unknown }).hermesDesktop = {}
+  ;(window as unknown as { aitherDesktop: unknown }).aitherDesktop = {}
 })
 
 beforeEach(() => {

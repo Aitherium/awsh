@@ -1,16 +1,16 @@
 // @vitest-environment jsdom
-import { host } from '@hermes/plugin-sdk'
+import { host } from '@aither/plugin-sdk'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-import { $lastRoster } from '@/plugins/hermes-bots/data'
+import { $lastRoster } from '@/plugins/aither-bots/data'
 import { $notifications } from '@/store/notifications'
 
 import { openAgentScreen } from './portal-agent-screen'
 
 const opened = vi.hoisted(() => vi.fn())
 
-vi.mock('@/plugins/hermes-bots/screen-open', () => ({ openBotScreen: opened }))
-vi.mock('@/plugins/hermes-bots/screen-hero', () => ({ ScreenHero: () => null }))
+vi.mock('@/plugins/aither-bots/screen-open', () => ({ openBotScreen: opened }))
+vi.mock('@/plugins/aither-bots/screen-hero', () => ({ ScreenHero: () => null }))
 
 beforeEach(() => {
   opened.mockReset()

@@ -1,4 +1,4 @@
-// The hermes:user-device:* IPC surface: an agent's settings page reads/sets
+// The aither:user-device:* IPC surface: an agent's settings page reads/sets
 // that agent's mode, the renderer relays the four `device.*` server requests
 // (with the agent each came from) and, after the consent card, asks for a
 // grant. Main owns the authority (see authority.ts); a mode change is broadcast
@@ -25,11 +25,11 @@ import { type DescriptorHost, detectDeviceFacts, type DeviceFacts, realDescripto
 import { runDeviceExec } from './executor'
 import { readUserDeviceSettings, USER_DEVICE_SETTINGS_FILE, writeUserDeviceSettings } from './settings'
 
-export const USER_DEVICE_CHANGED_CHANNEL = 'hermes:user-device:changed'
+export const USER_DEVICE_CHANGED_CHANNEL = 'aither:user-device:changed'
 
 /**
  * Never hand the agent the app's secrets or the package manager's dev env: anything named like a
- * credential (tokens, secrets, passwords, keys), the app's own HERMES_* settings (the remote
+ * credential (tokens, secrets, passwords, keys), the app's own AITHER_* settings (the remote
  * connection token among them), and npm/pnpm/Electron launch state. PATH, HOME, locale stay.
  */
 const STRIPPED_ENV = [
@@ -39,7 +39,7 @@ const STRIPPED_ENV = [
   /PASSWD/i,
   /CREDENTIAL/i,
   /_KEY$/i,
-  /^HERMES_/i,
+  /^AITHER_/i,
   /^npm_config_/i,
   /^npm_package_/i,
   /^pnpm_config_/i,
@@ -70,7 +70,7 @@ export function deviceExecEnv(
 }
 
 export interface UserDeviceIpcDeps {
-  hermesHome: string
+  aitherHome: string
   findOnPath: (command: string) => null | string
   /** A bundled (Store/MSIX) payload's tools dir, whose Git is a Git Bash candidate. */
   bundledToolsDir?: null | string
@@ -97,7 +97,7 @@ export function registerUserDeviceIpc(deps: UserDeviceIpcDeps): UserDeviceIpcApi
         appVersion: app.getVersion(),
         bundledToolsDir: deps.bundledToolsDir,
         findOnPath: deps.findOnPath,
-        hermesToolsDirs: hermesToolsDirs(deps.hermesHome, process.env, isWindows)
+        aitherToolsDirs: aitherToolsDirs(deps.aitherHome, process.env, isWindows)
       }))
 
   // Detection spawns sw_vers and walks tool dirs: once, on first use.
@@ -117,7 +117,7 @@ export function registerUserDeviceIpc(deps: UserDeviceIpcDeps): UserDeviceIpcApi
 
   const state = (): UserDeviceState => ({ agents: authority.agents, descriptor: currentFacts().descriptor })
 
-  ipcMain.handle('hermes:user-device:state', () => state())
+  ipcMain.handle('aither:user-device:state', () => state())
 
   // Saved first: a failed save rejects with nothing changed here either, as the renderer shows it.
   const save = (agents: Record<string, UserDeviceMode>, apply: () => void) => {
@@ -130,7 +130,7 @@ export function registerUserDeviceIpc(deps: UserDeviceIpcDeps): UserDeviceIpcApi
     }
   }
 
-  ipcMain.handle('hermes:user-device:set-mode', (_event, rawAgent: unknown, mode: unknown) => {
+  ipcMain.handle('aither:user-device:set-mode', (_event, rawAgent: unknown, mode: unknown) => {
     const target = namedAgent(rawAgent)
 
     if (isUserDeviceMode(mode) && target && mode !== authority.modeFor(target)) {
@@ -142,7 +142,7 @@ export function registerUserDeviceIpc(deps: UserDeviceIpcDeps): UserDeviceIpcApi
   })
 
   // Deleted: a later agent under the same name starts on the default. Renamed: the setting follows it.
-  ipcMain.handle('hermes:user-device:forget-agent', (_event, rawAgent: unknown, rawRenamed: unknown) => {
+  ipcMain.handle('aither:user-device:forget-agent', (_event, rawAgent: unknown, rawRenamed: unknown) => {
     const target = namedAgent(rawAgent)
 
     if (!target) {
@@ -163,23 +163,23 @@ export function registerUserDeviceIpc(deps: UserDeviceIpcDeps): UserDeviceIpcApi
   // The owner is the profile the backend named on the request, never the agent on screen (requestUserDeviceAgent).
   const owner = (rawAgent: unknown, params: unknown) => requestUserDeviceAgent(connectionOf(rawAgent), params)
 
-  ipcMain.handle('hermes:user-device:authorize', (_event, params, rawAgent: unknown) =>
+  ipcMain.handle('aither:user-device:authorize', (_event, params, rawAgent: unknown) =>
     authority.authorize(params, owner(rawAgent, params))
   )
-  ipcMain.handle('hermes:user-device:grant', (_event, rawAgent: unknown, sessionId: unknown, scope: unknown) =>
+  ipcMain.handle('aither:user-device:grant', (_event, rawAgent: unknown, sessionId: unknown, scope: unknown) =>
     authority.grant(
       requestUserDeviceAgent(connectionOf(rawAgent), rawAgent),
       String(sessionId || ''),
       scope === 'session' ? 'session' : 'once'
     )
   )
-  ipcMain.handle('hermes:user-device:exec', (_event, params, rawAgent: unknown) =>
+  ipcMain.handle('aither:user-device:exec', (_event, params, rawAgent: unknown) =>
     authority.exec(params, owner(rawAgent, params))
   )
-  ipcMain.handle('hermes:user-device:cancel', (_event, params, rawAgent: unknown) =>
+  ipcMain.handle('aither:user-device:cancel', (_event, params, rawAgent: unknown) =>
     authority.cancel(params, owner(rawAgent, params))
   )
-  ipcMain.handle('hermes:user-device:release', (_event, params, rawAgent: unknown) =>
+  ipcMain.handle('aither:user-device:release', (_event, params, rawAgent: unknown) =>
     authority.release(params, owner(rawAgent, params))
   )
 
@@ -224,12 +224,12 @@ function namedAgent(raw: unknown): null | UserDeviceAgent {
   return profile ? { connectionId: connectionOf(raw), profile } : null
 }
 
-/** Where PM installs tools for this user: `<hermes home>/tools`, plus `%LOCALAPPDATA%\hermes\tools` on Windows. */
-export function hermesToolsDirs(hermesHome: string, env: NodeJS.ProcessEnv, isWindows: boolean): string[] {
-  const dirs = [path.join(hermesHome, 'tools')]
+/** Where PM installs tools for this user: `<aither home>/tools`, plus `%LOCALAPPDATA%\aither\tools` on Windows. */
+export function aitherToolsDirs(aitherHome: string, env: NodeJS.ProcessEnv, isWindows: boolean): string[] {
+  const dirs = [path.join(aitherHome, 'tools')]
 
   if (isWindows && env.LOCALAPPDATA) {
-    dirs.push(path.join(env.LOCALAPPDATA, 'hermes', 'tools'))
+    dirs.push(path.join(env.LOCALAPPDATA, 'aither', 'tools'))
   }
 
   return dirs.filter((dir, index) => dirs.indexOf(dir) === index && fs.existsSync(dir))

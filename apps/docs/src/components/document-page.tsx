@@ -25,7 +25,7 @@ export async function DocumentPage({ slugs, locale }: { slugs?: string[]; locale
   const content = await page.data.load();
   const Body = content.body;
   const toc = page.data.hide_table_of_contents ? [] : content.toc.filter((item) => item.depth >= 2 && item.depth <= 3);
-  const editUrl = `https://github.com/NousResearch/hermes-agent/edit/main/apps/docs/content/${page.path}`;
+  const editUrl = `https://github.com/Aitherium/awsh-tui/edit/main/apps/docs/content/${page.path}`;
   return (
     <DocsPage toc={toc} full={page.data.hide_table_of_contents}>
       {!page.data.hasH1 && !page.data.hide_title && <DocsTitle>{page.data.title}</DocsTitle>}

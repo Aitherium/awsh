@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { GatewayWsUrlResult } from '@hermes/shared'
+import type { GatewayWsUrlResult } from '@aither/shared'
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -12,10 +12,10 @@ const gatewayMocks = vi.hoisted(() => ({
   }>
 }))
 
-vi.mock('@/hermes', async importOriginal => {
-  const actual = await importOriginal<typeof HermesModule>()
+vi.mock('@/aither', async importOriginal => {
+  const actual = await importOriginal<typeof AitherModule>()
 
-  class FakeHermesGateway {
+  class FakeAitherGateway {
     connectionState = 'closed'
     wsUrl = ''
     request = vi.fn()
@@ -48,7 +48,7 @@ vi.mock('@/hermes', async importOriginal => {
     }
   }
 
-  return { ...actual, HermesGateway: FakeHermesGateway }
+  return { ...actual, AitherGateway: FakeAitherGateway }
 })
 
 // A secondary's reopen does `await import('@/store/session-states')` (store/gateway.ts). Load that
@@ -56,8 +56,8 @@ vi.mock('@/hermes', async importOriginal => {
 // out on a loaded runner.
 import '@/store/session-states'
 
-import type * as HermesModule from '@/hermes'
-import type { HermesGateway } from '@/hermes'
+import type * as AitherModule from '@/aither'
+import type { AitherGateway } from '@/aither'
 import {
   backendTransitionFor,
   beginBackendTransition,
@@ -85,7 +85,7 @@ interface TestGateway {
   wsUrl?: string
 }
 
-const fakeGateway = { connectionState: 'open' } as unknown as HermesGateway
+const fakeGateway = { connectionState: 'open' } as unknown as AitherGateway
 
 const remoteConnection = {
   authMode: 'oauth' as const,
@@ -133,7 +133,7 @@ function installRemoteDesktop() {
     }
   )
 
-  Object.defineProperty(window, 'hermesDesktop', {
+  Object.defineProperty(window, 'aitherDesktop', {
     configurable: true,
     value: { getConnection, getConnectionFor, getGatewayWsUrl, getGatewayWsUrlFor }
   })
@@ -162,7 +162,7 @@ function installPrimaryDesktop(authMode: 'oauth' | 'token') {
   const getConnectionFor = vi.fn()
   const getGatewayWsUrlFor = vi.fn()
 
-  Object.defineProperty(window, 'hermesDesktop', {
+  Object.defineProperty(window, 'aitherDesktop', {
     configurable: true,
     value: { getConnection, getConnectionFor, getGatewayWsUrl, getGatewayWsUrlFor }
   })
@@ -182,8 +182,8 @@ async function activateRemoteGateway() {
   const desktop = installRemoteDesktop()
   const primary = makePrimaryGateway()
 
-  setPrimaryGateway(primary as unknown as HermesGateway, 'default')
-  $gateway.set(primary as unknown as HermesGateway)
+  setPrimaryGateway(primary as unknown as AitherGateway, 'default')
+  $gateway.set(primary as unknown as AitherGateway)
   await ensureGatewayForAgent('ssh-source', 'research')
 
   const gateway = $gateway.get() as unknown as TestGateway
@@ -244,7 +244,7 @@ afterEach(() => {
   $connection.set(null)
   $gatewayState.set('idle')
   $activeGatewayProfile.set('default')
-  Reflect.deleteProperty(window, 'hermesDesktop')
+  Reflect.deleteProperty(window, 'aitherDesktop')
 })
 
 describe('useGatewayRequest', () => {
@@ -270,8 +270,8 @@ describe('useGatewayRequest', () => {
     const primary = makePrimaryGateway()
     primary.request.mockRejectedValueOnce(new Error('connection closed')).mockResolvedValueOnce({ recovered: true })
 
-    setPrimaryGateway(primary as unknown as HermesGateway, 'default')
-    $gateway.set(primary as unknown as HermesGateway)
+    setPrimaryGateway(primary as unknown as AitherGateway, 'default')
+    $gateway.set(primary as unknown as AitherGateway)
     $gatewayState.set('open')
 
     const { result } = renderHook(() => useGatewayRequest())
@@ -290,8 +290,8 @@ describe('useGatewayRequest', () => {
     primary.connectionState = 'closed'
     primary.request.mockRejectedValueOnce(new Error('connection closed')).mockResolvedValueOnce({ recovered: true })
 
-    setPrimaryGateway(primary as unknown as HermesGateway, 'default')
-    $gateway.set(primary as unknown as HermesGateway)
+    setPrimaryGateway(primary as unknown as AitherGateway, 'default')
+    $gateway.set(primary as unknown as AitherGateway)
     $gatewayState.set('open')
 
     const { result } = renderHook(() => useGatewayRequest())
@@ -345,8 +345,8 @@ describe('useGatewayRequest', () => {
           rejectRequest = reject
         })
     )
-    setPrimaryGateway(primary as unknown as HermesGateway, 'default')
-    $gateway.set(primary as unknown as HermesGateway)
+    setPrimaryGateway(primary as unknown as AitherGateway, 'default')
+    $gateway.set(primary as unknown as AitherGateway)
     $gatewayState.set('open')
     const { result } = renderHook(() => useGatewayRequest())
 
@@ -381,8 +381,8 @@ describe('useGatewayRequest', () => {
           finishRecovery = resolve
         })
     )
-    setPrimaryGateway(primary as unknown as HermesGateway, 'default')
-    $gateway.set(primary as unknown as HermesGateway)
+    setPrimaryGateway(primary as unknown as AitherGateway, 'default')
+    $gateway.set(primary as unknown as AitherGateway)
     $gatewayState.set('closed')
     const { result } = renderHook(() => useGatewayRequest())
     const pending = result.current.requestGateway('prompt.submit', { text: 'local-only' }).catch(error => error)
@@ -419,8 +419,8 @@ describe('useGatewayRequest', () => {
               outcome === 'resolves' ? resolve(localConnection) : reject(new Error('local backend unavailable'))
           })
       )
-      setPrimaryGateway(primary as unknown as HermesGateway, 'default')
-      $gateway.set(primary as unknown as HermesGateway)
+      setPrimaryGateway(primary as unknown as AitherGateway, 'default')
+      $gateway.set(primary as unknown as AitherGateway)
       $gatewayState.set('closed')
       const { result } = renderHook(() => useGatewayRequest())
       const pending = result.current.requestGateway('prompt.submit', { text: 'local-only' }).catch(error => error)
@@ -454,8 +454,8 @@ describe('useGatewayRequest', () => {
           releaseMint = () => resolve({ ok: true as const, wsUrl: 'ws://127.0.0.1:5151/api/ws?token=fresh-local' })
         })
     )
-    setPrimaryGateway(primary as unknown as HermesGateway, 'default')
-    $gateway.set(primary as unknown as HermesGateway)
+    setPrimaryGateway(primary as unknown as AitherGateway, 'default')
+    $gateway.set(primary as unknown as AitherGateway)
     $gatewayState.set('closed')
     const { result } = renderHook(() => useGatewayRequest())
     const pending = result.current.requestGateway('prompt.submit', { text: 'local-only' }).catch(error => error)
@@ -517,7 +517,7 @@ describe('useGatewayRequest', () => {
 
   it('surfaces a missing optional scoped mint bridge without falling back to a stale ticket or local lookup', async () => {
     const { desktop, gateway } = await activateRemoteGateway()
-    Reflect.deleteProperty(window.hermesDesktop, 'getGatewayWsUrlFor')
+    Reflect.deleteProperty(window.aitherDesktop, 'getGatewayWsUrlFor')
 
     const { result } = renderHook(() => useGatewayRequest())
 
@@ -536,8 +536,8 @@ describe('useGatewayRequest', () => {
     const primary = makePrimaryGateway()
     primary.request.mockRejectedValueOnce(new Error('connection closed')).mockResolvedValueOnce({ recovered: true })
 
-    setPrimaryGateway(primary as unknown as HermesGateway, 'default')
-    $gateway.set(primary as unknown as HermesGateway)
+    setPrimaryGateway(primary as unknown as AitherGateway, 'default')
+    $gateway.set(primary as unknown as AitherGateway)
     $gatewayState.set('closed')
 
     const { result } = renderHook(() => useGatewayRequest())
@@ -568,12 +568,12 @@ describe('useGatewayRequest', () => {
         })
       }
 
-      Object.defineProperty(window, 'hermesDesktop', { configurable: true, value: desktop })
+      Object.defineProperty(window, 'aitherDesktop', { configurable: true, value: desktop })
 
       const primary = makePrimaryGateway()
       primary.request.mockRejectedValueOnce(new Error('connection closed')).mockResolvedValueOnce({ recovered: true })
-      setPrimaryGateway(primary as unknown as HermesGateway, connection.profile)
-      $gateway.set(primary as unknown as HermesGateway)
+      setPrimaryGateway(primary as unknown as AitherGateway, connection.profile)
+      $gateway.set(primary as unknown as AitherGateway)
       $activeGatewayProfile.set(connection.profile)
       $gatewayState.set('closed')
 
@@ -604,11 +604,11 @@ describe('useGatewayRequest', () => {
     const dropped = {
       connectionState: 'closed',
       request: vi.fn().mockRejectedValue(new Error('connection closed'))
-    } as unknown as HermesGateway
+    } as unknown as AitherGateway
 
     const getConnection = vi.fn(() => new Promise(() => undefined))
 
-    ;(window as unknown as { hermesDesktop: unknown }).hermesDesktop = { getConnection }
+    ;(window as unknown as { aitherDesktop: unknown }).aitherDesktop = { getConnection }
     $gateway.set(dropped)
 
     const { result } = renderHook(() => useGatewayRequest())
@@ -645,8 +645,8 @@ describe('useGatewayRequest', () => {
       .mockResolvedValueOnce({ from: 'first' })
       .mockResolvedValueOnce({ from: 'second' })
 
-    setPrimaryGateway(primary as unknown as HermesGateway, 'default')
-    $gateway.set(primary as unknown as HermesGateway)
+    setPrimaryGateway(primary as unknown as AitherGateway, 'default')
+    $gateway.set(primary as unknown as AitherGateway)
     $gatewayState.set('closed')
 
     const hookA = renderHook(() => useGatewayRequest())
@@ -689,9 +689,9 @@ describe('a planned sandbox restart of a plugin-run profile', () => {
     $profileRemoteOverrides.set({
       work: { host: '127.0.0.1:47972', launcher: { plugin: 'openshell' }, url: 'http://127.0.0.1:47972' }
     })
-    setPrimaryGateway(primary as unknown as HermesGateway, 'work')
+    setPrimaryGateway(primary as unknown as AitherGateway, 'work')
     $activeGatewayRoute.set('work')
-    $gateway.set(primary as unknown as HermesGateway)
+    $gateway.set(primary as unknown as AitherGateway)
     $gatewayState.set('open')
 
     return primary
@@ -753,8 +753,8 @@ describe('a planned sandbox restart of a plugin-run profile', () => {
     primary.request.mockRejectedValueOnce(silent).mockResolvedValueOnce({ token: 'a second run' })
 
     if (!launched) {
-      setPrimaryGateway(primary as unknown as HermesGateway, 'default')
-      $gateway.set(primary as unknown as HermesGateway)
+      setPrimaryGateway(primary as unknown as AitherGateway, 'default')
+      $gateway.set(primary as unknown as AitherGateway)
       $gatewayState.set('open')
     }
 
@@ -774,7 +774,7 @@ describe('a write the old backend already received, cut off during a planned tra
   afterEach(() => $activeGatewayRoute.set('default'))
 
   const HEARTBEAT_CUT = 'WebSocket heartbeat acknowledgement timed out'
-  const CLOSED_CUT = 'Hermes gateway connection closed'
+  const CLOSED_CUT = 'Aither gateway connection closed'
 
   // The primary socket of a plugin-run profile. The first request reaches the backend the profile is
   // on now, which runs it; its answer is lost in the cut. Everything after reaches the backend the
@@ -797,9 +797,9 @@ describe('a write the old backend already received, cut off during a planned tra
     $profileRemoteOverrides.set({
       work: { host: '127.0.0.1:47972', launcher: { plugin: 'some-plugin' }, url: 'http://127.0.0.1:47972' }
     })
-    setPrimaryGateway(primary as unknown as HermesGateway, 'work')
+    setPrimaryGateway(primary as unknown as AitherGateway, 'work')
     $activeGatewayRoute.set('work')
-    $gateway.set(primary as unknown as HermesGateway)
+    $gateway.set(primary as unknown as AitherGateway)
     $gatewayState.set('open')
 
     return { primary, ran }
@@ -891,9 +891,9 @@ describe('a write the old backend already received, cut off during a planned tra
     $profileRemoteOverrides.set({
       work: { host: '127.0.0.1:47972', launcher: { plugin: 'some-plugin' }, url: 'http://127.0.0.1:47972' }
     })
-    setPrimaryGateway(primary as unknown as HermesGateway, 'work')
+    setPrimaryGateway(primary as unknown as AitherGateway, 'work')
     $activeGatewayRoute.set('work')
-    $gateway.set(primary as unknown as HermesGateway)
+    $gateway.set(primary as unknown as AitherGateway)
     $gatewayState.set('open')
     beginBackendTransition('work', 'restarting', { source: 'launcher' })
 
@@ -919,14 +919,14 @@ describe('a write the old backend already received, cut off during a planned tra
 
       // The socket was already down: the request was refused before anything was written to it.
       primary.request
-        .mockRejectedValueOnce(new Error('Hermes gateway is not connected'))
+        .mockRejectedValueOnce(new Error('Aither gateway is not connected'))
         .mockResolvedValueOnce({ ok: true })
       $profileRemoteOverrides.set({
         work: { host: '127.0.0.1:47972', launcher: { plugin: 'some-plugin' }, url: 'http://127.0.0.1:47972' }
       })
-      setPrimaryGateway(primary as unknown as HermesGateway, 'work')
+      setPrimaryGateway(primary as unknown as AitherGateway, 'work')
       $activeGatewayRoute.set('work')
-      $gateway.set(primary as unknown as HermesGateway)
+      $gateway.set(primary as unknown as AitherGateway)
       $gatewayState.set('open')
       beginBackendTransition('work', kind, { source })
 
@@ -1014,9 +1014,9 @@ describe('a write the old backend already received, cut off during a planned tra
   })
 
   it.each([
-    'Hermes gateway connection closed (code 4513: gateway_unavailable: starting)',
-    'Hermes gateway connection closed (code 4514: gateway_lost)',
-    'Hermes gateway connection closed before protocol readiness (code 4513: gateway_unavailable: dial_failed)'
+    'Aither gateway connection closed (code 4513: gateway_unavailable: starting)',
+    'Aither gateway connection closed (code 4514: gateway_lost)',
+    'Aither gateway connection closed before protocol readiness (code 4513: gateway_unavailable: dial_failed)'
   ])('still classifies relay close error as a retryable transport error: %s', async relayCut => {
     const { ran } = twoBackends(relayCut)
     $profileRemoteOverrides.set({})

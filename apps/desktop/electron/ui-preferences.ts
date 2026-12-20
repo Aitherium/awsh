@@ -1,7 +1,7 @@
 // Machine-level UI preferences (#145213): one JSON document beside the ROOT
-// Hermes home, shared by native Desktop (this module, over the typed preload
+// Aither home, shared by native Desktop (this module, over the typed preload
 // capability) and every browser that opens this machine's Webapp (the Python
-// twin `hermes_cli/ui_preferences.py`, over `/api/ui-preferences`). Not per
+// twin `aither_cli/ui_preferences.py`, over `/api/ui-preferences`). Not per
 // profile, not per gateway connection: a Desktop connected to a remote gateway
 // still reads and writes ITS OWN machine's file.
 //
@@ -18,11 +18,11 @@ import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
-// Relative, not `@hermes/shared`: esbuild bundles electron/ without tsconfig paths.
+// Relative, not `@aither/shared`: esbuild bundles electron/ without tsconfig paths.
 import { rebaseWrite } from '../../shared/src/ui-preferences-merge'
 
 export const UI_PREFERENCES_FILE = 'ui-preferences.json'
-const KEY_PREFIXES = ['hermes.desktop.', 'hermes-desktop-', 'hermes-onboarding-']
+const KEY_PREFIXES = ['aither.desktop.', 'aither-desktop-', 'aither-onboarding-']
 const MAX_KEY_CHARS = 256
 const MAX_VALUE_CHARS = 256 * 1024
 const MAX_KEYS = 512
@@ -48,16 +48,16 @@ export interface UiPreferencesWrite {
   values: Record<string, null | string>
 }
 
-export const uiPreferencesPath = (hermesHome: string) => path.join(hermesHome, UI_PREFERENCES_FILE)
+export const uiPreferencesPath = (aitherHome: string) => path.join(aitherHome, UI_PREFERENCES_FILE)
 
 /** The store's directory for main's root home, through symlinks, as the Python
  *  writer's `store_path()` resolves it: a symlinked root or profile directory
  *  must not split the machine into two stores. */
-export function uiPreferencesRoot(hermesHome: string): string {
+export function uiPreferencesRoot(aitherHome: string): string {
   try {
-    return fs.realpathSync.native(hermesHome)
+    return fs.realpathSync.native(aitherHome)
   } catch {
-    return path.resolve(hermesHome)
+    return path.resolve(aitherHome)
   }
 }
 
@@ -339,19 +339,19 @@ interface IpcMainLike {
 
 export interface UiPreferencesIpcDeps {
   ipcMain: IpcMainLike
-  hermesHome: string
+  aitherHome: string
   /** Every app window's webContents; changes are pushed to all of them. */
   broadcast: (snapshot: UiPreferencesSnapshot) => void
 }
 
 /**
- * `hermes:ui-preferences:*` — the renderer's only door to the store: a
+ * `aither:ui-preferences:*` — the renderer's only door to the store: a
  * synchronous first-paint snapshot, a read, and a validated per-key write. A
  * write made here, or by the Webapp's Python process on this machine (seen by
  * a cheap stat poll), is pushed to every window so open ones follow live.
  */
-export function registerUiPreferencesIpc({ ipcMain, hermesHome, broadcast }: UiPreferencesIpcDeps): () => void {
-  const file = uiPreferencesPath(uiPreferencesRoot(hermesHome))
+export function registerUiPreferencesIpc({ ipcMain, aitherHome, broadcast }: UiPreferencesIpcDeps): () => void {
+  const file = uiPreferencesPath(uiPreferencesRoot(aitherHome))
 
   const stamp = (snapshot: null | UiPreferencesSnapshot) =>
     snapshot ? `${snapshot.generation ?? ''}:${snapshot.revision}:${snapshot.exists}` : null
@@ -367,11 +367,11 @@ export function registerUiPreferencesIpc({ ipcMain, hermesHome, broadcast }: UiP
     }
   }
 
-  ipcMain.on('hermes:ui-preferences:snapshot', event => {
+  ipcMain.on('aither:ui-preferences:snapshot', event => {
     event.returnValue = tryReadUiPreferences(file)
   })
-  ipcMain.handle('hermes:ui-preferences:read', () => readUiPreferences(file))
-  ipcMain.handle('hermes:ui-preferences:write', async (_event, payload) => {
+  ipcMain.handle('aither:ui-preferences:read', () => readUiPreferences(file))
+  ipcMain.handle('aither:ui-preferences:write', async (_event, payload) => {
     const snapshot = await writeUiPreferences(file, parseUiPreferencesWrite(payload))
 
     publish(snapshot)

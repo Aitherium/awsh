@@ -38,7 +38,7 @@ function Get-AppxPackage {
   ${unavailable ? 'return $null' : "return [pscustomobject]@{ Version = $(if ($global:checks -gt 6) { '2.0.0.0' } else { '1.0.0.0' }); PackageFamilyName = 'audit-only' }"}
 }
 function Get-AppxPackageManifest {
-  return [pscustomobject]@{ Package = [pscustomobject]@{ Applications = [pscustomobject]@{ Application = [pscustomobject]@{ Id = 'Hermes' } } } }
+  return [pscustomobject]@{ Package = [pscustomobject]@{ Applications = [pscustomobject]@{ Application = [pscustomobject]@{ Id = 'Aither' } } } }
 }
 function Start-Process {
   param($FilePath)
@@ -65,7 +65,7 @@ exit $LASTEXITCODE
         expect(fs.existsSync(activation)).toBe(!unavailable)
 
         if (!unavailable) {
-          expect(fs.readFileSync(activation, 'utf8').trim()).toBe('shell:AppsFolder\\audit-only!Hermes')
+          expect(fs.readFileSync(activation, 'utf8').trim()).toBe('shell:AppsFolder\\audit-only!Aither')
         }
       } finally {
         fs.rmSync(root, { recursive: true, force: true })
@@ -100,7 +100,7 @@ exit $LASTEXITCODE
       expect(result.status, result.stdout + result.stderr).toBe(1)
 
       const lines = fs
-        .readFileSync(path.join(root, 'hermes-relaunch-waiter.log'), 'utf8')
+        .readFileSync(path.join(root, 'aither-relaunch-waiter.log'), 'utf8')
         .split('\n')
         .filter(line => line.trim())
 

@@ -1,12 +1,12 @@
 ---
 sidebar_position: 18
 title: "Desktop Native Sign-In (RFC 8252)"
-description: "How the Hermes Desktop app signs in to a gated machine using your system browser and PKCE, and how Hermes Cloud accounts and machines are signed in"
+description: "How the Aither Desktop app signs in to a gated machine using your system browser and PKCE, and how Aither Cloud accounts and machines are signed in"
 ---
 
 # Desktop Native Sign-In (RFC 8252)
 
-When the Hermes Desktop app connects to a **gated machine** (a hosted or
+When the Aither Desktop app connects to a **gated machine** (a hosted or
 self-hosted dashboard that sits behind an OAuth provider), it can sign in two
 ways:
 
@@ -33,7 +33,7 @@ and the app relies on reading a session cookie out of a private webview. RFC
 all of that: **do the authorization in the system browser and hand the app its
 own tokens.**
 
-For Hermes specifically, native sign-in means:
+For Aither specifically, native sign-in means:
 
 - **No embedded webview.** The authorization happens in Safari / Chrome /
   Firefox / Edge — whatever you use — with your logins, extensions, and
@@ -99,34 +99,34 @@ sign-in click opens at most one window.
 - **Sign out**: clears both the stored native tokens and any legacy session
   cookie for that machine.
 
-## Hermes Cloud
+## Aither Cloud
 
-Hermes Cloud machines live on **Settings → Machines → Hermes Cloud**. That page
+Aither Cloud machines live on **Settings → Machines → Aither Cloud**. That page
 looks and works the same in the Desktop app and in the
 [Webapp](../user-guide/desktop.md#use-the-desktop-workspace-from-a-browser) (the same app served by a
-Hermes gateway to a browser on another computer), because the Nous account is
-held by **Hermes itself**, not by the app window:
+Aither gateway to a browser on another computer), because the Nous account is
+held by **Aither itself**, not by the app window:
 
-- In the Desktop app, it is the Nous sign-in of this computer's Hermes (the
+- In the Desktop app, it is the Nous sign-in of this computer's Aither (the
   local machine), which must already be running: the page never starts one and
-  never asks another connection's Hermes. When it does not answer, the page
+  never asks another connection's Aither. When it does not answer, the page
   says so.
-- In the Webapp, it is the Nous sign-in of the Hermes serving the page.
+- In the Webapp, it is the Nous sign-in of the Aither serving the page.
 
 ### Your account
 
-- **This Hermes's own Nous sign-in.** When Hermes is signed in to Nous in any
-  way (`hermes auth add nous`, the setup wizard, or the Providers page), every
+- **This Aither's own Nous sign-in.** When Aither is signed in to Nous in any
+  way (`aither auth add nous`, the setup wizard, or the Providers page), every
   machine on that account is listed without any extra step. Signing out is
-  `hermes auth logout nous`. To open and start machines, that login needs the
-  `cloud_agents:manage` permission, which Hermes asks for when you sign in (the
+  `aither auth logout nous`. To open and start machines, that login needs the
+  `cloud_agents:manage` permission, which Aither asks for when you sign in (the
   Nous Connect screen names it). A login made before that permission existed
   shows **Sign in again** on its account: sign in to Nous again (the Providers
-  page, or `hermes auth add nous`). Hermes running **on** a Hermes Cloud
+  page, or `aither auth add nous`). Aither running **on** a Aither Cloud
   machine never asks for it, so a Cloud machine does not reach its teammates'
   machines by default.
-- Signing this Hermes out of Nous, or into another account, removes the
-  connections Hermes saved automatically for the previous account; connections
+- Signing this Aither out of Nous, or into another account, removes the
+  connections Aither saved automatically for the previous account; connections
   you saved by hand stay, and a machine the next account can see is linked to
   it again.
 
@@ -138,16 +138,16 @@ held by **Hermes itself**, not by the app window:
 - **Sleeping machines** look and work like any connection: they show as
   available in the sidebar, and opening one, sending it a message or choosing
   **Use machine** wakes it (the first answer can take a little longer). Only
-  background contact is held back: Hermes does not poll a sleeping machine's
+  background contact is held back: Aither does not poll a sleeping machine's
   agents, and shows the last agents it knew. The Machines page labels it
   **Sleeping** for information. A **stopped** machine is started from the
   Portal.
 - **Signing in to Nous lists the machines straight away,** without opening the
   Machines page.
-- **This device.** When the Webapp is served by a Hermes Cloud machine, that
+- **This device.** When the Webapp is served by a Aither Cloud machine, that
   machine is shown as **This device** and is never saved as a second connection
   to itself.
-- **Connecting needs no second sign-in.** Hermes trades the account's sign-in
+- **Connecting needs no second sign-in.** Aither trades the account's sign-in
   for a short-lived pass scoped to that one machine and renews it as needed, so
   the machine never shows its own login page.
 
@@ -160,7 +160,7 @@ dashboard-auth subsystem. OAuth providers (e.g. the bundled **Nous** provider)
 broker the upstream IDP redirect; password providers (e.g. the bundled
 **basic-auth** plugin) can land a native client's system browser on the
 machine's `/login` credential form instead, where OS password managers (macOS
-Passwords, etc.) can autofill it. Hermes Desktop itself currently chooses its
+Passwords, etc.) can autofill it. Aither Desktop itself currently chooses its
 embedded login window when every advertised provider is password-only (see
 below). Token-only credentials (e.g. drain) are not interactive sign-ins and do
 not advertise `native_pkce`.
@@ -184,7 +184,7 @@ The relevant endpoints (all public, pre-auth bootstrap, same as the existing
 
 - [OAuth over SSH / Remote Hosts](./oauth-over-ssh.md) — the loopback-callback
   pattern for provider/MCP OAuth on remote machines.
-- [Run Hermes with Nous Portal](./run-hermes-with-nous-portal.md)
-- [Hermes Desktop](../user-guide/desktop.md) — connection modes, including
-  Hermes Cloud.
+- [Run Aither with Nous Portal](./run-aither-with-nous-portal.md)
+- [Aither Desktop](../user-guide/desktop.md) — connection modes, including
+  Aither Cloud.
 - [Webapp Authentication](../user-guide/features/webapp-auth.md) — remote sign-in setup for the gateway Webapp.

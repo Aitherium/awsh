@@ -1,11 +1,11 @@
-import { LOCAL_CONNECTION_ID } from '@hermes/shared'
+import { LOCAL_CONNECTION_ID } from '@aither/shared'
 
 import type {
   DesktopConnectionKind,
   DesktopOauthLoginOptions,
   DesktopRosterAgent,
-  HermesApiRequest,
-  HermesConnection
+  AitherApiRequest,
+  AitherConnection
 } from '@/global'
 import { confirmCloudMachineAwake, reachCloudMachine } from '@/lib/browser-cloud-open'
 import { WEBAPP_LAUNCH_REQUIRED, webappSignInRequired } from '@/lib/browser-launch-session'
@@ -50,7 +50,7 @@ function connectionFor(
   bootstrap: BrowserBootstrap,
   profile: null | string | undefined,
   servedHere: boolean
-): HermesConnection {
+): AitherConnection {
   if (!bootstrap.authRequired && !bootstrap.token) {
     throw webappSignInRequired()
   }
@@ -93,14 +93,14 @@ function browserConnectionConfig(bootstrap: BrowserBootstrap, profile?: null | s
     sshHost: '',
     sshKeyPath: '',
     sshPort: null,
-    sshRemoteHermesPath: '',
+    sshRemoteAitherPath: '',
     sshRemoteProfile: '',
     sshUser: ''
   }
 }
 
 interface BrowserConnectionOptions {
-  api: <T>(request: HermesApiRequest) => Promise<T>
+  api: <T>(request: AitherApiRequest) => Promise<T>
   bootstrap: BrowserBootstrap
   /** This machine's saved gateway connections, reached through the serving gateway
    *  (`browser-saved-connections.ts`). Absent: only the serving gateway. */
@@ -126,7 +126,7 @@ export function createBrowserConnectionBridge({
   bootstrap,
   relays
 }: BrowserConnectionOptions): Pick<
-  Window['hermesDesktop'],
+  Window['aitherDesktop'],
   | 'getAgentRoster'
   | 'getAudioWsUrl'
   | 'getConnection'
@@ -243,7 +243,7 @@ export function createBrowserConnectionBridge({
 
           return { agents, row }
         } catch (error) {
-          // A sleeping Hermes Cloud machine the relay did not ask (a background read never wakes
+          // A sleeping Aither Cloud machine the relay did not ask (a background read never wakes
           // it): listed as available with the agents it last answered with (its default agent if it
           // never did), as native Desktop's roster lists it; opening it wakes it.
           if (isMachineAsleep(error)) {
@@ -316,8 +316,8 @@ export function createBrowserConnectionBridge({
             connectionId: LOCAL_CONNECTION_ID,
             connectionKind: 'local' as const,
             connectionLabel,
-            // A real 'hermes' profile keeps @hermes; the default answers to @default then.
-            handle: profile === 'default' && !profiles.includes('hermes') ? 'hermes' : profile,
+            // A real 'aither' profile keeps @aither; the default answers to @default then.
+            handle: profile === 'default' && !profiles.includes('aither') ? 'aither' : profile,
             profile,
             targetProfile: profile,
             // Installed here, so listed, but served elsewhere or nowhere.

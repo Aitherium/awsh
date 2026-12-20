@@ -8,11 +8,11 @@ import { Tip } from '@/components/ui/tooltip'
 import type { DesktopAgentRoster } from '@/global'
 import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
-import { $botMeta, type BotMetaSnapshot } from '@/plugins/hermes-bots/data'
+import { $botMeta, type BotMetaSnapshot } from '@/plugins/aither-bots/data'
 import { $activeConnectionId } from '@/store/connections'
 import { $fleetRoster } from '@/store/fleet-roster'
 import { $activeProfile, $profiles, defaultAgentDisplayName, profileLabel } from '@/store/profile'
-import type { ProfileInfo } from '@/types/hermes'
+import type { ProfileInfo } from '@/types/aither'
 
 import { GHOST_ICON_BTN } from '../control-classes'
 import type { ConversationStatus } from '../hooks/use-voice-conversation'
@@ -104,7 +104,7 @@ export function PortalVoiceGlow({
   const level = useStore(levelStore)
   const live = active && !muted
   const speaking = status === 'speaking'
-  // The meter follows the INPUT, so it rests at zero while Hermes speaks. Give the glow a gentle
+  // The meter follows the INPUT, so it rests at zero while Aither speaks. Give the glow a gentle
   // floor then (the CSS pulse carries the motion) instead of pinning it at the minimum.
   const normalized = live ? Math.min(1, Math.max(speaking ? 0.3 : 0, level)) : 0
 
@@ -130,17 +130,17 @@ interface PortalVoiceStripProps {
   profile?: null | string
 }
 
-/** Talk to Hermes while it runs: avatar, spoken state, Mute, End. */
+/** Talk to Aither while it runs: avatar, spoken state, Mute, End. */
 export function PortalVoiceStrip({ connectionId, conversation, disabled, profile }: PortalVoiceStripProps) {
   const { t } = useI18n()
   const c = t.composer
   const agent = useAgentName(profile, connectionId)
   const speaking = conversation.status === 'speaking'
   const label = conversation.muted
-    ? c.hermesMuted(agent)
+    ? c.aitherMuted(agent)
     : speaking
-      ? c.hermesTalking(agent)
-      : c.hermesListening(agent)
+      ? c.aitherTalking(agent)
+      : c.aitherListening(agent)
 
   return (
     <div

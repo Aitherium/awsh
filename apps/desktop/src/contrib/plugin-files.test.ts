@@ -17,12 +17,12 @@ const door = {
 }
 
 beforeEach(() => {
-  ;(window as unknown as { hermesDesktop: unknown }).hermesDesktop = { pluginFiles: door }
+  ;(window as unknown as { aitherDesktop: unknown }).aitherDesktop = { pluginFiles: door }
 })
 
 afterEach(() => {
   vi.clearAllMocks()
-  delete (window as unknown as { hermesDesktop?: unknown }).hermesDesktop
+  delete (window as unknown as { aitherDesktop?: unknown }).aitherDesktop
 })
 
 describe('ctx.files', () => {
@@ -48,7 +48,7 @@ describe('ctx.files', () => {
   })
 
   it('answers unavailable on a shell without the door instead of throwing', async () => {
-    delete (window as unknown as { hermesDesktop?: unknown }).hermesDesktop
+    delete (window as unknown as { aitherDesktop?: unknown }).aitherDesktop
     const files = createPluginContext('plexus').files
 
     expect(await files.requestFolder()).toMatchObject({ ok: false, error: 'unavailable' })

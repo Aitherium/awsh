@@ -80,7 +80,7 @@ export function usePortalComposerGrown(editorRef: RefObject<HTMLDivElement | nul
   // Width of the editor while the row is still in its 1-row track.
   const singleRowWidthRef = useRef(0)
 
-  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- local, non-atom bookkeeping (grown-row latch)
+  // eslint-disable-next-line aither-desktop/no-atom-mirrored-ref -- local, non-atom bookkeeping (grown-row latch)
   useEffect(() => {
     const editor = editorRef.current
 

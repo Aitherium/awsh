@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input'
 import { SheetCloseButton, SheetTitle } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
 import { Tip } from '@/components/ui/tooltip'
-import type { McpToolAnnotations, ProfileScope } from '@/hermes'
+import type { McpToolAnnotations, ProfileScope } from '@/aither'
 import { useI18n } from '@/i18n'
 import { connectorIconUrl } from '@/lib/connector-tools'
 import type { McpServerEntry } from '@/lib/mcp-servers'
@@ -841,7 +841,7 @@ export function WaitingCard({
 
   const reopen = () => {
     if (link) {
-      void window.hermesDesktop?.openExternal?.(link)
+      void window.aitherDesktop?.openExternal?.(link)
 
       return
     }

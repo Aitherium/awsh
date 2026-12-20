@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
-import type { CronJob } from '@/hermes'
+import type { CronJob } from '@/aither'
 import { useI18n } from '@/i18n'
 import { firstRunText, nextFirstRun } from '@/lib/routine-first-run'
 import { useToastFloor } from '@/lib/toast-floor'

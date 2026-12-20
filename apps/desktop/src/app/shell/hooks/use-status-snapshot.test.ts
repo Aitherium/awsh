@@ -5,8 +5,8 @@ import { createElement, type ReactElement, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { NotificationStack } from '@/components/notifications'
-import type * as Hermes from '@/hermes'
-import { getStatus } from '@/hermes'
+import type * as Aither from '@/aither'
+import { getStatus } from '@/aither'
 import { I18nProvider, type Locale, resolveTranslations, TRANSLATIONS } from '@/i18n'
 import { $freeTierStatus } from '@/store/free-tier'
 import { $setupReadyTick, notifySetupReady } from '@/store/live-sync'
@@ -19,8 +19,8 @@ import { deferred } from '../../../test/deferred'
 
 import { useStatusSnapshot } from './use-status-snapshot'
 
-vi.mock('@/hermes', async importOriginal => ({
-  ...(await importOriginal<typeof Hermes>()),
+vi.mock('@/aither', async importOriginal => ({
+  ...(await importOriginal<typeof Aither>()),
   getStatus: vi.fn()
 }))
 
@@ -578,7 +578,7 @@ describe('useStatusSnapshot', () => {
     await flushAsync()
     expect(result.current.inferenceStatus).toMatchObject({ ready: false, source: 'runtime_check' })
 
-    // User leaves Hermes for the browser to complete OAuth; no focus event fires.
+    // User leaves Aither for the browser to complete OAuth; no focus event fires.
     vi.mocked(document.hasFocus).mockReturnValue(false)
     healthy = true
 

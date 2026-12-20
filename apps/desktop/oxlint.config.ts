@@ -8,7 +8,7 @@ export default defineConfig(
     jsPlugins: ['./oxlint-plugins/desktop-rules.mjs'],
     overrides: [
       {
-        // THE PLUGIN FENCE: plugins speak @hermes/plugin-sdk (+ react), never `@/…`
+        // THE PLUGIN FENCE: plugins speak @aither/plugin-sdk (+ react), never `@/…`
         // internals — enforced on bundled plugins so the SDK surface stays sufficient.
         files: ['src/plugins/**/*.{ts,tsx}'],
         rules: {
@@ -17,8 +17,8 @@ export default defineConfig(
             {
               patterns: [
                 {
-                  group: ['@/**', '../**', '@hermes/shared', '@hermes/shared/**'],
-                  message: 'Plugins import only @hermes/plugin-sdk (and react). Missing something? Add it to the SDK.'
+                  group: ['@/**', '../**', '@aither/shared', '@aither/shared/**'],
+                  message: 'Plugins import only @aither/plugin-sdk (and react). Missing something? Add it to the SDK.'
                 }
               ]
             }
@@ -26,7 +26,7 @@ export default defineConfig(
         }
       },
       {
-        // Plugin tests wire real host stores into their @hermes/plugin-sdk mocks.
+        // Plugin tests wire real host stores into their @aither/plugin-sdk mocks.
         files: ['src/plugins/**/*.test.{ts,tsx}', 'src/plugins/**/*test-utils*.{ts,tsx}'],
         rules: {
           'no-restricted-imports': 'off'
@@ -48,11 +48,11 @@ export default defineConfig(
           'src/app/settings/settings-card.tsx',
           'src/app/settings/appearance-overview.tsx'
         ],
-        rules: { 'hermes-desktop/no-portal-arbitrary': 'error' }
+        rules: { 'aither-desktop/no-portal-arbitrary': 'error' }
       },
       {
         files: ['src/**/*.test.tsx', 'src/app/agent-settings/classic-settings.tsx'],
-        rules: { 'hermes-desktop/no-portal-arbitrary': 'off' }
+        rules: { 'aither-desktop/no-portal-arbitrary': 'off' }
       },
       {
         files: ['**/*.test.tsx'],
@@ -68,11 +68,11 @@ export default defineConfig(
             'error',
             {
               property: 'randomUUID',
-              message: 'Use randomUuid from @hermes/shared (plugins: @hermes/plugin-sdk); it works on insecure origins.'
+              message: 'Use randomUuid from @aither/shared (plugins: @aither/plugin-sdk); it works on insecure origins.'
             }
           ],
-          'hermes-desktop/no-atom-mirrored-ref': 'error',
-          'hermes-desktop/no-inline-render': 'error'
+          'aither-desktop/no-atom-mirrored-ref': 'error',
+          'aither-desktop/no-inline-render': 'error'
         }
       },
       {

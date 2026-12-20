@@ -1,4 +1,4 @@
-import { getConfigIssues } from '@/hermes'
+import { getConfigIssues } from '@/aither'
 import { translateNow } from '@/i18n'
 import { $activeConnectionId } from '@/store/connections'
 import { dismissNotification, notify, RECOVERY_ACTIONS } from '@/store/notifications'

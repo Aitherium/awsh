@@ -1,4 +1,4 @@
-import { LOCAL_CONNECTION_ID } from '@hermes/shared'
+import { LOCAL_CONNECTION_ID } from '@aither/shared'
 
 import type { DesktopConnectionsRegistry } from '@/global'
 import { selectConnection, setConnectionsRegistry } from '@/store/connections'
@@ -37,7 +37,7 @@ export async function disconnectSavedConnection(
   connectionId: string,
   options: DisconnectConnectionOptions
 ): Promise<DesktopConnectionsRegistry> {
-  const bridge = window.hermesDesktop?.connections
+  const bridge = window.aitherDesktop?.connections
 
   if (!bridge?.remove) {
     throw new Error('Connection removal is unavailable.')

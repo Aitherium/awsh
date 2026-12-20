@@ -16,7 +16,7 @@ describe('Linux feed contract', () => {
       request: async (options: { protocol: string; hostname: string; path: string }): Promise<string> => {
         requested.push(`${options.protocol}//${options.hostname}${options.path}`)
 
-        return 'version: 0.99.1\nfiles:\n  - url: Hermes.AppImage\n    sha512: x\npath: Hermes.AppImage\nsha512: x\n'
+        return 'version: 0.99.1\nfiles:\n  - url: Aither.AppImage\n    sha512: x\npath: Aither.AppImage\nsha512: x\n'
       }
     }
 

@@ -10,7 +10,7 @@ prefix in ``aither_agent/compat/moves.py``), write a file at the old path:
   When ``aither_agent`` is not importable (a virtualenv that maps only the old top-level names) or
   the file runs as a script, it first puts the repository root on ``sys.path``. When that forwarding
   fails while Python locates a module under it for ``python -m`` (a killed update left
-  ``aither_agent`` torn or moved aside), it imports the root ``hermes_bootstrap``, which repairs the
+  ``aither_agent`` torn or moved aside), it imports the root ``aither_bootstrap``, which repairs the
   tree and relaunches, then forwards once more; a healthy tree never imports the bootstrap. Its body
   is one ``try`` statement, so a file cut short is a SyntaxError, never an empty module.
 - a byte copy of the moved file (kind ``copy``), for a file a release runs without the application
@@ -77,7 +77,7 @@ TEMPLATE = '''try:  {header}
     except Exception:
         if sys.argv[:1] != ["-m"] and __name__ != "__main__":  # an entry launch; a plain import stays light
             raise
-        import hermes_bootstrap  # repairs a killed update and relaunches when it restored something
+        import aither_bootstrap  # repairs a killed update and relaunches when it restored something
         _module = _forward()
     if __name__ == "__main__":
         runpy.run_module("{new}", run_name="__main__", alter_sys=True)
@@ -91,7 +91,7 @@ finally:
 '''
 MARKER = '''try:  {header}
     """``{old}`` moved to ``{new}``. A release checks that this file exists; nothing loads it."""
-    raise ImportError("{old} moved to {new} when this checkout was updated; restart Hermes to load it")
+    raise ImportError("{old} moved to {new} when this checkout was updated; restart Aither to load it")
 finally:
     pass
 '''
@@ -171,7 +171,7 @@ def _is_shim(path: Path) -> bool:
 def missing_startup_files(files: dict[str, bytes]) -> list[str]:
     """Moved files that ``[tool.aither_tui] update-startup-files`` lists at a path the tree will not have."""
     tables = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8-sig"))
-    listed = tables.get("tool", {}).get("hermes", {}).get("update-startup-files", [])
+    listed = tables.get("tool", {}).get("aither", {}).get("update-startup-files", [])
     return [rel for rel in listed if rel not in files and not (ROOT / rel).is_file()
             and current_name(_old_module(rel, "by-path"), MOVES) is not None]
 
@@ -189,7 +189,7 @@ def hand_written_problems() -> list[str]:
     does not compile: ``[tool.aither_tui] update-startup-files`` has to list it.
     """
     tables = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8-sig"))
-    listed = tables.get("tool", {}).get("hermes", {}).get("update-startup-files")
+    listed = tables.get("tool", {}).get("aither", {}).get("update-startup-files")
     problems = []
     for rel in hand_written():
         if not (ROOT / rel).is_file():

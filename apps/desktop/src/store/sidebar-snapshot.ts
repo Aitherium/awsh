@@ -26,15 +26,15 @@
 
 import { atom } from 'nanostores'
 
-import type { HermesConnection } from '@/global'
+import type { AitherConnection } from '@/global'
 import { sshTargetKey } from '@/lib/connection-scoped'
 import { readKey, writeKey } from '@/lib/storage'
 import { $sessionListProfileScope, ALL_PROFILES, normalizeProfileKey } from '@/store/profile'
 import { $connection, $sessions, setSessions, setSessionsLoading } from '@/store/session'
-import type { SessionInfo } from '@/types/hermes'
+import type { SessionInfo } from '@/types/aither'
 
 export const SIDEBAR_SNAPSHOT_VERSION = 1
-export const SIDEBAR_SNAPSHOT_KEY_PREFIX = 'hermes.desktop.sidebar.snapshot.v1'
+export const SIDEBAR_SNAPSHOT_KEY_PREFIX = 'aither.desktop.sidebar.snapshot.v1'
 /** A scope keeps the most-recent page(s) only. The sidebar's own default page
  *  is 50 rows; 200 covers the filtered view without letting a long history
  *  serialize megabyte-sized blobs. */
@@ -97,7 +97,7 @@ function observeConnection(): void {
  *  keyed on it never paints a relaunch (HADESK-478). The configured SSH
  *  port does ride along (`sshTargetKey`). Local keeps the bare
  *  coordinate every single-backend install already shares. */
-export function sidebarSnapshotMachineKey(connection: HermesConnection | null | undefined): string {
+export function sidebarSnapshotMachineKey(connection: AitherConnection | null | undefined): string {
   const connectionId = connection?.connectionId?.trim()
 
   if (connection && connectionId && connectionId !== 'local') {
@@ -143,7 +143,7 @@ function scopeFromKey(key: string): SnapshotScope {
  *  `all`) on the window's current connection. */
 export function sidebarSnapshotScopeForProfile(
   profileScope: string,
-  connection: HermesConnection | null = $connection.get()
+  connection: AitherConnection | null = $connection.get()
 ): null | string {
   // A null descriptor is "not resolved yet", not "local": keying it as local
   // is how a remote window would hydrate (and later persist) the wrong

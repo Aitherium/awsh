@@ -1,4 +1,4 @@
-import { fileUrlToNativePath } from '@hermes/shared'
+import { fileUrlToNativePath } from '@aither/shared'
 import { useStore } from '@nanostores/react'
 import { type RefObject, useCallback, useEffect, useMemo, useState } from 'react'
 
@@ -32,8 +32,8 @@ export function usePreviewFileWatch(
     if (
       target.kind !== 'file' ||
       (!serverBacked && isDesktopFsRemoteMode()) ||
-      !window.hermesDesktop?.watchPreviewFile ||
-      !window.hermesDesktop?.onPreviewFileChanged
+      !window.aitherDesktop?.watchPreviewFile ||
+      !window.aitherDesktop?.onPreviewFileChanged
     ) {
       return
     }
@@ -66,7 +66,7 @@ export function usePreviewFileWatch(
       reloadPreview()
     }
 
-    const unsubscribe = window.hermesDesktop.onPreviewFileChanged(payload => {
+    const unsubscribe = window.aitherDesktop.onPreviewFileChanged(payload => {
       if (!active || payload.id !== watchId) {
         return
       }
@@ -86,8 +86,8 @@ export function usePreviewFileWatch(
 
     const owner = serverBacked && sessionId ? sessionFileOwnerScope(sessionId) : null
     const started = owner
-      ? window.hermesDesktop.watchPreviewFile(target.url, { ...owner, sessionId })
-      : window.hermesDesktop.watchPreviewFile(target.url)
+      ? window.aitherDesktop.watchPreviewFile(target.url, { ...owner, sessionId })
+      : window.aitherDesktop.watchPreviewFile(target.url)
 
     void started
       .then(watch => {
@@ -99,7 +99,7 @@ export function usePreviewFileWatch(
         }
 
         if (!active) {
-          void window.hermesDesktop?.stopPreviewFileWatch?.(watch.id)
+          void window.aitherDesktop?.stopPreviewFileWatch?.(watch.id)
 
           return
         }
@@ -129,7 +129,7 @@ export function usePreviewFileWatch(
       }
 
       if (watchId) {
-        void window.hermesDesktop?.stopPreviewFileWatch?.(watchId)
+        void window.aitherDesktop?.stopPreviewFileWatch?.(watchId)
       }
     }
   }, [appendConsoleEntry, copy, fsScopeKey, reloadPreview, sessionId, target.kind, target.url])

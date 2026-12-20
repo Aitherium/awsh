@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fail when a ``.env`` file is parsed by anything outside ``aither_cli/dotenv_parser.py``.
 
-Every ``.env`` reader in Hermes must go through ``aither_cli.dotenv_parser`` (directly or via
+Every ``.env`` reader in Aither must go through ``aither_cli.dotenv_parser`` (directly or via
 ``aither_cli.env_loader.resolve_home_dotenv`` / ``agent.secret_scope``)
 so launch and routed profiles agree on tokenization, UTF-8 BOM/latin-1 decoding,
 ``home_runs_elsewhere`` gating, and profile-isolated ``${VAR}`` expansion.

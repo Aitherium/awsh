@@ -168,7 +168,7 @@ function listenForGuestShells() {
     true
   )
   window.addEventListener('message', event => {
-    const frame = event.source && event.data?.type === 'hermes-guest-loaded' ? shellFrames.get(event.source) : undefined
+    const frame = event.source && event.data?.type === 'aither-guest-loaded' ? shellFrames.get(event.source) : undefined
 
     if (frame?.isConnected && frame.contentWindow === event.source) {
       const load = new Event('load')
@@ -204,7 +204,7 @@ function BrowserGuestFrame({ className, html, onError, onLoad, ref, sandbox, sty
         return
       }
 
-      target.postMessage({ type: 'hermes-preview-document', html, sandbox: guestSandbox }, '*')
+      target.postMessage({ type: 'aither-preview-document', html, sandbox: guestSandbox }, '*')
       lastDocument.current = { html, sandbox: guestSandbox }
     },
     [html, guestSandbox]

@@ -11,7 +11,7 @@ async function load() {
 }
 
 function setBridge(bridge: unknown) {
-  Object.defineProperty(window, 'hermesDesktop', {
+  Object.defineProperty(window, 'aitherDesktop', {
     configurable: true,
     value: bridge ? { syncPreviewSignins: bridge } : undefined,
     writable: true

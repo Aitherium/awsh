@@ -7,12 +7,12 @@ import { afterEach, test, vi } from 'vitest'
 
 import { createFirstRunSetupGate } from './first-run-setup-gate'
 import { runPrimaryBackendStartup } from './primary-backend-startup'
-import { chooseUpdaterArgs } from './windows-hermes-path'
+import { chooseUpdaterArgs } from './windows-aither-path'
 
-// PROBE_TIMEOUT_MS is read from HERMES_PROBE_TIMEOUT_MS at module load, so each
+// PROBE_TIMEOUT_MS is read from AITHER_PROBE_TIMEOUT_MS at module load, so each
 // test loads a fresh resolver with a short budget instead of waiting 2 x 15 s.
 async function loadResolver() {
-  vi.stubEnv('HERMES_PROBE_TIMEOUT_MS', '150')
+  vi.stubEnv('AITHER_PROBE_TIMEOUT_MS', '150')
   vi.resetModules()
 
   return (await import('./source-backend')).resolveSourceInstallationBackend
@@ -25,12 +25,12 @@ afterEach(() => {
 /** A structurally complete install whose staged launcher runs `body` and counts its runs. */
 function makeInstall(body: string): { root: string; runs: () => number } {
   const temp: string = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-probe-'))
-  const root: string = path.join(temp, 'hermes-agent')
+  const root: string = path.join(temp, 'aither-agent')
   const counter: string = path.join(temp, 'runs')
-  const launcher: string = path.join(root, '.hermes', 'bin', 'hermes')
+  const launcher: string = path.join(root, '.aither', 'bin', 'aither')
 
-  fs.mkdirSync(path.join(root, 'hermes_cli'), { recursive: true })
-  fs.writeFileSync(path.join(root, 'hermes_cli', 'main.py'), '')
+  fs.mkdirSync(path.join(root, 'aither_cli'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'aither_cli', 'main.py'), '')
   fs.mkdirSync(path.dirname(launcher), { recursive: true })
   fs.writeFileSync(launcher, `#!/bin/sh\necho run >> "${counter}"\n${body}\n`, { mode: 0o755 })
 

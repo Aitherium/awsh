@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { JsonRpcGatewayError } from '@hermes/shared'
+import { JsonRpcGatewayError } from '@aither/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { $apiRequestScope } from '@/api/client'
@@ -92,14 +92,14 @@ beforeEach(() => {
     setEnabled: vi.fn(async () => undefined),
     takeRendererCrashes: vi.fn(async () => null)
   }
-  ;(window as unknown as { hermesDesktop: unknown }).hermesDesktop = { desktopMetrics: bridge }
+  ;(window as unknown as { aitherDesktop: unknown }).aitherDesktop = { desktopMetrics: bridge }
 })
 
 afterEach(() => {
   resetDesktopMetricsForTests()
   vi.unstubAllGlobals()
   vi.useRealTimers()
-  delete (window as unknown as { hermesDesktop?: unknown }).hermesDesktop
+  delete (window as unknown as { aitherDesktop?: unknown }).aitherDesktop
 })
 
 function exerciseEverything() {

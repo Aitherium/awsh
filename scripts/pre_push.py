@@ -104,12 +104,12 @@ class WorkspaceSpec:
     dependents: tuple[str, ...] = ()
 
 
-# Longest root prefix first so ui-tui/packages/hermes-ink matches before ui-tui.
+# Longest root prefix first so ui-tui/packages/aither-ink matches before ui-tui.
 # Package typecheck commands stay owned by each workspace's package.json (`pnpm run typecheck`).
 WORKSPACES: tuple[WorkspaceSpec, ...] = (
     WorkspaceSpec(
-        name="hermes-ink",
-        root="ui-tui/packages/hermes-ink",
+        name="aither-ink",
+        root="ui-tui/packages/aither-ink",
         lint_roots=("src/",),
         diff_scoped_oxlint=False,
         dependents=("ui-tui",),
@@ -336,7 +336,7 @@ def _full_guard_triggers(
             or p
             in {
                 "persistence_assembly.py",
-                "hermes_state_loop_guard.py",
+                "aither_state_loop_guard.py",
                 "tools/session_search_tool.py",
                 "scripts/ci/check_backend_imports.py",
             }
@@ -760,7 +760,7 @@ def _mirror_nm_entry(entry: Path, dest: Path, repo_resolved: Path, repo_nm: Path
     if dest.exists() or _is_link(dest):
         return
     resolved = entry.resolve()
-    # Workspace links (including Windows directory junctions, e.g. @hermes/shared -> apps/shared)
+    # Workspace links (including Windows directory junctions, e.g. @aither/shared -> apps/shared)
     # must point into the snapshot tree so typecheck evaluates the pushed commit's code.
     if _is_link(entry):
         try:
@@ -835,7 +835,7 @@ def _judge_commit_snapshot(
     git_dir = gitio.git(repo, "rev-parse", "--absolute-git-dir").strip()
     effective_base = base or _resolve_push_base(repo, None, local_sha, None)
     changed = _changed_files(repo, effective_base, local_sha)
-    with tempfile.TemporaryDirectory(prefix="hermes-prepush-snap-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="aither-prepush-snap-") as tmp:
         tree_dir = Path(tmp) / "tree"
         tree_dir.mkdir()
         index_file = Path(tmp) / "index"

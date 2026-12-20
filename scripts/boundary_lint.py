@@ -1,9 +1,9 @@
-#!/usr/bin/env -S bash -c 'exec "$BASH" "$(dirname "$0")/run-in-hermes-env" python3 "$0" "$@"'
+#!/usr/bin/env -S bash -c 'exec "$BASH" "$(dirname "$0")/run-in-aither-env" python3 "$0" "$@"'
 """Report-only import lint for the core/module boundary, in both directions.
 
-* **module -> core internals**: a bundled module imports a Hermes module or name that is not on the
+* **module -> core internals**: a bundled module imports a Aither module or name that is not on the
   published plugin API (``aither_cli/data/plugin_api.json``), e.g. ``gateway.run``. The rule is the one
-  ``hermes plugins validate`` warns with (``plugin_validate_private_imports.private_import_findings``),
+  ``aither plugins validate`` warns with (``plugin_validate_private_imports.private_import_findings``),
   so the lint and the plugin-author warning cannot drift.
 * **core -> module**: core code imports a specific module (``plugins.platforms.discord.adapter``)
   instead of reaching it through discovery and the plugin contracts.
@@ -43,7 +43,7 @@ if str(ROOT) not in sys.path:
 
 from aither_agent.compat.paths import original_module, original_path, tree_moves
 from aither_cli.plugin_validate_private_imports import (
-    _hermes_packages,
+    _aither_packages,
     _imported,
     _type_checking_nodes,
     private_import_findings,
@@ -77,7 +77,7 @@ def module_to_core(root: Path = ROOT) -> list[str]:
 
 def _core_files(root: Path, modules: list[Path]):
     seen: set[Path] = set()
-    for top in sorted(_hermes_packages()):
+    for top in sorted(_aither_packages()):
         package = root / tree_moves(root).current(top)
         paths = sorted(package.rglob("*.py")) if package.is_dir() else [root / tree_moves(root).current(f"{top}.py")]
         for path in paths:

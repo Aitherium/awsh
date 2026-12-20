@@ -5,7 +5,7 @@
  * maps, while this file owns the security-sensitive ordering and the remote
  * wire protocol:
  *
- *   gate dials -> drain every captured scope -> detached `hermes update`
+ *   gate dials -> drain every captured scope -> detached `aither update`
  *   -> correlated terminal marker + durable receipt -> restore every scope
  *   -> lift the gate
  *
@@ -85,8 +85,8 @@ interface RemoteUpdateTarget {
     exec: (command: string, options?: { timeoutMs?: number; stdinData?: string }) => Promise<string>
   }
   platform: 'Darwin' | 'Linux' | 'Windows'
-  hermesPath: string
-  hermesHome: string
+  aitherPath: string
+  aitherHome: string
   pythonPath?: string
 }
 
@@ -227,8 +227,8 @@ function windowsChildPath(home: string, name: string): string {
  */
 function buildPosixManagedUpdateLaunch(target: RemoteUpdateTarget, correlationId: string): string {
   const correlation = validateCorrelationId(correlationId)
-  const home = validateRemoteValue(target.hermesHome, 'Hermes home')
-  const hermesPath = validateRemoteValue(target.hermesPath, 'launcher path')
+  const home = validateRemoteValue(target.aitherHome, 'Aither home')
+  const aitherPath = validateRemoteValue(target.aitherPath, 'launcher path')
   const statusPath = posixChildPath(home, `.update_exit_code.${correlation}`)
   const intentPath = posixChildPath(home, `.update_launch_intent.${correlation}`)
   const outputPath = posixChildPath(home, `logs/desktop-update-${correlation}.log`)
@@ -236,14 +236,14 @@ function buildPosixManagedUpdateLaunch(target: RemoteUpdateTarget, correlationId
   const statusWord = expandRemotePath(statusPath)
   const intentWord = expandRemotePath(intentPath)
   const outputWord = expandRemotePath(outputPath)
-  const launcherWord = expandRemotePath(hermesPath)
+  const launcherWord = expandRemotePath(aitherPath)
 
   const updateCommand =
-    `env HERMES_HOME=${homeWord} ` +
-    `HERMES_UPDATE_CORRELATION_ID=${shq(correlation)} ` +
-    'HERMES_UPDATE_ORIGIN_PROFILE=default ' +
-    `HERMES_UPDATE_ORIGIN_HOME=${homeWord} ` +
-    `HERMES_UPDATE_OUTPUT_PATH=${outputWord} ` +
+    `env AITHER_HOME=${homeWord} ` +
+    `AITHER_UPDATE_CORRELATION_ID=${shq(correlation)} ` +
+    'AITHER_UPDATE_ORIGIN_PROFILE=default ' +
+    `AITHER_UPDATE_ORIGIN_HOME=${homeWord} ` +
+    `AITHER_UPDATE_OUTPUT_PATH=${outputWord} ` +
     `${launcherWord} update --yes`
 
   const inner =
@@ -274,8 +274,8 @@ function buildPosixManagedUpdateLaunch(target: RemoteUpdateTarget, correlationId
 /** Windows equivalent of buildPosixManagedUpdateLaunch. */
 function buildWindowsManagedUpdateLaunch(target: RemoteUpdateTarget, correlationId: string): string {
   const correlation = validateCorrelationId(correlationId)
-  const home = validateRemoteValue(target.hermesHome, 'Hermes home')
-  const hermesPath = validateRemoteValue(target.hermesPath, 'launcher path')
+  const home = validateRemoteValue(target.aitherHome, 'Aither home')
+  const aitherPath = validateRemoteValue(target.aitherPath, 'launcher path')
   const statusPath = windowsChildPath(home, `.update_exit_code.${correlation}`)
   const readyPath = windowsChildPath(home, `.update_coordinator_ready.${correlation}`)
   const intentPath = windowsChildPath(home, `.update_launch_intent.${correlation}`)
@@ -283,22 +283,22 @@ function buildWindowsManagedUpdateLaunch(target: RemoteUpdateTarget, correlation
 
   const wrapper = [
     '$ErrorActionPreference="Continue"',
-    `$env:HERMES_HOME=${psLiteral(home)}`,
-    `$env:HERMES_UPDATE_CORRELATION_ID=${psLiteral(correlation)}`,
-    '$env:HERMES_UPDATE_ORIGIN_PROFILE="default"',
-    `$env:HERMES_UPDATE_ORIGIN_HOME=${psLiteral(home)}`,
-    `$env:HERMES_UPDATE_OUTPUT_PATH=${psLiteral(outputPath)}`,
+    `$env:AITHER_HOME=${psLiteral(home)}`,
+    `$env:AITHER_UPDATE_CORRELATION_ID=${psLiteral(correlation)}`,
+    '$env:AITHER_UPDATE_ORIGIN_PROFILE="default"',
+    `$env:AITHER_UPDATE_ORIGIN_HOME=${psLiteral(home)}`,
+    `$env:AITHER_UPDATE_OUTPUT_PATH=${psLiteral(outputPath)}`,
     // The copied Windows coordinator verifies this correlation AND its actual
     // breakaway state before accepting it; the string alone grants nothing.
-    `$env:HERMES_UPDATE_WINDOWS_DETACHED=${psLiteral(correlation)}`,
-    `$env:HERMES_UPDATE_TAURI_OUTCOME_PATH=${psLiteral(statusPath)}`,
-    `$env:HERMES_UPDATE_TAURI_READY_PATH=${psLiteral(readyPath)}`,
+    `$env:AITHER_UPDATE_WINDOWS_DETACHED=${psLiteral(correlation)}`,
+    `$env:AITHER_UPDATE_TAURI_OUTCOME_PATH=${psLiteral(statusPath)}`,
+    `$env:AITHER_UPDATE_TAURI_READY_PATH=${psLiteral(readyPath)}`,
     `$intentTmp=${psLiteral(intentPath)}+"."+$PID+".tmp"`,
     '$intentCreation="windows:"+[string]([Diagnostics.Process]::GetCurrentProcess().StartTime.ToUniversalTime().ToFileTimeUtc())',
     `$intentPayload=[ordered]@{correlation=${psLiteral(correlation)};pid=$PID;creation=$intentCreation}|ConvertTo-Json -Compress`,
     '[IO.File]::WriteAllText($intentTmp,$intentPayload,[Text.UTF8Encoding]::new($false))',
     `Move-Item -LiteralPath $intentTmp -Destination ${psLiteral(intentPath)} -Force`,
-    `& ${psLiteral(hermesPath)} update --yes *>> ${psLiteral(outputPath)}`,
+    `& ${psLiteral(aitherPath)} update --yes *>> ${psLiteral(outputPath)}`,
     '$rc=$LASTEXITCODE',
     // A non-gateway Windows coordinator parent returns 0 once its copied
     // child owns the marker. That is acceptance, not completion: suppress the
@@ -343,7 +343,7 @@ correlation=sys.argv[2]
 profile_parent=home.parent.name
 is_profile_home=(profile_parent.lower()=='profiles') if os.name=='nt' else (profile_parent=='profiles')
 install_root=home.parent.parent if is_profile_home else home
-marker_path=install_root/'.hermes-update-in-progress'
+marker_path=install_root/'.aither-update-in-progress'
 status_path=home/('.update_exit_code.'+correlation)
 ready_path=home/('.update_coordinator_ready.'+correlation)
 intent_path=home/('.update_launch_intent.'+correlation)
@@ -473,7 +473,7 @@ print(json.dumps({'marker':state['state'],'markerPid':state.get('pid'),'launchIn
 
 function buildRemoteUpdateObservationCommand(target: RemoteUpdateTarget, correlationId: string): string {
   const correlation = validateCorrelationId(correlationId)
-  const home = validateRemoteValue(target.hermesHome, 'Hermes home')
+  const home = validateRemoteValue(target.aitherHome, 'Aither home')
 
   if (target.platform === 'Windows') {
     const python = validateRemoteValue(target.pythonPath || '', 'Python path')
@@ -517,7 +517,7 @@ function managedUpdateMessage(
 
   const status =
     outcome === 'updated'
-      ? 'Remote Hermes updated'
+      ? 'Remote Aither updated'
       : restoreOk
         ? 'The remote update failed, but every managed SSH profile was restored.'
         : 'The remote update transaction could not restore every managed SSH profile.'
@@ -536,7 +536,7 @@ function managedUpdateMessage(
     // Only follow-ups are finished by a rerun; a user action (e.g. a parked
     // stash) is the producer's exact manual instruction, shown verbatim.
     (followups.length
-      ? ` Re-run \`hermes update\` on the remote to finish ${followups.map(step => step.step).join(', ')}.`
+      ? ` Re-run \`aither update\` on the remote to finish ${followups.map(step => step.step).join(', ')}.`
       : '') +
     (userAction?.reason ? ` ${userAction.reason}` : '')
 
@@ -1043,8 +1043,8 @@ function managedSshDrainBlocker(
     return {
       reason: REMOTE_GATEWAY_ATTACHED,
       message:
-        `Skipped: this connection uses the Hermes gateway running on the remote (${attached.join(', ')}), ` +
-        'and Desktop does not stop or restart it. Run `hermes update` on the remote; Desktop reconnects when its gateway is back.'
+        `Skipped: this connection uses the Aither gateway running on the remote (${attached.join(', ')}), ` +
+        'and Desktop does not stop or restart it. Run `aither update` on the remote; Desktop reconnects when its gateway is back.'
     }
   }
 
@@ -1057,8 +1057,8 @@ function managedSshDrainBlocker(
   return {
     reason: DARWIN_DRAIN_UNSUPPORTED,
     message:
-      `Skipped: Desktop cannot safely stop its running Hermes serve on this macOS remote (${blocked.join(', ')}). ` +
-      'Disconnect it, or run `hermes update` on the remote, then retry.'
+      `Skipped: Desktop cannot safely stop its running Aither serve on this macOS remote (${blocked.join(', ')}). ` +
+      'Disconnect it, or run `aither update` on the remote, then retry.'
   }
 }
 

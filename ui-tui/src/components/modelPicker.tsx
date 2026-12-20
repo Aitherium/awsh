@@ -1,7 +1,7 @@
-import { Box, Text, useInput, useStdout } from '@hermes/ink'
-import { fuzzyRank } from '@hermes/shared/fuzzy'
-import type { ModelOptionProvider, ModelOptionsResult } from '@hermes/shared/gateway-events'
-import { modelSearchText } from '@hermes/shared/model-search-text'
+import { Box, Text, useInput, useStdout } from '@aither/ink'
+import { fuzzyRank } from '@aither/shared/fuzzy'
+import type { ModelOptionProvider, ModelOptionsResult } from '@aither/shared/gateway-events'
+import { modelSearchText } from '@aither/shared/model-search-text'
 import {
   formatUsageMultiplier,
   planBlocks,
@@ -9,10 +9,10 @@ import {
   sectionAt,
   usageBasis,
   usageChip
-} from '@hermes/shared/plan-usage'
-import { providerDisplayNames } from '@hermes/shared/provider-names'
-import { REASONING_EFFORTS } from '@hermes/shared/reasoning-effort'
-import { TUI_SESSION_MODEL_FLAG } from '@hermes/shared/slash-input'
+} from '@aither/shared/plan-usage'
+import { providerDisplayNames } from '@aither/shared/provider-names'
+import { REASONING_EFFORTS } from '@aither/shared/reasoning-effort'
+import { TUI_SESSION_MODEL_FLAG } from '@aither/shared/slash-input'
 import { useEffect, useMemo, useState } from 'react'
 
 import type { GatewayClient } from '../gatewayClient.js'
@@ -380,7 +380,7 @@ export function ModelPicker({
                         authenticated: false,
                         models: [],
                         total_models: 0,
-                        warning: p.key_env ? M.pasteKeyToActivate(p.key_env) : M.runHermesModelToConfigure
+                        warning: p.key_env ? M.pasteKeyToActivate(p.key_env) : M.runAitherModelToConfigure
                       }
                     : p
                 )
@@ -504,7 +504,7 @@ export function ModelPicker({
             setFilter('')
           }
 
-          // Other auth types: no-op (warning shown tells them to run hermes model)
+          // Other auth types: no-op (warning shown tells them to run aither model)
           return
         }
 
@@ -560,7 +560,7 @@ export function ModelPicker({
     }
 
     // Persist-global toggle moved to Ctrl+G so 'g' can be typed into the
-    // filter. With Ctrl held, @hermes/ink reports `ch` as the key name ('g'),
+    // filter. With Ctrl held, @aither/ink reports `ch` as the key name ('g'),
     // not the raw control byte (see input-event.ts: input = ctrl ? name : seq).
     if (allowPersistGlobal && key.ctrl && ch === 'g') {
       setPersistGlobal(v => !v)

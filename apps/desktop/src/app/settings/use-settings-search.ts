@@ -4,7 +4,7 @@ import { useCallback } from 'react'
 
 import { useGatewayRequest } from '@/app/gateway/hooks/use-gateway-request'
 import { $pluginRecords } from '@/contrib/plugins-store'
-import { getEnvVars, getHermesConfigSchema } from '@/hermes'
+import { getEnvVars, getAitherConfigSchema } from '@/aither'
 import { useI18n } from '@/i18n'
 import { type IconComponent, Monitor, Package, Settings2, SlidersHorizontal, Wrench } from '@/lib/icons'
 import { type AgentPluginRow, isDesktopRelevantPlugin } from '@/store/agent-plugins'
@@ -13,7 +13,7 @@ import { $activeGatewayProfile } from '@/store/profile'
 import { $gatewayState } from '@/store/session'
 import { usePortalShell } from '@/store/shell-variant'
 
-import { useHermesConfigRecord } from '../hooks/use-config-record'
+import { useAitherConfigRecord } from '../hooks/use-config-record'
 import { useOnProfileSwitch } from '../hooks/use-on-profile-switch'
 
 import { SECTIONS } from './constants'
@@ -43,10 +43,10 @@ export interface PluginSearchEntry {
 export function useSettingsSearchCatalog(enabled: boolean) {
   const { locale, t } = useI18n()
   const portal = usePortalShell()
-  const configQuery = useHermesConfigRecord()
+  const configQuery = useAitherConfigRecord()
   const schemaQuery = useQuery({
-    queryKey: ['hermes-config-schema'],
-    queryFn: () => getHermesConfigSchema(),
+    queryKey: ['aither-config-schema'],
+    queryFn: () => getAitherConfigSchema(),
     enabled,
     staleTime: 5 * 60 * 1000
   })

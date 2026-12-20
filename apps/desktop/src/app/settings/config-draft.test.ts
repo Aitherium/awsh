@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type * as HermesApi from '@/hermes'
-import { saveHermesConfig } from '@/hermes'
+import type * as AitherApi from '@/aither'
+import { saveAitherConfig } from '@/aither'
 
 import { type ConfigSettingsDraft, saveDraftSnapshot } from './config-draft'
 
-vi.mock('@/hermes', async importOriginal => ({
-  ...(await importOriginal<typeof HermesApi>()),
-  saveHermesConfig: vi.fn()
+vi.mock('@/aither', async importOriginal => ({
+  ...(await importOriginal<typeof AitherApi>()),
+  saveAitherConfig: vi.fn()
 }))
 
 const draft = (baseline: Record<string, unknown>, removals: ConfigSettingsDraft['removals']): ConfigSettingsDraft => ({
@@ -20,7 +20,7 @@ const draft = (baseline: Record<string, unknown>, removals: ConfigSettingsDraft[
   queue: Promise.resolve()
 })
 
-beforeEach(() => vi.mocked(saveHermesConfig).mockReset().mockResolvedValue({ ok: true }))
+beforeEach(() => vi.mocked(saveAitherConfig).mockReset().mockResolvedValue({ ok: true }))
 
 describe('saveDraftSnapshot', () => {
   it('sends a Delete even when the baseline never held the entry', async () => {
@@ -30,7 +30,7 @@ describe('saveDraftSnapshot', () => {
 
     await saveDraftSnapshot(pending, 2, { display: { personality: '' } }, 'failed')
 
-    expect(saveHermesConfig).toHaveBeenCalledWith({}, 'research', { unset: [['personalities', 'poet']] })
+    expect(saveAitherConfig).toHaveBeenCalledWith({}, 'research', { unset: [['personalities', 'poet']] })
     expect(pending.removals).toEqual([])
   })
 
@@ -44,7 +44,7 @@ describe('saveDraftSnapshot', () => {
     const recreated = { personalities: { poet: { description: 'Verse', system_prompt: 'new' } } }
     await saveDraftSnapshot(pending, 2, recreated, 'failed')
 
-    expect(saveHermesConfig).toHaveBeenCalledWith(recreated, 'research', { unset: [['personalities', 'poet']] })
+    expect(saveAitherConfig).toHaveBeenCalledWith(recreated, 'research', { unset: [['personalities', 'poet']] })
     expect(pending.removals).toEqual([{ path: ['personalities', 'poet'], version: 3 }])
   })
 })

@@ -17,10 +17,10 @@ import { playCompletionSound, previewCompletionSound } from './completion-sound'
 
 vi.mock('@/lib/audio-context', () => ({ getAudioContext: vi.fn(() => null) }))
 
-const original = window.hermesDesktop
+const original = window.aitherDesktop
 
 afterEach(() => {
-  window.hermesDesktop = original
+  window.aitherDesktop = original
   setHapticsMuted(false)
   $completionSoundVariantId.set(DEFAULT_COMPLETION_SOUND_VARIANT_ID)
   vi.clearAllMocks()
@@ -37,7 +37,7 @@ it('rechecks mute after ownership resolves, including a failed claim and a later
     })
 
     const claim = vi.fn(() => pending)
-    window.hermesDesktop = { ...original, claimAmbientCue: claim }
+    window.aitherDesktop = { ...original, claimAmbientCue: claim }
     setHapticsMuted(false)
     playCompletionSound('session')
     expect(claim).toHaveBeenCalledWith('sound:session')
@@ -58,7 +58,7 @@ it('rechecks mute after ownership resolves, including a failed claim and a later
   }
 
   setHapticsMuted(false)
-  window.hermesDesktop = { ...original, claimAmbientCue: vi.fn(async () => true) }
+  window.aitherDesktop = { ...original, claimAmbientCue: vi.fn(async () => true) }
   playCompletionSound('session')
   await Promise.resolve()
   await Promise.resolve()
@@ -68,7 +68,7 @@ it('rechecks mute after ownership resolves, including a failed claim and a later
 
 it('stays silent on None and never claims the cue from an audible peer', () => {
   const claim = vi.fn(async () => true)
-  window.hermesDesktop = { ...original, claimAmbientCue: claim }
+  window.aitherDesktop = { ...original, claimAmbientCue: claim }
   $completionSoundVariantId.set(NO_COMPLETION_SOUND_VARIANT_ID)
 
   playCompletionSound('session')
@@ -99,21 +99,21 @@ it('does not let a suspended browser-bridge tab steal the completion sound from 
       }
     })
 
-    Reflect.deleteProperty(window, 'hermesDesktop')
+    Reflect.deleteProperty(window, 'aitherDesktop')
     expect(installBrowserDesktopBridge()).toBe(true)
-    const suspendedBridge = window.hermesDesktop!
+    const suspendedBridge = window.aitherDesktop!
     const suspendedClaimSpy = vi.spyOn(suspendedBridge, 'claimAmbientCue')
 
-    Reflect.deleteProperty(window, 'hermesDesktop')
+    Reflect.deleteProperty(window, 'aitherDesktop')
     expect(installBrowserDesktopBridge()).toBe(true)
-    const playableBridge = window.hermesDesktop!
+    const playableBridge = window.aitherDesktop!
 
     // Case 1: userActivation.hasBeenActive === false with suspended AudioContext bails before claiming.
     Object.defineProperty(navigator, 'userActivation', {
       configurable: true,
       value: { hasBeenActive: false, isActive: false }
     })
-    window.hermesDesktop = suspendedBridge
+    window.aitherDesktop = suspendedBridge
     playCompletionSound('autoplay-session')
     await new Promise(resolve => setTimeout(resolve, 40))
     expect(suspendedClaimSpy).not.toHaveBeenCalled()
@@ -134,7 +134,7 @@ it('does not let a suspended browser-bridge tab steal the completion sound from 
       configurable: true,
       value: { hasBeenActive: true, isActive: false }
     })
-    window.hermesDesktop = playableBridge
+    window.aitherDesktop = playableBridge
     playCompletionSound('autoplay-session')
 
     await vi.waitFor(() => {
@@ -147,7 +147,7 @@ it('does not let a suspended browser-bridge tab steal the completion sound from 
       value: undefined
     })
     audioState = 'running'
-    window.hermesDesktop = suspendedBridge
+    window.aitherDesktop = suspendedBridge
     playCompletionSound('autoplay-running-session')
 
     await vi.waitFor(() => {
@@ -187,7 +187,7 @@ it('does not let a suspended browser-bridge tab steal the completion sound from 
     disposeActiveBrowserClientLogs()
     clearWebappSession()
     window.localStorage.clear()
-    document.documentElement.removeAttribute('data-hermes-desktop-host')
+    document.documentElement.removeAttribute('data-aither-desktop-host')
   }
 })
 
@@ -196,17 +196,17 @@ it('plays the turn-end sound once when two browser-bridge tabs observe the same 
   seedWebappSession('served-token')
 
   try {
-    Reflect.deleteProperty(window, 'hermesDesktop')
+    Reflect.deleteProperty(window, 'aitherDesktop')
     expect(installBrowserDesktopBridge()).toBe(true)
-    const firstBridge = window.hermesDesktop!
+    const firstBridge = window.aitherDesktop!
 
-    Reflect.deleteProperty(window, 'hermesDesktop')
+    Reflect.deleteProperty(window, 'aitherDesktop')
     expect(installBrowserDesktopBridge()).toBe(true)
-    const secondBridge = window.hermesDesktop!
+    const secondBridge = window.aitherDesktop!
 
-    window.hermesDesktop = firstBridge
+    window.aitherDesktop = firstBridge
     playCompletionSound('shared-session')
-    window.hermesDesktop = secondBridge
+    window.aitherDesktop = secondBridge
     playCompletionSound('shared-session')
 
     await vi.waitFor(() => {
@@ -219,6 +219,6 @@ it('plays the turn-end sound once when two browser-bridge tabs observe the same 
     disposeActiveBrowserClientLogs()
     clearWebappSession()
     window.localStorage.clear()
-    document.documentElement.removeAttribute('data-hermes-desktop-host')
+    document.documentElement.removeAttribute('data-aither-desktop-host')
   }
 })

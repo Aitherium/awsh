@@ -1,6 +1,6 @@
-# Hermes Agent — Web UI
+# Aither — Web UI
 
-Browser-based dashboard for managing Hermes Agent configuration, API keys, and monitoring active sessions.
+Browser-based dashboard for managing Aither configuration, API keys, and monitoring active sessions.
 
 ## Stack
 
@@ -12,21 +12,21 @@ Browser-based dashboard for managing Hermes Agent configuration, API keys, and m
 
 ```bash
 # Pick a session token both processes share (no page carries it)
-export HERMES_DASHBOARD_SESSION_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+export AITHER_DASHBOARD_SESSION_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
 
 # Start the backend API server
 cd ../
 python -m aither_cli.main web --no-open
 
-# In another terminal (with the same HERMES_DASHBOARD_SESSION_TOKEN), start the Vite dev server
+# In another terminal (with the same AITHER_DASHBOARD_SESSION_TOKEN), start the Vite dev server
 cd web/
 pnpm install
 pnpm run dev
 ```
 
-The Vite dev server prints a one-use sign-in link (`http://localhost:5173/__hermes/dev-launch#ticket=…`) to its terminal. Open it within 60 seconds: it signs that tab in (the token goes to the tab's sessionStorage, never into a page or URL) and opens the live-reload UI. Reloads keep the sign-in. The link works once; restart the dev server (`r` + Enter) for a new one. Run `pnpm run dev` in a terminal: with piped output it prints no link. Only a loopback connection can exchange the link, even when the dev server listens on every interface (`--host`): the exchange answers with the backend token over plain HTTP. The check applies to the dev server's immediate TCP peer, so do not expose the dev server through a local reverse proxy or tunnel: every request through one arrives from loopback. Give the dev server the plain token value: with a `file:<path>` value it refuses to start, because it serves files from disk and a token file under one of its directories would be readable without a ticket.
+The Vite dev server prints a one-use sign-in link (`http://localhost:5173/__aither/dev-launch#ticket=…`) to its terminal. Open it within 60 seconds: it signs that tab in (the token goes to the tab's sessionStorage, never into a page or URL) and opens the live-reload UI. Reloads keep the sign-in. The link works once; restart the dev server (`r` + Enter) for a new one. Run `pnpm run dev` in a terminal: with piped output it prints no link. Only a loopback connection can exchange the link, even when the dev server listens on every interface (`--host`): the exchange answers with the backend token over plain HTTP. The check applies to the dev server's immediate TCP peer, so do not expose the dev server through a local reverse proxy or tunnel: every request through one arrives from loopback. Give the dev server the plain token value: with a `file:<path>` value it refuses to start, because it serves files from disk and a token file under one of its directories would be readable without a ticket.
 
-`hermes dashboard` on port 9119 serves the **built** bundle from `aither_cli/web_dist/`, not the Vite dev server — changes in `web/src/` will not appear there until you run `pnpm run build` and restart the dashboard (or use `web --no-open` + Vite as above).
+`aither dashboard` on port 9119 serves the **built** bundle from `aither_cli/web_dist/`, not the Vite dev server — changes in `web/src/` will not appear there until you run `pnpm run build` and restart the dashboard (or use `web --no-open` + Vite as above).
 
 The Vite dev server proxies `/api` and `/dashboard-plugins` to `http://127.0.0.1:9119` (the FastAPI backend).
 
@@ -79,7 +79,7 @@ Read before adding or editing UI styles. These rules keep the dashboard legible 
 
 - The dashboard preserves the Nous brand uppercase aesthetic, but it is **opt-in per element, not global**.
 - Apply uppercase via the DS utility `text-display` on **brand chrome only** — page titles, nav section headings, badges, brand wordmark. DS components (`Button`, `Badge`, `Tabs`, `Segmented`, etc.) already self-apply `text-display`.
-- **Do not introduce new `uppercase`** (the literal Tailwind class) in `hermes-agent/web/src`. Prefer `text-display` for new brand chrome. Legacy `uppercase` call sites (e.g. `components/ui/label.tsx`, `card.tsx`) remain until migrated.
+- **Do not introduce new `uppercase`** (the literal Tailwind class) in `aither-agent/web/src`. Prefer `text-display` for new brand chrome. Legacy `uppercase` call sites (e.g. `components/ui/label.tsx`, `card.tsx`) remain until migrated.
 - The app shell no longer forces uppercase globally, so blanket `normal-case` opt-outs are unnecessary. Use `normal-case` only where a DS component applies `text-display` but the label should stay sentence case — e.g. dynamic user content (model slugs, theme names) **or** fixed UI copy that is not brand chrome (EnvPage “not configured” toggle, sidebar “New chat”).
 
 ### Fonts
@@ -91,7 +91,7 @@ Typography is **opt-in per surface**, not global on layout shells — the app sh
 | Brand chrome | `font-mondwest text-display` (or `themedChrome`) | Sidebar nav, card section headers (`CardTitle`), Segmented filter buttons, filter panel headings |
 | Themed body | `font-mondwest normal-case` (or `themedBody`) | Card content (`Card`, `CardDescription`), session/platform rows, analytics tables — **scoped to the component** |
 | Page chrome | `font-expanded` | Page header h1 (`PageHeaderProvider`) — sentence case, not `text-display` |
-| Wordmark | `Typography` + size/tracking only | Sidebar/mobile “Hermes Agent” — mixed case, no `font-mondwest`, no `text-display` |
+| Wordmark | `Typography` + size/tracking only | Sidebar/mobile “Aither” — mixed case, no `font-mondwest`, no `text-display` |
 | Technical | `font-mono-ui` / `font-mono` / `font-courier` | Model slugs, env keys, schedules, YAML, repo URLs |
 
 - Do **not** put `themedBody` or `themedFont` on `<main>`, `App`, or other layout wrappers — it overrides component-scoped styles.

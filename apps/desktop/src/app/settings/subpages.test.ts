@@ -50,14 +50,14 @@ describe('settings subpage routing', () => {
   // child page to land on and no search hit that would scroll to nothing.
   it('gives the Webapp Gateways page no native-only children or search rows', () => {
     const nativeChildren = settingsSubpages('gateway').length
-    window.document.documentElement.dataset.hermesDesktopHost = 'browser'
+    window.document.documentElement.dataset.aitherDesktopHost = 'browser'
 
     try {
       expect(settingsSubpages('gateway')).toEqual([])
       expect(resolveSettingsSubpage('gateway', new URLSearchParams({ page: 'devices' }))).toBeUndefined()
       expect(settingSearchTargets(TRANSLATIONS.en).filter(target => target.view === 'gateway')).toEqual([])
     } finally {
-      window.document.documentElement.removeAttribute('data-hermes-desktop-host')
+      window.document.documentElement.removeAttribute('data-aither-desktop-host')
     }
 
     expect(settingsSubpages('gateway')).toHaveLength(nativeChildren)
@@ -176,15 +176,15 @@ describe('settings subpage routing', () => {
   describe('the native-only controls in search', () => {
     const NATIVE_ONLY = ['Keep computer awake', 'Disable F12 DevTools']
     const labels = () => settingSearchTargets(TRANSLATIONS.en).map(target => target.label)
-    const bridge = window.hermesDesktop
+    const bridge = window.aitherDesktop
 
     afterEach(() => {
-      window.hermesDesktop = bridge
+      window.aitherDesktop = bridge
       $shellChoice.set(null)
     })
 
     it('are offered where the app can act on them', () => {
-      window.hermesDesktop = { ...bridge, setDisableF12: () => undefined, setKeepAwake: () => undefined } as never
+      window.aitherDesktop = { ...bridge, setDisableF12: () => undefined, setKeepAwake: () => undefined } as never
       $shellChoice.set(true)
 
       expect(labels()).toEqual(expect.arrayContaining(NATIVE_ONLY))

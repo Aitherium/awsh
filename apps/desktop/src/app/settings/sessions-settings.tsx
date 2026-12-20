@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tip } from '@/components/ui/tooltip'
-import { deleteSession, setSessionArchived } from '@/hermes'
+import { deleteSession, setSessionArchived } from '@/aither'
 import { useI18n } from '@/i18n'
 import { sessionTitle } from '@/lib/chat-runtime'
 import { selectDesktopPaths } from '@/lib/desktop-fs'
@@ -25,7 +25,7 @@ import { sessionOwnerRouteFromRow } from '@/store/session-request-router'
 import { forgetSessionUnread } from '@/store/session-unread'
 import { usePortalShell } from '@/store/shell-variant'
 import { listEveryArchivedSession } from '@/store/sidebar-archive'
-import type { SessionInfo } from '@/types/hermes'
+import type { SessionInfo } from '@/types/aither'
 
 import { AUTO_ARCHIVE_PERIODS, useAutoArchiveConfig } from './auto-archive'
 import { EmptyState, ListRow, SectionHeading, SettingsContent, SettingsSkeleton, ToggleRow } from './primitives'
@@ -381,7 +381,7 @@ function AutoArchivePeriodRow() {
 
 // Lets the user pin the default cwd for new sessions. Without this, packaged
 // builds on Windows used to spawn sessions in the install dir (`win-unpacked`
-// / Program Files), which buried any files Hermes wrote there.
+// / Program Files), which buried any files Aither wrote there.
 function DefaultProjectDirSetting({ compact = false }: { compact?: boolean } = {}) {
   const { t } = useI18n()
   const s = t.settings.sessions
@@ -392,11 +392,11 @@ function DefaultProjectDirSetting({ compact = false }: { compact?: boolean } = {
 
   useEffect(() => {
     // The bridge is only present when running inside Electron. In a Vitest
-    // / Storybook / non-Electron context `window.hermesDesktop` is
+    // / Storybook / non-Electron context `window.aitherDesktop` is
     // undefined, so guard the WHOLE call chain rather than chaining
     // `?.settings.getDefaultProjectDir().then(...)` (the latter would
     // short-circuit to `undefined.then(...)` and throw at runtime).
-    const settings = window.hermesDesktop?.settings
+    const settings = window.aitherDesktop?.settings
 
     if (!settings) {
       return
@@ -427,7 +427,7 @@ function DefaultProjectDirSetting({ compact = false }: { compact?: boolean } = {
   }, [profile])
 
   const choose = useCallback(async () => {
-    const settings = window.hermesDesktop?.settings
+    const settings = window.aitherDesktop?.settings
 
     if (!settings) {
       return
@@ -458,7 +458,7 @@ function DefaultProjectDirSetting({ compact = false }: { compact?: boolean } = {
   }, [dir, s])
 
   const clear = useCallback(async () => {
-    const settings = window.hermesDesktop?.settings
+    const settings = window.aitherDesktop?.settings
 
     if (!settings) {
       return

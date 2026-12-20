@@ -78,11 +78,11 @@ function installRaf() {
   }
 }
 
-/** Fake `hermesDesktop.zoom`; `fire()` delivers one zoom change to the tracker. */
+/** Fake `aitherDesktop.zoom`; `fire()` delivers one zoom change to the tracker. */
 function installZoomBridge() {
   let zoomListener: (() => void) | null = null
-  ;(window as unknown as { hermesDesktop?: Record<string, unknown> }).hermesDesktop = {
-    ...((window as unknown as { hermesDesktop?: Record<string, unknown> }).hermesDesktop ?? {}),
+  ;(window as unknown as { aitherDesktop?: Record<string, unknown> }).aitherDesktop = {
+    ...((window as unknown as { aitherDesktop?: Record<string, unknown> }).aitherDesktop ?? {}),
     zoom: {
       onChanged: vi.fn((callback: () => void) => {
         zoomListener = callback
@@ -160,7 +160,7 @@ describe('PersistentTerminal rect tracking', () => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
     setDocumentHidden(false)
-    delete (window as unknown as { hermesDesktop?: unknown }).hermesDesktop
+    delete (window as unknown as { aitherDesktop?: unknown }).aitherDesktop
   })
 
   it('hides immediately on close even before the slot geometry catches up, keeping the shell mounted', () => {

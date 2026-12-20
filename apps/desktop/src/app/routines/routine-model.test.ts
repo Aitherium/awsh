@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import type { CronJob, SessionInfo } from '@/hermes'
+import type { CronJob, SessionInfo } from '@/aither'
 
 import {
   deliveryTargets,

@@ -34,7 +34,7 @@ import {
   type PollView,
   type Refusal,
 } from "@/lib/backend-migration";
-import { HERMES_BASE_PATH, getManagementProfile } from "@/lib/api";
+import { AITHER_BASE_PATH, getManagementProfile } from "@/lib/api";
 
 const POLL_MS = 1500;
 
@@ -47,8 +47,8 @@ function initialView(r: BackendMigrationPlanResponse | null | undefined): PollVi
 }
 
 /**
- * System page card for `hermes gateway migrate --backends`: shown only when an older Hermes server
- * (hermes dashboard / serve) serves the managed profile's home, or the last move needs reporting.
+ * System page card for `aither gateway migrate --backends`: shown only when an older Aither server
+ * (aither dashboard / serve) serves the managed profile's home, or the last move needs reporting.
  * Hidden otherwise. One plan read per page load (the server answers repeated loads from one scan).
  */
 export function BackendMigrationCard({ initial }: { initial?: BackendMigrationPlanResponse | null }) {
@@ -193,7 +193,7 @@ export function BackendMigrationCard({ initial }: { initial?: BackendMigrationPl
         <div className="flex items-start gap-2">
           <ArrowRightLeft className="mt-0.5 h-4 w-4 shrink-0" />
           <div className="flex flex-col gap-1">
-            <span className="font-medium">Move to a single Hermes</span>
+            <span className="font-medium">Move to a single Aither</span>
             {p && foundBackend(p) && <span>{findingSentence(p)}</span>}
           </div>
         </div>
@@ -213,7 +213,7 @@ export function BackendMigrationCard({ initial }: { initial?: BackendMigrationPl
         open={confirm !== null}
         onCancel={() => setConfirm(null)}
         onConfirm={() => void move(confirm?.force ?? false)}
-        title="Move to a single Hermes?"
+        title="Move to a single Aither?"
         description={confirmText(p, confirm?.force ?? false, profile, commands)}
         confirmLabel="Move now"
       />
@@ -249,9 +249,9 @@ function confirmText(
     ? p.old_address && p.old_address === p.new_address
       ? `Afterwards the web app stays on ${address} and this dashboard's pages are not served there.`
       : "Afterwards this address stops answering and the web app stays where it is; this dashboard's pages are not part of the web app."
-    : `Afterwards ${address} serves the Hermes web app instead of this dashboard, and this dashboard's pages are not part of it.`;
+    : `Afterwards ${address} serves the Aither web app instead of this dashboard, and this dashboard's pages are not part of it.`;
   return (
-    `This page stops working while Hermes takes over ${address}. ${after} ` +
+    `This page stops working while Aither takes over ${address}. ${after} ` +
     wayIn(p, webappCommand(profile, commands)) + forced + stops +
     " If anything goes wrong during the move, everything is put back." +
     ` To undo a finished move, run ${migrateCommand(profile, "--restore", commands)} on this computer.`
@@ -366,7 +366,7 @@ function Progress({ view, plan, profile, commands, onCheckAgain, onTryAgain }: {
     case "switching":
       return (
         <div className="flex flex-col gap-2">
-          <Line spin>Switching over: this address is unavailable until Hermes answers on it again…</Line>
+          <Line spin>Switching over: this address is unavailable until Aither answers on it again…</Line>
           <span className="text-muted-foreground">
             A move that waits for running work, or puts everything back, can take several minutes. On this computer,
             see where it stands with <Cmd>{status}</Cmd>
@@ -401,7 +401,7 @@ function Progress({ view, plan, profile, commands, onCheckAgain, onTryAgain }: {
     case "done":
       return (
         <div className="text-success" data-slot="backend-migration-done">
-          Done. Hermes now answers {view.address ? `at ${view.address}` : "at the same address"} with the Hermes web
+          Done. Aither now answers {view.address ? `at ${view.address}` : "at the same address"} with the Aither web
           app, not this dashboard. {wayIn(plan, webapp)} To undo it, run{" "}
           <Cmd>{migrateCommand(profile, "--restore", commands)}</Cmd> on this computer.
         </div>
@@ -440,7 +440,7 @@ function Progress({ view, plan, profile, commands, onCheckAgain, onTryAgain }: {
 }
 
 /** The address restarted and refused this page: how to get back in, which on a loopback address with no
- *  sign-in is `hermes webapp`, never a sign-in that does not exist there. */
+ *  sign-in is `aither webapp`, never a sign-in that does not exist there. */
 function SignInAgain({ plan, webapp }: { plan: BackendMigrationPlan | null | undefined; webapp: string }) {
   const access = accessAfterMove(plan);
   const launch = access === "launch";
@@ -449,26 +449,26 @@ function SignInAgain({ plan, webapp }: { plan: BackendMigrationPlan | null | und
       {launch ? (
         <span>
           This address restarted, so this page's access ended. No sign-in is set up on this loopback address: if
-          the move worked, the address serves the Hermes web app instead of this dashboard, and you open it by
+          the move worked, the address serves the Aither web app instead of this dashboard, and you open it by
           running <Cmd>{webapp}</Cmd> on this computer. If the move was put back, reloading opens this dashboard
           again.
         </span>
       ) : access === "stays" ? (
         <span>
-          This address restarted, so this page's access ended. If the move worked, the Hermes web app opens at its
+          This address restarted, so this page's access ended. If the move worked, the Aither web app opens at its
           address the way it does today. Reload to see how the move ended.
         </span>
       ) : (
         <span>
           This address restarted, so your sign-in ended. Sign in again at this same address to see how the move
-          ended: if it worked, you will see the Hermes web app instead of this dashboard.
+          ended: if it worked, you will see the Aither web app instead of this dashboard.
           {access === "unknown" && (
             <> On a loopback address with no sign-in, run <Cmd>{webapp}</Cmd> on this computer instead.</>
           )}
         </span>
       )}
       <div>
-        <Button size="sm" className="uppercase" onClick={() => window.location.assign(`${HERMES_BASE_PATH}/`)}>
+        <Button size="sm" className="uppercase" onClick={() => window.location.assign(`${AITHER_BASE_PATH}/`)}>
           {launch || access === "stays" ? "Reload" : "Sign in again"}
         </Button>
       </div>
@@ -478,7 +478,7 @@ function SignInAgain({ plan, webapp }: { plan: BackendMigrationPlan | null | und
 
 /** Engine steps to follow by hand: the save-both-files warning first when a step replaces or removes
  *  config.yaml or .env, then the steps in order (prose as words, commands as code). *profile*: qualify the
- *  `hermes` commands (null: shown as the server gave them). */
+ *  `aither` commands (null: shown as the server gave them). */
 function EngineSteps({ steps, profile }: { steps: string[]; profile: string | null }) {
   if (steps.length === 0) return null;
   return (

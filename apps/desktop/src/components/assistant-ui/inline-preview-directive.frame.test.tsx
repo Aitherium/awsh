@@ -13,12 +13,12 @@ vi.mock('@/app/chat/composer/focus', async importOriginal => ({
   requestComposerSubmit: submit
 }))
 
-const original = window.hermesDesktop
+const original = window.aitherDesktop
 
 // The frame reads its file through the desktop bridge, as it does in the app.
 beforeEach(() => {
   submit.mockClear()
-  window.hermesDesktop = {
+  window.aitherDesktop = {
     ...original,
     readFileText: async (path: string) => ({
       path,
@@ -29,7 +29,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
-  window.hermesDesktop = original
+  window.aitherDesktop = original
 })
 
 async function mountFrame(target?: string) {
@@ -57,7 +57,7 @@ async function mountFrame(target?: string) {
 
   const report = (size: { height: number; width?: number }) =>
     act(() => {
-      window.dispatchEvent(new MessageEvent('message', { data: { type: 'hermes-inline-preview-size', token, ...size } }))
+      window.dispatchEvent(new MessageEvent('message', { data: { type: 'aither-inline-preview-size', token, ...size } }))
     })
 
   return { box: iframe.parentElement, report }
@@ -83,7 +83,7 @@ describe('inline preview widget intents', () => {
     await act(async () => {
       window.dispatchEvent(
         new MessageEvent('message', {
-          data: { id: 1, prompt: 'refresh the chart', token, type: 'hermes-inline-preview-intent' }
+          data: { id: 1, prompt: 'refresh the chart', token, type: 'aither-inline-preview-intent' }
         })
       )
     })

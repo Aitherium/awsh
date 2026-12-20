@@ -90,7 +90,7 @@ function restoreGlobals() {
   vi.unstubAllGlobals()
   window.sessionStorage.clear()
   Reflect.deleteProperty(window.navigator, 'serviceWorker')
-  Reflect.deleteProperty(window, '__HERMES_DASHBOARD_PROFILE__')
+  Reflect.deleteProperty(window, '__AITHER_DASHBOARD_PROFILE__')
 }
 
 describe('showBrowserNotification', () => {
@@ -130,7 +130,7 @@ describe('showBrowserNotification', () => {
         options: {
           body: 'rm -rf build',
           data: { focusSessionId: 'stored-1', profile: 'default', tab: expect.any(String) },
-          tag: 'hermes:approval:["local","default","stored-1"]'
+          tag: 'aither:approval:["local","default","stored-1"]'
         },
         title: 'Approval needed'
       }
@@ -141,7 +141,7 @@ describe('showBrowserNotification', () => {
     FakeNotification.permission = 'granted'
     const registration = new FakeRegistration()
     stubServiceWorker(registration)
-    Reflect.set(window, '__HERMES_DASHBOARD_PROFILE__', 'work')
+    Reflect.set(window, '__AITHER_DASHBOARD_PROFILE__', 'work')
     let profile: null | string = null
     notifications.installBrowserNotifications('', () => profile)
 
@@ -178,7 +178,7 @@ describe('showBrowserNotification', () => {
     installing.moveTo('activated')
 
     expect(await shown).toBe(true)
-    expect(registration.shown.map(entry => entry.options?.tag)).toEqual(['hermes:turnDone:["local","default","s1"]'])
+    expect(registration.shown.map(entry => entry.options?.tag)).toEqual(['aither:turnDone:["local","default","s1"]'])
   })
 
   it('registers the worker again on the next event after a failed registration', async () => {
@@ -208,7 +208,7 @@ describe('showBrowserNotification', () => {
         title: 'Approval needed'
       })
     ).toBe(true)
-    expect(created[0].options?.tag).toBe('hermes:approval:["local","default","stored-1"]')
+    expect(created[0].options?.tag).toBe('aither:approval:["local","default","stored-1"]')
     created[0].onclick?.()
 
     expect(focus).toHaveBeenCalled()
@@ -294,12 +294,12 @@ describe('installBrowserNotifications', () => {
   it('registers the worker at the Webapp base path once notifications are allowed, not before', async () => {
     const container = stubServiceWorker(new FakeRegistration())
 
-    notifications.installBrowserNotifications('/hermes')
+    notifications.installBrowserNotifications('/aither')
     expect(container.register).not.toHaveBeenCalled()
 
     FakeNotification.permission = 'granted'
     expect(await notifications.requestBrowserNotificationPermission()).toBe('granted')
-    expect(container.register).toHaveBeenCalledWith('/hermes/notification-worker.js', { scope: '/hermes/' })
+    expect(container.register).toHaveBeenCalledWith('/aither/notification-worker.js', { scope: '/aither/' })
   })
 
   it('registers the worker at boot when the user allowed notifications earlier', () => {
@@ -322,7 +322,7 @@ describe('installBrowserNotifications', () => {
     await notifications.showBrowserNotification({ focusSessionId: 'stored-1', kind: 'approval', title: 'A' })
 
     const event = new Event('message')
-    Object.defineProperties(event, { data: { value: { type: 'hermes:tab-query' } }, ports: { value: [port] } })
+    Object.defineProperties(event, { data: { value: { type: 'aither:tab-query' } }, ports: { value: [port] } })
     container.dispatchEvent(event)
 
     const shownData = registration.shown[0].options?.data as { tab: string } | undefined
@@ -338,19 +338,19 @@ describe('installBrowserNotifications', () => {
 
     notifications.installBrowserNotifications('')
     container.dispatchEvent(
-      new MessageEvent('message', { data: { sessionId: 'stored-1', type: 'hermes:focus-session' } })
+      new MessageEvent('message', { data: { sessionId: 'stored-1', type: 'aither:focus-session' } })
     )
     container.dispatchEvent(
       new MessageEvent('message', {
         data: {
           owner: { connectionId: 'mini', profile: 'research' },
           sessionId: 'stored-relayed',
-          type: 'hermes:focus-session'
+          type: 'aither:focus-session'
         }
       })
     )
     container.dispatchEvent(new MessageEvent('message', { data: { sessionId: 'stored-2', type: 'other' } }))
-    container.dispatchEvent(new MessageEvent('message', { data: { type: 'hermes:focus-session' } }))
+    container.dispatchEvent(new MessageEvent('message', { data: { type: 'aither:focus-session' } }))
 
     expect(opened).toEqual([
       { id: 'stored-1', owner: undefined },
@@ -365,7 +365,7 @@ describe('installBrowserNotifications', () => {
 
     container.dispatchEvent(
       new MessageEvent('message', {
-        data: { sessionId: 'earlier-click', type: 'hermes:focus-session' }
+        data: { sessionId: 'earlier-click', type: 'aither:focus-session' }
       })
     )
     container.dispatchEvent(
@@ -373,7 +373,7 @@ describe('installBrowserNotifications', () => {
         data: {
           owner: { connectionId: 'mini', profile: 'research' },
           sessionId: 'startup-click',
-          type: 'hermes:focus-session'
+          type: 'aither:focus-session'
         }
       })
     )
@@ -423,7 +423,7 @@ describe('installBrowserNotifications', () => {
   })
 
   it('announces its sessionStorage notifier id to the active worker on boot when notifications are already granted', async () => {
-    window.sessionStorage.setItem('hermes.webapp.notification-tab.v1', 'tab-reloaded-1')
+    window.sessionStorage.setItem('aither.webapp.notification-tab.v1', 'tab-reloaded-1')
     FakeNotification.permission = 'granted'
     const registration = new FakeRegistration()
     const posted: unknown[] = []
@@ -439,11 +439,11 @@ describe('installBrowserNotifications', () => {
     notifications.installBrowserNotifications('')
     await new Promise(resolve => setTimeout(resolve, 0))
 
-    expect(posted).toEqual([{ tab: 'tab-reloaded-1', type: 'hermes:client-id' }])
+    expect(posted).toEqual([{ tab: 'tab-reloaded-1', type: 'aither:client-id' }])
   })
 
   it('re-announces its sessionStorage notifier id when a newer worker activates after cachedClientId was set', async () => {
-    window.sessionStorage.setItem('hermes.webapp.notification-tab.v1', 'tab-upgrade-1')
+    window.sessionStorage.setItem('aither.webapp.notification-tab.v1', 'tab-upgrade-1')
     FakeNotification.permission = 'granted'
     const registration = new FakeRegistration()
     const oldPosted: unknown[] = []
@@ -459,7 +459,7 @@ describe('installBrowserNotifications', () => {
     const container = stubServiceWorker(registration)
     notifications.installBrowserNotifications('')
     await new Promise(resolve => setTimeout(resolve, 0))
-    expect(oldPosted).toEqual([{ tab: 'tab-upgrade-1', type: 'hermes:client-id' }])
+    expect(oldPosted).toEqual([{ tab: 'tab-upgrade-1', type: 'aither:client-id' }])
 
     // Simulate a Service Worker update activating a replacement worker while the tab stays open.
     const replacement = new FakeWorker('installing')
@@ -477,7 +477,7 @@ describe('installBrowserNotifications', () => {
     container.dispatchEvent(new Event('controllerchange'))
     await new Promise(resolve => setTimeout(resolve, 0))
 
-    expect(newPosted).toEqual([{ tab: 'tab-upgrade-1', type: 'hermes:client-id' }])
+    expect(newPosted).toEqual([{ tab: 'tab-upgrade-1', type: 'aither:client-id' }])
   })
 
   it('waits for an activating worker to reach activated before showing a notification', async () => {
@@ -487,7 +487,7 @@ describe('installBrowserNotifications', () => {
     registration.active = activating
     stubServiceWorker(registration)
 
-    const shown = notifications.showBrowserNotification({ body: 'hi', kind: 'test', title: 'Hermes' })
+    const shown = notifications.showBrowserNotification({ body: 'hi', kind: 'test', title: 'Aither' })
     await new Promise(resolve => setTimeout(resolve, 0))
     expect(registration.shown).toEqual([])
 
@@ -513,7 +513,7 @@ describe('installBrowserNotifications', () => {
     reloaded.installBrowserNotifications('')
 
     const event = new Event('message')
-    Object.defineProperties(event, { data: { value: { type: 'hermes:tab-query' } }, ports: { value: [port] } })
+    Object.defineProperties(event, { data: { value: { type: 'aither:tab-query' } }, ports: { value: [port] } })
     container.dispatchEvent(event)
 
     expect(port.postMessage).toHaveBeenCalledWith(beforeTab)

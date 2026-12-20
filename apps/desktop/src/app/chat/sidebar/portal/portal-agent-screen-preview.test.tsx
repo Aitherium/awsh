@@ -1,9 +1,9 @@
-import { host } from '@hermes/plugin-sdk'
+import { host } from '@aither/plugin-sdk'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-import { botsText } from '@/plugins/hermes-bots/i18n'
-import type * as ScreenConnection from '@/plugins/hermes-bots/screen-connection'
+import { botsText } from '@/plugins/aither-bots/i18n'
+import type * as ScreenConnection from '@/plugins/aither-bots/screen-connection'
 import { stubMenuDomApis } from '@/test/jsdom'
 
 import type { SimplifiedAgent } from '../use-simplified-agents'
@@ -16,12 +16,12 @@ const plugin = vi.hoisted(() => ({
   tone: 'live'
 }))
 
-vi.mock('@/plugins/hermes-bots/i18n', async original => (await import('@/test/bots-screen-mocks')).botsI18nMock(original))
-vi.mock('@/plugins/hermes-bots/screen-portal', async original =>
+vi.mock('@/plugins/aither-bots/i18n', async original => (await import('@/test/bots-screen-mocks')).botsI18nMock(original))
+vi.mock('@/plugins/aither-bots/screen-portal', async original =>
   (await import('@/test/bots-screen-mocks')).screenPortalMock(original, plugin)
 )
-vi.mock('@/plugins/hermes-bots/screen-open', () => ({ openBotScreen: plugin.open }))
-vi.mock('@/plugins/hermes-bots/screen-connection', async original => ({
+vi.mock('@/plugins/aither-bots/screen-open', () => ({ openBotScreen: plugin.open }))
+vi.mock('@/plugins/aither-bots/screen-connection', async original => ({
   ...(await original<typeof ScreenConnection>()),
   displayRequest: plugin.frames
 }))

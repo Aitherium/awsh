@@ -47,7 +47,7 @@ export interface CheckoutStrategyDeps {
     root: string,
     opts: { force?: boolean; setChannel?: SourceChannelName }
   ) => Promise<SourceUpdate | null>
-  hermesHome: string
+  aitherHome: string
   isWindows: boolean
   isMac: boolean
   defaultUpdateBranch: string
@@ -57,7 +57,7 @@ export interface CheckoutStrategyDeps {
   resolveUpdaterBinary: () => string | null
   /**
    * True when one remote gateway serves this Desktop (app-global remote /
-   * cloud / SSH). The hand-off then tells `hermes update` not to (re)start a
+   * cloud / SSH). The hand-off then tells `aither update` not to (re)start a
    * local messaging gateway: with the same channel credentials as the remote
    * host it would become a competing long-poll consumer (#117529).
    */
@@ -65,10 +65,10 @@ export interface CheckoutStrategyDeps {
 
   emitUpdateProgress: (payload: { stage: string; message: string; percent: number | null }) => void
   rememberLog: (chunk: unknown) => void
-  startHermes: () => Promise<unknown>
+  startAither: () => Promise<unknown>
   stopBackendsForUpdate: () => Promise<void>
   repairMacUpdaterHelper: (updater: string | null) => void
-  preflightStateDb: (hermesHome: string, rememberLog: (chunk: string) => void) => void | Promise<void>
+  preflightStateDb: (aitherHome: string, rememberLog: (chunk: string) => void) => void | Promise<void>
   runningAppBundle: () => string | null
   markQuittingForHandoff: () => void
   quit: () => void
@@ -107,14 +107,14 @@ const WITHDRAW_RETRY_MS = 250
 
 /**
  * The manual command card for a checkout with no staged updater: the exact
- * `hermes update` line to run, branch-pinned to the checkout's current branch
- * for non-main (bare `hermes update` would silently switch the install
+ * `aither update` line to run, branch-pinned to the checkout's current branch
+ * for non-main (bare `aither update` would silently switch the install
  * off-branch).
  */
 export function buildManualUpdateCommand(currentBranch: string | null | undefined): string {
   return currentBranch && currentBranch !== 'HEAD' && currentBranch !== 'main'
-    ? `hermes update --branch ${currentBranch}`
-    : 'hermes update'
+    ? `aither update --branch ${currentBranch}`
+    : 'aither update'
 }
 
 /**
@@ -143,7 +143,7 @@ export interface CheckoutStrategy extends UpdaterStrategy {
 }
 
 /**
- * The Windows script hand-off's environment. Its `hermes update` runs under the run the
+ * The Windows script hand-off's environment. Its `aither update` runs under the run the
  * close-holder consent is bound to: an id this Desktop inherited from the hand-off that
  * relaunched it names the previous run, under which that consent never matches (#101789).
  * Async and awaiting the shared env builder, which becomes async when it resolves the system
@@ -151,19 +151,19 @@ export interface CheckoutStrategy extends UpdaterStrategy {
  */
 async function windowsHandoffEnvironment(
   updateRoot: string,
-  hermesHome: string,
+  aitherHome: string,
   updateStartedAt: number,
   runId: string | null
 ): Promise<NodeJS.ProcessEnv> {
   const env: NodeJS.ProcessEnv = {
-    ...(await sourceUpdateEnvironment(updateRoot, hermesHome)),
-    HERMES_UPDATE_STARTED_AT: String(updateStartedAt)
+    ...(await sourceUpdateEnvironment(updateRoot, aitherHome)),
+    AITHER_UPDATE_STARTED_AT: String(updateStartedAt)
   }
 
-  delete env.HERMES_UPDATE_CORRELATION_ID
+  delete env.AITHER_UPDATE_CORRELATION_ID
 
   if (runId) {
-    env.HERMES_UPDATE_CORRELATION_ID = runId
+    env.AITHER_UPDATE_CORRELATION_ID = runId
   }
 
   return env
@@ -173,7 +173,7 @@ export function createCheckoutStrategy(deps: CheckoutStrategyDeps): CheckoutStra
   function markerHelper(op: MarkerHelperOp, runId: string | null): Promise<MarkerHelperVerdict> {
     return (deps.markerHelper ?? runMarkerHelper)(op, {
       updateRoot: deps.resolveUpdateRoot(),
-      hermesHome: deps.hermesHome,
+      aitherHome: deps.aitherHome,
       desktopPid: process.pid,
       runId,
       isWindows: deps.isWindows
@@ -229,7 +229,7 @@ export function createCheckoutStrategy(deps: CheckoutStrategyDeps): CheckoutStra
     const runId = makeHandoffRunId()
 
     for (let attempt = 0; attempt < 2; attempt++) {
-      const bridge = await claimBridgeMarker(deps.hermesHome, { startedAt: updateStartedAt, runId })
+      const bridge = await claimBridgeMarker(deps.aitherHome, { startedAt: updateStartedAt, runId })
 
       if (bridge.ok) {
         return { plan: { protocol, runId, startedAt: updateStartedAt } }
@@ -260,7 +260,7 @@ export function createCheckoutStrategy(deps: CheckoutStrategyDeps): CheckoutStra
     }
 
     return refuse(
-      'The updater could not take the update lock, so nothing was changed. Hermes keeps running on the previous version — try the update again.',
+      'The updater could not take the update lock, so nothing was changed. Aither keeps running on the previous version — try the update again.',
       'updater-spawn-failed'
     )
   }
@@ -276,7 +276,7 @@ export function createCheckoutStrategy(deps: CheckoutStrategyDeps): CheckoutStra
     let failure: string | null = outcome.ok ? null : describeUpdaterHandoffFailure(outcome)
 
     if (!failure) {
-      const claim = await waitForHandoffClaim(deps.hermesHome, process.pid, {
+      const claim = await waitForHandoffClaim(deps.aitherHome, process.pid, {
         timeoutMs: Math.max(0, (deps.handoffClaimTimeoutMs ?? HANDOFF_CLAIM_TIMEOUT_MS) - (Date.now() - startedAtMs)),
         ...(plan.runId ? { runId: plan.runId } : { startedAt: plan.startedAt })
       })
@@ -288,7 +288,7 @@ export function createCheckoutStrategy(deps: CheckoutStrategyDeps): CheckoutStra
       }
 
       failure =
-        'The updater did not start, so nothing was changed. Hermes keeps running on the previous version — try the update again.\n\n' +
+        'The updater did not start, so nothing was changed. Aither keeps running on the previous version — try the update again.\n\n' +
         `Details: the hand-off script never took the update lock within ${Math.round((deps.handoffClaimTimeoutMs ?? HANDOFF_CLAIM_TIMEOUT_MS) / 1000)} s.`
     }
 
@@ -310,7 +310,7 @@ export function createCheckoutStrategy(deps: CheckoutStrategyDeps): CheckoutStra
       // Not withdrawn means the bridge may still be there, and the daemon
       // (setsid, out of killHandoffTree's reach) adopts it whenever it starts.
       // Reporting "did not start" and restarting the backend would then run
-      // `hermes update` beside it. Quit instead: the next boot's update gate
+      // `aither update` beside it. Quit instead: the next boot's update gate
       // judges the bridge or the script's claim under the script's lock.
       if (!WITHDRAW_SETTLED_VERDICTS.has(verdict.kind)) {
         deps.rememberLog(
@@ -343,7 +343,7 @@ export function createCheckoutStrategy(deps: CheckoutStrategyDeps): CheckoutStra
       updateAvailable: true,
       behind: null,
       branch: deps.defaultUpdateBranch,
-      hermesRoot: root
+      aitherRoot: root
     }
 
     status.mechanism = mechanism
@@ -369,9 +369,9 @@ export function createCheckoutStrategy(deps: CheckoutStrategyDeps): CheckoutStra
    */
   async function spawnStagedUpdater(updater, updaterArgs: string[], updateRoot: string) {
     const child = spawnUpdaterProcess(updater, updaterArgs, {
-      cwd: deps.hermesHome,
+      cwd: deps.aitherHome,
       env: {
-        ...(await sourceUpdateEnvironment(updateRoot, deps.hermesHome, deps.rememberLog))
+        ...(await sourceUpdateEnvironment(updateRoot, deps.aitherHome, deps.rememberLog))
       },
       detached: true,
       stdio: 'ignore'
@@ -385,11 +385,11 @@ export function createCheckoutStrategy(deps: CheckoutStrategyDeps): CheckoutStra
     // waitForUpdateToFinish() gate sees a live update and parks instead.
     // The marker names the updater's pid AND creation time (v2): the updater
     // adopts it as its own claim, so no age ceiling applies to a slow update
-    // and the `hermes update` it runs can add its delegate line.
+    // and the `aither update` it runs can add its delegate line.
     //
     // SKIPPED for pre-#74782 staged updaters: those have no self-PID
     // exclusion, so they read this very marker as a foreign live owner and
-    // abort with "Another Hermes update is already running (PID <itself>)" —
+    // abort with "Another Aither update is already running (PID <itself>)" —
     // an unbreakable loop, because the update that would replace the stale
     // binary is the one being refused. Losing the anti-respawn hardening is
     // strictly better than never updating again, and the updater still writes
@@ -397,7 +397,7 @@ export function createCheckoutStrategy(deps: CheckoutStrategyDeps): CheckoutStra
     // Exclusive create only (A7 rule 3): over any existing marker the
     // pre-write is skipped and the staged updater claims for itself.
     if (isValidPid(child.pid) && stagedUpdaterSupportsPrewrittenMarker(updater)) {
-      const prewrite = await writeUpdateMarker(deps.hermesHome, child.pid)
+      const prewrite = await writeUpdateMarker(deps.aitherHome, child.pid)
 
       if (!prewrite.ok) {
         deps.rememberLog(`[updates] skipping marker pre-write: ${describeSkippedPrewrite(prewrite)}`)
@@ -452,7 +452,7 @@ export function createCheckoutStrategy(deps: CheckoutStrategyDeps): CheckoutStra
     const targetLabel: string = status.channel ?? branch
 
     const manualCommand: string = status.channel
-      ? `hermes update --channel ${status.channel}`
+      ? `aither update --channel ${status.channel}`
       : buildManualUpdateCommand(branch)
 
     const updater: string | null = deps.resolveUpdaterBinary()
@@ -461,7 +461,7 @@ export function createCheckoutStrategy(deps: CheckoutStrategyDeps): CheckoutStra
     // Earlier PM scripts still demand checkout/venv. Do not invoke that known
     // incompatible handoff: one exact-install CLI update obtains the new scripts.
     if (existsSync(path.join(root, 'pm')) && !existsSync(path.join(root, 'scripts', 'desktop-update', 'runtime.ps1'))) {
-      const launcher: string | null = resolveInstallationLauncher(root, deps.isWindows, deps.hermesHome)
+      const launcher: string | null = resolveInstallationLauncher(root, deps.isWindows, deps.aitherHome)
 
       if (!launcher) {
         return { ok: false, error: 'installation-launcher-missing' }
@@ -472,26 +472,26 @@ export function createCheckoutStrategy(deps: CheckoutStrategyDeps): CheckoutStra
 
       const command: string = `${deps.isWindows ? '& ' : ''}${quote(launcher)} update ${targetArgs.map(quote).join(' ')}`
 
-      return { ok: true, manual: true, command, hermesRoot: root }
+      return { ok: true, manual: true, command, aitherRoot: root }
     }
 
     if (!deps.isWindows && (!updater || status.channel)) {
       // macOS/Linux: hand off to the repo-owned posix script — same shape as
-      // Windows (quit → detached orchestrator → `hermes update` → relaunch),
+      // Windows (quit → detached orchestrator → `aither update` → relaunch),
       // minus the venv-lock gauntlet POSIX doesn't need. The old in-app
       // updater (applyUpdatesPosixInApp) is gone with everything it dragged
-      // in: the HERMES_DESKTOP_CHILD_PID reaper-exclusion dance (#37532),
+      // in: the AITHER_DESKTOP_CHILD_PID reaper-exclusion dance (#37532),
       // the in-window rebuild retry, and the relaunch-outcome matrix — the
       // script owns swap/relaunch, and the app is DEAD during the update so
       // there is nothing to reap around. Checkouts that predate the script
-      // get the manual `hermes update` card once; their next update pulls it.
+      // get the manual `aither update` card once; their next update pulls it.
       return await applyPosixHandoff(targetArgs, targetLabel, manualCommand)
     }
 
     if (!updater || status.channel) {
       // No staged updater binary — this is a CLI-installed user (they ran
-      // `hermes desktop`, never the Tauri installer that self-copies
-      // hermes-setup.exe into HERMES_HOME). On Windows the repo hand-off
+      // `aither desktop`, never the Tauri installer that self-copies
+      // aither-setup.exe into AITHER_HOME). On Windows the repo hand-off
       // script serves them just as well as installer users — it only needs
       // PowerShell and the checkout — so fall through to the normal hand-off
       // when the script exists. Only when the checkout predates the script do
@@ -506,13 +506,13 @@ export function createCheckoutStrategy(deps: CheckoutStrategyDeps): CheckoutStra
         )
         deps.emitUpdateProgress({ stage: 'manual', message: command, percent: null })
 
-        return { ok: true, manual: true, command, hermesRoot: updateRoot }
+        return { ok: true, manual: true, command, aitherRoot: updateRoot }
       }
 
       deps.rememberLog('[updates] no staged updater; using repo hand-off script for CLI install')
     }
 
-    const handoffConflict = await updateHandoffConflict(deps.hermesHome)
+    const handoffConflict = await updateHandoffConflict(deps.aitherHome)
 
     if (handoffConflict) {
       // A different updater already owns the marker — most often a previous
@@ -528,7 +528,7 @@ export function createCheckoutStrategy(deps: CheckoutStrategyDeps): CheckoutStra
     deps.emitUpdateProgress({
       stage: 'restart',
       message:
-        'Updating Hermes — this window will close and the updater will open. Don’t reopen Hermes yourself; it restarts automatically when the update finishes.',
+        'Updating Aither — this window will close and the updater will open. Don’t reopen Aither yourself; it restarts automatically when the update finishes.',
       percent: 100
     })
     deps.repairMacUpdaterHelper(updater)
@@ -544,10 +544,10 @@ export function createCheckoutStrategy(deps: CheckoutStrategyDeps): CheckoutStra
     // ── Pre-flight state.db integrity guard (#68474) ─────────────────
     // Emergency backup and header verification before the update touches
     // anything.  Runs while the backend is still alive.
-    await deps.preflightStateDb(deps.hermesHome, deps.rememberLog)
+    await deps.preflightStateDb(deps.aitherHome, deps.rememberLog)
 
     if (deps.isWindows && resolveUpdateScriptHandoff(updateRoot)) {
-      const message = windowsUpdatePrerequisiteError(updateRoot, deps.hermesHome)
+      const message = windowsUpdatePrerequisiteError(updateRoot, deps.aitherHome)
 
       if (message) {
         deps.emitUpdateProgress({ stage: 'error', message, percent: null })
@@ -568,7 +568,7 @@ export function createCheckoutStrategy(deps: CheckoutStrategyDeps): CheckoutStra
     // months-stale updater logic — pre-#67369 cache resolver, pre-#74782
     // marker adoption — producing failures that were fixed on main long ago
     // (2026-08-09 incident). scripts/desktop-update/windows.ps1 ships WITH the
-    // checkout, so each `hermes update` refreshes the code that drives the
+    // checkout, so each `aither update` refreshes the code that drives the
     // next one. Checkouts that predate the script fall back to the binary
     // path unchanged.
     const scriptHandoff = resolveUpdateScriptHandoff(updateRoot)
@@ -581,7 +581,7 @@ export function createCheckoutStrategy(deps: CheckoutStrategyDeps): CheckoutStra
       const planned = await planHandoff(scriptHandoff.scriptPath, updateStartedAt)
 
       if ('refusal' in planned) {
-        deps.startHermes().catch(() => {})
+        deps.startAither().catch(() => {})
 
         return planned.refusal
       }
@@ -619,8 +619,8 @@ export function createCheckoutStrategy(deps: CheckoutStrategyDeps): CheckoutStra
       const wrapped = wrapHandoffForDetachedConsole(scriptHandoff, wrappedArgs)
 
       child = spawnUpdaterProcess(wrapped.command, wrapped.args, {
-        cwd: deps.hermesHome,
-        env: await windowsHandoffEnvironment(updateRoot, deps.hermesHome, updateStartedAt, plan.runId),
+        cwd: deps.aitherHome,
+        env: await windowsHandoffEnvironment(updateRoot, deps.aitherHome, updateStartedAt, plan.runId),
         // Never `true` here: DETACHED_PROCESS leaves the wrapper console-less, so
         // `start /b` hands PowerShell a new VISIBLE console whose QuickEdit
         // selection can freeze the hand-off before relaunch (#103222).
@@ -653,7 +653,7 @@ export function createCheckoutStrategy(deps: CheckoutStrategyDeps): CheckoutStra
 
     if (failure) {
       deps.emitUpdateProgress({ stage: 'error', message: failure, percent: null })
-      deps.startHermes().catch(() => {})
+      deps.startAither().catch(() => {})
 
       return { ok: false, error: 'updater-spawn-failed', message: failure }
     }
@@ -680,10 +680,10 @@ export function createCheckoutStrategy(deps: CheckoutStrategyDeps): CheckoutStra
     if (!handoff) {
       deps.emitUpdateProgress({ stage: 'manual', message: manualCommand, percent: null })
 
-      return { ok: true, manual: true, command: manualCommand, hermesRoot: updateRoot }
+      return { ok: true, manual: true, command: manualCommand, aitherRoot: updateRoot }
     }
 
-    const handoffConflict = await updateHandoffConflict(deps.hermesHome)
+    const handoffConflict = await updateHandoffConflict(deps.aitherHome)
 
     if (handoffConflict) {
       // Same hazard as the Windows path (#75778): a live foreign updater
@@ -695,7 +695,7 @@ export function createCheckoutStrategy(deps: CheckoutStrategyDeps): CheckoutStra
     }
 
     // ── Pre-flight state.db integrity guard (#68474) ──
-    await deps.preflightStateDb(deps.hermesHome, deps.rememberLog)
+    await deps.preflightStateDb(deps.aitherHome, deps.rememberLog)
 
     const args: string[] = [
       ...handoff.args,
@@ -706,7 +706,7 @@ export function createCheckoutStrategy(deps: CheckoutStrategyDeps): CheckoutStra
       String(process.pid)
     ]
 
-    // A remote-served Desktop owns no local messaging gateway: `hermes update
+    // A remote-served Desktop owns no local messaging gateway: `aither update
     // --gateway` would (re)start one here anyway, and with the same channel
     // credentials as the remote host it becomes a competing long-poll consumer
     // (#117529). Keep --gateway for the local-ownership default.
@@ -755,10 +755,10 @@ export function createCheckoutStrategy(deps: CheckoutStrategyDeps): CheckoutStra
     }
 
     const child = spawnUpdaterProcess(handoff.command, args, {
-      cwd: deps.hermesHome,
+      cwd: deps.aitherHome,
       env: {
-        ...(await sourceUpdateEnvironment(updateRoot, deps.hermesHome, deps.rememberLog)),
-        HERMES_UPDATE_STARTED_AT: String(updateStartedAt)
+        ...(await sourceUpdateEnvironment(updateRoot, deps.aitherHome, deps.rememberLog)),
+        AITHER_UPDATE_STARTED_AT: String(updateStartedAt)
       },
       detached: true,
       stdio: 'ignore'
@@ -768,7 +768,7 @@ export function createCheckoutStrategy(deps: CheckoutStrategyDeps): CheckoutStra
     deps.emitUpdateProgress({
       stage: 'restart',
       message:
-        'Updating Hermes — this window will close. Don’t reopen Hermes yourself; it restarts automatically when the update finishes.',
+        'Updating Aither — this window will close. Don’t reopen Aither yourself; it restarts automatically when the update finishes.',
       percent: 100
     })
 

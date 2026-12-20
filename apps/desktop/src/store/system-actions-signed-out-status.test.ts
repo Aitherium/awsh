@@ -1,15 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type * as HermesApi from '@/hermes'
+import type * as AitherApi from '@/aither'
 
 const getStatus = vi.fn()
-const hermesApi = vi.fn()
+const aitherApi = vi.fn()
 const confirm = vi.fn()
 
-vi.mock('@/hermes', async importOriginal => ({
-  ...(await importOriginal<typeof HermesApi>()),
+vi.mock('@/aither', async importOriginal => ({
+  ...(await importOriginal<typeof AitherApi>()),
   getStatus: () => getStatus(),
-  hermesApi: (request: unknown) => hermesApi(request)
+  aitherApi: (request: unknown) => aitherApi(request)
 }))
 
 vi.mock('@/store/confirm', () => ({ confirm: (request: unknown) => confirm(request) }))
@@ -29,11 +29,11 @@ describe('confirmSharedGatewayRestart on a signed-out status read', () => {
     getStatus
       .mockResolvedValueOnce(SIGNED_OUT_STATUS)
       .mockResolvedValueOnce({ active_sessions: 0, gateway_shared_with: ['default', 'alpha'], install_id: 'i' })
-    hermesApi.mockResolvedValue({})
+    aitherApi.mockResolvedValue({})
     confirm.mockResolvedValue(true)
 
     await expect(confirmSharedGatewayRestart()).resolves.toEqual(['default', 'alpha'])
-    expect(hermesApi).toHaveBeenCalledWith({ path: '/api/auth/me' })
+    expect(aitherApi).toHaveBeenCalledWith({ path: '/api/auth/me' })
     expect(confirm).toHaveBeenCalledTimes(1)
   })
 
@@ -42,6 +42,6 @@ describe('confirmSharedGatewayRestart on a signed-out status read', () => {
 
     await expect(confirmSharedGatewayRestart()).resolves.toBeNull()
     expect(getStatus).toHaveBeenCalledTimes(1)
-    expect(hermesApi).not.toHaveBeenCalled()
+    expect(aitherApi).not.toHaveBeenCalled()
   })
 })

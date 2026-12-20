@@ -1,6 +1,6 @@
 /**
- * Wire-shape tests for the Hermes Desktop ⇄ portal OAuth client
- * (`hermes-desktop`). Every literal here is pinned by the locked contract
+ * Wire-shape tests for the Aither Desktop ⇄ portal OAuth client
+ * (`aither-desktop`). Every literal here is pinned by the locked contract
  * (specs/desktop-native-cloud-login/contract.md §1, §2, §3, §5); a failure
  * means the desktop drifted from what the portal accepts.
  */

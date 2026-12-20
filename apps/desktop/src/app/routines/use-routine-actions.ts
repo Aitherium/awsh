@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-import { cancelCronJobRun, type CronJob, pauseCronJob, resumeCronJob, triggerCronJob } from '@/hermes'
+import { cancelCronJobRun, type CronJob, pauseCronJob, resumeCronJob, triggerCronJob } from '@/aither'
 import { useI18n } from '@/i18n'
 import { notify, notifyError } from '@/store/notifications'
 

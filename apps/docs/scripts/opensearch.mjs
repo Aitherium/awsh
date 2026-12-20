@@ -7,8 +7,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LOCALES, SITE_URL, canonicalUrl, localizedHref, publicHref } from '../src/lib/urls.ts';
 
-const SHORT_NAME = 'Hermes Agent';
-const DESCRIPTION = 'Search Hermes Agent';
+const SHORT_NAME = 'Aither';
+const DESCRIPTION = 'Search Aither';
 
 function escapeXml(value) {
   return value.replace(/[&<>"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[character]);

@@ -10,8 +10,8 @@ import {
   projectOwnerBySessionId,
   type SidebarProjectTree
 } from '@/app/chat/sidebar/projects/workspace-groups'
-import type { HermesGitBaseBranch, HermesGitBranch } from '@/global'
-import { getHermesConfig, hermesApi, type HermesGateway, type SessionInfo } from '@/hermes'
+import type { AitherGitBaseBranch, AitherGitBranch } from '@/global'
+import { getAitherConfig, aitherApi, type AitherGateway, type SessionInfo } from '@/aither'
 import { translateNow } from '@/i18n'
 import { desktopDefaultCwd, isDesktopFsRemoteMode, selectDesktopPaths, writeDesktopFileText } from '@/lib/desktop-fs'
 import { desktopGit, desktopGitFor, type GitOwnerRoute, scanRemoteWorkspaceRepos } from '@/lib/desktop-git'
@@ -59,7 +59,7 @@ import {
   type SessionTombstoneGenerationSnapshot,
   tombstoneRowIds
 } from '@/store/session-removal'
-import type { ProjectInfo, ProjectsPayload } from '@/types/hermes'
+import type { ProjectInfo, ProjectsPayload } from '@/types/aither'
 
 import { recordFeatureUse } from './desktop-metrics'
 
@@ -304,7 +304,7 @@ export async function followActiveSessionCwd(cwd: string): Promise<void> {
 // Issue a request on whichever gateway is currently active, reconnecting once
 // if the socket dropped. Projects are per-profile, so they intentionally follow
 // the active gateway just like the session list does.
-async function openActiveGateway(): Promise<HermesGateway> {
+async function openActiveGateway(): Promise<AitherGateway> {
   let gateway = activeGateway()
 
   if (!gateway || gateway.connectionState !== 'open') {
@@ -312,7 +312,7 @@ async function openActiveGateway(): Promise<HermesGateway> {
   }
 
   if (!gateway) {
-    throw new Error('Hermes gateway is not connected')
+    throw new Error('Aither gateway is not connected')
   }
 
   return gateway
@@ -355,7 +355,7 @@ function projectParams(
 }
 
 async function gatewayRequestOn<T>(
-  gateway: HermesGateway,
+  gateway: AitherGateway,
   method: string,
   params: Record<string, unknown> = {}
 ): Promise<T> {
@@ -376,7 +376,7 @@ interface ProjectRowOwner {
 }
 
 interface ActiveProjectsContext extends ProjectRowOwner {
-  gateway: HermesGateway
+  gateway: AitherGateway
   profile: string
 }
 
@@ -410,7 +410,7 @@ async function activeProjectsContext(profile = projectProfile()): Promise<Active
   const gateway = await openActiveGateway()
 
   if (!stillOnWritableProjectOwner({ connectionId, gateway, profile })) {
-    throw new Error('Active Hermes profile changed while connecting')
+    throw new Error('Active Aither profile changed while connecting')
   }
 
   return { connectionId, gateway, profile, stampLocal }
@@ -468,7 +468,7 @@ export const PROJECT_SESSIONS_PAGE_SIZE = 25
 // default.
 const PROJECT_TREE_REQUEST_TIMEOUT_MS = 60_000
 
-async function gatewaySupportsProjectSessionsPaging(gateway: HermesGateway): Promise<boolean> {
+async function gatewaySupportsProjectSessionsPaging(gateway: AitherGateway): Promise<boolean> {
   await gateway.waitForCapabilities?.()
 
   return gateway.projectSessionsPaging === true
@@ -664,7 +664,7 @@ async function refreshProjectTreeAcrossProfiles(): Promise<void> {
 
   try {
     const fetchStartedAt = nextDeltaFenceTick()
-    const res = await hermesApi<ProjectTreePayload>({
+    const res = await aitherApi<ProjectTreePayload>({
       path: `/api/profiles/projects/tree?preview_limit=${projectTreePreviewLimit()}`,
       timeoutMs: PROJECT_TREE_REQUEST_TIMEOUT_MS
     })
@@ -958,7 +958,7 @@ export async function moveSessionToProject(
       // A null id is the window's own route, which the REST helper resolves when it sends: after a
       // machine switch that is the other machine, so the write cannot follow the move.
       if (!owner.connectionId && activeGatewayConnectionId() !== owner.connectionId) {
-        throw new Error('Active Hermes connection changed during the move')
+        throw new Error('Active Aither connection changed during the move')
       }
 
       const updated = await setSessionProjectMembershipRemote(sessionId, membership, {
@@ -1024,9 +1024,9 @@ interface RepoScanState {
   runningSignature?: string
 }
 
-const repoScanStates = new WeakMap<HermesGateway, Map<string, RepoScanState>>()
+const repoScanStates = new WeakMap<AitherGateway, Map<string, RepoScanState>>()
 
-function repoScanStateFor(gateway: HermesGateway, profile: string): RepoScanState {
+function repoScanStateFor(gateway: AitherGateway, profile: string): RepoScanState {
   let byProfile = repoScanStates.get(gateway)
 
   if (!byProfile) {
@@ -1189,7 +1189,7 @@ async function scanAndRecordLocalRepos(force: boolean): Promise<void> {
   }
 
   try {
-    policy = repoDiscoveryPolicyFromConfig(await getHermesConfig(context.profile))
+    policy = repoDiscoveryPolicyFromConfig(await getAitherConfig(context.profile))
   } catch {
     return
   }
@@ -1693,7 +1693,7 @@ export function refreshWorktrees(): void {
 const gitFor = (owner?: GitOwnerRoute) => (owner ? desktopGitFor(owner) : desktopGit())
 
 // Spin up a fresh worktree the lightest way (`git worktree add -b`) under the
-// repo, returning where Hermes should start working. Git is the source of
+// repo, returning where Aither should start working. Git is the source of
 // truth; the caller starts a session in the returned path.
 export async function startWorkInRepo(
   repoPath: string,
@@ -1733,7 +1733,7 @@ export async function startWorkInRepo(
 // by hand first.
 // Empty on a non-repo. On a remote gateway the list comes from the backend's
 // /api/git/branches mirror, so it acts on the repo where sessions actually run.
-export async function listRepoBranches(repoPath: string, owner?: GitOwnerRoute): Promise<HermesGitBranch[]> {
+export async function listRepoBranches(repoPath: string, owner?: GitOwnerRoute): Promise<AitherGitBranch[]> {
   const git = gitFor(owner)
 
   if (!git?.branchList || !repoPath) {
@@ -1747,7 +1747,7 @@ export async function listRepoBranches(repoPath: string, owner?: GitOwnerRoute):
 // new-worktree dialog. The remote default (origin/HEAD) is flagged so the
 // UI can preselect it. Empty on a non-repo; remote gateways serve it from the
 // backend's /api/git/base-branches mirror.
-export async function listBaseBranches(repoPath: string, owner?: GitOwnerRoute): Promise<HermesGitBaseBranch[]> {
+export async function listBaseBranches(repoPath: string, owner?: GitOwnerRoute): Promise<AitherGitBaseBranch[]> {
   const git = gitFor(owner)
 
   if (!git?.baseBranchList || !repoPath) {
@@ -1890,7 +1890,7 @@ export async function revealPath(path: null | string): Promise<void> {
 // Copy a path to the clipboard (git-GUI standard).
 export async function copyPath(path: null | string): Promise<void> {
   if (path) {
-    await window.hermesDesktop?.writeClipboard?.(path)
+    await window.aitherDesktop?.writeClipboard?.(path)
   }
 }
 

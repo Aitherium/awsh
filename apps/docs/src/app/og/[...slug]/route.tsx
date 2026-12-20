@@ -19,7 +19,7 @@ const fonts = [
 
 const INK = '#f2f2f2';
 const NAVY = '#00002e';
-const DEFAULT_DESCRIPTION = 'Hermes Agent documentation. The self-improving AI agent.';
+const DEFAULT_DESCRIPTION = 'Aither documentation. The self-improving AI agent.';
 
 function cards() {
   return source.getPages('en').flatMap((page) => {

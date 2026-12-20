@@ -8,7 +8,7 @@ import { $sidebarAgentsGrouped, setSidebarAgentsGrouped } from '@/store/layout'
 import { $activeGatewayProfile, $profiles, $profileScope, ALL_PROFILES, setShowAllProfiles } from '@/store/profile'
 import { $currentCwd, $selectedStoredSessionId, $sessions, applyConfiguredDefaultProjectDir } from '@/store/session'
 import { deferred } from '@/test/deferred'
-import type { ProjectInfo } from '@/types/hermes'
+import type { ProjectInfo } from '@/types/aither'
 
 import { $projectScope, ALL_PROJECTS, exitProjectScope } from './project-scope'
 import {
@@ -72,10 +72,10 @@ vi.mock('@/lib/desktop-git', async importOriginal => ({
   desktopGit: vi.fn()
 }))
 
-vi.mock('@/hermes', () => ({
-  getHermesConfig: vi.fn(),
+vi.mock('@/aither', () => ({
+  getAitherConfig: vi.fn(),
   getProfiles: vi.fn(),
-  hermesApi: vi.fn(),
+  aitherApi: vi.fn(),
   setApiRequestProfile: vi.fn(),
   STARTUP_REQUEST_TIMEOUT_MS: 1000
 }))
@@ -93,9 +93,9 @@ const gatewayAtom = gw.$gateway
 const git = await import('@/lib/desktop-git')
 const desktopGit = vi.mocked(git.desktopGit)
 
-const hermes = await import('@/hermes')
-const getHermesConfig = vi.mocked(hermes.getHermesConfig)
-const hermesApi = vi.mocked(hermes.hermesApi)
+const aither = await import('@/aither')
+const getAitherConfig = vi.mocked(aither.getAitherConfig)
+const aitherApi = vi.mocked(aither.aitherApi)
 const notifications = await import('@/store/notifications')
 const notify = vi.mocked(notifications.notify)
 
@@ -132,7 +132,7 @@ describe('project scope', () => {
 
   it('persists the scope to localStorage', () => {
     enterProject('p_abc')
-    expect(window.localStorage.getItem('hermes.desktop.projectScope')).toBe('p_abc')
+    expect(window.localStorage.getItem('aither.desktop.projectScope')).toBe('p_abc')
   })
 })
 
@@ -419,7 +419,7 @@ describe('startWorkInRepo remote capability gate (#81724)', () => {
     desktopGit.mockReturnValue({
       worktreeAdd: vi.fn(async () => {
         throw new Error(
-          'Expected JSON from https://vps/api/git/worktree/add but got HTML (status 404). The endpoint is likely missing on the Hermes backend.'
+          'Expected JSON from https://vps/api/git/worktree/add but got HTML (status 404). The endpoint is likely missing on the Aither backend.'
         )
       })
     } as never)
@@ -536,22 +536,22 @@ describe('createProject', () => {
   })
 
   it.each(['default', 'coder'])('creates in the active %s profile without leaving All profiles', async profile => {
-    const created = { folders: [], id: 'p_new', name: 'Hermes Agent', primary_path: '/srv/hermes' }
+    const created = { folders: [], id: 'p_new', name: 'Aither', primary_path: '/srv/aither' }
     const tree = { id: created.id, label: created.name, path: created.primary_path, repos: [], sessionCount: 0 }
     const request = vi.fn().mockResolvedValue({ project: created })
     activeGateway.mockReturnValue({ connectionState: 'open', request } as never)
-    vi.mocked(hermes.hermesApi).mockResolvedValue({ projects: [tree], active_id: created.id })
+    vi.mocked(aither.aitherApi).mockResolvedValue({ projects: [tree], active_id: created.id })
     $activeGatewayProfile.set(profile)
     setShowAllProfiles(true)
 
-    await expect(createProject({ folders: ['/srv/hermes'], name: created.name, use: true })).resolves.toEqual(created)
+    await expect(createProject({ folders: ['/srv/aither'], name: created.name, use: true })).resolves.toEqual(created)
 
     expect(request).toHaveBeenCalledWith('projects.create', expect.objectContaining({ profile, name: created.name }))
     expect($profileScope.get()).toBe(ALL_PROFILES)
     expect($projects.get()).toContainEqual(created)
     expect($projectTree.get()).toEqual(expect.arrayContaining([expect.objectContaining({ id: created.id })]))
     expect($activeProjectId.get()).toBe(created.id)
-    expect(hermes.hermesApi).toHaveBeenCalledWith(
+    expect(aither.aitherApi).toHaveBeenCalledWith(
       expect.objectContaining({ path: '/api/profiles/projects/tree?preview_limit=3' })
     )
   })
@@ -564,8 +564,8 @@ describe('createProject', () => {
     $activeGatewayProfile.set('coder')
     setShowAllProfiles(true)
 
-    const pending = createProject({ folders: ['/srv/hermes'], name: 'Hermes Agent' })
-    const rejection = expect(pending).rejects.toThrow('Active Hermes profile changed while connecting')
+    const pending = createProject({ folders: ['/srv/aither'], name: 'Aither' })
+    const rejection = expect(pending).rejects.toThrow('Active Aither profile changed while connecting')
     const otherGateway = { connectionState: 'open', request }
     $activeGatewayProfile.set('other')
     activeGateway.mockReturnValue(otherGateway as never)
@@ -849,7 +849,7 @@ describe('repository discovery policy', () => {
     gatewayWith(request)
     const scanRepos = vi.fn()
     desktopGit.mockReturnValue({ scanRepos } as never)
-    getHermesConfig.mockResolvedValue({
+    getAitherConfig.mockResolvedValue({
       desktop: {
         repo_scan_enabled: false,
         repo_scan_exclude_paths: [],
@@ -877,7 +877,7 @@ describe('repository discovery policy', () => {
     gatewayWith(request)
     const scanRepos = vi.fn().mockResolvedValue([{ label: 'repo', root: '/work/repo' }])
     desktopGit.mockReturnValue({ scanRepos } as never)
-    getHermesConfig.mockResolvedValue({
+    getAitherConfig.mockResolvedValue({
       desktop: {
         repo_scan_enabled: true,
         repo_scan_exclude_paths: ['/work/vendor'],
@@ -887,7 +887,7 @@ describe('repository discovery policy', () => {
 
     await scanAndRecordRepos()
 
-    expect(getHermesConfig).toHaveBeenCalledWith('default')
+    expect(getAitherConfig).toHaveBeenCalledWith('default')
     expect(scanRepos).toHaveBeenCalledWith(['/work'], {
       enabled: true,
       excludePaths: ['/work/vendor']
@@ -907,7 +907,7 @@ describe('repository discovery policy', () => {
     isDesktopFsRemoteMode.mockReturnValue(true)
     const scanRepos = vi.fn()
     desktopGit.mockReturnValue({ scanRepos } as never)
-    hermesApi.mockResolvedValueOnce({
+    aitherApi.mockResolvedValueOnce({
       home: '/srv',
       repos: [{ label: 'scanned-app', last_active: 0, root: '/srv/scanned-app', sessions: 0 }],
       scan_enabled: true
@@ -940,8 +940,8 @@ describe('repository discovery policy', () => {
     await scanAndRecordRepos(true)
 
     expect(scanRepos).not.toHaveBeenCalled()
-    expect(getHermesConfig).not.toHaveBeenCalled()
-    expect(hermesApi).toHaveBeenCalledWith({
+    expect(getAitherConfig).not.toHaveBeenCalled()
+    expect(aitherApi).toHaveBeenCalledWith({
       path: '/api/chat/workspaces?scan=1',
       profile: 'default'
     })
@@ -955,21 +955,21 @@ describe('repository discovery policy', () => {
 
   it('deduplicates non-forced remote scans per profile and rescans on force or profile switch', async () => {
     isDesktopFsRemoteMode.mockReturnValue(true)
-    hermesApi.mockResolvedValue({ home: '/srv', repos: [], scan_enabled: true })
+    aitherApi.mockResolvedValue({ home: '/srv', repos: [], scan_enabled: true })
     const request = vi.fn(async () => ({ active_id: null, projects: [], scoped_session_ids: [] }))
     gatewayWith(request)
 
     await scanAndRecordRepos()
     await scanAndRecordRepos()
-    expect(hermesApi).toHaveBeenCalledTimes(1)
+    expect(aitherApi).toHaveBeenCalledTimes(1)
 
     await scanAndRecordRepos(true)
-    expect(hermesApi).toHaveBeenCalledTimes(2)
+    expect(aitherApi).toHaveBeenCalledTimes(2)
 
     $activeGatewayProfile.set('coder')
     await scanAndRecordRepos()
-    expect(hermesApi).toHaveBeenCalledTimes(3)
-    expect(hermesApi).toHaveBeenLastCalledWith({
+    expect(aitherApi).toHaveBeenCalledTimes(3)
+    expect(aitherApi).toHaveBeenLastCalledWith({
       path: '/api/chat/workspaces?scan=1',
       profile: 'coder'
     })
@@ -980,15 +980,15 @@ describe('repository discovery policy', () => {
     type Scan = { home: string; repos: never[]; scan_enabled: boolean }
     const launchScan = deferred<Scan>()
     const coderScan = deferred<Scan>()
-    hermesApi.mockReturnValueOnce(launchScan.promise).mockReturnValueOnce(coderScan.promise)
+    aitherApi.mockReturnValueOnce(launchScan.promise).mockReturnValueOnce(coderScan.promise)
     gatewayWith(vi.fn(async () => ({ active_id: null, projects: [], scoped_session_ids: [] })))
 
     $activeGatewayProfile.set('launch')
     const launch = scanAndRecordRepos()
-    await waitFor(() => expect(hermesApi).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(aitherApi).toHaveBeenCalledTimes(1))
     $activeGatewayProfile.set('coder')
     const coder = scanAndRecordRepos()
-    await waitFor(() => expect(hermesApi).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(aitherApi).toHaveBeenCalledTimes(2))
 
     launchScan.resolve({ home: '/srv', repos: [], scan_enabled: true })
     await launch
@@ -1003,7 +1003,7 @@ describe('repository discovery policy', () => {
     isDesktopFsRemoteMode.mockReturnValue(true)
     const scanRepos = vi.fn()
     desktopGit.mockReturnValue({ scanRepos } as never)
-    hermesApi.mockRejectedValueOnce(new Error('404: {"detail":"No such API endpoint: /api/chat/workspaces"}'))
+    aitherApi.mockRejectedValueOnce(new Error('404: {"detail":"No such API endpoint: /api/chat/workspaces"}'))
 
     const request = vi.fn(async (method: string) =>
       method === 'projects.tree'
@@ -1019,7 +1019,7 @@ describe('repository discovery policy', () => {
     await scanAndRecordRepos(true)
 
     expect(scanRepos).not.toHaveBeenCalled()
-    expect(getHermesConfig).not.toHaveBeenCalled()
+    expect(getAitherConfig).not.toHaveBeenCalled()
     expect(request).toHaveBeenCalledWith('projects.discover_repos', { profile: 'default', scan: true })
     expect(request).toHaveBeenCalledWith(
       'projects.tree',
@@ -1030,7 +1030,7 @@ describe('repository discovery policy', () => {
 
   it('preserves the cached project tree when /api/chat/workspaces fails with a non-404 error', async () => {
     isDesktopFsRemoteMode.mockReturnValue(true)
-    hermesApi.mockRejectedValueOnce(new Error('500: Internal Server Error'))
+    aitherApi.mockRejectedValueOnce(new Error('500: Internal Server Error'))
     const request = vi.fn(async () => ({ active_id: null, projects: [], scoped_session_ids: [] }))
     gatewayWith(request)
     $projectTree.set([
@@ -1049,7 +1049,7 @@ describe('repository discovery policy', () => {
     // keep its last known list and flag the failure, not go silently blank.
     isDesktopFsRemoteMode.mockReturnValue(true)
     desktopGit.mockReturnValue({ scanRepos: vi.fn() } as never)
-    hermesApi.mockRejectedValueOnce(new Error('404: {"detail":"No such API endpoint: /api/chat/workspaces"}'))
+    aitherApi.mockRejectedValueOnce(new Error('404: {"detail":"No such API endpoint: /api/chat/workspaces"}'))
 
     const request = vi.fn(async (method: string) => {
       if (method === 'projects.discover_repos') {
@@ -1085,7 +1085,7 @@ describe('repository discovery policy', () => {
     // the silent, empty sidebar of #81723.
     isDesktopFsRemoteMode.mockReturnValue(true)
     desktopGit.mockReturnValue({ scanRepos: vi.fn() } as never)
-    hermesApi.mockRejectedValueOnce(new Error('404: {"detail":"No such API endpoint: /api/chat/workspaces"}'))
+    aitherApi.mockRejectedValueOnce(new Error('404: {"detail":"No such API endpoint: /api/chat/workspaces"}'))
 
     const request = vi.fn(async (method: string) =>
       method === 'projects.tree' ? { active_id: null, projects: [], scoped_session_ids: [] } : { accepted: false }
@@ -1118,8 +1118,8 @@ describe('repository discovery policy', () => {
       scan_enabled: boolean
     }>()
     apiSpy.mockReturnValueOnce(pendingScan)
-    const originalDesktop = (window as { hermesDesktop?: unknown }).hermesDesktop
-    ;(window as { hermesDesktop?: unknown }).hermesDesktop = { api: apiSpy }
+    const originalDesktop = (window as { aitherDesktop?: unknown }).aitherDesktop
+    ;(window as { aitherDesktop?: unknown }).aitherDesktop = { api: apiSpy }
 
     const request = vi.fn(async () => ({
       active_id: null,
@@ -1145,13 +1145,13 @@ describe('repository discovery policy', () => {
       expect(request).not.toHaveBeenCalledWith('projects.tree', expect.anything())
       expect($projectTree.get()).toEqual([])
     } finally {
-      ;(window as { hermesDesktop?: unknown }).hermesDesktop = originalDesktop
+      ;(window as { aitherDesktop?: unknown }).aitherDesktop = originalDesktop
     }
   })
 
   it('refreshes the project tree when host discovery reports scan_enabled=false', async () => {
     isDesktopFsRemoteMode.mockReturnValue(true)
-    hermesApi.mockResolvedValueOnce({
+    aitherApi.mockResolvedValueOnce({
       home: '/srv',
       repos: [{ label: 'session-repo', last_active: 10, root: '/srv/session-repo', sessions: 1 }],
       scan_enabled: false
@@ -1189,7 +1189,7 @@ describe('repository discovery policy', () => {
           : { accepted: true, repos: [] }
       )
     )
-    getHermesConfig.mockResolvedValue({
+    getAitherConfig.mockResolvedValue({
       desktop: { repo_scan_enabled: true, repo_scan_exclude_paths: [], repo_scan_roots: ['/work'] }
     })
     type Repos = Array<{ label: string; root: string }>
@@ -1241,7 +1241,7 @@ describe('repository discovery policy', () => {
     })
 
     desktopGit.mockReturnValue({ scanRepos } as never)
-    getHermesConfig.mockResolvedValue({
+    getAitherConfig.mockResolvedValue({
       desktop: {
         repo_scan_enabled: true,
         repo_scan_exclude_paths: [],

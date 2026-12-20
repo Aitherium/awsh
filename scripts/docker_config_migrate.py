@@ -46,11 +46,11 @@ def _restore_backups(backups: dict[Path, Path]) -> list[Path]:
 
 
 def main() -> int:
-    if env_var_enabled("HERMES_SKIP_CONFIG_MIGRATION"):
-        print("[config-migrate] HERMES_SKIP_CONFIG_MIGRATION is set; skipping config migration")
+    if env_var_enabled("AITHER_SKIP_CONFIG_MIGRATION"):
+        print("[config-migrate] AITHER_SKIP_CONFIG_MIGRATION is set; skipping config migration")
         return 0
     if user_config_ignored():  # its config writes are refused: the migration waits for a normal start
-        print("[config-migrate] config.yaml is ignored (HERMES_IGNORE_USER_CONFIG=1); skipping config migration")
+        print("[config-migrate] config.yaml is ignored (AITHER_IGNORE_USER_CONFIG=1); skipping config migration")
         return 0
 
     # Strict read: malformed YAML or a non-mapping root is left alone with a warning and the

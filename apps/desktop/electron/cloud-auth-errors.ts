@@ -2,7 +2,7 @@ import {
   type CloudSignInIpcFacts,
   type CloudSignInIpcSentinel,
   cloudSignInIpcSentinel,
-  type HermesIpcResult,
+  type AitherIpcResult,
   ipcNotFound,
   ipcOk
 } from '../../shared/src/cloud-signin-ipc'
@@ -10,7 +10,7 @@ import {
 import { isExpectedApiNotFound } from './api-expected-404'
 
 /**
- * The two Hermes Cloud auth verdicts every cloud surface must agree on:
+ * The two Aither Cloud auth verdicts every cloud surface must agree on:
  *
  *   - needsCloudLogin: there is no usable desktop session with the portal;
  *     the user has to sign in again in the browser.
@@ -25,11 +25,11 @@ import { isExpectedApiNotFound } from './api-expected-404'
 // The user-facing copy is shell-worded (shell-wording.ts: Gateway vs Machines);
 // these leading sentences are shared by both shells, so they discriminate the
 // verdict across the IPC boundary whichever wording main built.
-const CLOUD_NOT_SIGNED_IN_LEAD = 'You are not signed in to Hermes Cloud.'
-const CLOUD_SESSION_EXPIRED_LEAD = 'Your Hermes Cloud session has expired.'
+const CLOUD_NOT_SIGNED_IN_LEAD = 'You are not signed in to Aither Cloud.'
+const CLOUD_SESSION_EXPIRED_LEAD = 'Your Aither Cloud session has expired.'
 
 export const CLOUD_AGENT_ACCESS_LOST_MESSAGE =
-  'You no longer have access to this Hermes Cloud agent. Ask an organization admin for access, or sign in to Hermes Cloud again and choose another agent.'
+  'You no longer have access to this Aither Cloud agent. Ask an organization admin for access, or sign in to Aither Cloud again and choose another agent.'
 
 /**
  * §5 is rate limited per desktop session (429 `slow_down` + Retry-After).
@@ -37,7 +37,7 @@ export const CLOUD_AGENT_ACCESS_LOST_MESSAGE =
  * in a tight loop.
  */
 export const CLOUD_EXCHANGE_RATE_LIMITED_MESSAGE = (retryAfterSeconds: number) =>
-  `Hermes Cloud is rate-limiting agent sign-ins. Try again in ${Math.max(1, Math.ceil(retryAfterSeconds))} seconds.`
+  `Aither Cloud is rate-limiting agent sign-ins. Try again in ${Math.max(1, Math.ceil(retryAfterSeconds))} seconds.`
 
 /**
  * Portal discovery could not confirm which agent a dashboard URL belongs to
@@ -45,7 +45,7 @@ export const CLOUD_EXCHANGE_RATE_LIMITED_MESSAGE = (retryAfterSeconds: number) =
  * verdict, and nothing is exchanged from an unconfirmed binding meanwhile.
  */
 export const CLOUD_DISCOVERY_UNAVAILABLE_MESSAGE =
-  'Could not reach Hermes Cloud to confirm this agent. Try again in a moment.'
+  'Could not reach Aither Cloud to confirm this agent. Try again in a moment.'
 
 export type CloudLoginRequiredError = Error & { needsCloudLogin: true; cause?: unknown }
 export type CloudAgentAccessLostError = Error & { cloudAgentAccessLost: true; cause?: unknown }
@@ -62,7 +62,7 @@ export function cloudLoginRequiredError(message: string, cause?: unknown): Cloud
 }
 
 /**
- * The local gateway will not mint a Cloud machine's pass for this Hermes's Nous login (a login made
+ * The local gateway will not mint a Cloud machine's pass for this Aither's Nous login (a login made
  * before the Cloud consent, an expired one, one without a team): only a new Nous sign-in helps. It
  * stays a needsCloudLogin verdict for main's classifiers and carries its facts (`cloudSignIn`: the
  * row's id, the portal's `reason`); IPC handlers resolve it as the structured sentinel
@@ -106,7 +106,7 @@ export type CloudMachineNotRunningError = Error & { cloudMachineNotRunning: true
 
 export function cloudMachineNotRunningError(status: string): CloudMachineNotRunningError {
   const error = new Error(
-    `This Hermes Cloud machine is ${status.toLowerCase()}. Start it in Hermes Cloud, then try again.`
+    `This Aither Cloud machine is ${status.toLowerCase()}. Start it in Aither Cloud, then try again.`
   ) as CloudMachineNotRunningError
   error.cloudMachineNotRunning = true
 
@@ -221,7 +221,7 @@ export function isCloudDiscoveryUnavailable(error: unknown): boolean {
  *  reads only the variant, so remote data inside `ok` is never mistaken for either. */
 export function withCloudSignInSentinel<A extends unknown[], R>(
   handler: (...args: A) => Promise<R>
-): (...args: A) => Promise<HermesIpcResult<R>> {
+): (...args: A) => Promise<AitherIpcResult<R>> {
   return async (...args: A) => {
     try {
       return ipcOk(await handler(...args))

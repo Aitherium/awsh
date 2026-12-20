@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 
 import type * as ConfigApi from '@/api/config'
-import type { HermesApiRequest } from '@/global'
+import type { AitherApiRequest } from '@/global'
 import { queryClient } from '@/lib/query-client'
 import { $shellChoice } from '@/store/shell-variant'
 
@@ -15,17 +15,17 @@ import { SettingsOwnerContext } from './profile-scope'
 
 const config = { model_context_length: 0, delegation: { max_iterations: 50 } }
 
-vi.mock('@/hermes', async () => ({
+vi.mock('@/aither', async () => ({
   ...(await vi.importActual<typeof ConfigApi>('@/api/config')),
   profileScopeKey: (scope?: unknown) => (typeof scope === 'string' && scope.trim()) || 'default',
-  getHermesConfigRecord: async () => structuredClone(config),
-  getHermesConfigSchema: async () => ({
+  getAitherConfigRecord: async () => structuredClone(config),
+  getAitherConfigSchema: async () => ({
     fields: {
       model_context_length: { type: 'number', description: 'Context window' },
       'delegation.max_iterations': { type: 'number', description: 'Max iterations' }
     }
   }),
-  saveHermesConfig: async () => ({ ok: true }),
+  saveAitherConfig: async () => ({ ok: true }),
   getElevenLabsVoices: async () => ({ available: false }),
   setApiRequestProfile: () => {}
 }))
@@ -48,9 +48,9 @@ beforeAll(async () => {
 beforeEach(() => {
   queryClient.clear()
   $shellChoice.set(true)
-  window.hermesDesktop = {
-    ...window.hermesDesktop,
-    api: async (request: HermesApiRequest) => {
+  window.aitherDesktop = {
+    ...window.aitherDesktop,
+    api: async (request: AitherApiRequest) => {
       if (request.path === '/api/delegation/routing') {
         return {
           configured: 'default',
@@ -70,7 +70,7 @@ beforeEach(() => {
 
       throw new Error('404: Not Found')
     }
-  } as typeof window.hermesDesktop
+  } as typeof window.aitherDesktop
 })
 
 afterEach(() => {

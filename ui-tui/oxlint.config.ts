@@ -9,7 +9,7 @@ export default defineConfig(
     },
     overrides: [
       {
-        files: ['packages/hermes-ink/**/*.{ts,tsx}'],
+        files: ['packages/aither-ink/**/*.{ts,tsx}'],
         rules: {
           'typescript/consistent-type-imports': 'off',
           'no-constant-condition': 'off',

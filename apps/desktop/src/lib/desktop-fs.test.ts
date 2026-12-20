@@ -65,7 +65,7 @@ const api = vi.fn(async ({ path }: { path: string }): Promise<unknown> => {
 
 function stubBridge() {
   vi.stubGlobal('window', {
-    hermesDesktop: {
+    aitherDesktop: {
       api,
       gitRoot,
       readDir,
@@ -81,7 +81,7 @@ describe('desktop filesystem facade', () => {
     stubBridge()
     $connection.set(null)
     setApiRequestConnection(null)
-    delete document.documentElement.dataset.hermesDesktopHost
+    delete document.documentElement.dataset.aitherDesktopHost
   })
 
   afterEach(() => {
@@ -89,7 +89,7 @@ describe('desktop filesystem facade', () => {
     vi.clearAllMocks()
     $connection.set(null)
     setApiRequestConnection(null)
-    delete document.documentElement.dataset.hermesDesktopHost
+    delete document.documentElement.dataset.aitherDesktopHost
     setDesktopFsRemotePicker(null)
     resetRemoteFsRenameSupport()
   })
@@ -115,7 +115,7 @@ describe('desktop filesystem facade', () => {
 
   it('treats browser-hosted local Desktop as backend filesystem mode', async () => {
     $connection.set({ mode: 'local', profile: 'phone' } as never)
-    document.documentElement.dataset.hermesDesktopHost = 'browser'
+    document.documentElement.dataset.aitherDesktopHost = 'browser'
     const remoteSelect = vi.fn(async () => ['/backend/project'])
     setDesktopFsRemotePicker({ selectPaths: remoteSelect })
 
@@ -406,7 +406,7 @@ describe('desktop filesystem facade', () => {
 
   it('routes remote/browser renameDesktopPath through POST /api/fs/rename with connection & profile scope', async () => {
     $connection.set({ connectionId: 'relayed-box', mode: 'remote', profile: 'ops' } as never)
-    document.documentElement.dataset.hermesDesktopHost = 'browser'
+    document.documentElement.dataset.aitherDesktopHost = 'browser'
     api.mockImplementationOnce(async () => ({ ok: true, path: '/srv/work/renamed.md' }))
 
     const scope = captureDesktopFsOperationScope()

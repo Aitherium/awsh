@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Which pinned catalog plugins a change to core breaks, from a committed index of their core imports.
 
-Catalog plugins live in their own repositories, pinned by sha, and many import Hermes modules that are
+Catalog plugins live in their own repositories, pinned by sha, and many import Aither modules that are
 not on the published plugin API. A core PR that removes or renames such a module or name breaks the
 plugin on the next release, and nothing in this repository's CI sees it (the plugin's code is not here).
 
-``catalog_core_imports/*.json`` records, per catalog entry at its pinned sha, every Hermes import the
-plugin makes (``aither_cli.plugin_validate_private_imports.hermes_import_sites``, the parser
-``hermes plugins validate`` uses). Two commands:
+``catalog_core_imports/*.json`` records, per catalog entry at its pinned sha, every Aither import the
+plugin makes (``aither_cli.plugin_validate_private_imports.aither_import_sites``, the parser
+``aither plugins validate`` uses). Two commands:
 
 ``build [NAME ...]``  fetches the ``.py`` files of each entry at its pin (only the entries whose pin
                       changed, unless ``--all``) and rewrites the index. Network; the scheduled
@@ -59,7 +59,7 @@ from aither_cli.plugin_validate_private_imports import (
     ImportBranch,
     ImportChoice,
     ImportSite,
-    hermes_import_sites,
+    aither_import_sites,
     is_public_import,
 )
 
@@ -178,7 +178,7 @@ def index_entry(entry, work: Path) -> Row:
     try:
         _fetch_python_files(entry.repo, entry.sha, dest)
         plugin_dir = dest / subdir if subdir else dest
-        imports = hermes_import_sites(plugin_dir) if plugin_dir.is_dir() else CoreImports((), ())
+        imports = aither_import_sites(plugin_dir) if plugin_dir.is_dir() else CoreImports((), ())
         return Row(entry.sha, subdir, imports)
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
         error = (getattr(exc, "stderr", b"") or str(exc).encode()).decode("utf-8", "replace").strip()[-200:]
@@ -369,10 +369,10 @@ def _runs(resolver: Resolver, branch: ImportBranch) -> bool:
             and all(any(_runs(resolver, b) for b in choice.branches) for choice in branch.choices))
 
 
-def _runs_on_hermes(resolver: Resolver, branch: ImportBranch) -> bool:
-    """The block runs AND reaches Hermes through at least one import, directly or in a nested ``try``."""
+def _runs_on_aither(resolver: Resolver, branch: ImportBranch) -> bool:
+    """The block runs AND reaches Aither through at least one import, directly or in a nested ``try``."""
     return _runs(resolver, branch) and (bool(branch.sites) or any(
-        _runs_on_hermes(resolver, b) for choice in branch.choices for b in choice.branches))
+        _runs_on_aither(resolver, b) for choice in branch.choices for b in choice.branches))
 
 
 def _sites(branch: ImportBranch) -> list[ImportSite]:
@@ -380,16 +380,16 @@ def _sites(branch: ImportBranch) -> list[ImportSite]:
 
 
 def _lost_sites(choice: ImportChoice, before: Resolver, after: Resolver) -> list[ImportSite]:
-    """The sites to report when no branch of ``choice`` that reaches Hermes runs on ``after`` while one did on
-    ``before``: what those branches no longer resolve. A ``try`` that still runs without Hermes (a handler
-    with no Hermes import) has lost the feature, so it is reported too. When a branch still runs on both
+    """The sites to report when no branch of ``choice`` that reaches Aither runs on ``after`` while one did on
+    ``before``: what those branches no longer resolve. A ``try`` that still runs without Aither (a handler
+    with no Aither import) has lost the feature, so it is reported too. When a branch still runs on both
     trees, a ``try`` nested in it can still lose its own feature: only that branch is looked into, since an
     unused handler can resolve too."""
-    surviving = [branch for branch in choice.branches if _runs_on_hermes(after, branch)]
+    surviving = [branch for branch in choice.branches if _runs_on_aither(after, branch)]
     if surviving:
-        return [site for branch in surviving if _runs_on_hermes(before, branch)
+        return [site for branch in surviving if _runs_on_aither(before, branch)
                 for nested in branch.choices for site in _lost_sites(nested, before, after)]
-    worked = [branch for branch in choice.branches if _runs_on_hermes(before, branch)]
+    worked = [branch for branch in choice.branches if _runs_on_aither(before, branch)]
     return [site for branch in worked for site in _sites(branch)
             if before.resolves(site.module, site.name) and not after.resolves(site.module, site.name)]
 

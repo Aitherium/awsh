@@ -1,4 +1,4 @@
-import { JsonRpcGatewayError } from '@hermes/shared'
+import { JsonRpcGatewayError } from '@aither/shared'
 import { expect, it, vi } from 'vitest'
 
 import { sendDesktopDaily } from './desktop-metrics-daily'

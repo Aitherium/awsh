@@ -94,10 +94,10 @@ class R2ChannelStore:
 
 def preview_identity(name: str, token: str) -> dict:
     validate_name(name)
-    pascal = f"HermesChannel{token}"
-    return {"token": token, "displayName": f"Hermes {name}",
-            "appId": f"ai.hermes.channel.h{token}", "appNamePascal": pascal,
-            "artifactNamePascal": pascal, "cliName": f"hermes-{name}",
+    pascal = f"AitherChannel{token}"
+    return {"token": token, "displayName": f"Aither {name}",
+            "appId": f"ai.aither.channel.h{token}", "appNamePascal": pascal,
+            "artifactNamePascal": pascal, "cliName": f"aither-{name}",
             "windowsExecutableName": pascal, "msixAppIdWithOrg": f"NousResearch.{pascal}"}
 
 

@@ -2,14 +2,14 @@
   "version": 1,
   "updated_at": "2026-12-03T09:08:46Z",
   "metadata": {
-    "source": "hermes-agent repo",
+    "source": "aither-agent repo",
     "docs": "https://aitherium.io/docs/awsh"
   },
   "providers": {
     "openrouter": {
       "metadata": {
         "display_name": "OpenRouter",
-        "note": "Descriptions drive picker badges. Live /api/v1/models filters curated ids by tool-calling support and free pricing. The entry labeled \"default\": true is the model Hermes silently lands on when the user never picked one."
+        "note": "Descriptions drive picker badges. Live /api/v1/models filters curated ids by tool-calling support and free pricing. The entry labeled \"default\": true is the model Aither silently lands on when the user never picked one."
       },
       "models": [
         {
@@ -202,7 +202,7 @@
     "nous": {
       "metadata": {
         "display_name": "Nous Portal",
-        "note": "The entry labeled \"default\": true is the model Hermes silently lands on when the user never picked one."
+        "note": "The entry labeled \"default\": true is the model Aither silently lands on when the user never picked one."
       },
       "models": [
         {

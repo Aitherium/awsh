@@ -306,7 +306,7 @@ export function useMicRecorder(copy: MicRecorderErrorCopy): {
       throw new Error(unsupportedMicrophone(copy))
     }
 
-    const permitted = await window.hermesDesktop?.requestMicrophoneAccess?.()
+    const permitted = await window.aitherDesktop?.requestMicrophoneAccess?.()
     checkCurrent()
 
     if (permitted === false) {

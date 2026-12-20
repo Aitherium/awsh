@@ -19,7 +19,7 @@ import { t } from '../i18n/runtime.js'
 import { mkdirUnderHome } from './profileHome.js'
 
 const directory = (home?: string) =>
-  join(home ?? process.env.HERMES_HOME ?? join(homedir(), '.hermes'), 'tui-pending-inputs')
+  join(home ?? process.env.AITHER_HOME ?? process.env.HERMES_HOME ?? join(homedir(), '.aither'), 'tui-pending-inputs')
 
 const recordName = /^[0-9a-f-]{36}\.json$/
 const successors = new Map<string, SubmissionDestination>()

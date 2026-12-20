@@ -24,9 +24,9 @@ vi.mock('@/store/projects', async importOriginal => {
   }
 })
 
-vi.mock('@/plugins/hermes-bots/roster-actions', () => ({ openRosterBot: vi.fn(async () => true) }))
-vi.mock('@/plugins/hermes-bots/create-dialog', () => ({ CreateGroupChatDialog: () => null }))
-vi.mock('@/plugins/hermes-bots/i18n', async original => (await import('@/test/bots-screen-mocks')).botsI18nMock(original))
+vi.mock('@/plugins/aither-bots/roster-actions', () => ({ openRosterBot: vi.fn(async () => true) }))
+vi.mock('@/plugins/aither-bots/create-dialog', () => ({ CreateGroupChatDialog: () => null }))
+vi.mock('@/plugins/aither-bots/i18n', async original => (await import('@/test/bots-screen-mocks')).botsI18nMock(original))
 
 import { PortalSidebar } from './portal-sidebar'
 

@@ -1,9 +1,9 @@
-import type { GatewayServiceStatus, HermesConnection } from '@/global'
+import type { GatewayServiceStatus, AitherConnection } from '@/global'
 
 /** True only when the window is attached to this computer's own gateway (never remote, SSH or cloud).
  *  An unresolved connection, or one resolving to another registry entry, is not local. */
 export function isLocalGatewayTarget(
-  connection: Pick<HermesConnection, 'connectionId' | 'mode'> | null | undefined,
+  connection: Pick<AitherConnection, 'connectionId' | 'mode'> | null | undefined,
   connectionId?: null | string
 ): boolean {
   if (connection?.mode !== 'local') {

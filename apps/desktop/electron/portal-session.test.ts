@@ -65,7 +65,7 @@ const fresh = (overrides: Partial<NativeTokenSet> = {}): NativeTokenSet => ({
   accessToken: 'AT-1',
   refreshToken: 'RT-1',
   expiresAt: 10_000,
-  provider: 'hermes-desktop',
+  provider: 'aither-desktop',
   userId: '',
   ...overrides
 })

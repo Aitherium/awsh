@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 
 import { $apiRequestScope } from '@/api/client'
-import { $botMeta } from '@/plugins/hermes-bots/data'
+import { $botMeta } from '@/plugins/aither-bots/data'
 import { $connectionsRegistry } from '@/store/connection-registry-state'
 import { $fleetRoster } from '@/store/fleet-roster'
 import { $portalAgentOrderByMachine, $portalMachineOrder } from '@/store/portal-agent-order'
@@ -20,7 +20,7 @@ const roster = (sources: { connectionId: string; label: string }[]) =>
   }) as unknown as NonNullable<typeof $fleetRoster.value>
 
 beforeEach(() => {
-  window.document.documentElement.dataset.hermesDesktopHost = 'browser'
+  window.document.documentElement.dataset.aitherDesktopHost = 'browser'
   $apiRequestScope.set({ connectionId: 'local', profile: 'default' })
   $connectionsRegistry.set(null)
   $fleetRoster.set(null)
@@ -28,7 +28,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  delete window.document.documentElement.dataset.hermesDesktopHost
+  delete window.document.documentElement.dataset.aitherDesktopHost
   $botMeta.set({})
   $fleetRoster.set(null)
   $apiRequestScope.set({ connectionId: null, profile: null })
@@ -55,11 +55,11 @@ it('keeps a roster label that names the machine rather than its address', () => 
   expect(result.current.agents[0].gateway).toBe('Studio Mac')
 })
 
-it('shows the untouched default agent as Hermes without changing its id', () => {
+it('shows the untouched default agent as Aither without changing its id', () => {
   const { result } = renderHook(() => useSimplifiedAgents([]))
 
   expect(result.current.agents[0].profile).toBe('default')
-  expect(result.current.agents[0].label).toBe('Hermes')
+  expect(result.current.agents[0].label).toBe('Aither')
 })
 
 it('keeps a custom display_name for the default agent', () => {
@@ -70,7 +70,7 @@ it('keeps a custom display_name for the default agent', () => {
   expect(result.current.agents[0].label).toBe('Home')
 })
 
-it('shows a roster agent on the default profile as Hermes', () => {
+it('shows a roster agent on the default profile as Aither', () => {
   $fleetRoster.set({
     ...roster([{ connectionId: 'remote-1', label: 'Homelab' }]),
     agents: [
@@ -85,10 +85,10 @@ it('shows a roster agent on the default profile as Hermes', () => {
 
   const { result } = renderHook(() => useSimplifiedAgents([]))
 
-  expect(result.current.agents.find(agent => agent.connectionId === 'remote-1')?.label).toBe('Hermes')
+  expect(result.current.agents.find(agent => agent.connectionId === 'remote-1')?.label).toBe('Aither')
 })
 
-it('labels a session-only default agent as Hermes before the profile list loads', () => {
+it('labels a session-only default agent as Aither before the profile list loads', () => {
   $profiles.set([])
 
   const { result } = renderHook(() =>
@@ -96,7 +96,7 @@ it('labels a session-only default agent as Hermes before the profile list loads'
   )
 
   expect(result.current.agents[0].profile).toBe('default')
-  expect(result.current.agents[0].label).toBe('Hermes')
+  expect(result.current.agents[0].label).toBe('Aither')
 })
 
 it('renders machines in the persisted custom order', () => {

@@ -39,9 +39,9 @@ const DEFAULT_TIMEOUT_S = 180
 const MAX_TIMEOUT_S = 24 * 60 * 60
 
 export const GIT_BASH_NEEDED =
-  'Git for Windows is needed to run commands on this computer. Install it from https://git-scm.com/download/win, then restart Hermes.'
+  'Git for Windows is needed to run commands on this computer. Install it from https://git-scm.com/download/win, then restart Aither.'
 
-export const BASH_NEEDED = 'Bash is needed to run commands on this computer. Install it, then restart Hermes.'
+export const BASH_NEEDED = 'Bash is needed to run commands on this computer. Install it, then restart Aither.'
 
 /** A command in flight, with the chat whose grant started it: only that chat may cancel it. */
 interface Running {

@@ -1,7 +1,7 @@
 /**
- * Live skin sync from the Hermes backend.
+ * Live skin sync from the Aither backend.
  *
- * The backend resolves the active skin (built-in or `$HERMES_HOME/skins/*.yaml`)
+ * The backend resolves the active skin (built-in or `$AITHER_HOME/skins/*.yaml`)
  * and announces it on `gateway.ready` / `skin.changed`, and answers `config.get
  * skin` with the same payload. `ingestBackendSkin` folds that into the desktop:
  *
@@ -12,11 +12,11 @@
  *      `$pendingSkinApply`, which the ThemeProvider drains through `setTheme`.
  *
  * `gateway.ready` seeds the baseline WITHOUT applying, so a fresh connect never
- * stomps the user's persisted desktop theme; only a genuine name change (Hermes
+ * stomps the user's persisted desktop theme; only a genuine name change (Aither
  * authoring/activating a skin from a prompt, or `/skin` elsewhere) repaints.
  */
 
-import type { HermesSkin } from '@hermes/shared/skin'
+import type { AitherSkin } from '@aither/shared/skin'
 import { atom } from 'nanostores'
 
 import { readJson, writeJson } from '@/lib/storage'
@@ -30,12 +30,12 @@ import { type DesktopTheme, isValidTheme } from './types'
 // resolve a persisted skin pick synchronously, like a built-in or a user
 // install. Without it the stored name failed `resolveTheme` on every launch
 // and the app silently painted the default until the next `skin.changed`.
-const BACKEND_THEMES_KEY = 'hermes-desktop-backend-themes-v1'
+const BACKEND_THEMES_KEY = 'aither-desktop-backend-themes-v1'
 
 // Electron reads the active local `display.skin` before it creates the
 // renderer. Seed it alongside the existing cache so an unreachable primary
 // gateway cannot leave a first-time custom skin unknown to the theme registry.
-const localSkinPayload = typeof window === 'undefined' ? null : (window.hermesDesktop?.localSkin ?? null)
+const localSkinPayload = typeof window === 'undefined' ? null : (window.aitherDesktop?.localSkin ?? null)
 const localSkin = localSkinPayload?.skin ?? null
 const localDisplaySkinName = (localSkin?.name ?? '').trim() || null
 export const localDisplaySkinProfile = localDisplaySkinName
@@ -47,7 +47,7 @@ export const localDisplaySkinProfile = localDisplaySkinName
 const cacheable = (name: string) => !BUILTIN_THEMES[name] && !RETIRED_SKINS.has(name)
 
 // Dropped entries are written back out, so a stale shadow (the reverted #130015
-// build cached the CLI `default` skin as a second "Classic Hermes") is gone from
+// build cached the CLI `default` skin as a second "Classic Aither") is gone from
 // disk on the first launch, not only hidden until the next registry change.
 const readCached = (): Record<string, DesktopTheme> => {
   const stored = Object.entries(readJson<Record<string, unknown>>(BACKEND_THEMES_KEY) ?? {})
@@ -94,7 +94,7 @@ const lastSyncedByProfile = new Map<string, { applied: boolean; name: string }>(
 // `$backendCustomCSS` are keyed by skin name alone, and two profiles can each own a
 // `neon.yaml` (or a `mono` with its own CSS): a background profile's copy waits here and
 // replaces the shared entries only when that profile becomes the active one.
-const skinsByProfile = new Map<string, Map<string, HermesSkin>>()
+const skinsByProfile = new Map<string, Map<string, AitherSkin>>()
 
 /** Test-only: reset the module's apply guard + registry between cases. */
 export function __resetBackendSkinSync(): void {
@@ -197,8 +197,8 @@ function paletteOnly(name: string, theme: DesktopTheme | null): DesktopTheme | n
   return activeCSS ? { ...palette, customCSS: activeCSS } : palette
 }
 
-function rememberProfileSkin(profileKey: string, name: string, skin: HermesSkin): void {
-  const skins = skinsByProfile.get(profileKey) ?? new Map<string, HermesSkin>()
+function rememberProfileSkin(profileKey: string, name: string, skin: AitherSkin): void {
+  const skins = skinsByProfile.get(profileKey) ?? new Map<string, AitherSkin>()
   // Report order: `default` and `nous` share a stylesheet key, and the later report wins it.
   skins.delete(name)
   skins.set(name, skin)
@@ -239,7 +239,7 @@ $activeGatewayProfile.listen(publishProfileSkins)
  * records the baseline; `apply: true` (runtime change / poll) repaints on a name
  * change. Built-in names keep the desktop's own palette but can still be applied.
  */
-export function ingestBackendSkin(skin: HermesSkin | undefined | null, options: IngestBackendSkinOptions): void {
+export function ingestBackendSkin(skin: AitherSkin | undefined | null, options: IngestBackendSkinOptions): void {
   const { apply, activeConnection = true, background = false } = options
   const name = (skin && typeof skin === 'object' ? (skin.name ?? '') : '').trim()
 
@@ -247,7 +247,7 @@ export function ingestBackendSkin(skin: HermesSkin | undefined | null, options: 
     return
   }
 
-  const theme = cacheable(name) ? skinToDesktopTheme(skin as HermesSkin) : null
+  const theme = cacheable(name) ? skinToDesktopTheme(skin as AitherSkin) : null
 
   if (cacheable(name) && !theme) {
     return
@@ -256,7 +256,7 @@ export function ingestBackendSkin(skin: HermesSkin | undefined | null, options: 
   const profileKey = normalizeProfileKey(options.profile ?? skin?.profile ?? null)
 
   if (activeConnection) {
-    rememberProfileSkin(profileKey, name, skin as HermesSkin)
+    rememberProfileSkin(profileKey, name, skin as AitherSkin)
     recordBackendProfileSkin(profileKey, name)
   }
 

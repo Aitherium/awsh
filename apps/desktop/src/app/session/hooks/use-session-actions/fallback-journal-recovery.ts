@@ -1,4 +1,4 @@
-import { getOlderSessionMessages, type ProfileScope } from '@/hermes'
+import { getOlderSessionMessages, type ProfileScope } from '@/aither'
 import { type ChatMessage, toChatMessages } from '@/lib/chat-messages'
 import {
   type InFlightRecoveryResult,
@@ -7,7 +7,7 @@ import {
   recoverInFlightTurnJournal
 } from '@/lib/inflight-turn-journal'
 import { tailStateFromPage, type TranscriptTailState } from '@/store/transcript-tail'
-import type { SessionMessagesResponse } from '@/types/hermes'
+import type { SessionMessagesResponse } from '@/types/aither'
 
 import { chatMessageArraysEquivalent } from './message-equivalence'
 

@@ -19,7 +19,7 @@ import {
   userDeviceDeclaration,
   type UserDeviceMode,
   type UserDeviceState
-} from '@hermes/shared'
+} from '@aither/shared'
 import { atom } from 'nanostores'
 
 import { hostHas } from '@/lib/host-capabilities'
@@ -31,7 +31,7 @@ import { respondToServerRequest } from './server-requests'
 export const $userDevice = atom<UserDeviceState | null>(null)
 
 export function userDeviceBridge(): UserDeviceBridge | undefined {
-  return hostHas('userDeviceExecution') ? window.hermesDesktop?.userDevice : undefined
+  return hostHas('userDeviceExecution') ? window.aitherDesktop?.userDevice : undefined
 }
 
 interface DeviceDeclarer {

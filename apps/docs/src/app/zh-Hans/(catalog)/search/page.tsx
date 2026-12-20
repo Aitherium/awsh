@@ -10,7 +10,7 @@ import { SearchPage } from '@/components/search-page';
 export const metadata: Metadata = {
   alternates: catalogAlternates('/search', 'zh-Hans'),
   title: '搜索',
-  description: '搜索 Hermes Agent 文档。',
+  description: '搜索 Aither 文档。',
 };
 
 export default function Page() {

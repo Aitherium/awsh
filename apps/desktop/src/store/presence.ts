@@ -14,7 +14,7 @@
  * but never count as input. Nothing here renders: the reporter lives in timers and listeners.
  */
 
-import type { ClientActivityParams } from '@hermes/shared'
+import type { ClientActivityParams } from '@aither/shared'
 
 import type { PresenceSnapshot } from '../../electron/presence'
 
@@ -456,7 +456,7 @@ export function refreshWindowPresence(): void {
 /** Start this window's reporter; called once by the hook that owns the gateway connection. */
 export function startPresenceReporter(): () => void {
   const reporter = createPresenceReporter({
-    // The user sees the reply on screen (or is actively in Hermes Desktop), or this client would
+    // The user sees the reply on screen (or is actively in Aither Desktop), or this client would
     // hand its own OS notification to a host that can show it.
     canAlert: sessionId => {
       if (sessionId !== null) {
@@ -468,7 +468,7 @@ export function startPresenceReporter(): () => void {
     focused: documentFocused,
     inputTarget: document,
     primaryChannel: () => $gateway.get(),
-    system: window.hermesDesktop?.presence,
+    system: window.aitherDesktop?.presence,
     view: () => {
       const current = presenceView()
 

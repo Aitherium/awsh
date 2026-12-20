@@ -1,4 +1,4 @@
-import { Box } from '@hermes/ink'
+import { Box } from '@aither/ink'
 import { Fragment, memo, type ReactNode, useMemo } from 'react'
 
 import {

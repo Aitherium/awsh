@@ -3,12 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { RootTooltipProvider } from '@/components/ui/tooltip'
 import { MessageSquarePlus, MoreHorizontal, Plus } from '@/lib/icons'
-import type * as GroupRegistry from '@/plugins/hermes-bots/canonical-group-registry'
-import { useGatewayGroupRooms } from '@/plugins/hermes-bots/canonical-group-registry'
-import { $botMeta, $lastRoster } from '@/plugins/hermes-bots/data'
-import { $groupChats } from '@/plugins/hermes-bots/group-chat'
-import { openGroupChat } from '@/plugins/hermes-bots/group-chat-view'
-import * as BotsI18n from '@/plugins/hermes-bots/i18n'
+import type * as GroupRegistry from '@/plugins/aither-bots/canonical-group-registry'
+import { useGatewayGroupRooms } from '@/plugins/aither-bots/canonical-group-registry'
+import { $botMeta, $lastRoster } from '@/plugins/aither-bots/data'
+import { $groupChats } from '@/plugins/aither-bots/group-chat'
+import { openGroupChat } from '@/plugins/aither-bots/group-chat-view'
+import * as BotsI18n from '@/plugins/aither-bots/i18n'
 import { wipeSessionListsForGatewaySwitch } from '@/store/gateway-switch'
 import { $activeGatewayProfile } from '@/store/profile'
 import { $seenGroupRooms } from '@/store/seen-group-rooms'
@@ -20,22 +20,22 @@ function GroupChats() {
   return <PortalGroupChats matches={useGroupChatMatches('')} />
 }
 
-vi.mock('@/plugins/hermes-bots/canonical-group-registry', async original => ({
+vi.mock('@/plugins/aither-bots/canonical-group-registry', async original => ({
   ...await original<typeof GroupRegistry>(),
   useGatewayGroupRooms: vi.fn(() => [])
 }))
-vi.mock('@/plugins/hermes-bots/group-chat-view', () => ({ openGroupChat: vi.fn() }))
+vi.mock('@/plugins/aither-bots/group-chat-view', () => ({ openGroupChat: vi.fn() }))
 
 const dialog = vi.hoisted(() => ({ props: null as null | { onClose: () => void; onCreated: (key: string, origin: 'key') => void } }))
 
-vi.mock('@/plugins/hermes-bots/create-dialog', () => ({
+vi.mock('@/plugins/aither-bots/create-dialog', () => ({
   CreateGroupChatDialog: (props: NonNullable<typeof dialog.props>) => {
     dialog.props = props
 
     return <div role="dialog" />
   }
 }))
-vi.mock('@/plugins/hermes-bots/i18n', async original => {
+vi.mock('@/plugins/aither-bots/i18n', async original => {
   const module = await original<typeof BotsI18n>()
 
   return { ...module, useBots: () => module.BOTS_LOCALES.en }
@@ -255,11 +255,11 @@ it('marks canonical group timestamps in the hover-swapped meta slot beside the a
   const updatedAt = Date.now() - 29 * 86400 * 1000
   vi.mocked(useGatewayGroupRooms).mockReturnValue([
     {
-      binding: { connectionId: 'local', profile: 'default', roomId: 'r-age', roomName: 'Hermes, developer' },
+      binding: { connectionId: 'local', profile: 'default', roomId: 'r-age', roomName: 'Aither, developer' },
       key: 'canonical:local:default:r-age',
       members: [],
-      name: 'Hermes, developer',
-      room: { room_id: 'r-age', name: 'Hermes, developer', members: [] },
+      name: 'Aither, developer',
+      room: { room_id: 'r-age', name: 'Aither, developer', members: [] },
       updatedAt
     }
   ])
@@ -283,7 +283,7 @@ it('swaps a Desktop group chat’s member count for the row ellipsis in the same
   vi.mocked(useGatewayGroupRooms).mockReturnValue([])
   $lastRoster.set(['one', 'two'].map(name => ({ connectionId: 'local', name })))
   $groupChats.set({
-    'Hermes, Testing': {
+    'Aither, Testing': {
       engine: 'desktop',
       log: [],
       members: [

@@ -137,7 +137,7 @@ _NIX_FILES = {"flake.nix", "flake.lock"} # base nix files
 _SITE = ("apps/docs/", "website/", "skills/", "optional-skills/")  # docs app + legacy JSON + skill pages
 # CI configuration outside .github/: workflows run their commands as just recipes
 # through this wrapper, so a change here can break any lane, as a workflow edit can.
-_CI_CONFIG_FILES = {"justfile", "scripts/hermes-python"}
+_CI_CONFIG_FILES = {"justfile", "scripts/aither-python"}
 # Prose/frontend trees that can't touch Python. skills/ is excluded on purpose.
 # apps/docs/ skips Python for everything outside the carve-outs below (its
 # React/config trees are the docs app's own lane, not a Python surface).
@@ -148,8 +148,8 @@ _PY_SKIP = ("docs/", "website/", "apps/docs/") + _FRONTEND
 # Python lane — otherwise dropping a redirect URI goes green here and breaks
 # every CIMD login on main.
 # apps/docs/content/ and apps/docs/scripts/ are asserted about the same way. The
-# docs tree generates llms.txt — the index every LLM (Hermes included, via the
-# hermes-agent skill) reads to learn what Hermes can do — and
+# docs tree generates llms.txt — the index every LLM (Aither included, via the
+# aither-agent skill) reads to learn what Aither can do — and
 # tests/docs_site/test_generate_llms_txt.py holds every page to appearing in it.
 # Skipping Python on a docs-only PR is how the index drifted to 53% coverage.
 _PY_RELEVANT_SITE = (
@@ -193,7 +193,7 @@ _SCAN_FILES = {"setup.cfg", "pyproject.toml"}
 # (the .rs/Cargo files are the ``rust`` lane's job). Changes here get the
 # bootstrap-installer.yml lane — a real sandboxed install + stamp check.
 _BOOTSTRAP_PATHS = ("apps/bootstrap-installer/",)
-_BOOTSTRAP_FILES = {"scripts/install.sh", "setup-hermes.sh"}
+_BOOTSTRAP_FILES = {"scripts/install.sh", "setup-aither.sh"}
 # Windows desktop-update hand-off (scripts/desktop-update/windows.ps1 + the
 # Electron side that launches it) and the pytest files that spawn it.
 # tests/_fixtures/ holds the conftest's platform gating, so it re-arms the lane too.
@@ -246,7 +246,7 @@ _SHARED_FIXTURE_CONSUMERS: dict[str, tuple[str, ...]] = {
 # electron/update-* starts the Desktop update E2E, which never reads the corpus).
 _FIXTURE_CONSUMER_LANES = ("python", "rust", "frontend", "desktop_updater")
 
-# Rust crates — currently just the Tauri bootstrap installer (Hermes-Setup).
+# Rust crates — currently just the Tauri bootstrap installer (Aither-Setup).
 # These live under ``apps/``, so before this lane existed a ``.rs`` edit matched
 # ``frontend`` and nothing more: the TypeScript matrix built, cargo never ran,
 # and the crate's unit tests had never executed in CI at all.
@@ -274,7 +274,7 @@ _WINDOWS_ARM64_PATHS = (
     "aither_platform/",
     "pyproject.toml",
     "uv.lock",
-    "setup-hermes.ps1",
+    "setup-aither.ps1",
     # install.ps1 selects native ARM64 Python; its suites check that branch on
     # the ARM64 runner, and the upgrade E2E lane does not run on plain PRs.
     "scripts/install.ps1",
@@ -322,7 +322,7 @@ _DESKTOP_E2E_SHARED = (
 # The Tauri updater (update.rs, its marker claim marker.rs, the paths.rs both resolve) is
 # compiled and tested by ``cargo test`` alone (the ``rust`` lane, via ``.rs``): no slow lane
 # builds the bootstrap installer, so none of the three starts one.
-# What `hermes update` runs outside the update_* module family: the steps of the
+# What `aither update` runs outside the update_* module family: the steps of the
 # pipeline (entry, lock, early recovery, completion tail, launchers, fleet
 # restart/verify, Windows pause/resume) and the lock / marker / recovery state
 # the update_* modules import. Editing any of these changes what a real update
@@ -359,9 +359,9 @@ _UPDATE_PIPELINE = (
     "aither_cli/gateway_restart_env.py",  # the fleet restart watcher's env
     "aither_cli/gateway_runtime_start.py",  # supervisor-marker strip for the watcher and the pause replay
     "aither_cli/git_pack_tidy.py",  # partial-clone pack tidy: every update's pre-fetch runs it
-    "hermes_bootstrap.py",  # every launch's prepare_launch
-    "hermes_constants.py",  # root home = update marker location
-    "hermes_dir_acl.py",  # update restores the Windows user ACL on the home after elevation
+    "aither_bootstrap.py",  # every launch's prepare_launch
+    "aither_constants.py",  # root home = update marker location
+    "aither_dir_acl.py",  # update restores the Windows user ACL on the home after elevation
     "gateway/status.py",  # code_sha stamp the fleet verify reads
     "gateway/status_inline_source.py",  # the Windows pause identifies inline-bootstrapped gateways
     "gateway/status_lock_dir.py",  # gateway/status.py imports it at module level
@@ -373,10 +373,10 @@ _UPDATE_PIPELINE = (
     "gateway/host_topology.py",  # update --force: the served homes of a host multiplexer
     "gateway/systemd_scope.py",  # update --force: stops the scopes of a killed gateway's children
     "tools/process_registry.py",  # update --force: sweeps a killed gateway's background processes
-    "scripts/desktop-update/",  # the hand-off scripts run `hermes update`
+    "scripts/desktop-update/",  # the hand-off scripts run `aither update`
 )
 # Selectors are owned by the import graph, not remembered. The update
-# transaction's own modules (what `hermes update` and the launch-time completion
+# transaction's own modules (what `aither update` and the launch-time completion
 # run between the lock and the receipt) are the entry points;
 # tests/ci/test_update_ci_routing.py reads every repo module they import (AST,
 # module level and lazy) and every build script they run, and fails until each
@@ -396,7 +396,7 @@ _UPDATE_ENTRY_POINTS = (
     "aither_cli/subcommands/update",
 )
 # The entry points that build or verify the Desktop app inside an update
-# (`hermes desktop --build-only`, the source build/completion that feeds it).
+# (`aither desktop --build-only`, the source build/completion that feeds it).
 _DESKTOP_BUILD_ENTRY_POINTS = (
     "aither_cli/source_build.py",
     "aither_cli/source_completion.py",
@@ -417,7 +417,7 @@ _UPDATE_DEPENDENCIES = (
     "pm/plugins_state.py",
     "pm/install.py",  # also sealed()/lazy_installs_allowed(): every update's default-tool install
     "pm/packages.py",  # source_build's pnpm environment (pnpm_env)
-    "pm/index_config.py",  # source_build's npmrc bridge (read_npmrc, user_npmrc, hermes_npmrc)
+    "pm/index_config.py",  # source_build's npmrc bridge (read_npmrc, user_npmrc, aither_npmrc)
     "aither_cli/desktop_build_lock.py",
     "aither_cli/desktop_build_reuse.py",  # source_build keeps the packaged app when no input changed
     "aither_cli/desktop_release_holders.py",  # main_desktop names/closes a holder of release/ on a failed swap
@@ -457,7 +457,7 @@ _UPDATE_DEPENDENCIES = (
     "aither_cli/steward.py",
     "aither_cli/observability/shared_metrics_update.py",
     "aither_cli/main_install_repair.py",
-    "hermes_logging.py",
+    "aither_logging.py",
     "aither_platform/host/__init__.py",
     "aither_platform/host/facts.py",
     "aither_platform/resolver/__init__.py",  # update_cmd_commit's interpreter lookup
@@ -495,7 +495,7 @@ _SHARED_HUBS = frozenset({
     "cron/jobs.py",
     "tools/environments/local.py",
     # Desktop lane only (the upgrade lane owns these outright):
-    "hermes_constants.py",
+    "aither_constants.py",
     "gateway/status.py",
     "pm/__init__.py",
     "pm/paths.py",
@@ -508,7 +508,7 @@ _E2E_LANES: dict[str, tuple[str, ...]] = {
         # The state.db torture chamber and the compaction/exactly-once
         # suites are the only tests that run real concurrent writers.
         "persistence/sqlite/",
-        # journal mode, WAL fallback and durability barriers; MOVES folds hermes_state_wal into it, so the
+        # journal mode, WAL fallback and durability barriers; MOVES folds aither_state_wal into it, so the
         # guards see it under that oldest name
         original_path("sqlite_support.py"),
         # Messaging-gated gateway cases: only the e2e job installs the real
@@ -528,7 +528,7 @@ _E2E_LANES: dict[str, tuple[str, ...]] = {
         "tests/compat/",
         "pm/",
         "scripts/install.",
-        "setup-hermes.sh",
+        "setup-aither.sh",
         "aither_cli/update_",
         "aither_cli/_update_",
         "aither_cli/old_updater",
@@ -607,7 +607,7 @@ _E2E_LANES: dict[str, tuple[str, ...]] = {
         *_DESKTOP_BUILD_ENTRY_POINTS,
         *_UPDATE_DEPENDENCIES,
         # Pipeline modules the Desktop build entry points import directly.
-        "aither_cli/main.py",  # `hermes desktop --build-only`
+        "aither_cli/main.py",  # `aither desktop --build-only`
         "aither_cli/venv_sync.py",
         "aither_cli/source_stamp.py",
         # Imported by the Desktop build's scripts (scripts/build/desktop.mjs closure).
@@ -680,7 +680,7 @@ def _is_catalog_data(p: str) -> bool:
 def _py_test_only(p: str) -> bool:
     """Is ``p`` inside the test suite (never shipped / imported by the product)?
 
-    Product jobs (Desktop E2E's ``hermes serve`` backend, the Docker image)
+    Product jobs (Desktop E2E's ``aither serve`` backend, the Docker image)
     run installed code — nothing under ``tests/`` is packaged or importable
     there. scripts/run_tests.sh and scripts/run_tests_parallel.py are deliberately
     NOT test-only: they are runner infrastructure, and a bad edit there can

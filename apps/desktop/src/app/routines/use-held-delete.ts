@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 
-import type { CronJob } from '@/hermes'
+import type { CronJob } from '@/aither'
 import { notifyError } from '@/store/notifications'
 
 import {

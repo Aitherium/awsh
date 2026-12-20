@@ -124,9 +124,9 @@ describe('preview annotate host', () => {
   it.each([false, true])(
     'keeps a hidden crop awake through both real paint waits and cleanup (failure=%s)',
     async fail => {
-      const previousDesktop = window.hermesDesktop
-      const guestWindow = window as Window & { __hermesAnnotate?: AnnotateInPage }
-      const previousOverlay = guestWindow.__hermesAnnotate
+      const previousDesktop = window.aitherDesktop
+      const guestWindow = window as Window & { __aitherAnnotate?: AnnotateInPage }
+      const previousOverlay = guestWindow.__aitherAnnotate
       let awake = false
 
       const begin = vi.fn(async () => {
@@ -139,10 +139,10 @@ describe('preview annotate host', () => {
         awake = false
       })
 
-      window.hermesDesktop = {
+      window.aitherDesktop = {
         beginPreviewGuestActivity: begin,
         endPreviewGuestActivity: end
-      } as unknown as Window['hermesDesktop']
+      } as unknown as Window['aitherDesktop']
       let callbacks: FrameRequestCallback[] = []
 
       const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => {
@@ -153,7 +153,7 @@ describe('preview annotate host', () => {
 
       const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
       const api = annotateInPage(document)
-      guestWindow.__hermesAnnotate = api
+      guestWindow.__aitherAnnotate = api
       const captured = deferred<string>()
       const cleaned = deferred<void>()
 
@@ -202,7 +202,7 @@ describe('preview annotate host', () => {
         api.showPins([{ kind: 'area', number: 1, rect: { height: 20, width: 40, x: 10, y: 10 } }])
 
         const pins = document
-          .querySelector('hermes-annotate')!
+          .querySelector('aither-annotate')!
           .shadowRoot!.querySelector('[data-annotate-pin="1"]')!.parentElement!
 
         const waiting = waitAnnotateEvent(guest)
@@ -239,8 +239,8 @@ describe('preview annotate host', () => {
         api.teardown()
         raf.mockRestore()
         visibility.mockRestore()
-        window.hermesDesktop = previousDesktop
-        guestWindow.__hermesAnnotate = previousOverlay
+        window.aitherDesktop = previousDesktop
+        guestWindow.__aitherAnnotate = previousOverlay
       }
     }
   )

@@ -1,5 +1,5 @@
 import { useAui, useAuiState, useComposerRuntime } from '@assistant-ui/react'
-import { SLASH_COMMAND_RE } from '@hermes/shared'
+import { SLASH_COMMAND_RE } from '@aither/shared'
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { isElementInHiddenPane } from '@/components/pane-shell/pane-visibility'
@@ -319,7 +319,7 @@ export function useComposerDraft({
   }, [floating, focusInput, focusKey, inputDisabled, paneVisible, target])
 
   const previousFocusRequest = useRef(focusRequestId)
-  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- handled request token, not a mirrored atom
+  // eslint-disable-next-line aither-desktop/no-atom-mirrored-ref -- handled request token, not a mirrored atom
   useEffect(() => {
     if (previousFocusRequest.current === focusRequestId) {
       return
@@ -341,7 +341,7 @@ export function useComposerDraft({
   // stays mounted behind the front tab; this covers true unmounts.)
   useEffect(() => () => releaseActiveComposer(target), [target])
 
-  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- consumes a one-shot handoff token, not a mirrored atom
+  // eslint-disable-next-line aither-desktop/no-atom-mirrored-ref -- consumes a one-shot handoff token, not a mirrored atom
   useEffect(() => {
     if (inputDisabled) {
       return undefined
@@ -641,7 +641,7 @@ export function useComposerDraft({
   // text into draftRef, (2) repaint the editor only when the change came from
   // OUTSIDE it (programmatic clear/restore/insert; the focused editor is the
   // source otherwise), and (3) schedule the debounced per-session stash.
-  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- legitimate non-atom ref write (see eslint rule comment)
+  // eslint-disable-next-line aither-desktop/no-atom-mirrored-ref -- legitimate non-atom ref write (see eslint rule comment)
   useEffect(() => {
     const sync = () => {
       // Typed text the store has not seen yet is newer than the store: mirroring
@@ -924,7 +924,7 @@ export function useComposerDraft({
   // before a pagehide-time localStorage write lands (live: a close right after
   // the last keystroke kept the beforeunload write and lost the pagehide one).
   // The handler never cancels the unload.
-  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- legitimate non-atom ref write (see eslint rule comment)
+  // eslint-disable-next-line aither-desktop/no-atom-mirrored-ref -- legitimate non-atom ref write (see eslint rule comment)
   useEffect(() => {
     const flushPendingDraftPersist = () => {
       const scope = draftScopeRef.current

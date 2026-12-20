@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fail when a user ``config.yaml`` is read by anything but the config backend.
 
-Every read of ``<hermes home>/config.yaml`` must go through ``aither_cli.config_backend``
+Every read of ``<aither home>/config.yaml`` must go through ``aither_cli.config_backend``
 (``get_config_backend()`` / the path helpers there) so a non-file backend (design §4.1, D10) sees
 every reader. A direct ``open`` / ``read_text`` / ``yaml.safe_load`` / ``fast_safe_load`` /
 ``load_yaml_file_readonly`` / ``stat`` of a config path silently keeps reading the local file —
@@ -43,11 +43,11 @@ sys.path.append(str(ROOT))
 from aither_agent.compat.paths import current_path, original_path
 DEFAULT_TREES = (
     "aither_cli", "agent", "gateway", "tui_gateway", "cron", "plugins", "tools", "browser", "speech", "approval", "bots", "terminal_backends", "acp_adapter", "pm",
-    "cli.py", "utils", "hermes_constants.py", "hermes_logging.py", "hermes_time.py", "run_agent.py",
+    "cli.py", "utils", "aither_constants.py", "aither_logging.py", "aither_time.py", "run_agent.py",
     "model_tools.py", "batch_runner.py")
 # The backend module itself, and the on-disk primitives it wraps.
 ALLOWED_FILES = {ROOT / current_path("aither_cli/config_backend.py"), ROOT / current_path("utils/files.py")}
-# Modules whose ``config_path`` / ``path`` names are their OWN config file, never a hermes
+# Modules whose ``config_path`` / ``path`` names are their OWN config file, never a aither
 # config.yaml (the name heuristic would flag every line of them).
 FOREIGN_CONFIG_FILES = {
     "plugins/memory/openviking": "OpenViking's own ovcli config",

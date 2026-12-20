@@ -139,7 +139,7 @@ export interface Translations {
     sharedMetricsOff?: string;
     sharedMetricsDetails?: string;
     sharedMetricsSaveFailed?: string;
-    /** Hermes Cloud "dashboard is moving" modal — optional, English fallback. */
+    /** Aither Cloud "dashboard is moving" modal — optional, English fallback. */
     dashboardMovingMeta?: string;
     dashboardMovingNotice?: string;
     dashboardMovingTitle?: string;
@@ -198,11 +198,11 @@ export interface Translations {
     starting: string;
     startedInBackground: string;
     stopped: string;
-    updateHermes: string;
-    updateHermesConfirmMessage?: string;
-    updateHermesConfirmNow?: string;
-    updateHermesConfirmTitle?: string;
-    updatingHermes: string;
+    updateAither: string;
+    updateAitherConfirmMessage?: string;
+    updateAitherConfirmNow?: string;
+    updateAitherConfirmTitle?: string;
+    updatingAither: string;
     waitingForOutput: string;
   };
 
@@ -674,7 +674,7 @@ export interface Translations {
     fontMono?: string;
   };
 
-  // ── Achievements plugin (plugins/hermes-achievements) ──
+  // ── Achievements plugin (plugins/aither-achievements) ──
   achievements: {
     hero: {
       kicker: string;

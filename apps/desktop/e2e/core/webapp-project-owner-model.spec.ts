@@ -60,17 +60,17 @@ function seedProfileProject(
   const script = `
 import os
 from pathlib import Path
-from hermes_constants import set_hermes_home_override, reset_hermes_home_override
-from hermes_cli import projects_db as pdb
+from aither_constants import set_aither_home_override, reset_aither_home_override
+from aither_cli import projects_db as pdb
 
-token = set_hermes_home_override(Path(os.environ["SEED_PROFILE_HOME"]))
+token = set_aither_home_override(Path(os.environ["SEED_PROFILE_HOME"]))
 try:
     with pdb.connect_closing() as conn:
         pdb.create_project(conn, name=os.environ["SEED_NAME"], folders=[os.environ["SEED_FOLDER"]])
 finally:
-    reset_hermes_home_override(token)
+    reset_aither_home_override(token)
 `
-  execFileSync(process.env.HERMES_E2E_PYTHON || 'python3', ['-c', script], {
+  execFileSync(process.env.AITHER_E2E_PYTHON || 'python3', ['-c', script], {
     cwd: REPO_ROOT,
     encoding: 'utf8',
     env: {
@@ -85,17 +85,17 @@ finally:
 
 test('New chat in another agent’s folder-backed project updates the composer model in both directions', async () => {
   await withWebapp('project-owner-model', async (sandbox, provider, browser) => {
-    const researchHome = path.join(sandbox.hermesHome, 'profiles', 'research')
-    setDefaultProfileModel(sandbox.hermesHome, DEFAULT_MODEL_ID)
+    const researchHome = path.join(sandbox.aitherHome, 'profiles', 'research')
+    setDefaultProfileModel(sandbox.aitherHome, DEFAULT_MODEL_ID)
     writeProfileWithModel(researchHome, provider.url, RESEARCH_MODEL_ID)
 
     seedUiPreferences(
-      sandbox.hermesHome,
+      sandbox.aitherHome,
       {
         ...DISCOVERY_SPLASHES_SEEN,
-        'hermes-desktop-mode-v1': 'dark',
-        'hermes-desktop-tips-enabled-v1': 'false',
-        'hermes.desktop.guidance.v1': JSON.stringify({
+        'aither-desktop-mode-v1': 'dark',
+        'aither-desktop-tips-enabled-v1': 'false',
+        'aither.desktop.guidance.v1': JSON.stringify({
           firstTimeSplash: 'seen',
           renameSplash: 'not_applicable',
           usageStatsOffer: 'cleared'
@@ -106,7 +106,7 @@ test('New chat in another agent’s folder-backed project updates the composer m
 
     const atlasDir = path.join(sandbox.root, 'atlas-repo')
     const beaconDir = path.join(sandbox.root, 'beacon-repo')
-    seedProfileProject(sandbox, sandbox.hermesHome, 'Atlas App', atlasDir)
+    seedProfileProject(sandbox, sandbox.aitherHome, 'Atlas App', atlasDir)
     seedProfileProject(sandbox, researchHome, 'Beacon Lab', beaconDir)
 
     const context = await browser.newContext({ viewport: { width: 1280, height: 860 } })

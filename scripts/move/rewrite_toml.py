@@ -19,7 +19,7 @@ _ENTRY_TABLES = ("project.scripts", "project.gui-scripts")
 _PACKAGE_TABLES = ("tool.setuptools.packages.find",)
 _REQUIRED = "aither_agent/compat/required_names.py"
 _SHIM_WRITER = "scripts/move/generate_shims.py"
-_STARTUP_TABLE, _STARTUP_KEY = "tool.hermes", "update-startup-files"
+_STARTUP_TABLE, _STARTUP_KEY = "tool.aither", "update-startup-files"
 _STARTUP_START = re.compile(rf"^\s*{_STARTUP_KEY}\s*=\s*\[")
 _STARTUP_ENTRY = re.compile(r'"([^"\\\n]+)"')
 _STARTUP_WIDTH = 120

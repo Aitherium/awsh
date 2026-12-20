@@ -13,7 +13,7 @@
 import { secretKit } from '../preview-secret'
 import type { SecretKit } from '../preview-secret'
 
-export const ANNOTATE_HOST_TAG = 'hermes-annotate'
+export const ANNOTATE_HOST_TAG = 'aither-annotate'
 
 export interface AnnotatePageRect {
   height: number
@@ -506,13 +506,13 @@ function annotateInPageCore(doc: Document, secrets: SecretKit): AnnotateInPage {
       return
     }
 
-    const stale = doc.querySelectorAll('hermes-annotate')
+    const stale = doc.querySelectorAll('aither-annotate')
 
     for (let i = 0; i < stale.length; i++) {
       stale[i].remove()
     }
 
-    host = doc.createElement('hermes-annotate')
+    host = doc.createElement('aither-annotate')
     host.setAttribute('aria-hidden', 'true')
     host.setAttribute('data-annotate-host', 'true')
     style(host, {

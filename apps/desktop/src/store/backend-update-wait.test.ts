@@ -23,24 +23,24 @@ import {
   setUpdateOverlayOpen,
   startActiveUpdate
 } from '@/store/updates'
-import type { ActionStatusResponse } from '@/types/hermes'
+import type { ActionStatusResponse } from '@/types/aither'
 
-const updateHermesMock = vi.fn()
+const updateAitherMock = vi.fn()
 const getActionStatusMock = vi.fn()
 const getUpdateActiveWorkMock = vi.fn()
-const cancelHermesUpdateMock = vi.fn()
-const checkHermesUpdateMock = vi.fn()
+const cancelAitherUpdateMock = vi.fn()
+const checkAitherUpdateMock = vi.fn()
 
-vi.mock('@/hermes', async importOriginal => {
+vi.mock('@/aither', async importOriginal => {
   const actual = await importOriginal<Record<string, unknown>>()
 
   return {
     ...actual,
-    cancelHermesUpdate: (...args: unknown[]) => cancelHermesUpdateMock(...args),
-    checkHermesUpdate: (...args: unknown[]) => checkHermesUpdateMock(...args),
+    cancelAitherUpdate: (...args: unknown[]) => cancelAitherUpdateMock(...args),
+    checkAitherUpdate: (...args: unknown[]) => checkAitherUpdateMock(...args),
     getActionStatus: (...args: unknown[]) => getActionStatusMock(...args),
     getUpdateActiveWork: (...args: unknown[]) => getUpdateActiveWorkMock(...args),
-    updateHermes: (...args: unknown[]) => updateHermesMock(...args)
+    updateAither: (...args: unknown[]) => updateAitherMock(...args)
   }
 })
 
@@ -67,7 +67,7 @@ describe('backend update wait store (HADESK-425)', () => {
     $updateOverlayOpen.set(true)
     resetUpdateApplyState()
     resetBackendUpdateWait()
-    checkHermesUpdateMock.mockResolvedValue({
+    checkAitherUpdateMock.mockResolvedValue({
       behind: 0,
       can_apply: true,
       commits: [],
@@ -93,9 +93,9 @@ describe('backend update wait store (HADESK-425)', () => {
   })
 
   it('keeps polling past 6 minutes while waiting_for_idle is true and finishes cleanly', async () => {
-    updateHermesMock.mockResolvedValue({
+    updateAitherMock.mockResolvedValue({
       action_id: 'act-1',
-      name: 'hermes-update',
+      name: 'aither-update',
       ok: true,
       pid: 100
     })
@@ -112,7 +112,7 @@ describe('backend update wait store (HADESK-425)', () => {
           can_cancel: true,
           exit_code: null,
           lines: ['  ⏳ still waiting for idle — 1200s left of this wait'],
-          name: 'hermes-update',
+          name: 'aither-update',
           pid: 100,
           running: true,
           wait_remaining_s: 1200,
@@ -125,7 +125,7 @@ describe('backend update wait store (HADESK-425)', () => {
         can_cancel: false,
         exit_code: 0,
         lines: ['✓ Update complete!'],
-        name: 'hermes-update',
+        name: 'aither-update',
         pid: 100,
         running: false,
         waiting_for_idle: false
@@ -148,9 +148,9 @@ describe('backend update wait store (HADESK-425)', () => {
   })
 
   it('cancels a waiting update cleanly without triggering an error state', async () => {
-    updateHermesMock.mockResolvedValue({
+    updateAitherMock.mockResolvedValue({
       action_id: 'act-cancel',
-      name: 'hermes-update',
+      name: 'aither-update',
       ok: true,
       pid: 200
     })
@@ -160,13 +160,13 @@ describe('backend update wait store (HADESK-425)', () => {
       can_cancel: true,
       exit_code: null,
       lines: ['  ⏳ still waiting for idle — 900s left of this wait'],
-      name: 'hermes-update',
+      name: 'aither-update',
       pid: 200,
       running: true,
       wait_remaining_s: 900,
       waiting_for_idle: true
     })
-    cancelHermesUpdateMock.mockResolvedValue({ cancelled: true, ok: true, pending_exit: false })
+    cancelAitherUpdateMock.mockResolvedValue({ cancelled: true, ok: true, pending_exit: false })
 
     const promise = applyBackendUpdate()
 
@@ -177,7 +177,7 @@ describe('backend update wait store (HADESK-425)', () => {
     const cancelRes = await cancelBackendUpdate()
 
     expect(cancelRes.ok).toBe(true)
-    expect(cancelHermesUpdateMock).toHaveBeenCalledTimes(1)
+    expect(cancelAitherUpdateMock).toHaveBeenCalledTimes(1)
 
     // Starting a new update immediately after cancel must not return the cancelled in-flight promise.
     const outcome = await promise
@@ -192,14 +192,14 @@ describe('backend update wait store (HADESK-425)', () => {
       can_cancel: false,
       exit_code: 0,
       lines: ['✓ Update complete!'],
-      name: 'hermes-update',
+      name: 'aither-update',
       pid: 201,
       running: false,
       waiting_for_idle: false
     })
-    updateHermesMock.mockResolvedValueOnce({
+    updateAitherMock.mockResolvedValueOnce({
       action_id: 'act-retry',
-      name: 'hermes-update',
+      name: 'aither-update',
       ok: true,
       pid: 201
     })
@@ -209,13 +209,13 @@ describe('backend update wait store (HADESK-425)', () => {
     const restartOutcome = await restartPromise
 
     expect(restartOutcome.ok).toBe(true)
-    expect(updateHermesMock).toHaveBeenCalledTimes(2)
+    expect(updateAitherMock).toHaveBeenCalledTimes(2)
   })
 
   it('escalates an already-waiting update when forceBackendUpdate is called', async () => {
-    updateHermesMock.mockResolvedValue({
+    updateAitherMock.mockResolvedValue({
       action_id: 'act-force',
-      name: 'hermes-update',
+      name: 'aither-update',
       ok: true,
       pid: 300
     })
@@ -230,7 +230,7 @@ describe('backend update wait store (HADESK-425)', () => {
           can_cancel: true,
           exit_code: null,
           lines: ['  ⏳ still waiting for idle — 900s left'],
-          name: 'hermes-update',
+          name: 'aither-update',
           pid: 300,
           running: true,
           wait_remaining_s: 900,
@@ -243,7 +243,7 @@ describe('backend update wait store (HADESK-425)', () => {
         can_cancel: false,
         exit_code: 0,
         lines: ['✓ Update complete!'],
-        name: 'hermes-update',
+        name: 'aither-update',
         pid: 300,
         running: false,
         waiting_for_idle: false
@@ -258,7 +258,7 @@ describe('backend update wait store (HADESK-425)', () => {
     forced = true
     const forcePromise = forceBackendUpdate()
 
-    expect(updateHermesMock).toHaveBeenLastCalledWith(expect.objectContaining({ force: true }))
+    expect(updateAitherMock).toHaveBeenLastCalledWith(expect.objectContaining({ force: true }))
     await vi.advanceTimersByTimeAsync(1500)
 
     const [applyRes, forceRes] = await Promise.all([promise, forcePromise])
@@ -282,7 +282,7 @@ describe('backend update wait store (HADESK-425)', () => {
           can_cancel: true,
           exit_code: null,
           lines: ['  ⏳ still waiting for idle — 600s left'],
-          name: 'hermes-update',
+          name: 'aither-update',
           pid: 400,
           running: true,
           wait_remaining_s: 600,
@@ -295,7 +295,7 @@ describe('backend update wait store (HADESK-425)', () => {
         can_cancel: false,
         exit_code: 0,
         lines: ['✓ Update complete!'],
-        name: 'hermes-update',
+        name: 'aither-update',
         pid: 400,
         running: false,
         waiting_for_idle: false
@@ -359,9 +359,9 @@ describe('backend update wait store (HADESK-425)', () => {
 
   it('pins polling, force, and cancel to the starting backend after switching connections', async () => {
     $apiRequestScope.set({ connectionId: 'conn-A', profile: 'alpha' })
-    updateHermesMock.mockResolvedValue({
+    updateAitherMock.mockResolvedValue({
       action_id: 'act-owner',
-      name: 'hermes-update',
+      name: 'aither-update',
       ok: true,
       pid: 500
     })
@@ -371,13 +371,13 @@ describe('backend update wait store (HADESK-425)', () => {
       can_cancel: true,
       exit_code: null,
       lines: ['  ⏳ still waiting for idle — 900s left'],
-      name: 'hermes-update',
+      name: 'aither-update',
       pid: 500,
       running: true,
       wait_remaining_s: 900,
       waiting_for_idle: true
     })
-    cancelHermesUpdateMock.mockResolvedValue({ cancelled: true, ok: true, pending_exit: false })
+    cancelAitherUpdateMock.mockResolvedValue({ cancelled: true, ok: true, pending_exit: false })
 
     const run = applyBackendUpdate()
 
@@ -389,7 +389,7 @@ describe('backend update wait store (HADESK-425)', () => {
 
     await vi.advanceTimersByTimeAsync(1500)
     expect(getActionStatusMock).toHaveBeenLastCalledWith(
-      'hermes-update',
+      'aither-update',
       2000,
       undefined,
       {
@@ -401,7 +401,7 @@ describe('backend update wait store (HADESK-425)', () => {
 
     // Confirming force or cancel while viewing B must still target A and carry actionId.
     void forceBackendUpdate()
-    expect(updateHermesMock).toHaveBeenLastCalledWith({
+    expect(updateAitherMock).toHaveBeenLastCalledWith({
       actionId: 'act-owner',
       escalate: true,
       force: true,
@@ -411,7 +411,7 @@ describe('backend update wait store (HADESK-425)', () => {
     const cancelled = await cancelBackendUpdate()
 
     expect(cancelled.ok).toBe(true)
-    expect(cancelHermesUpdateMock).toHaveBeenLastCalledWith({
+    expect(cancelAitherUpdateMock).toHaveBeenLastCalledWith({
       actionId: 'act-owner',
       owner: { connectionId: 'conn-A', profile: 'alpha' }
     })
@@ -420,13 +420,13 @@ describe('backend update wait store (HADESK-425)', () => {
   })
 
   it('ignores late status resolve and reject replies arriving after cancelBackendUpdate', async () => {
-    updateHermesMock.mockResolvedValue({
+    updateAitherMock.mockResolvedValue({
       action_id: 'act-race',
-      name: 'hermes-update',
+      name: 'aither-update',
       ok: true,
       pid: 600
     })
-    cancelHermesUpdateMock.mockResolvedValue({ cancelled: true, ok: true, pending_exit: false })
+    cancelAitherUpdateMock.mockResolvedValue({ cancelled: true, ok: true, pending_exit: false })
 
     // 1) Late resolving getActionStatus must not re-dirty either store after cancel.
     let resolveLate!: (v: ActionStatusResponse) => void
@@ -446,7 +446,7 @@ describe('backend update wait store (HADESK-425)', () => {
       can_cancel: true,
       exit_code: null,
       lines: ['  ⏳ still waiting for idle — 900s left'],
-      name: 'hermes-update',
+      name: 'aither-update',
       pid: 600,
       running: true,
       wait_remaining_s: 900,
@@ -492,13 +492,13 @@ describe('backend update wait store (HADESK-425)', () => {
     expect($updateOverlayOpen.get()).toBe(true)
     expect($backendUpdateApply.get().applying).toBe(false)
     expect($backendUpdateWait.get().preflightWork).toHaveLength(1)
-    expect(updateHermesMock).not.toHaveBeenCalled()
+    expect(updateAitherMock).not.toHaveBeenCalled()
 
     // When idle, startActiveUpdate('backend') proceeds directly to applyBackendUpdate.
     getUpdateActiveWorkMock.mockResolvedValueOnce({ active_work: [], count: 0 })
-    updateHermesMock.mockResolvedValueOnce({
+    updateAitherMock.mockResolvedValueOnce({
       action_id: 'act-idle',
-      name: 'hermes-update',
+      name: 'aither-update',
       ok: true,
       pid: 700
     })
@@ -507,22 +507,22 @@ describe('backend update wait store (HADESK-425)', () => {
       can_cancel: false,
       exit_code: 0,
       lines: ['✓ Update complete!'],
-      name: 'hermes-update',
+      name: 'aither-update',
       pid: 700,
       running: false,
       waiting_for_idle: false
     })
 
     startActiveUpdate('backend')
-    await vi.waitFor(() => expect(updateHermesMock).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(updateAitherMock).toHaveBeenCalledTimes(1))
     await vi.advanceTimersByTimeAsync(1500)
   })
 
   it('recovers forcing state and surfaces an error when live force escalation returns forced: false', async () => {
-    updateHermesMock
+    updateAitherMock
       .mockResolvedValueOnce({
         action_id: 'act-refuse-force',
-        name: 'hermes-update',
+        name: 'aither-update',
         ok: true,
         pid: 800
       })
@@ -530,7 +530,7 @@ describe('backend update wait store (HADESK-425)', () => {
         action_id: 'act-refuse-force',
         already_running: true,
         forced: false,
-        name: 'hermes-update',
+        name: 'aither-update',
         ok: true,
         pid: 800
       })
@@ -547,7 +547,7 @@ describe('backend update wait store (HADESK-425)', () => {
           can_cancel: true,
           exit_code: null,
           lines: ['  ⏳ still waiting for idle — 900s left'],
-          name: 'hermes-update',
+          name: 'aither-update',
           pid: 800,
           running: true,
           wait_remaining_s: 900,
@@ -560,7 +560,7 @@ describe('backend update wait store (HADESK-425)', () => {
         can_cancel: false,
         exit_code: 0,
         lines: ['✓ Update complete!'],
-        name: 'hermes-update',
+        name: 'aither-update',
         pid: 800,
         running: false,
         waiting_for_idle: false
@@ -599,12 +599,12 @@ describe('backend update wait store (HADESK-425)', () => {
 
     expect($updateOverlayOpen.get()).toBe(true)
     expect($backendUpdateWait.get().preflightWork).toHaveLength(1)
-    expect(updateHermesMock).not.toHaveBeenCalled()
+    expect(updateAitherMock).not.toHaveBeenCalled()
 
     // Confirming "Update when idle" runs the backend leg and then finishes the remaining everything-flow legs.
     const updateAll = vi.fn().mockResolvedValue({ results: [] })
-    const prevDesktop = window.hermesDesktop
-    window.hermesDesktop = {
+    const prevDesktop = window.aitherDesktop
+    window.aitherDesktop = {
       ...prevDesktop,
       connections: {
         ...prevDesktop?.connections,
@@ -616,11 +616,11 @@ describe('backend update wait store (HADESK-425)', () => {
         }),
         updateAll
       }
-    } as typeof window.hermesDesktop
+    } as typeof window.aitherDesktop
 
-    updateHermesMock.mockResolvedValueOnce({
+    updateAitherMock.mockResolvedValueOnce({
       action_id: 'act-everything',
-      name: 'hermes-update',
+      name: 'aither-update',
       ok: true,
       pid: 900
     })
@@ -629,7 +629,7 @@ describe('backend update wait store (HADESK-425)', () => {
       can_cancel: false,
       exit_code: 0,
       lines: ['✓ Update complete!'],
-      name: 'hermes-update',
+      name: 'aither-update',
       pid: 900,
       running: false,
       waiting_for_idle: false
@@ -642,17 +642,17 @@ describe('backend update wait store (HADESK-425)', () => {
       const res = await run
 
       expect(res.ok).toBe(true)
-      expect(updateHermesMock).toHaveBeenCalledTimes(1)
+      expect(updateAitherMock).toHaveBeenCalledTimes(1)
       await vi.waitFor(() => expect(updateAll).toHaveBeenCalledWith({ excludeIds: ['local', 'remote-1'] }))
     } finally {
-      window.hermesDesktop = prevDesktop
+      window.aitherDesktop = prevDesktop
     }
   })
 
   it('retires wait controls instead of transferring confirmation when another tab replaces action_id', async () => {
-    updateHermesMock.mockResolvedValueOnce({
+    updateAitherMock.mockResolvedValueOnce({
       action_id: 'act-A',
-      name: 'hermes-update',
+      name: 'aither-update',
       ok: true,
       pid: 901
     })
@@ -669,7 +669,7 @@ describe('backend update wait store (HADESK-425)', () => {
           can_cancel: true,
           exit_code: null,
           lines: ['  ⏳ still waiting for idle — 900s left'],
-          name: 'hermes-update',
+          name: 'aither-update',
           pid: 901,
           running: true,
           wait_remaining_s: 900,
@@ -684,7 +684,7 @@ describe('backend update wait store (HADESK-425)', () => {
         can_cancel: true,
         exit_code: null,
         lines: ['  ⏳ still waiting for idle — 900s left'],
-        name: 'hermes-update',
+        name: 'aither-update',
         pid: 902,
         running: true,
         wait_remaining_s: 900,
@@ -714,8 +714,8 @@ describe('backend update wait store (HADESK-425)', () => {
     })
 
     const updateAll = vi.fn().mockResolvedValue({ results: [] })
-    const prevDesktop = window.hermesDesktop
-    window.hermesDesktop = {
+    const prevDesktop = window.aitherDesktop
+    window.aitherDesktop = {
       ...prevDesktop,
       connections: {
         ...prevDesktop?.connections,
@@ -727,7 +727,7 @@ describe('backend update wait store (HADESK-425)', () => {
         }),
         updateAll
       }
-    } as typeof window.hermesDesktop
+    } as typeof window.aitherDesktop
 
     try {
       startActiveUpdate()
@@ -735,14 +735,14 @@ describe('backend update wait store (HADESK-425)', () => {
       await Promise.resolve()
 
       let resolveCancel!: (v: { ok: boolean; cancelled: boolean; pending_exit?: boolean }) => void
-      cancelHermesUpdateMock.mockReturnValueOnce(
+      cancelAitherUpdateMock.mockReturnValueOnce(
         new Promise(resolve => {
           resolveCancel = resolve
         })
       )
-      updateHermesMock.mockResolvedValueOnce({
+      updateAitherMock.mockResolvedValueOnce({
         action_id: 'act-cancel-race',
-        name: 'hermes-update',
+        name: 'aither-update',
         ok: true,
         pid: 905
       })
@@ -758,7 +758,7 @@ describe('backend update wait store (HADESK-425)', () => {
             can_cancel: true,
             exit_code: null,
             lines: ['  ⏳ still waiting for idle — 900s left'],
-            name: 'hermes-update',
+            name: 'aither-update',
             pid: 905,
             running: true,
             wait_remaining_s: 900,
@@ -771,8 +771,8 @@ describe('backend update wait store (HADESK-425)', () => {
           action_id: 'act-cancel-race',
           can_cancel: false,
           exit_code: 0,
-          lines: ['=== hermes-update cancelled ==='],
-          name: 'hermes-update',
+          lines: ['=== aither-update cancelled ==='],
+          name: 'aither-update',
           pid: 905,
           running: false,
           waiting_for_idle: false
@@ -795,7 +795,7 @@ describe('backend update wait store (HADESK-425)', () => {
 
       expect(updateAll).not.toHaveBeenCalled()
     } finally {
-      window.hermesDesktop = prevDesktop
+      window.aitherDesktop = prevDesktop
     }
   })
 
@@ -806,8 +806,8 @@ describe('backend update wait store (HADESK-425)', () => {
     })
 
     const updateAll = vi.fn().mockResolvedValue({ results: [] })
-    const prevDesktop = window.hermesDesktop
-    window.hermesDesktop = {
+    const prevDesktop = window.aitherDesktop
+    window.aitherDesktop = {
       ...prevDesktop,
       connections: {
         ...prevDesktop?.connections,
@@ -819,20 +819,20 @@ describe('backend update wait store (HADESK-425)', () => {
         }),
         updateAll
       }
-    } as typeof window.hermesDesktop
+    } as typeof window.aitherDesktop
 
     try {
       startActiveUpdate()
       await vi.waitFor(() => expect(getUpdateActiveWorkMock).toHaveBeenCalledTimes(1))
       await Promise.resolve()
 
-      updateHermesMock.mockResolvedValueOnce({
+      updateAitherMock.mockResolvedValueOnce({
         action_id: 'act-pending-exit',
-        name: 'hermes-update',
+        name: 'aither-update',
         ok: true,
         pid: 910
       })
-      cancelHermesUpdateMock.mockResolvedValueOnce({
+      cancelAitherUpdateMock.mockResolvedValueOnce({
         cancelled: true,
         ok: true,
         pending_exit: true
@@ -849,7 +849,7 @@ describe('backend update wait store (HADESK-425)', () => {
             can_cancel: true,
             exit_code: null,
             lines: ['  ⏳ still waiting for idle — 900s left'],
-            name: 'hermes-update',
+            name: 'aither-update',
             pid: 910,
             running: true,
             wait_remaining_s: 900,
@@ -862,7 +862,7 @@ describe('backend update wait store (HADESK-425)', () => {
           can_cancel: false,
           exit_code: 1,
           lines: ['Update cancelled before modifying files'],
-          name: 'hermes-update',
+          name: 'aither-update',
           pid: 910,
           running: false,
           waiting_for_idle: false
@@ -889,7 +889,7 @@ describe('backend update wait store (HADESK-425)', () => {
       expect($backendUpdateApply.get().applying).toBe(false)
       expect(updateAll).not.toHaveBeenCalled()
     } finally {
-      window.hermesDesktop = prevDesktop
+      window.aitherDesktop = prevDesktop
     }
   })
 
@@ -910,13 +910,13 @@ describe('backend update wait store (HADESK-425)', () => {
     await Promise.resolve()
     await Promise.resolve()
 
-    expect(updateHermesMock).not.toHaveBeenCalled()
+    expect(updateAitherMock).not.toHaveBeenCalled()
   })
 
   it('does not skip outdated backend B after switching from an up-to-date backend A', async () => {
     const updateAll = vi.fn().mockResolvedValue({ results: [] })
-    const prevDesktop = window.hermesDesktop
-    window.hermesDesktop = {
+    const prevDesktop = window.aitherDesktop
+    window.aitherDesktop = {
       ...prevDesktop,
       connections: {
         ...prevDesktop?.connections,
@@ -928,7 +928,7 @@ describe('backend update wait store (HADESK-425)', () => {
         }),
         updateAll
       }
-    } as typeof window.hermesDesktop
+    } as typeof window.aitherDesktop
 
     try {
       // Backend A was checked and is up-to-date (behind: 0).
@@ -955,7 +955,7 @@ describe('backend update wait store (HADESK-425)', () => {
       expect($backendUpdateWait.get().preflightWork).toHaveLength(1)
       expect(updateAll).not.toHaveBeenCalled()
     } finally {
-      window.hermesDesktop = prevDesktop
+      window.aitherDesktop = prevDesktop
     }
   })
 
@@ -966,7 +966,7 @@ describe('backend update wait store (HADESK-425)', () => {
       can_cancel: true,
       exit_code: null,
       lines: [],
-      name: 'hermes-update',
+      name: 'aither-update',
       pid: 1,
       running: true,
       wait_remaining_s: 300,
@@ -981,7 +981,7 @@ describe('backend update wait store (HADESK-425)', () => {
       cancelling: true,
       exit_code: null,
       lines: [],
-      name: 'hermes-update',
+      name: 'aither-update',
       pid: 1,
       running: true,
       wait_remaining_s: null,
@@ -996,7 +996,7 @@ describe('backend update wait store (HADESK-425)', () => {
     const { checkBackendUpdates } = await import('@/store/updates')
     $backendUpdateStatus.set(null)
     let resolveCheckA!: (v: unknown) => void
-    checkHermesUpdateMock.mockReturnValueOnce(
+    checkAitherUpdateMock.mockReturnValueOnce(
       new Promise(resolve => {
         resolveCheckA = resolve
       })
@@ -1035,8 +1035,8 @@ describe('backend update wait store (HADESK-425)', () => {
   it('aborts Update Everything fanout when an observing tab sees another tab cancel via cancelling: true', async () => {
     const { applyEverythingUpdate } = await import('@/store/updates')
     const updateAll = vi.fn().mockResolvedValue({ results: [] })
-    const prevDesktop = window.hermesDesktop
-    window.hermesDesktop = {
+    const prevDesktop = window.aitherDesktop
+    window.aitherDesktop = {
       ...prevDesktop,
       connections: {
         ...prevDesktop?.connections,
@@ -1048,12 +1048,12 @@ describe('backend update wait store (HADESK-425)', () => {
         }),
         updateAll
       }
-    } as typeof window.hermesDesktop
+    } as typeof window.aitherDesktop
 
     try {
-      updateHermesMock.mockResolvedValueOnce({
+      updateAitherMock.mockResolvedValueOnce({
         action_id: 'act-cross-tab',
-        name: 'hermes-update',
+        name: 'aither-update',
         ok: true,
         pid: 777
       })
@@ -1069,7 +1069,7 @@ describe('backend update wait store (HADESK-425)', () => {
             cancelling: true,
             exit_code: null,
             lines: ['  ⏳ still waiting for idle — 900s left'],
-            name: 'hermes-update',
+            name: 'aither-update',
             pid: 777,
             running: true,
             wait_remaining_s: null,
@@ -1082,7 +1082,7 @@ describe('backend update wait store (HADESK-425)', () => {
           can_cancel: false,
           exit_code: 1,
           lines: ['Update cancelled before modifying files'],
-          name: 'hermes-update',
+          name: 'aither-update',
           pid: 777,
           running: false,
           waiting_for_idle: false
@@ -1098,7 +1098,7 @@ describe('backend update wait store (HADESK-425)', () => {
       // Observed cross-tab cancel must suppress fanning out to remaining machines!
       expect(updateAll).not.toHaveBeenCalled()
     } finally {
-      window.hermesDesktop = prevDesktop
+      window.aitherDesktop = prevDesktop
     }
   })
 
@@ -1111,7 +1111,7 @@ describe('backend update wait store (HADESK-425)', () => {
       cancelling: true,
       exit_code: null,
       lines: [],
-      name: 'hermes-update',
+      name: 'aither-update',
       pid: 1,
       running: true,
       wait_remaining_s: null,
@@ -1127,7 +1127,7 @@ describe('backend update wait store (HADESK-425)', () => {
       cancelling: false,
       exit_code: null,
       lines: [],
-      name: 'hermes-update',
+      name: 'aither-update',
       pid: 2,
       running: true,
       wait_remaining_s: 300,
@@ -1139,8 +1139,8 @@ describe('backend update wait store (HADESK-425)', () => {
 
   it('triggers backend update check and rejoin when switching between shared-URL connections with different connectionIds', async () => {
     const { startUpdatePoller, stopUpdatePoller } = await import('@/store/updates')
-    const prevDesktop = window.hermesDesktop
-    window.hermesDesktop = {
+    const prevDesktop = window.aitherDesktop
+    window.aitherDesktop = {
       ...prevDesktop,
       updates: {
         apply: vi.fn(),
@@ -1151,9 +1151,9 @@ describe('backend update wait store (HADESK-425)', () => {
         onStatus: vi.fn().mockReturnValue(() => undefined),
         setPrestage: vi.fn()
       }
-    } as unknown as typeof window.hermesDesktop
+    } as unknown as typeof window.aitherDesktop
 
-    checkHermesUpdateMock.mockResolvedValue({
+    checkAitherUpdateMock.mockResolvedValue({
       behind: 1,
       commits: [],
       current_version: '1.0.0',
@@ -1163,7 +1163,7 @@ describe('backend update wait store (HADESK-425)', () => {
     getActionStatusMock.mockResolvedValue({
       exit_code: 0,
       lines: [],
-      name: 'hermes-update',
+      name: 'aither-update',
       pid: null,
       running: false
     })
@@ -1176,7 +1176,7 @@ describe('backend update wait store (HADESK-425)', () => {
         profile: 'default'
       } as never)
       startUpdatePoller()
-      await vi.waitFor(() => expect(checkHermesUpdateMock).toHaveBeenCalledTimes(1))
+      await vi.waitFor(() => expect(checkAitherUpdateMock).toHaveBeenCalledTimes(1))
       await vi.waitFor(() => expect(getActionStatusMock).toHaveBeenCalledTimes(1))
 
       // Switch to conn-B sharing the exact same baseUrl and profile.
@@ -1187,19 +1187,19 @@ describe('backend update wait store (HADESK-425)', () => {
         profile: 'default'
       } as never)
 
-      await vi.waitFor(() => expect(checkHermesUpdateMock).toHaveBeenCalledTimes(2))
+      await vi.waitFor(() => expect(checkAitherUpdateMock).toHaveBeenCalledTimes(2))
       await vi.waitFor(() => expect(getActionStatusMock).toHaveBeenCalledTimes(2))
     } finally {
       stopUpdatePoller()
-      window.hermesDesktop = prevDesktop
+      window.aitherDesktop = prevDesktop
     }
   })
 
   it('returns cancelled and aborts Update Everything when an observed-cancelling action is replaced on the next poll', async () => {
     const { applyEverythingUpdate } = await import('@/store/updates')
     const updateAll = vi.fn().mockResolvedValue({ results: [] })
-    const prevDesktop = window.hermesDesktop
-    window.hermesDesktop = {
+    const prevDesktop = window.aitherDesktop
+    window.aitherDesktop = {
       ...prevDesktop,
       connections: {
         ...prevDesktop?.connections,
@@ -1211,12 +1211,12 @@ describe('backend update wait store (HADESK-425)', () => {
         }),
         updateAll
       }
-    } as typeof window.hermesDesktop
+    } as typeof window.aitherDesktop
 
     try {
-      updateHermesMock.mockResolvedValueOnce({
+      updateAitherMock.mockResolvedValueOnce({
         action_id: 'act-A',
-        name: 'hermes-update',
+        name: 'aither-update',
         ok: true,
         pid: 801
       })
@@ -1232,7 +1232,7 @@ describe('backend update wait store (HADESK-425)', () => {
             cancelling: true,
             exit_code: null,
             lines: ['  ⏳ still waiting for idle — 900s left'],
-            name: 'hermes-update',
+            name: 'aither-update',
             pid: 801,
             running: true,
             wait_remaining_s: null,
@@ -1247,7 +1247,7 @@ describe('backend update wait store (HADESK-425)', () => {
           cancelling: false,
           exit_code: null,
           lines: [],
-          name: 'hermes-update',
+          name: 'aither-update',
           pid: 802,
           running: true,
           wait_remaining_s: 900,
@@ -1263,7 +1263,7 @@ describe('backend update wait store (HADESK-425)', () => {
 
       expect(updateAll).not.toHaveBeenCalled()
     } finally {
-      window.hermesDesktop = prevDesktop
+      window.aitherDesktop = prevDesktop
     }
   })
 
@@ -1296,7 +1296,7 @@ describe('backend update wait store (HADESK-425)', () => {
       can_cancel: true,
       exit_code: null,
       lines: ['  ⏳ still waiting for idle — 900s left'],
-      name: 'hermes-update',
+      name: 'aither-update',
       pid: 900,
       running: true,
       wait_remaining_s: 900,
@@ -1312,8 +1312,8 @@ describe('backend update wait store (HADESK-425)', () => {
   it('aborts Update Everything when another tab cancels quickly and the updater exits before the observing tab polls', async () => {
     const { applyEverythingUpdate } = await import('@/store/updates')
     const updateAll = vi.fn().mockResolvedValue({ results: [] })
-    const prevDesktop = window.hermesDesktop
-    window.hermesDesktop = {
+    const prevDesktop = window.aitherDesktop
+    window.aitherDesktop = {
       ...prevDesktop,
       connections: {
         ...prevDesktop?.connections,
@@ -1325,12 +1325,12 @@ describe('backend update wait store (HADESK-425)', () => {
         }),
         updateAll
       }
-    } as typeof window.hermesDesktop
+    } as typeof window.aitherDesktop
 
     try {
-      updateHermesMock.mockResolvedValueOnce({
+      updateAitherMock.mockResolvedValueOnce({
         action_id: 'act-quick-cancel',
-        name: 'hermes-update',
+        name: 'aither-update',
         ok: true,
         pid: 810
       })
@@ -1341,8 +1341,8 @@ describe('backend update wait store (HADESK-425)', () => {
         cancelled: true,
         cancelling: false,
         exit_code: 1,
-        lines: ['=== hermes-update cancelled 2026-12-06 03:30:00 act-quick-cancel ==='],
-        name: 'hermes-update',
+        lines: ['=== aither-update cancelled 2026-12-06 03:30:00 act-quick-cancel ==='],
+        name: 'aither-update',
         pid: 810,
         running: false,
         waiting_for_idle: false
@@ -1356,15 +1356,15 @@ describe('backend update wait store (HADESK-425)', () => {
       // Observing tab must treat the quick cancel as cancelled and NOT fan out to remaining machines!
       expect(updateAll).not.toHaveBeenCalled()
     } finally {
-      window.hermesDesktop = prevDesktop
+      window.aitherDesktop = prevDesktop
     }
   })
 
   it('aborts Update Everything when another tab cancels quickly and a replacement action starts before the observing tab polls', async () => {
     const { applyEverythingUpdate } = await import('@/store/updates')
     const updateAll = vi.fn().mockResolvedValue({ results: [] })
-    const prevDesktop = window.hermesDesktop
-    window.hermesDesktop = {
+    const prevDesktop = window.aitherDesktop
+    window.aitherDesktop = {
       ...prevDesktop,
       connections: {
         ...prevDesktop?.connections,
@@ -1376,12 +1376,12 @@ describe('backend update wait store (HADESK-425)', () => {
         }),
         updateAll
       }
-    } as typeof window.hermesDesktop
+    } as typeof window.aitherDesktop
 
     try {
-      updateHermesMock.mockResolvedValueOnce({
+      updateAitherMock.mockResolvedValueOnce({
         action_id: 'act-quick-replaced',
-        name: 'hermes-update',
+        name: 'aither-update',
         ok: true,
         pid: 811
       })
@@ -1392,11 +1392,11 @@ describe('backend update wait store (HADESK-425)', () => {
         cancelling: false,
         exit_code: null,
         lines: [
-          '=== hermes-update started 2026-12-06 03:30:00 act-quick-replaced ===',
-          '=== hermes-update cancelled 2026-12-06 03:30:01 act-quick-replaced ===',
-          '=== hermes-update started 2026-12-06 03:30:02 act-next-run ==='
+          '=== aither-update started 2026-12-06 03:30:00 act-quick-replaced ===',
+          '=== aither-update cancelled 2026-12-06 03:30:01 act-quick-replaced ===',
+          '=== aither-update started 2026-12-06 03:30:02 act-next-run ==='
         ],
-        name: 'hermes-update',
+        name: 'aither-update',
         pid: 812,
         running: true,
         wait_remaining_s: 900,
@@ -1410,15 +1410,15 @@ describe('backend update wait store (HADESK-425)', () => {
 
       expect(updateAll).not.toHaveBeenCalled()
     } finally {
-      window.hermesDesktop = prevDesktop
+      window.aitherDesktop = prevDesktop
     }
   })
 
   it('aborts Update Everything when a replacement run already failed omitting action_id and polls pass followed actionId', async () => {
     const { applyEverythingUpdate } = await import('@/store/updates')
     const updateAll = vi.fn().mockResolvedValue({ results: [] })
-    const prevDesktop = window.hermesDesktop
-    window.hermesDesktop = {
+    const prevDesktop = window.aitherDesktop
+    window.aitherDesktop = {
       ...prevDesktop,
       connections: {
         ...prevDesktop?.connections,
@@ -1430,12 +1430,12 @@ describe('backend update wait store (HADESK-425)', () => {
         }),
         updateAll
       }
-    } as typeof window.hermesDesktop
+    } as typeof window.aitherDesktop
 
     try {
-      updateHermesMock.mockResolvedValueOnce({
+      updateAitherMock.mockResolvedValueOnce({
         action_id: 'act-cancelled-first',
-        name: 'hermes-update',
+        name: 'aither-update',
         ok: true,
         pid: 820
       })
@@ -1447,12 +1447,12 @@ describe('backend update wait store (HADESK-425)', () => {
         cancelling: false,
         exit_code: 1,
         lines: [
-          '=== hermes-update started 2026-12-06 03:30:00 act-cancelled-first ===',
-          '=== hermes-update cancelled 2026-12-06 03:30:01 act-cancelled-first ===',
-          '=== hermes-update started 2026-12-06 03:30:02 act-replacement-failed ===',
+          '=== aither-update started 2026-12-06 03:30:00 act-cancelled-first ===',
+          '=== aither-update cancelled 2026-12-06 03:30:01 act-cancelled-first ===',
+          '=== aither-update started 2026-12-06 03:30:02 act-replacement-failed ===',
           'fatal: network error'
         ],
-        name: 'hermes-update',
+        name: 'aither-update',
         pid: 821,
         running: false,
         waiting_for_idle: false
@@ -1465,20 +1465,20 @@ describe('backend update wait store (HADESK-425)', () => {
 
       // Poll passed the followed actionId so backend can also look it up by ID!
       expect(getActionStatusMock).toHaveBeenCalledTimes(1)
-      expect(getActionStatusMock.mock.calls[0]?.[0]).toBe('hermes-update')
+      expect(getActionStatusMock.mock.calls[0]?.[0]).toBe('aither-update')
       expect(getActionStatusMock.mock.calls[0]?.[1]).toBe(2000)
       expect(getActionStatusMock.mock.calls[0]?.[4]).toBe('act-cancelled-first')
       expect(updateAll).not.toHaveBeenCalled()
     } finally {
-      window.hermesDesktop = prevDesktop
+      window.aitherDesktop = prevDesktop
     }
   })
 
   it('keeps polling across dashboard restart while cancelling=true and cancelled=false until terminal exit', async () => {
     const { applyEverythingUpdate } = await import('@/store/updates')
     const updateAll = vi.fn().mockResolvedValue({ results: [] })
-    const prevDesktop = window.hermesDesktop
-    window.hermesDesktop = {
+    const prevDesktop = window.aitherDesktop
+    window.aitherDesktop = {
       ...prevDesktop,
       connections: {
         ...prevDesktop?.connections,
@@ -1490,12 +1490,12 @@ describe('backend update wait store (HADESK-425)', () => {
         }),
         updateAll
       }
-    } as typeof window.hermesDesktop
+    } as typeof window.aitherDesktop
 
     try {
-      updateHermesMock.mockResolvedValueOnce({
+      updateAitherMock.mockResolvedValueOnce({
         action_id: 'act-restart-cancel',
-        name: 'hermes-update',
+        name: 'aither-update',
         ok: true,
         pid: 830
       })
@@ -1512,7 +1512,7 @@ describe('backend update wait store (HADESK-425)', () => {
             cancelling: true,
             exit_code: null,
             lines: [],
-            name: 'hermes-update',
+            name: 'aither-update',
             pid: null,
             running: false,
             waiting_for_idle: false
@@ -1525,8 +1525,8 @@ describe('backend update wait store (HADESK-425)', () => {
           cancelled: true,
           cancelling: false,
           exit_code: 1,
-          lines: ['=== hermes-update cancelled 2026-12-06 03:32:00 act-restart-cancel ==='],
-          name: 'hermes-update',
+          lines: ['=== aither-update cancelled 2026-12-06 03:32:00 act-restart-cancel ==='],
+          name: 'aither-update',
           pid: null,
           running: false,
           waiting_for_idle: false
@@ -1547,23 +1547,23 @@ describe('backend update wait store (HADESK-425)', () => {
       expect($backendUpdateApply.get().applying).toBe(false)
       expect(updateAll).not.toHaveBeenCalled()
     } finally {
-      window.hermesDesktop = prevDesktop
+      window.aitherDesktop = prevDesktop
     }
   })
 
   it('ignores a late Cancel reply from a retired run after the user retries', async () => {
     const { applyBackendUpdate, cancelBackendUpdate } = await import('@/store/updates')
     let resolveLateCancel!: (value: { ok: boolean; cancelled: boolean; pending_exit?: boolean }) => void
-    cancelHermesUpdateMock.mockImplementationOnce(
+    cancelAitherUpdateMock.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
           resolveLateCancel = resolve
         })
     )
 
-    updateHermesMock
-      .mockResolvedValueOnce({ action_id: 'act-old-1', name: 'hermes-update', ok: true, pid: 901 })
-      .mockResolvedValueOnce({ action_id: 'act-retry-2', name: 'hermes-update', ok: true, pid: 902 })
+    updateAitherMock
+      .mockResolvedValueOnce({ action_id: 'act-old-1', name: 'aither-update', ok: true, pid: 901 })
+      .mockResolvedValueOnce({ action_id: 'act-retry-2', name: 'aither-update', ok: true, pid: 902 })
 
     let phase: 'old-waiting' | 'old-cancelled' | 'retry-waiting' | 'retry-done' = 'old-waiting'
     getActionStatusMock.mockImplementation(async (): Promise<ActionStatusResponse> => {
@@ -1575,7 +1575,7 @@ describe('backend update wait store (HADESK-425)', () => {
           cancelling: false,
           exit_code: null,
           lines: ['waiting...'],
-          name: 'hermes-update',
+          name: 'aither-update',
           pid: 901,
           running: true,
           waiting_for_idle: true
@@ -1589,8 +1589,8 @@ describe('backend update wait store (HADESK-425)', () => {
           cancelled: true,
           cancelling: false,
           exit_code: 1,
-          lines: ['=== hermes-update cancelled 2026-12-06 04:30:00 act-old-1 ==='],
-          name: 'hermes-update',
+          lines: ['=== aither-update cancelled 2026-12-06 04:30:00 act-old-1 ==='],
+          name: 'aither-update',
           pid: null,
           running: false,
           waiting_for_idle: false
@@ -1605,7 +1605,7 @@ describe('backend update wait store (HADESK-425)', () => {
           cancelling: false,
           exit_code: null,
           lines: ['waiting on retry...'],
-          name: 'hermes-update',
+          name: 'aither-update',
           pid: 902,
           running: true,
           waiting_for_idle: true
@@ -1618,8 +1618,8 @@ describe('backend update wait store (HADESK-425)', () => {
         cancelled: false,
         cancelling: false,
         exit_code: 0,
-        lines: ['=== hermes-update completed act-retry-2 ==='],
-        name: 'hermes-update',
+        lines: ['=== aither-update completed act-retry-2 ==='],
+        name: 'aither-update',
         pid: null,
         running: false,
         waiting_for_idle: false
@@ -1669,8 +1669,8 @@ describe('backend update wait store (HADESK-425)', () => {
   it('retains pending Cancel promise for awaitPendingBackendCancel when replacement arrives before Cancel reply with no marker', async () => {
     const { applyEverythingUpdate, cancelBackendUpdate } = await import('@/store/updates')
     const updateAll = vi.fn().mockResolvedValue({ results: [] })
-    const prevDesktop = window.hermesDesktop
-    window.hermesDesktop = {
+    const prevDesktop = window.aitherDesktop
+    window.aitherDesktop = {
       ...prevDesktop,
       connections: {
         ...prevDesktop?.connections,
@@ -1682,17 +1682,17 @@ describe('backend update wait store (HADESK-425)', () => {
         }),
         updateAll
       }
-    } as typeof window.hermesDesktop
+    } as typeof window.aitherDesktop
 
     try {
       let resolveCancel!: (value: { ok: boolean; cancelled: boolean; pending_exit?: boolean }) => void
-      cancelHermesUpdateMock.mockImplementationOnce(
+      cancelAitherUpdateMock.mockImplementationOnce(
         () =>
           new Promise((resolve) => {
             resolveCancel = resolve
           })
       )
-      updateHermesMock.mockResolvedValueOnce({ action_id: 'act-a1-old', name: 'hermes-update', ok: true, pid: 951 })
+      updateAitherMock.mockResolvedValueOnce({ action_id: 'act-a1-old', name: 'aither-update', ok: true, pid: 951 })
 
       let replaced = false
       getActionStatusMock.mockImplementation(async (): Promise<ActionStatusResponse> => {
@@ -1704,7 +1704,7 @@ describe('backend update wait store (HADESK-425)', () => {
             cancelling: false,
             exit_code: null,
             lines: ['waiting...'],
-            name: 'hermes-update',
+            name: 'aither-update',
             pid: 951,
             running: true,
             waiting_for_idle: true
@@ -1718,8 +1718,8 @@ describe('backend update wait store (HADESK-425)', () => {
           cancelled: false,
           cancelling: false,
           exit_code: null,
-          lines: ['=== hermes-update started 2026-12-06 04:40:00 act-a1-replacement ==='],
-          name: 'hermes-update',
+          lines: ['=== aither-update started 2026-12-06 04:40:00 act-a1-replacement ==='],
+          name: 'aither-update',
           pid: 952,
           running: true,
           waiting_for_idle: false
@@ -1740,7 +1740,7 @@ describe('backend update wait store (HADESK-425)', () => {
 
       expect(updateAll).not.toHaveBeenCalled()
     } finally {
-      window.hermesDesktop = prevDesktop
+      window.aitherDesktop = prevDesktop
     }
   })
 
@@ -1749,15 +1749,15 @@ describe('backend update wait store (HADESK-425)', () => {
     let resolveLateForce!: (value: { ok: boolean; forced: boolean; already_running?: boolean }) => void
     let phase: 'old-waiting' | 'old-failed' | 'retry-waiting' | 'retry-done' = 'old-waiting'
 
-    updateHermesMock
-      .mockResolvedValueOnce({ action_id: 'act-force-1', name: 'hermes-update', ok: true, pid: 961 })
+    updateAitherMock
+      .mockResolvedValueOnce({ action_id: 'act-force-1', name: 'aither-update', ok: true, pid: 961 })
       .mockImplementationOnce(
         () =>
           new Promise((resolve) => {
             resolveLateForce = resolve
           })
       )
-      .mockResolvedValueOnce({ action_id: 'act-force-2', name: 'hermes-update', ok: true, pid: 962 })
+      .mockResolvedValueOnce({ action_id: 'act-force-2', name: 'aither-update', ok: true, pid: 962 })
 
     getActionStatusMock.mockImplementation(async (): Promise<ActionStatusResponse> => {
       if (phase === 'old-waiting') {
@@ -1768,7 +1768,7 @@ describe('backend update wait store (HADESK-425)', () => {
           cancelling: false,
           exit_code: null,
           lines: ['waiting...'],
-          name: 'hermes-update',
+          name: 'aither-update',
           pid: 961,
           running: true,
           waiting_for_idle: true
@@ -1783,7 +1783,7 @@ describe('backend update wait store (HADESK-425)', () => {
           cancelling: false,
           exit_code: 1,
           lines: ['fatal: old run failed'],
-          name: 'hermes-update',
+          name: 'aither-update',
           pid: null,
           running: false,
           waiting_for_idle: false
@@ -1798,7 +1798,7 @@ describe('backend update wait store (HADESK-425)', () => {
           cancelling: false,
           exit_code: null,
           lines: ['retry still waiting...'],
-          name: 'hermes-update',
+          name: 'aither-update',
           pid: 962,
           running: true,
           waiting_for_idle: true
@@ -1811,8 +1811,8 @@ describe('backend update wait store (HADESK-425)', () => {
         cancelled: false,
         cancelling: false,
         exit_code: 0,
-        lines: ['=== hermes-update completed act-force-2 ==='],
-        name: 'hermes-update',
+        lines: ['=== aither-update completed act-force-2 ==='],
+        name: 'aither-update',
         pid: null,
         running: false,
         waiting_for_idle: false
@@ -1867,40 +1867,40 @@ describe('backend update wait store (HADESK-425)', () => {
     await vi.waitFor(() => expect(getUpdateActiveWorkMock).toHaveBeenCalledTimes(1))
     await Promise.resolve()
 
-    expect(updateHermesMock).not.toHaveBeenCalled()
+    expect(updateAitherMock).not.toHaveBeenCalled()
     expect($backendUpdateWait.get().preflightError).toContain('500')
 
     // 2. Retrying after recovery clears preflightError and starts cleanly when idle.
     getUpdateActiveWorkMock.mockResolvedValueOnce({ active_work: [], count: 0 })
-    updateHermesMock.mockResolvedValueOnce({ action_id: 'act-after-retry', name: 'hermes-update', ok: true, pid: 990 })
+    updateAitherMock.mockResolvedValueOnce({ action_id: 'act-after-retry', name: 'aither-update', ok: true, pid: 990 })
     getActionStatusMock.mockResolvedValueOnce({
       action_id: 'act-after-retry',
       exit_code: 0,
-      lines: ['=== hermes-update completed act-after-retry ==='],
-      name: 'hermes-update',
+      lines: ['=== aither-update completed act-after-retry ==='],
+      name: 'aither-update',
       pid: null,
       running: false
     })
 
     retryBackendUpdatePreflight()
-    await vi.waitFor(() => expect(updateHermesMock).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(updateAitherMock).toHaveBeenCalledTimes(1))
     expect($backendUpdateWait.get().preflightError).toBeNull()
     await vi.advanceTimersByTimeAsync(1500)
 
     // 3. Missing endpoint (404 / older backend) falls back cleanly and starts the update.
     getUpdateActiveWorkMock.mockRejectedValueOnce(new Error('404: {"detail":"No such API endpoint"}'))
-    updateHermesMock.mockResolvedValueOnce({ action_id: 'act-legacy', name: 'hermes-update', ok: true, pid: 991 })
+    updateAitherMock.mockResolvedValueOnce({ action_id: 'act-legacy', name: 'aither-update', ok: true, pid: 991 })
     getActionStatusMock.mockResolvedValueOnce({
       action_id: 'act-legacy',
       exit_code: 0,
-      lines: ['=== hermes-update completed act-legacy ==='],
-      name: 'hermes-update',
+      lines: ['=== aither-update completed act-legacy ==='],
+      name: 'aither-update',
       pid: null,
       running: false
     })
 
     startActiveUpdate('backend')
-    await vi.waitFor(() => expect(updateHermesMock).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(updateAitherMock).toHaveBeenCalledTimes(2))
     expect($backendUpdateWait.get().preflightError).toBeNull()
     await vi.advanceTimersByTimeAsync(1500)
   })

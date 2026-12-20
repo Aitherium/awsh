@@ -66,7 +66,7 @@ function resolveApiKeyPath(rawValue) {
     throw new Error('APPLE_API_KEY must be a file path or inline .p8 key content')
   }
 
-  const tempPath = path.join(os.tmpdir(), `hermes-notary-${Date.now()}-${process.pid}.p8`)
+  const tempPath = path.join(os.tmpdir(), `aither-notary-${Date.now()}-${process.pid}.p8`)
   fs.writeFileSync(tempPath, value, 'utf8')
   return {
     keyPath: tempPath,
@@ -282,9 +282,9 @@ export async function submitAndStaple(submitPath, staplePath, auth, {
 const deferredAppNotarizations = new Map()
 
 export function isSinglePassNotarize(env = process.env, targets = []) {
-  const tag = String(env.HERMES_PAYLOAD_TAG || '').trim()
+  const tag = String(env.AITHER_PAYLOAD_TAG || '').trim()
   if (!CANARY_TAG_RE.test(tag)) return false
-  if (String(env._HERMES_CHANNEL_REQUEST_JSON || '').trim()) {
+  if (String(env._AITHER_CHANNEL_REQUEST_JSON || '').trim()) {
     return false
   }
   return Array.isArray(targets) && targets.some(target => target?.name === 'dmg')

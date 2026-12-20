@@ -1,4 +1,4 @@
-# Hermes documentation app
+# Aither documentation app
 
 The documentation app uses [Fumadocs](https://fumadocs.dev/) with the Next.js
 App Router. English content lives in `content/en`, and Simplified Chinese
@@ -6,7 +6,7 @@ translations live in `content/zh-Hans`. Public URLs remain under `/docs/` and
 `/docs/zh-Hans/`.
 
 This app has its own npm lockfile and is deliberately excluded from the root
-product workspaces. Installing Hermes does not install the docs toolchain.
+product workspaces. Installing Aither does not install the docs toolchain.
 
 > **Migration status:** the reviewed UI and static-export pipeline are implemented.
 > Production cutover still needs legacy URL/anchor, metadata, catalog-consumer

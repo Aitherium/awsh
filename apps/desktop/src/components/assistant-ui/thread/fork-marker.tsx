@@ -16,7 +16,7 @@ import {
 } from '@/store/session'
 import { canOpenSessionOwner } from '@/store/session-owner-open'
 import { type SessionOwnerRoute, sessionOwnerRouteFromRow } from '@/store/session-request-router'
-import type { SessionInfo } from '@/types/hermes'
+import type { SessionInfo } from '@/types/aither'
 
 import type { MessageGroup } from './list'
 

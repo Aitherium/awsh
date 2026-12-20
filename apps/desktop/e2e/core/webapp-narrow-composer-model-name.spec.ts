@@ -123,10 +123,10 @@ test('the composer keeps the model name visible from wide down to a 320px card, 
   test.setTimeout(180_000)
 
   await withWebapp('webapp-narrow-composer-model', async (sandbox, provider, browser) => {
-    seedUiPreferences(sandbox.hermesHome, {
-      'hermes.desktop.agentShell.v1': 'true',
-      'hermes.desktop.guidance.v1': JSON.stringify(GUIDANCE_SEEN),
-      'hermes.desktop.interfaceMode.v1': 'advanced'
+    seedUiPreferences(sandbox.aitherHome, {
+      'aither.desktop.agentShell.v1': 'true',
+      'aither.desktop.guidance.v1': JSON.stringify(GUIDANCE_SEEN),
+      'aither.desktop.interfaceMode.v1': 'advanced'
     })
 
     // Touch: 44px targets, the tightest lane.

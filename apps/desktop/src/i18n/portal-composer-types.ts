@@ -1,22 +1,22 @@
 /** The simplified composer's copy contract (HADESK-378), kept out of the line-capped `types.ts`. */
 export interface PortalComposerCopy {
-  messageHermes: string
+  messageAither: string
   /** The rotating starter lines, each rendered with this chat's agent display name. */
   portalPlaceholders: readonly ((agent: string) => string)[]
-  talkToHermes: string
+  talkToAither: string
   dictate: string
   cancelDictation: string
   stopAndSend: string
   dictationStarted: string
   dictationAdded: string
   dictationCanceled: string
-  hermesWorking: string
+  aitherWorking: string
   stopAnnouncement: string
-  hermesListening: (agent: string) => string
-  hermesTalking: (agent: string) => string
+  aitherListening: (agent: string) => string
+  aitherTalking: (agent: string) => string
   announceListening: (agent: string) => string
   announceTalking: (agent: string) => string
-  hermesMuted: (agent: string) => string
+  aitherMuted: (agent: string) => string
   voiceConversationEnded: string
   fileAdded: (name: string) => string
   voiceOptions: string

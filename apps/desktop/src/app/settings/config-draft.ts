@@ -1,7 +1,7 @@
 import { createContext, type RefObject } from 'react'
 
-import { type ProfileScope, saveHermesConfig } from '@/hermes'
-import type { HermesConfigRecord } from '@/types/hermes'
+import { type ProfileScope, saveAitherConfig } from '@/aither'
+import type { AitherConfigRecord } from '@/types/aither'
 
 import { diffConfig } from './helpers'
 
@@ -12,8 +12,8 @@ export interface DraftRemoval {
 }
 
 export interface ConfigSettingsDraft {
-  config: HermesConfigRecord
-  baseline: HermesConfigRecord
+  config: AitherConfigRecord
+  baseline: AitherConfigRecord
   writeScope: ProfileScope | undefined
   version: number
   savedVersion: number
@@ -27,7 +27,7 @@ export interface ConfigSettingsDraft {
 export const ConfigSettingsDraftContext = createContext<RefObject<ConfigSettingsDraft | null> | null>(null)
 
 /** The entry at *path* in *config*, read by segment (a name like `constructor` is data). */
-function entryAt(config: HermesConfigRecord, path: readonly string[]): { value: unknown } | undefined {
+function entryAt(config: AitherConfigRecord, path: readonly string[]): { value: unknown } | undefined {
   let node: unknown = config
 
   for (const key of path) {
@@ -42,12 +42,12 @@ function entryAt(config: HermesConfigRecord, path: readonly string[]): { value: 
 }
 
 /** *patch* with *value* at *path*, copying each object on the way. */
-function withEntry(patch: HermesConfigRecord, path: readonly string[], value: unknown): HermesConfigRecord {
+function withEntry(patch: AitherConfigRecord, path: readonly string[], value: unknown): AitherConfigRecord {
   const [key, ...rest] = path
   const child = patch[key]
   const nested = typeof child === 'object' && child !== null && !Array.isArray(child) ? child : {}
 
-  return { ...patch, [key]: rest.length === 0 ? value : withEntry(nested as HermesConfigRecord, rest, value) }
+  return { ...patch, [key]: rest.length === 0 ? value : withEntry(nested as AitherConfigRecord, rest, value) }
 }
 
 /** Write draft version *v* (*snapshot*) and advance the baseline; returns the patch it sent and
@@ -63,9 +63,9 @@ function withEntry(patch: HermesConfigRecord, path: readonly string[], value: un
 export async function saveDraftSnapshot(
   pending: ConfigSettingsDraft,
   v: number,
-  snapshot: HermesConfigRecord,
+  snapshot: AitherConfigRecord,
   failedMessage: string
-): Promise<HermesConfigRecord> {
+): Promise<AitherConfigRecord> {
   const asked = pending.removals.filter(removal => removal.version <= v)
   const unset = [...new Map(asked.map(removal => [JSON.stringify(removal.path), [...removal.path]])).values()]
 
@@ -78,7 +78,7 @@ export async function saveDraftSnapshot(
     diffConfig(pending.baseline, snapshot)
   )
 
-  const result = await saveHermesConfig(patch, pending.writeScope, { unset })
+  const result = await saveAitherConfig(patch, pending.writeScope, { unset })
 
   if (!result.ok) {
     throw new Error(failedMessage)

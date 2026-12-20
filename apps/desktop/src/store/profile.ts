@@ -1,8 +1,8 @@
-import { LOCAL_CONNECTION_ID, registryBackendScopeKey } from '@hermes/shared'
+import { LOCAL_CONNECTION_ID, registryBackendScopeKey } from '@aither/shared'
 import { atom, batch, computed } from 'nanostores'
 
-import type { HermesConnection } from '@/global'
-import { getProfiles, hermesApi, setApiRequestProfile, STARTUP_REQUEST_TIMEOUT_MS } from '@/hermes'
+import type { AitherConnection } from '@/global'
+import { getProfiles, aitherApi, setApiRequestProfile, STARTUP_REQUEST_TIMEOUT_MS } from '@/aither'
 import { browserDraftOwnerFromHash } from '@/lib/browser-session-url'
 import { hostHas } from '@/lib/host-capabilities'
 import { persistStore } from '@/lib/persist-store'
@@ -52,7 +52,7 @@ import {
 } from '@/store/session'
 import type { SessionOwnerRoute } from '@/store/session-request-router'
 import { reloadOpenStarmapGraph, resetStarmapGraph } from '@/store/starmap'
-import type { ProfileInfo, UnfinishedProfileDelete } from '@/types/hermes'
+import type { ProfileInfo, UnfinishedProfileDelete } from '@/types/aither'
 
 import { $sessionListSpansProfiles } from './shell-policy'
 
@@ -66,10 +66,10 @@ export function normalizeProfileKey(name: string | null | undefined): string {
 
 /** What the canonical `default` profile is called in the UI. The id itself
  *  stays `default` everywhere (RPC, storage, keys). */
-export const DEFAULT_AGENT_DISPLAY_NAME = 'Hermes'
+export const DEFAULT_AGENT_DISPLAY_NAME = 'Aither'
 
 /** Presentation-only name for an agent/profile: the default profile reads as
- *  `Hermes`, every other name is returned untouched (including whitespace —
+ *  `Aither`, every other name is returned untouched (including whitespace —
  *  callers that care trim first). Never use the result as an identity. */
 export function defaultAgentDisplayName(name: string): string {
   return name.trim().toLowerCase() === 'default' ? DEFAULT_AGENT_DISPLAY_NAME : name
@@ -77,14 +77,14 @@ export function defaultAgentDisplayName(name: string): string {
 
 // Presentation-only label: the display_name from profile.yaml when set (e.g. a
 // renamed default profile), else the canonical name — with the untouched
-// default profile reading as "Hermes". Never used for comparison or routing —
+// default profile reading as "Aither". Never used for comparison or routing —
 // canonical `name` remains the identity everywhere.
 export function profileLabel(profile: Pick<ProfileInfo, 'display_name' | 'name'>): string {
   return (profile.display_name ?? '').trim() || defaultAgentDisplayName(profile.name)
 }
 
 // The profile the running local backend is actually scoped to (mirrors
-// /api/profiles/active `current`). "default" is the root ~/.hermes. This is the
+// /api/profiles/active `current`). "default" is the root ~/.aither. This is the
 // display source of truth for the statusbar pill; the desktop's *stored*
 // preference (which may be unset) lives in the Electron main process.
 export const $activeProfile = atom<string>('default')
@@ -111,7 +111,7 @@ export const $unfinishedDeletesByConnection = atom<ReadonlyMap<string, Unfinishe
 // setConnection), not a source. Every local backend is this computer, and so
 // is a plugin-run profile's backend (this host answers its profile list): one
 // source, so switching between them never blanks the rail.
-function profileListSource(connection: HermesConnection | null): null | string {
+function profileListSource(connection: AitherConnection | null): null | string {
   if (!connection) {
     return null
   }
@@ -251,7 +251,7 @@ $connection.subscribe(connection => {
 // User-defined order for the named (non-default) profile squares in the rail.
 // Names absent from the list fall back to alphabetical, appended at the tail —
 // so a freshly created profile lands at the end until the user drags it.
-const PROFILE_ORDER_STORAGE_KEY = 'hermes.desktop.profileOrder'
+const PROFILE_ORDER_STORAGE_KEY = 'aither.desktop.profileOrder'
 
 export const $profileOrder = atom<string[]>(storedStringArray(PROFILE_ORDER_STORAGE_KEY))
 
@@ -272,7 +272,7 @@ export function sortByProfileOrder<T extends { name: string }>(items: T[], order
 // Optional per-profile color override (long-press a rail square to pick). Absent
 // names fall back to the deterministic hue from profileColor(); a local-only
 // cosmetic preference, so single-profile users never touch it.
-const PROFILE_COLORS_STORAGE_KEY = 'hermes.desktop.profileColors'
+const PROFILE_COLORS_STORAGE_KEY = 'aither.desktop.profileColors'
 
 export const $profileColors = atom<Record<string, string>>(storedStringRecord(PROFILE_COLORS_STORAGE_KEY))
 
@@ -303,7 +303,7 @@ export async function refreshActiveProfile(): Promise<void> {
   const epoch = profileListEpoch
 
   try {
-    const res = await hermesApi<ActiveProfileResponse>({
+    const res = await aitherApi<ActiveProfileResponse>({
       path: '/api/profiles/active',
       timeoutMs: STARTUP_REQUEST_TIMEOUT_MS
     })
@@ -324,7 +324,7 @@ export async function refreshActiveProfile(): Promise<void> {
   }
 }
 
-// Persist the choice and relaunch the backend under the new HERMES_HOME. The
+// Persist the choice and relaunch the backend under the new AITHER_HOME. The
 // main process reloads the window, so this normally never returns to the caller
 // (the renderer is torn down). We optimistically reflect the selection first so
 // the pill updates instantly if the reload is delayed.
@@ -334,7 +334,7 @@ export async function switchProfile(name: string): Promise<void> {
   }
 
   setActiveProfile(name)
-  await window.hermesDesktop.profile.set(name)
+  await window.aitherDesktop.profile.set(name)
 }
 
 // ── Swap-minimal gateway routing ──────────────────────────────────────────
@@ -634,7 +634,7 @@ export function prewarmProfileBackend(name: string, connectionId: null | string 
   }
 
   // SSH sources are connect-on-demand (#89756): dialing one bootstraps the
-  // tunnel and spawns `hermes -p <profile> serve --isolated` on the remote
+  // tunnel and spawns `aither -p <profile> serve --isolated` on the remote
   // box, so a hover sweep across the roster spawned one isolated backend per
   // bot and knocked the primary chat over. Only an explicit open may dial SSH.
   if (connection && registryConnectionKind(connection) === 'ssh') {
@@ -707,8 +707,8 @@ const DESCRIPTOR_LOOKUP_TIMEOUT_MS = 20_000
 // and its decline path turned routine registry churn into dead profile
 // clicks (#89622) — reverted in #89785. Do not reintroduce fail-closed
 // switching at this seam.
-async function resolveConnectionForProfile(profile: string): Promise<HermesConnection | null> {
-  const getConnection = window.hermesDesktop?.getConnection
+async function resolveConnectionForProfile(profile: string): Promise<AitherConnection | null> {
+  const getConnection = window.aitherDesktop?.getConnection
 
   if (!getConnection) {
     return null
@@ -875,8 +875,8 @@ export async function ensureGatewayProfile(
 // getConnection (the local pool). Same best-effort, fail-open contract as
 // resolveConnectionForProfile: a failed lookup resolves null and keeps the
 // previous descriptor.
-async function resolveConnectionForAgent(connectionId: string, profile: string): Promise<HermesConnection | null> {
-  const getConnectionFor = window.hermesDesktop?.getConnectionFor
+async function resolveConnectionForAgent(connectionId: string, profile: string): Promise<AitherConnection | null> {
+  const getConnectionFor = window.aitherDesktop?.getConnectionFor
 
   if (!getConnectionFor) {
     return null
@@ -1104,7 +1104,7 @@ export const sidebarProfileForScope = (profileScope: string): string =>
 export const messagingTotalsKey = (messagingProfile: string, sourceId: string): string =>
   `${messagingProfile}:${sourceId}`
 
-const SHOW_ALL_PROFILES_STORAGE_KEY = 'hermes.desktop.showAllProfiles'
+const SHOW_ALL_PROFILES_STORAGE_KEY = 'aither.desktop.showAllProfiles'
 
 // Opt-in unified view. When false, scope follows the live gateway profile, so
 // single-profile users (who never see the switcher) are completely unaffected.
@@ -1169,7 +1169,7 @@ export function selectProfile(name: string): void {
     commitPick()
 
     if (await shouldRememberStartupProfile) {
-      await window.hermesDesktop?.profile?.remember(target)
+      await window.aitherDesktop?.profile?.remember(target)
     }
   })
 }
@@ -1293,7 +1293,7 @@ function remembersProfilePick(target: string): Promise<boolean> {
 // Conversely, `ssh`, `remote`, and `cloud` here are per-profile overrides and
 // must never replace the local Desktop startup profile.
 async function isLocalDesktopProfile(target: string): Promise<boolean> {
-  const getConnectionConfig = window.hermesDesktop?.getConnectionConfig
+  const getConnectionConfig = window.aitherDesktop?.getConnectionConfig
 
   if (!getConnectionConfig) {
     return true
@@ -1491,7 +1491,7 @@ function orderedProfileKeys(): string[] {
   return hasDefault ? ['default', ...named] : named
 }
 
-// Switch to the default (root ~/.hermes) profile — bound to ⌘1.
+// Switch to the default (root ~/.aither) profile — bound to ⌘1.
 export function switchToDefaultProfile(): void {
   const def = $profiles.get().find(profile => profile.is_default)
 

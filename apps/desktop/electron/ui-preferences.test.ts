@@ -7,13 +7,13 @@ import { promisify } from 'node:util'
 
 import { afterEach, test } from 'vitest'
 
-import { resolveDesktopHermesHome } from './data-paths'
+import { resolveDesktopAitherHome } from './data-paths'
 import { readUiPreferences, uiPreferencesPath, uiPreferencesRoot, writeUiPreferences } from './ui-preferences'
 
 // Native Desktop (this module) and the Webapp's Python server must land on ONE
 // file and merge into it without losing each other's keys (#145213).
 const repo = path.resolve(import.meta.dirname, '../../..')
-const python = process.env.HERMES_PYTHON || 'python3'
+const python = process.env.AITHER_PYTHON || 'python3'
 const homes: string[] = []
 
 afterEach(() => {
@@ -23,21 +23,21 @@ afterEach(() => {
 })
 
 function scratchHome(): string {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'hermes-ui-prefs-'))
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aither-ui-prefs-'))
   homes.push(home)
 
   return home
 }
 
-function pythonEnv(home: string, hermesHome: string): NodeJS.ProcessEnv {
-  return { HERMES_HOME: hermesHome, HOME: home, PATH: process.env.PATH, PYTHONPATH: repo }
+function pythonEnv(home: string, aitherHome: string): NodeJS.ProcessEnv {
+  return { AITHER_HOME: aitherHome, HOME: home, PATH: process.env.PATH, PYTHONPATH: repo }
 }
 
-const PY_PATH = 'from hermes_cli.ui_preferences import store_path; print(store_path())'
+const PY_PATH = 'from aither_cli.ui_preferences import store_path; print(store_path())'
 
-/** The file main's IPC registers for this HERMES_HOME (registerUiPreferencesIpc). */
-const electronStorePath = (home: string, hermesHome: string) =>
-  uiPreferencesPath(uiPreferencesRoot(resolveDesktopHermesHome({ env: { HERMES_HOME: hermesHome }, home })))
+/** The file main's IPC registers for this AITHER_HOME (registerUiPreferencesIpc). */
+const electronStorePath = (home: string, aitherHome: string) =>
+  uiPreferencesPath(uiPreferencesRoot(resolveDesktopAitherHome({ env: { AITHER_HOME: aitherHome }, home })))
 
 test('native Desktop and the Webapp server resolve the same store from a profile home', () => {
   const home = scratchHome()
@@ -61,7 +61,7 @@ test.skipIf(process.platform === 'win32')(
   'a symlinked profile directory still resolves its root, the same store on both sides',
   () => {
     const home = scratchHome()
-    const root = path.join(home, '.hermes')
+    const root = path.join(home, '.aither')
     const elsewhere = path.join(home, 'elsewhere', 'coder')
     fs.mkdirSync(path.join(root, 'profiles'), { recursive: true })
     fs.mkdirSync(elsewhere, { recursive: true })
@@ -81,7 +81,7 @@ test.skipIf(process.platform === 'win32')(
 
 test('a custom home inside the default home resolves the same store on both sides', () => {
   const home = scratchHome()
-  const sandbox = path.join(home, '.hermes', 'sandbox')
+  const sandbox = path.join(home, '.aither', 'sandbox')
   fs.mkdirSync(sandbox, { recursive: true })
 
   const electronFile = electronStorePath(home, sandbox)
@@ -103,15 +103,15 @@ test('concurrent native and Webapp writers keep every key the other wrote', asyn
   const file = uiPreferencesPath(root)
 
   const pyWrites = `
-from hermes_cli.ui_preferences import write_preferences
+from aither_cli.ui_preferences import write_preferences
 for n in range(25):
-    write_preferences({f"hermes.desktop.py{n}": "web"})
+    write_preferences({f"aither.desktop.py{n}": "web"})
 `
 
   const pythonRun = promisify(execFile)(python, ['-c', pyWrites], { cwd: repo, env: pythonEnv(home, root) })
 
   for (let n = 0; n < 25; n += 1) {
-    await writeUiPreferences(file, { values: { [`hermes.desktop.native${n}`]: 'native' } })
+    await writeUiPreferences(file, { values: { [`aither.desktop.native${n}`]: 'native' } })
   }
 
   await pythonRun
@@ -122,8 +122,8 @@ for n in range(25):
   assert.equal(revision, 50)
 
   for (let n = 0; n < 25; n += 1) {
-    assert.equal(values[`hermes.desktop.native${n}`], 'native')
-    assert.equal(values[`hermes.desktop.py${n}`], 'web')
+    assert.equal(values[`aither.desktop.native${n}`], 'native')
+    assert.equal(values[`aither.desktop.py${n}`], 'web')
   }
 
   assert.equal(fs.existsSync(`${file}.lock`), false)
@@ -133,14 +133,14 @@ test('a client’s localStorage import only adds the keys a store lacks', async 
   const root = scratchHome()
   const file = uiPreferencesPath(root)
 
-  await writeUiPreferences(file, { values: { 'hermes-desktop-mode-v1': 'dark' } })
+  await writeUiPreferences(file, { values: { 'aither-desktop-mode-v1': 'dark' } })
 
   const seeded = await writeUiPreferences(file, {
     seed: true,
-    values: { 'hermes-desktop-mode-v1': 'light', 'hermes-desktop-theme-v2': 'nous' }
+    values: { 'aither-desktop-mode-v1': 'light', 'aither-desktop-theme-v2': 'nous' }
   })
 
-  assert.deepEqual(seeded.values, { 'hermes-desktop-mode-v1': 'dark', 'hermes-desktop-theme-v2': 'nous' })
+  assert.deepEqual(seeded.values, { 'aither-desktop-mode-v1': 'dark', 'aither-desktop-theme-v2': 'nous' })
   assert.deepEqual(readUiPreferences(file).values, seeded.values)
 })
 
@@ -151,16 +151,16 @@ test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
   async () => {
     const home = scratchHome()
     const file = uiPreferencesPath(home)
-    await writeUiPreferences(file, { values: { 'hermes-desktop-theme-v2': 'nous', 'hermes.desktop.keybinds': '{}' } })
+    await writeUiPreferences(file, { values: { 'aither-desktop-theme-v2': 'nous', 'aither.desktop.keybinds': '{}' } })
     const before = fs.readFileSync(file, 'utf8')
     fs.chmodSync(file, 0)
 
     try {
-      await assert.rejects(writeUiPreferences(file, { values: { 'hermes-desktop-mode-v1': 'dark' } }), /unreadable/)
+      await assert.rejects(writeUiPreferences(file, { values: { 'aither-desktop-mode-v1': 'dark' } }), /unreadable/)
 
       const pythonWrite = promisify(execFile)(
         python,
-        ['-c', 'from hermes_cli.ui_preferences import write_preferences as w; w({"hermes-desktop-mode-v1": "dark"})'],
+        ['-c', 'from aither_cli.ui_preferences import write_preferences as w; w({"aither-desktop-mode-v1": "dark"})'],
         { cwd: repo, env: pythonEnv(home, home) }
       )
 
@@ -178,8 +178,8 @@ test('lock-atomic bases rebase concurrent JSON record and list writes across nat
   const root = path.join(home, 'root')
   fs.mkdirSync(root)
   const file = uiPreferencesPath(root)
-  const GUIDANCE = 'hermes.desktop.guidance.v1'
-  const FAVORITES = 'hermes.desktop.favorite-models'
+  const GUIDANCE = 'aither.desktop.guidance.v1'
+  const FAVORITES = 'aither.desktop.favorite-models'
 
   // Peer (Desktop) records both splash marks and stars B.
   await writeUiPreferences(file, {
@@ -210,7 +210,7 @@ test('lock-atomic bases rebase concurrent JSON record and list writes across nat
   // Stale Webapp client (Python writer) independently marks checkIn and stars D from the same stale base.
   const pyRebase = `
 import json
-from hermes_cli.ui_preferences import write_preferences
+from aither_cli.ui_preferences import write_preferences
 res = write_preferences(
     {
         "${GUIDANCE}": json.dumps({"firstTimeSplash": "not_applicable", "checkIn": "seen"}),
@@ -243,7 +243,7 @@ test('explicit null delete resets a preference even when bases is supplied and a
   const root = path.join(home, 'root')
   fs.mkdirSync(root)
   const file = uiPreferencesPath(root)
-  const VISIBLE = 'hermes.desktop.visible-models'
+  const VISIBLE = 'aither.desktop.visible-models'
 
   await writeUiPreferences(file, {
     values: { [VISIBLE]: JSON.stringify(['openai::gpt-5', 'anthropic::']) }
@@ -263,7 +263,7 @@ test('list rebase handles large catalog lists in linear time while preserving or
   const root = path.join(home, 'root')
   fs.mkdirSync(root)
   const file = uiPreferencesPath(root)
-  const KNOWN = 'hermes.desktop.known-models'
+  const KNOWN = 'aither.desktop.known-models'
   const n = 4000
   const base = Array.from({ length: n }, (_, i) => `p::m${i}`)
   const theirs = [...base, 'p::peer-added']

@@ -8,7 +8,7 @@ import { ChoiceSheet, ModelSheet, NameColorSheet } from './overview-sheets'
 const persistAppearance = vi.hoisted(() => vi.fn())
 const modelOptions = vi.hoisted(() => ({ current: { providers: [] as { models?: string[]; name: string; slug: string }[] } }))
 
-vi.mock('@/hermes', async importOriginal => ({
+vi.mock('@/aither', async importOriginal => ({
   ...(await importOriginal<object>()),
   getGlobalModelOptions: vi.fn(async () => modelOptions.current)
 }))

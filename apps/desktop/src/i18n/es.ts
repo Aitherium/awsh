@@ -101,7 +101,7 @@ export const esOverrides = {
       kindManaged: 'Administrado',
       kindCustom: 'MCP · Personalizado',
       kindPlugin: (plugin: string) => `MCP · Plugin ${plugin}`,
-      inCatalog: 'En el catálogo de Hermes',
+      inCatalog: 'En el catálogo de Aither',
       open: (name: string) => `Abrir ${name}`,
       turnServerOn: (name: string) => `Activar ${name}`,
       turnServerOff: (name: string) => `Desactivar ${name}`,
@@ -148,7 +148,7 @@ export const esOverrides = {
       loading: 'Leyendo el catálogo y los servidores de este equipo',
       emptyTitle: 'Todavía no hay apps. Añade un servidor en este equipo para empezar.',
       noMatchTitle: 'No hay apps que coincidan',
-      noMatchBody: 'No hay coincidencias. Indica a Hermes tu propio servidor MCP para añadirlo.',
+      noMatchBody: 'No hay coincidencias. Indica a Aither tu propio servidor MCP para añadirlo.',
       clearSearch: 'Borrar la búsqueda',
       hostedFailedTitle: 'No se pudo acceder a las apps alojadas.',
       hostedFailedBody: 'Los servidores de este equipo no se ven afectados y siguen funcionando. No se desactivó nada.',
@@ -163,7 +163,7 @@ export const esOverrides = {
       writeFailed: 'No se guardó ese cambio.',
       refreshFailed: 'No se actualizó la lista de herramientas.',
       disconnectNoAccount:
-        'Hermes no tiene ninguna cuenta que desconectar aquí. Actualiza la página e inténtalo de nuevo.',
+        'Aither no tiene ninguna cuenta que desconectar aquí. Actualiza la página e inténtalo de nuevo.',
       disconnectRefused:
         'Nous no pudo quitar este inicio de sesión ahora. Desactiva la app con el interruptor o inténtalo más tarde.'
     },
@@ -203,18 +203,18 @@ export const esOverrides = {
     dialog: {
       disconnect: 'Desconectar',
       disconnectTitle: (name: string) => `¿Desconectar ${name}?`,
-      disconnectBody: 'Hermes deja de actuar con esta cuenta. Puedes volver a conectarla cuando quieras.',
+      disconnectBody: 'Aither deja de actuar con esta cuenta. Puedes volver a conectarla cuando quieras.',
       menuRefreshTools: 'Actualizar herramientas',
       moreActions: 'Más acciones',
       removeServerTitle: (name: string) => `¿Quitar ${name}?`,
       removeServerBody: 'La entrada se quita de mcp.json en este equipo. No se elimina nada más.',
-      appSwitch: (name: string) => `Hermes puede usar ${name}`,
+      appSwitch: (name: string) => `Aither puede usar ${name}`,
       providedByPlugin: (plugin: string) => `Proporcionado por el plugin ${plugin}`,
       openPlugins: 'Abrir la pestaña Plugins',
       nousLine: 'Las apps de Nous siguen a tu cuenta, no al perfil.',
       rulesReadOnly: 'Las reglas no se pueden cambiar ahora.',
       rulesAppOff: (name: string) => `Activa ${name} para cambiar sus herramientas.`,
-      rulesSignIn: 'Inicia sesión para cambiar lo que Hermes puede hacer aquí.',
+      rulesSignIn: 'Inicia sesión para cambiar lo que Aither puede hacer aquí.',
       orgNote: (count: number) => `Tu organización desactivó ${count} herramienta${count === 1 ? '' : 's'}.`,
       orgLink: 'Abrir la administración de conectores',
       connectEnded: 'El inicio de sesión no terminó.',
@@ -229,8 +229,8 @@ export const esOverrides = {
 
     tools: {
       title: 'Herramientas',
-      summaryTitle: (name: string) => `Lo que Hermes puede hacer con ${name}`,
-      summaryPreviewTitle: (name: string) => `Lo que Hermes podría hacer con ${name} cuando lo conectes`,
+      summaryTitle: (name: string) => `Lo que Aither puede hacer con ${name}`,
+      summaryPreviewTitle: (name: string) => `Lo que Aither podría hacer con ${name} cuando lo conectes`,
       summaryCount: (count: number) => `${count} herramienta${count === 1 ? '' : 's'}`,
       summaryAllTools: 'Todas las herramientas',
       summaryOther: 'Otras',
@@ -264,7 +264,7 @@ export const esOverrides = {
       needsAuthBody: 'El inicio de sesión se queda en este equipo. Nada sale de él.',
       retry: 'Reintentar',
       goneTitle: (name: string) => `${name} salió del catálogo.`,
-      goneBody: 'Hermes ya no puede llamarlo. La fila se queda hasta que la quites, así que nada desaparece.',
+      goneBody: 'Aither ya no puede llamarlo. La fila se queda hasta que la quites, así que nada desaparece.',
       remove: 'Quitar',
       offTitle: (name: string) => `${name} está desactivado.`,
       offBody: 'Actívalo con el interruptor de arriba para leer las herramientas que incluye.',
@@ -341,7 +341,7 @@ export const esOverrides = {
   },
   sessionImport: {
     title: 'Continuar desde otra app',
-    subtitle: 'Trae una conversación a Hermes y retómala donde la dejaste.',
+    subtitle: 'Trae una conversación a Aither y retómala donde la dejaste.',
     action: 'Importar sesión',
     readingFrom: 'Leyendo desde',
     connectedComputer: 'el equipo conectado',
@@ -360,18 +360,18 @@ export const esOverrides = {
     more: 'Cargar más sesiones',
     messages: 'mensajes',
     choose: 'Una conversación que vale la pena continuar',
-    chooseHelp: 'Elige una sesión para leer su historial antes de traerla a Hermes.',
+    chooseHelp: 'Elige una sesión para leer su historial antes de traerla a Aither.',
     previewLoading: 'Abriendo la vista previa',
     previewError: 'Vista previa no disponible',
     previewHelp: 'Es posible que el origen se haya movido o cambiado. Actualiza la lista e inténtalo de nuevo.',
     previewLimit: 'Vista previa acortada para facilitar la lectura. Se importa la conversación completa.',
     you: 'Tú',
-    snapshot: 'Esta conversación ya está en Hermes. Abre tu copia existente para continuar.',
+    snapshot: 'Esta conversación ya está en Aither. Abre tu copia existente para continuar.',
     copyNotice:
       'Copia el texto de la conversación. Los archivos de origen no cambian. La salida de herramientas y el razonamiento no se trasladan.',
     importing: 'Importando…',
-    open: 'Abrir en Hermes',
-    continue: 'Continuar en Hermes',
+    open: 'Abrir en Aither',
+    continue: 'Continuar en Aither',
     importError: 'No se pudo importar esta conversación.'
   },
   common: {
@@ -455,13 +455,13 @@ export const esOverrides = {
     copyDetailFailed: 'No se pudo copiar el detalle de la notificación',
     backendOutOfDateTitle: 'Backend desactualizado',
     backendOutOfDateMessage:
-      'Tu backend de Hermes es más antiguo que esta compilación de escritorio y puede no funcionar correctamente. Actualízalo para alinearlos.',
-    desktopOutOfDateTitle: 'Aplicación de Hermes desactualizada',
+      'Tu backend de Aither es más antiguo que esta compilación de escritorio y puede no funcionar correctamente. Actualízalo para alinearlos.',
+    desktopOutOfDateTitle: 'Aplicación de Aither desactualizada',
     desktopOutOfDateMessage:
-      'Esta aplicación de Hermes es más antigua que el backend al que está conectada y puede no funcionar correctamente. Actualiza la aplicación para alinearlos.',
+      'Esta aplicación de Aither es más antigua que el backend al que está conectada y puede no funcionar correctamente. Actualiza la aplicación para alinearlos.',
     updateDesktopApp: 'Actualizar aplicación',
     installMethodUnsupportedTitle: 'Método de instalación no compatible',
-    updateHermes: 'Actualizar Hermes',
+    updateAither: 'Actualizar Aither',
     updateReadyTitle: 'Actualización lista',
     updateReadyMessage: count => `${count} ${count === 1 ? 'cambio nuevo disponible' : 'cambios nuevos disponibles'}.`,
     updateReadyMessageUnknown: 'Hay una nueva actualización disponible.',
@@ -479,18 +479,18 @@ export const esOverrides = {
     },
     configIssues: {
       title: 'Problemas en config.yaml',
-      message: (count: number) => `Hermes encontró ${count} ${count === 1 ? 'problema' : 'problemas'} en config.yaml. Esos ajustes pueden ignorarse hasta que se corrijan.`
+      message: (count: number) => `Aither encontró ${count} ${count === 1 ? 'problema' : 'problemas'} en config.yaml. Esos ajustes pueden ignorarse hasta que se corrijan.`
     },
     errors: {
       elevenLabsNeedsKey: 'La entrada de voz necesita una clave de ElevenLabs. Añade una en Configuración → Claves.',
       elevenLabsRejectedKey:
         'ElevenLabs no aceptó tu clave API. Actualízala en Configuración → Claves e inténtalo de nuevo.',
       diskFull: 'Disco lleno — libera espacio y vuelve a intentarlo.',
-      storageFailure: 'Hermes no pudo guardar en su carpeta de datos. Abre Mantenimiento para comprobarla y repararla.',
+      storageFailure: 'Aither no pudo guardar en su carpeta de datos. Abre Mantenimiento para comprobarla y repararla.',
       gatewayAuthFailed:
-        'Este Hermes ya no acepta tu inicio de sesión guardado. Abre Gateways y vuelve a iniciar sesión (o pega un nuevo token de acceso) e inténtalo otra vez.',
+        'Este Aither ya no acepta tu inicio de sesión guardado. Abre Gateways y vuelve a iniciar sesión (o pega un nuevo token de acceso) e inténtalo otra vez.',
       methodNotAllowed:
-        'El servicio en segundo plano de Hermes no está sincronizado con la app, probablemente tras una actualización. Reinícialo para solucionarlo.',
+        'El servicio en segundo plano de Aither no está sincronizado con la app, probablemente tras una actualización. Reinícialo para solucionarlo.',
       microphonePermission: 'Se denegó el permiso del micrófono.',
       errorPage: (status: null | number) =>
         status === null
@@ -500,12 +500,12 @@ export const esOverrides = {
         'OpenAI no aceptó tu clave API. Actualízala en Configuración → Claves e inténtalo de nuevo.',
       openaiTtsNeedsKey: 'La voz necesita una clave de OpenAI. Añade una en Configuración → Claves.',
       codeSkewRestartRequired:
-        'Hermes se actualizó, pero sigue ejecutando la versión anterior. Reinícialo para terminar la actualización.',
+        'Aither se actualizó, pero sigue ejecutando la versión anterior. Reinícialo para terminar la actualización.',
       rpcOutOfSync: 'La app y el backend están en versiones distintas. Actualiza ambos.',
-      restartHermesFailed: 'No se pudo reiniciar Hermes'
+      restartAitherFailed: 'No se pudo reiniciar Aither'
     },
     actions: {
-      restartHermes: 'Reiniciar Hermes',
+      restartAither: 'Reiniciar Aither',
       openKeys: 'Abrir Claves',
       openGateways: 'Abrir Gateways',
       openMaintenance: 'Abrir Mantenimiento'
@@ -535,7 +535,7 @@ export const esOverrides = {
       liveEndedConnectionLost: 'La sesión de voz en vivo perdió la conexión.',
       liveEndedClosed: 'El servicio cerró la sesión de voz en vivo.',
       liveError: 'Voz en vivo',
-      liveDelegationFailed: 'No se pudo pasar la solicitud a Hermes',
+      liveDelegationFailed: 'No se pudo pasar la solicitud a Aither',
       liveUnavailable: reason =>
         `El chat de voz GPT-Live no está disponible: ${reason}. Se usará voz a texto en su lugar.`
     },
@@ -554,8 +554,8 @@ export const esOverrides = {
       denyAction: 'Denegar',
       inputTitle: 'Se necesita información',
       inputTitleNamed: session => `Se necesita una respuesta — ${session}`,
-      inputBody: 'Hermes espera tu respuesta.',
-      turnDoneTitle: 'Hermes terminó',
+      inputBody: 'Aither espera tu respuesta.',
+      turnDoneTitle: 'Aither terminó',
       turnDoneBody: '',
       turnErrorTitle: 'El turno falló',
       backgroundDoneTitle: 'Tarea en segundo plano finalizada',
@@ -579,7 +579,7 @@ export const esOverrides = {
       'Tu paquete se subió de forma privada. Comparte el enlace de abajo en tu hilo de soporte para que el equipo pueda ver tus registros.',
     failedTitle: 'Error al subir',
     failedHint:
-      'También puedes ejecutar `hermes debug share --nous` desde una terminal, o `hermes debug share --local` para mostrar el informe sin subirlo.',
+      'También puedes ejecutar `aither debug share --nous` desde una terminal, o `aither debug share --local` para mostrar el informe sin subirlo.',
     handoffLead: 'Continúa la conversación en:',
     links: {
       github: 'Issues de GitHub',
@@ -805,7 +805,7 @@ export const esOverrides = {
     exportConfig: 'Exportar configuración',
     importConfig: 'Importar configuración',
     resetToDefaults: 'Restablecer valores predeterminados',
-    resetConfirm: '¿Restablecer toda la configuración a los valores predeterminados de Hermes?',
+    resetConfirm: '¿Restablecer toda la configuración a los valores predeterminados de Aither?',
     exportFailed: 'Falló la exportación',
     resetFailed: 'Falló el restablecimiento',
     pluginPages: {
@@ -900,7 +900,7 @@ export const esOverrides = {
         desktopSuccess: name => `Plugin de escritorio ${name} instalado`,
         agentFailed: 'Error al instalar el plugin del agente',
         installUncertain:
-          'Hermes dejó de esperar el resultado de la instalación, pero es posible que el plugin siga instalándose. Cierra este cuadro y actualiza la lista de plugins antes de volver a instalarlo.',
+          'Aither dejó de esperar el resultado de la instalación, pero es posible que el plugin siga instalándose. Cierra este cuadro y actualiza la lista de plugins antes de volver a instalarlo.',
         desktopFailed: 'Error al instalar el plugin de escritorio',
         missingEnv: (name, vars) =>
           `${name} está instalado, pero necesita una clave para funcionar: ${vars}. Añádela ahora o las herramientas del plugin fallarán.`,
@@ -988,11 +988,11 @@ export const esOverrides = {
       updated: 'Elemento guardado actualizado',
       keepSecretPlaceholder: 'Déjalo en blanco para conservarlo',
       editUnsupported:
-        'Esta versión de Hermes aún no puede editar elementos guardados. Actualiza Hermes, o elimina este elemento y vuelve a añadirlo.',
+        'Esta versión de Aither aún no puede editar elementos guardados. Actualiza Aither, o elimina este elemento y vuelve a añadirlo.',
       otpField: 'Clave del autenticador',
       otpPlaceholder: 'Secreto Base32 o enlace otpauth://',
       otpHint:
-        'La “clave de configuración” que muestra el sitio al activar la 2FA. Si la guardas, Hermes genera los códigos por sí mismo.',
+        'La “clave de configuración” que muestra el sitio al activar la 2FA. Si la guardas, Aither genera los códigos por sí mismo.',
       twoFactorBadge: '2FA automática',
       deleteTitle: '¿Eliminar este elemento?',
       deleteDescription: label => `Se quitará “${label}”. Esto no se puede deshacer.`,
@@ -1003,12 +1003,12 @@ export const esOverrides = {
           'Los gestores de contraseñas instalados se detectan automáticamente. El agente te pide desbloquear uno la primera vez que necesita un inicio de sesión de él (una vez por sesión); solo se guarda en memoria un token de sesión, y el agente nunca ve tu contraseña maestra ni ningún inicio de sesión.',
         toggleFailed: 'No se pudo actualizar el gestor de contraseñas',
         notInstalled: name =>
-          `No detectado. Instala la herramienta de línea de comandos de ${name} e inicia sesión en ella; Hermes la detectará automáticamente.`,
-        disabledDesc: 'Detectado, pero desactivado para Hermes.',
+          `No detectado. Instala la herramienta de línea de comandos de ${name} e inicia sesión en ella; Aither la detectará automáticamente.`,
+        disabledDesc: 'Detectado, pero desactivado para Aither.',
         lockedDesc:
           'Detectado. El agente te pedirá desbloquearlo cuando necesite un inicio de sesión, o puedes desbloquearlo ahora.',
         unlockedDesc:
-          'Desbloqueado para esta sesión. Se bloquea automáticamente tras 30 minutos de inactividad o al cerrar Hermes.',
+          'Desbloqueado para esta sesión. Se bloquea automáticamente tras 30 minutos de inactividad o al cerrar Aither.',
         statusLocked: 'Bloqueado',
         statusNotDetected: 'No detectado',
         statusOff: 'Desactivado',
@@ -1035,7 +1035,7 @@ export const esOverrides = {
       advanced: 'Avanzado'
     },
     searchPlaceholder: {
-      about: 'Acerca de Hermes Desktop',
+      about: 'Acerca de Aither Desktop',
       config: 'Buscar configuración...',
       gateway: 'Conexión del gateway...',
       keys: 'Buscar claves API...',
@@ -1071,7 +1071,7 @@ export const esOverrides = {
       title: 'Apariencia',
       intro: 'Solo escritorio. El modo es el brillo; el tema es la paleta y el marco del chat.',
       colorMode: 'Modo de color',
-      colorModeDesc: 'Elige un modo fijo o deja que Hermes siga la configuración del sistema.',
+      colorModeDesc: 'Elige un modo fijo o deja que Aither siga la configuración del sistema.',
       toolViewTitle: 'Visualización de llamadas a herramientas',
       toolViewDesc: 'Producto oculta las cargas útiles sin procesar; Técnico muestra entrada/salida completas.',
       hideCodeDiffsTitle: 'Ocultar diffs de código',
@@ -1148,14 +1148,14 @@ export const esOverrides = {
         'Muestra los precios de entrada, salida y lectura de caché por millón de tokens en el selector de modelos.',
       reactionsTitle: 'Reacciones a mensajes',
       reactionsDesc:
-        'Reacciones emoji estilo iMessage — reacciona a los mensajes, y Hermes puede reaccionar a los tuyos.',
+        'Reacciones emoji estilo iMessage — reacciona a los mensajes, y Aither puede reaccionar a los tuyos.',
       tipsTitle: 'Consejos en la app',
       tipsDesc:
-        'Sugerencias ocasionales de la app y de Hermes. Cada consejo aparece una vez. Se desactiva automáticamente tras tus primeros 30 días; puedes volver a activarlo.',
+        'Sugerencias ocasionales de la app y de Aither. Cada consejo aparece una vez. Se desactiva automáticamente tras tus primeros 30 días; puedes volver a activarlo.',
       tipsReset: (count: number) => `Volver a mostrar ${count} ${count === 1 ? 'consejo' : 'consejos'}`,
       toursTitle: 'Recorridos guiados',
       toursDesc:
-        'Deja que Hermes resalte cada paso mientras te guía por la app. Se desactiva automáticamente tras tus primeros 30 días; puedes volver a activarlo.',
+        'Deja que Aither resalte cada paso mientras te guía por la app. Se desactiva automáticamente tras tus primeros 30 días; puedes volver a activarlo.',
       composerPopoutTitle: 'Compositor flotante',
       composerPopoutDesc:
         'Permite arrastrar el compositor fuera de su posición fija. Si está desactivado, permanece anclado abajo.',
@@ -1196,9 +1196,9 @@ export const esOverrides = {
       pet: {
         title: 'Mascota',
         intro:
-          'Adopta una mascota animada de petdex que flota sobre la app y reacciona a lo que hace Hermes: corre mientras se ejecutan herramientas, celebra los éxitos y se entristece con los errores.',
+          'Adopta una mascota animada de petdex que flota sobre la app y reacciona a lo que hace Aither: corre mientras se ejecutan herramientas, celebra los éxitos y se entristece con los errores.',
         restartHint:
-          'Las mascotas necesitan un reinicio rápido: la aplicación en ejecución se inició antes de que se añadiera esta función. Cierra y vuelve a abrir Hermes y luego vuelve aquí.',
+          'Las mascotas necesitan un reinicio rápido: la aplicación en ejecución se inició antes de que se añadiera esta función. Cierra y vuelve a abrir Aither y luego vuelve aquí.',
         scaleTitle: 'Tamaño',
         scaleDesc: 'Cambia el tamaño de la mascota flotante. Se aplica al instante en todas partes.',
         roamTitle: 'Moverse libremente',
@@ -1425,11 +1425,11 @@ export const esOverrides = {
       timezone: 'Identificador de zona horaria IANA. Vacío usa la zona horaria del sistema.',
       browser: {
         useRealProfile:
-          'La navegación local usa tus inicios de sesión reales. Hermes copia el perfil de tu navegador predeterminado (cookies, inicios de sesión, preferencias) en una instantánea gestionada y lo controla con su Chromium integrado: tu perfil activo nunca se abre directamente y la copia se actualiza a partir de él en cada ejecución. También permite que el agente abra bajo petición una sesión local con tu perfil real, incluso si hay un backend de navegador en la nube configurado. Solo se admiten navegadores Chromium (Chrome, Edge, Brave, Brave Origin, Chromium); un navegador predeterminado que no sea Chromium falla con un mensaje claro. Desactivado de forma predeterminada.'
+          'La navegación local usa tus inicios de sesión reales. Aither copia el perfil de tu navegador predeterminado (cookies, inicios de sesión, preferencias) en una instantánea gestionada y lo controla con su Chromium integrado: tu perfil activo nunca se abre directamente y la copia se actualiza a partir de él en cada ejecución. También permite que el agente abra bajo petición una sesión local con tu perfil real, incluso si hay un backend de navegador en la nube configurado. Solo se admiten navegadores Chromium (Chrome, Edge, Brave, Brave Origin, Chromium); un navegador predeterminado que no sea Chromium falla con un mensaje claro. Desactivado de forma predeterminada.'
       },
       agent: {
         imageInputMode: 'Controla cómo se envían los adjuntos de imagen al modelo.',
-        maxTurns: 'Límite superior de turnos con llamadas a herramientas antes de que Hermes detenga una ejecución.'
+        maxTurns: 'Límite superior de turnos con llamadas a herramientas antes de que Aither detenga una ejecución.'
       },
       terminal: {
         cwd: 'Carpeta de proyecto predeterminada para herramientas y terminal.',
@@ -1443,9 +1443,9 @@ export const esOverrides = {
       codeExecution: {
         mode: 'Qué tan estrictamente se limita la ejecución de código al proyecto actual.'
       },
-      fileReadMaxChars: 'Máximo de caracteres que Hermes puede leer en una solicitud de archivo.',
+      fileReadMaxChars: 'Máximo de caracteres que Aither puede leer en una solicitud de archivo.',
       approvals: {
-        mode: 'Cómo maneja Hermes los comandos que necesitan aprobación explícita.',
+        mode: 'Cómo maneja Aither los comandos que necesitan aprobación explícita.',
         timeout: 'Cuánto esperan los prompts de aprobación antes de vencer.'
       },
       security: {
@@ -1474,11 +1474,11 @@ export const esOverrides = {
       voice: {
         autoTts: 'Lee automáticamente en voz alta las respuestas del asistente.',
         voiceChatMode:
-          'chained: voz a texto → Hermes → texto a voz con los proveedores de abajo. gpt-live: un modelo de voz full-duplex de OpenAI (gpt-live-1) escucha y habla, y pasa cada solicitud real a Hermes; el modelo que hayas seleccionado responde con todas las herramientas. Requiere una clave API de OpenAI; la capa de voz cuesta 0,05 US$ por minuto.',
+          'chained: voz a texto → Aither → texto a voz con los proveedores de abajo. gpt-live: un modelo de voz full-duplex de OpenAI (gpt-live-1) escucha y habla, y pasa cada solicitud real a Aither; el modelo que hayas seleccionado responde con todas las herramientas. Requiere una clave API de OpenAI; la capa de voz cuesta 0,05 US$ por minuto.',
         gptLive: {
           voice: 'Voz del modo GPT-Live. Se aceptan ID de voz personalizados.',
           instructions:
-            'Frases adicionales para la personalidad de voz en vivo (tono, ritmo, idioma). Hermes mantiene su propio prompt de sistema.'
+            'Frases adicionales para la personalidad de voz en vivo (tono, ritmo, idioma). Aither mantiene su propio prompt de sistema.'
         }
       },
       tts: {
@@ -1506,13 +1506,13 @@ export const esOverrides = {
       },
       updates: {
         nonInteractiveLocalChanges:
-          'Cuando Hermes se actualiza desde la app sin prompt de terminal, conserva los cambios locales de código fuente (stash) o descártalos. Las actualizaciones desde terminal siempre preguntan.'
+          'Cuando Aither se actualiza desde la app sin prompt de terminal, conserva los cambios locales de código fuente (stash) o descártalos. Las actualizaciones desde terminal siempre preguntan.'
       }
     }),
     uninstallSection: {
       dangerZone: 'Zona de peligro',
       checkingInstalled: 'Comprobando lo que está instalado…',
-      uninstallHermes: 'Desinstalar Hermes',
+      uninstallAither: 'Desinstalar Aither',
       chooseHowMuch:
         'Elige cuánto quieres quitar. La app se cierra para terminar; vuelve a abrir el instalador cuando quieras para volver.',
       confirmUninstall: 'Confirmar desinstalación',
@@ -1524,22 +1524,22 @@ export const esOverrides = {
       options: {
         gui: {
           title: 'Desinstalar solo la interfaz de chat',
-          description: 'Quita esta app de escritorio. El agente de Hermes, tu configuración y tus chats se conservan.',
+          description: 'Quita esta app de escritorio. El agente de Aither, tu configuración y tus chats se conservan.',
           consequence: 'la interfaz de chat de escritorio (esta app y sus datos)'
         },
         lite: {
           title: 'Desinstalar la interfaz y el agente, conservar mis datos',
           description:
-            'Quita la app y el agente de Hermes, pero conserva la configuración, los chats y los secretos para una futura reinstalación.',
+            'Quita la app y el agente de Aither, pero conserva la configuración, los chats y los secretos para una futura reinstalación.',
           consequence:
-            'la interfaz de chat y el agente de Hermes (se conservan la configuración, los chats y los secretos)'
+            'la interfaz de chat y el agente de Aither (se conservan la configuración, los chats y los secretos)'
         },
         full: {
           title: 'Desinstalar todo',
           description:
             'Quita la app, el agente y todos los datos de usuario: configuración, chats, tareas programadas, secretos y registros.',
           consequence:
-            'TODO: la interfaz de chat, el agente de Hermes y toda tu configuración, chats, secretos y registros'
+            'TODO: la interfaz de chat, el agente de Aither y toda tu configuración, chats, secretos y registros'
         }
       }
     },
@@ -1593,13 +1593,13 @@ export const esOverrides = {
       updates: 'Actualizaciones',
       channel: esUpdateChannel,
       prestageTitle: 'Preparar actualizaciones en segundo plano',
-      prestageDesc: 'Descargar y preparar actualizaciones mientras Hermes se ejecuta para reiniciar en segundos.',
+      prestageDesc: 'Descargar y preparar actualizaciones mientras Aither se ejecuta para reiniciar en segundos.',
       prestageFailed: 'No se pudo guardar el ajuste de preparación en segundo plano'
     },
     config: {
       minimizeToTrayTitle: 'Minimizar a la bandeja',
       minimizeToTrayDesc:
-        'Al minimizar las ventanas o cerrar la ventana principal, se ocultan en la bandeja del sistema (barra de menús en macOS) y Hermes sigue ejecutándose. Usa Salir de Hermes en el menú de la bandeja o Cmd+Q para salir. Desactivado por defecto; se aplica solo a este dispositivo.',
+        'Al minimizar las ventanas o cerrar la ventana principal, se ocultan en la bandeja del sistema (barra de menús en macOS) y Aither sigue ejecutándose. Usa Salir de Aither en el menú de la bandeja o Cmd+Q para salir. Desactivado por defecto; se aplica solo a este dispositivo.',
       minimizeToTrayUnavailable:
         'La bandeja del sistema no está disponible. Las ventanas se minimizarán y cerrarán con normalidad. Desactiva y vuelve a activar esta opción para reintentarlo.',
       none: 'Ninguno',
@@ -1610,7 +1610,7 @@ export const esOverrides = {
       searchPlaceholder: 'Buscar…',
       noResults: 'No se encontraron resultados',
       systemDefault: 'Valor del sistema',
-      loading: 'Cargando configuración de Hermes...',
+      loading: 'Cargando configuración de Aither...',
       emptyTitle: 'Nada que configurar',
       emptyDesc: 'Esta sección no tiene ajustes configurables.',
       failedLoad: 'No se pudo cargar la configuración',
@@ -1643,27 +1643,27 @@ export const esOverrides = {
       description:
         'Pulsa y suelta ⌘ + Opción en Mac, o Ctrl + Alt en Windows/Linux, para traer el HUD al frente desde cualquier app. Desactivado por defecto; se aplica solo a este dispositivo.',
       permission:
-        'Permite Hermes en Ajustes del Sistema → Privacidad y seguridad → Monitorización de entrada y vuelve a intentarlo. Este gesto no registra pulsaciones de teclas ni captura tu pantalla.',
+        'Permite Aither en Ajustes del Sistema → Privacidad y seguridad → Monitorización de entrada y vuelve a intentarlo. Este gesto no registra pulsaciones de teclas ni captura tu pantalla.',
       unavailable:
-        'El asistente del gesto del HUD no pudo iniciarse o se detuvo de forma inesperada. Reinténtalo o reinicia Hermes. El atajo del HUD existente sigue funcionando dentro de Hermes.',
+        'El asistente del gesto del HUD no pudo iniciarse o se detuvo de forma inesperada. Reinténtalo o reinicia Aither. El atajo del HUD existente sigue funcionando dentro de Aither.',
       missingHelper:
-        'A esta instalación de Hermes le falta el asistente del gesto del HUD. Actualiza o reinstala Hermes y vuelve a intentarlo.',
+        'A esta instalación de Aither le falta el asistente del gesto del HUD. Actualiza o reinstala Aither y vuelve a intentarlo.',
       unsupportedSession:
         'Esta sesión de escritorio no admite pulsaciones globales de teclas modificadoras. Linux requiere X11; Wayland no es compatible.'
     },
     screenshot: {
       enabledTitle: 'Atajo de captura de pantalla',
       enabledDesc:
-        'Pulsa las dos teclas Comando a la vez desde cualquier app para capturar su ventana frontal y adjuntarla a tu borrador actual de Hermes. Nunca se envía automáticamente. Desactivado por defecto; se aplica solo a este Mac. El contenido de la ventana puede ser confidencial: revisa el adjunto antes de enviarlo.',
+        'Pulsa las dos teclas Comando a la vez desde cualquier app para capturar su ventana frontal y adjuntarla a tu borrador actual de Aither. Nunca se envía automáticamente. Desactivado por defecto; se aplica solo a este Mac. El contenido de la ventana puede ser confidencial: revisa el adjunto antes de enviarlo.',
       statusTitle: 'Estado del atajo de captura',
       checking: 'Comprobando el atajo de captura…',
       disabled: 'El atajo de captura está desactivado.',
       starting: 'Iniciando la escucha del atajo. Todavía no está listo.',
       ready: 'El atajo está listo. Las capturas se adjuntan a tu borrador actual sin enviarse.',
       inputPermission:
-        'El permiso de Monitorización de entrada permite a Hermes detectar las dos teclas Comando mientras otra app está activa. Permite Hermes en Ajustes del Sistema → Privacidad y seguridad → Monitorización de entrada, vuelve aquí y reinténtalo.',
+        'El permiso de Monitorización de entrada permite a Aither detectar las dos teclas Comando mientras otra app está activa. Permite Aither en Ajustes del Sistema → Privacidad y seguridad → Monitorización de entrada, vuelve aquí y reinténtalo.',
       screenPermission:
-        'El permiso de Grabación de pantalla permite a Hermes capturar la ventana frontal cuando usas este atajo. Permite Hermes en Ajustes del Sistema → Privacidad y seguridad → Grabación de pantalla, vuelve aquí y reinténtalo. Reinicia Hermes si macOS te lo pide.',
+        'El permiso de Grabación de pantalla permite a Aither capturar la ventana frontal cuando usas este atajo. Permite Aither en Ajustes del Sistema → Privacidad y seguridad → Grabación de pantalla, vuelve aquí y reinténtalo. Reinicia Aither si macOS te lo pide.',
       openSettings: 'Abrir Ajustes del Sistema',
       retry: 'Reintentar',
       unavailable: 'El atajo de captura no está disponible. Reinténtalo o desactívalo.',
@@ -1678,7 +1678,7 @@ export const esOverrides = {
     quickEntry: {
       enabledTitle: 'Entrada rápida',
       enabledDesc:
-        'Invoca un pequeño compositor desde cualquier lugar con un atajo global y envía un prompt sin abrir Hermes.',
+        'Invoca un pequeño compositor desde cualquier lugar con un atajo global y envía un prompt sin abrir Aither.',
       shortcutTitle: 'Atajo de entrada rápida',
       shortcutDesc: 'Necesita al menos un modificador, p. ej. CommandOrControl+Shift+Espacio.',
       active: 'El atajo está activo.',
@@ -1708,7 +1708,7 @@ export const esOverrides = {
     connections: {
       title: 'Gateways registrados',
       intro:
-        'Gestiona este dispositivo y cada gateway de Hermes al que puede llegar mediante conexiones remotas, SSH o Cloud.',
+        'Gestiona este dispositivo y cada gateway de Aither al que puede llegar mediante conexiones remotas, SSH o Cloud.',
       stagedNote:
         'Todos los gateways permanecen conectados. Los perfiles, chats, mensajería y tareas cron se quedan con su gateway, y Sesiones puede mostrarlos todos a la vez.',
       launchModeTitle: 'Al iniciar, volver a Sesiones en el último gateway usado',
@@ -1735,19 +1735,19 @@ export const esOverrides = {
       updateAllRunning: 'Actualizando todas las instancias…',
       updateAllDone: 'Actualizaciones enviadas',
       updateAllFailed: 'Falló el envío de actualizaciones',
-      updateAllConfirmTitle: '¿Actualizar Hermes en todas partes?',
+      updateAllConfirmTitle: '¿Actualizar Aither en todas partes?',
       updateAllConfirmDesc:
-        'Hermes se actualiza y reinicia en cada uno de estos. Los turnos en curso se detienen hasta que vuelva.',
-      updateSkippedCloud: 'Administrado por Hermes Cloud',
+        'Aither se actualiza y reinicia en cada uno de estos. Los turnos en curso se detienen hasta que vuelva.',
+      updateSkippedCloud: 'Administrado por Aither Cloud',
       updateSkippedTargetChanged: 'No actualizado: ahora apunta a una dirección distinta de la que confirmaste',
       kindLocal: 'Local',
       kindRemote: 'Gateway remoto',
-      kindCloud: 'Hermes Cloud',
+      kindCloud: 'Aither Cloud',
       kindSsh: 'SSH',
-      kindLocalDesc: 'El entorno de ejecución de Hermes administrado por esta app.',
-      kindRemoteDesc: 'Un gateway de Hermes accesible por HTTP(S): LAN, Tailscale o internet.',
-      kindCloudDesc: 'Una máquina de Hermes Cloud que se guarda automáticamente al iniciar sesión.',
-      kindSshDesc: 'Una instalación de Hermes accesible por SSH.',
+      kindLocalDesc: 'El entorno de ejecución de Aither administrado por esta app.',
+      kindRemoteDesc: 'Un gateway de Aither accesible por HTTP(S): LAN, Tailscale o internet.',
+      kindCloudDesc: 'Una máquina de Aither Cloud que se guarda automáticamente al iniciar sesión.',
+      kindSshDesc: 'Una instalación de Aither accesible por SSH.',
       labelTitle: 'Nombre',
       labelDesc:
         'Obligatorio. Se muestra en todos los lugares donde aparece esta instancia; debe ser único (p. ej., “Homelab”, “Portátil del trabajo”).',
@@ -1756,7 +1756,7 @@ export const esOverrides = {
       sshHostTitle: 'Host SSH',
       headersTitle: 'Encabezados adicionales del gateway',
       headersDesc:
-        'Se envían con cada solicitud HTTP y WebSocket a este gateway, para proxies de acceso como Cloudflare Access (CF-Access-Client-Id / CF-Access-Client-Secret). Los valores se guardan cifrados. Se ignoran los encabezados que gestiona Hermes (Authorization, Cookie, Host…).',
+        'Se envían con cada solicitud HTTP y WebSocket a este gateway, para proxies de acceso como Cloudflare Access (CF-Access-Client-Id / CF-Access-Client-Secret). Los valores se guardan cifrados. Se ignoran los encabezados que gestiona Aither (Authorization, Cookie, Host…).',
       headerValuePlaceholder: 'Valor',
       headerValueSaved: 'Guardado: déjalo en blanco para conservarlo',
       headerAdd: 'Añadir encabezado',
@@ -1767,7 +1767,7 @@ export const esOverrides = {
       sameBackendHint: (label: string) => `Mismo backend que “${label}”`,
       localAddHint: 'Local no está disponible: la conexión local administrada ya existe (solo puede haber una).',
       cloudAddHint:
-        'Consejo: al iniciar sesión en Hermes Cloud arriba, tus máquinas se añaden automáticamente; usa este formulario solo para registrar a mano la URL de una máquina conocida.',
+        'Consejo: al iniciar sesión en Aither Cloud arriba, tus máquinas se añaden automáticamente; usa este formulario solo para registrar a mano la URL de una máquina conocida.',
       save: 'Guardar conexión',
       saving: 'Guardando…',
       cancel: 'Cancelar',
@@ -1797,29 +1797,29 @@ export const esOverrides = {
       title: 'Conexión del gateway',
       envOverride: 'anulación de entorno',
       intro:
-        'Local por predeterminado. Usa remoto cuando esta app deba controlar un backend de Hermes en otro lugar. Anulaciones por perfil a continuación.',
-      envOverrideTitle: 'Esta conexión quedó fijada por la forma en que se inició Hermes.',
+        'Local por predeterminado. Usa remoto cuando esta app deba controlar un backend de Aither en otro lugar. Anulaciones por perfil a continuación.',
+      envOverrideTitle: 'Esta conexión quedó fijada por la forma en que se inició Aither.',
       envOverrideDesc:
-        'Un ajuste de inicio externo a la app eligió esta conexión, así que las opciones de abajo son de solo lectura. Reinicia Hermes sin ese ajuste (o pregunta a quien lo configuró) para cambiarla aquí.',
+        'Un ajuste de inicio externo a la app eligió esta conexión, así que las opciones de abajo son de solo lectura. Reinicia Aither sin ese ajuste (o pregunta a quien lo configuró) para cambiarla aquí.',
       modeTitle: 'Modo de conexión',
       localTitle: 'Gateway local',
       localDesc:
-        'Inicia un backend privado de Hermes en localhost. Es el valor predeterminado y funciona sin conexión.',
+        'Inicia un backend privado de Aither en localhost. Es el valor predeterminado y funciona sin conexión.',
       remoteTitle: 'Gateway remoto',
-      remoteDesc: 'Conecta esta shell de escritorio a un backend remoto de Hermes.',
+      remoteDesc: 'Conecta esta shell de escritorio a un backend remoto de Aither.',
       remoteAuthHint:
         'Los gateways alojados usan OAuth o usuario y contraseña; los autohospedados pueden usar un token de sesión.',
-      cloudTitle: 'Hermes Cloud',
+      cloudTitle: 'Aither Cloud',
       cloudDesc:
-        'Inicia sesión una vez en Hermes Cloud y elige uno de los agentes de tu cuenta; no tienes que pegar ninguna URL.',
+        'Inicia sesión una vez en Aither Cloud y elige uno de los agentes de tu cuenta; no tienes que pegar ninguna URL.',
       ...esCloudSignIn,
       cloudConnectFailed: 'No se pudo conectar con ese agente',
-      cloudSignInFailed: 'Falló el inicio de sesión en Hermes Cloud',
+      cloudSignInFailed: 'Falló el inicio de sesión en Aither Cloud',
       remoteUrlTitle: 'URL remota',
-      remoteUrlDesc: 'URL base del backend del dashboard remoto. Se admiten prefijos de ruta, por ejemplo /hermes.',
+      remoteUrlDesc: 'URL base del backend del dashboard remoto. Se admiten prefijos de ruta, por ejemplo /aither.',
       probing: 'Comprobando cómo se autentica este gateway…',
       probeError:
-        'Hermes no puede llegar a esa dirección. Comprueba la URL y que el otro equipo esté ejecutando Hermes; las opciones de inicio de sesión aparecen cuando responde.',
+        'Aither no puede llegar a esa dirección. Comprueba la URL y que el otro equipo esté ejecutando Aither; las opciones de inicio de sesión aparecen cuando responde.',
       signedIn: 'Sesión iniciada',
       signIn: 'Iniciar sesión',
       signOut: 'Cerrar sesión',
@@ -1860,9 +1860,9 @@ export const esOverrides = {
       enterUrlFirst: 'Introduce primero una URL remota.',
       restartingTitle: 'Reiniciando conexión del gateway',
       savedTitle: 'Ajustes del gateway guardados',
-      restartingMessage: 'Hermes Desktop se reconectará con los ajustes guardados.',
+      restartingMessage: 'Aither Desktop se reconectará con los ajustes guardados.',
       savedMessage: 'Guardado para el próximo reinicio.',
-      connectedTo: (baseUrl, version) => `Conectado a ${baseUrl}${version ? ` · Hermes ${version}` : ''}`,
+      connectedTo: (baseUrl, version) => `Conectado a ${baseUrl}${version ? ` · Aither ${version}` : ''}`,
       reachableTitle: 'Gateway remoto accesible',
       signedOutTitle: 'Sesión cerrada',
       signedOutMessage: 'Se borró la sesión del gateway remoto.',
@@ -1874,7 +1874,7 @@ export const esOverrides = {
       saveFailed: 'No se pudieron guardar los ajustes del gateway',
       sshTitle: 'Conectar por SSH',
       sshDesc:
-        'Hermes se inicia en el equipo remoto mediante SSH y se conecta a esta app a través de un túnel; no tienes que iniciar ni exponer nada por tu cuenta. Requiere acceso SSH mediante claves que ya funcione con el host.',
+        'Aither se inicia en el equipo remoto mediante SSH y se conecta a esta app a través de un túnel; no tienes que iniciar ni exponer nada por tu cuenta. Requiere acceso SSH mediante claves que ya funcione con el host.',
       sshTrustHint:
         'La primera clave de host presentada se acepta y se fija; si cambia después, la conexión se rechaza.',
       sshHostTitle: 'Host',
@@ -1890,27 +1890,27 @@ export const esOverrides = {
       sshPortDesc: 'En blanco = 22 o el puerto de ~/.ssh/config.',
       sshKeyTitle: 'Archivo de identidad',
       sshKeyDesc: 'Ruta de la clave privada. En blanco = ssh-agent o ~/.ssh/config.',
-      sshHermesPathTitle: 'Ruta de Hermes (opcional)',
-      sshHermesPathDesc: 'Ruta completa al binario remoto de Hermes. En blanco = detección automática.',
-      sshHermesPathPlaceholder: 'detección automática',
+      sshAitherPathTitle: 'Ruta de Aither (opcional)',
+      sshAitherPathDesc: 'Ruta completa al binario remoto de Aither. En blanco = detección automática.',
+      sshAitherPathPlaceholder: 'detección automática',
       sshTestConnection: 'Probar SSH',
       sshConnect: 'Conectar',
       sshButtonsHint: 'Guardar se aplica en el próximo inicio. Conectar vuelve a conectar ahora.',
-      sshReachable: (host, platform) => `Accesible: ${host} (${platform}) — se encontró Hermes`,
+      sshReachable: (host, platform) => `Accesible: ${host} (${platform}) — se encontró Aither`,
       sshIncompleteHost: 'Introduce un host SSH antes de conectar.',
       sshErrUnreachable: 'No se pudo acceder a ese host por SSH. Revisa el host, el puerto y tu red.',
       sshErrAuth:
-        'Falló la autenticación SSH. Carga tu clave en ssh-agent (ssh-add) o configura un IdentityFile en ~/.ssh/config; Hermes ejecuta SSH de forma no interactiva.',
+        'Falló la autenticación SSH. Carga tu clave en ssh-agent (ssh-add) o configura un IdentityFile en ~/.ssh/config; Aither ejecuta SSH de forma no interactiva.',
       sshErrHostKey:
         'La clave del host CAMBIÓ desde la última conexión. Confirma que sea un cambio esperado, ejecuta ssh-keygen -R <host> y vuelve a conectar.',
       sshErrNotInstalled:
-        'Hermes no está instalado en el host remoto. Instálalo allí (curl -fsSL https://hermes-agent.nousresearch.com/install.sh | sh) o indica la ruta de Hermes.',
+        'Aither no está instalado en el host remoto. Instálalo allí (curl -fsSL https://awsh.aitherium.com/install.sh | sh) o indica la ruta de Aither.',
       sshErrPlatform:
-        'Plataforma remota no compatible. El modo SSH de Hermes Desktop admite hosts remotos Linux, macOS y Windows.',
+        'Plataforma remota no compatible. El modo SSH de Aither Desktop admite hosts remotos Linux, macOS y Windows.',
       sshErrTimeout: 'La conexión SSH agotó el tiempo de espera. Es posible que el host no responda o esté en reposo.',
-      sshErrUpdateRequired: 'Actualiza Hermes en el host remoto antes de conectarte con Desktop SSH.',
+      sshErrUpdateRequired: 'Actualiza Aither en el host remoto antes de conectarte con Desktop SSH.',
       sshErrInteractiveAuth:
-        'Tailscale SSH requiere una comprobación interactiva del navegador. Ejecuta `ssh <host> true` en la terminal, completa la comprobación y vuelve a intentarlo; Hermes ejecuta SSH de forma no interactiva.',
+        'Tailscale SSH requiere una comprobación interactiva del navegador. Ejecuta `ssh <host> true` en la terminal, completa la comprobación y vuelve a intentarlo; Aither ejecuta SSH de forma no interactiva.',
       sshErrUnknown: 'Falló la conexión SSH.'
     },
     keys: {
@@ -1919,7 +1919,7 @@ export const esOverrides = {
       empty: 'Aún no hay nada configurado en esta categoría.',
       customTitle: 'Claves personalizadas',
       customHint:
-        'Variables de entorno del .env que Hermes no define por sí mismo. Úsalas para skills, scripts, servidores MCP o tus propias herramientas.',
+        'Variables de entorno del .env que Aither no define por sí mismo. Úsalas para skills, scripts, servidores MCP o tus propias herramientas.',
       addCustomKey: 'Añadir una clave personalizada',
       customKeyName: 'Nombre de la variable',
       customKeyNamePlaceholder: 'p. ej. MY_SERVICE_API_KEY',
@@ -1970,7 +1970,7 @@ export const esOverrides = {
       noOutput: 'Aún no hay salida.',
       deepLinkTitle: '¿Añadir servidor MCP?',
       deepLinkDescription:
-        'Un enlace pidió añadir este servidor MCP a Hermes. Revisa la configuración exacta de abajo: viene del enlace, no de Hermes.',
+        'Un enlace pidió añadir este servidor MCP a Aither. Revisa la configuración exacta de abajo: viene del enlace, no de Aither.',
       deepLinkStdioWarning:
         'Este servidor ejecuta un proceso local en tu equipo con el comando que se muestra abajo. Continúa solo si confías en su origen.',
       deepLinkConfirm: 'Añadir servidor',
@@ -2088,7 +2088,7 @@ export const esOverrides = {
       },
       keepGoingOnCredits: {
         title: 'Seguir con créditos',
-        description: 'Usa tus créditos cuando se agote el uso incluido. Desactivado: Hermes espera al reinicio.',
+        description: 'Usa tus créditos cuando se agote el uso incluido. Desactivado: Aither espera al reinicio.',
         approveInBrowser: 'Aprueba Remote Spending en tu navegador para cambiar esto. Se aplica en cuanto lo apruebes.',
         openAgain: 'Abrir de nuevo',
         cancel: 'Cancelar',
@@ -2224,7 +2224,7 @@ export const esOverrides = {
         cliBillingDisabled: {
           title: 'El gasto remoto está desactivado',
           message:
-            'El gasto remoto está desactivado para esta cuenta; un administrador de facturación puede activarlo desde la página de Hermes Agent del portal.'
+            'El gasto remoto está desactivado para esta cuenta; un administrador de facturación puede activarlo desde la página de Aither del portal.'
         },
         roleRequired: {
           title: 'Se requiere rol de administrador',
@@ -2292,7 +2292,7 @@ export const esOverrides = {
       connectAccount: 'Conectar una cuenta',
       haveApiKey: '¿Tienes una clave API?',
       intro:
-        'Inicia sesión con una suscripción, sin copiar claves API. Hermes ejecuta el inicio de sesión del navegador por ti, aquí mismo en la app.',
+        'Inicia sesión con una suscripción, sin copiar claves API. Aither ejecuta el inicio de sesión del navegador por ti, aquí mismo en la app.',
       connected: 'Conectado',
       collapse: 'Contraer',
       connectAnother: 'Conectar otro proveedor',
@@ -2314,7 +2314,7 @@ export const esOverrides = {
       signOutLocal: 'Cerrar sesión en este dispositivo',
       disconnectAccount: 'Desconectar cuenta',
       signOutConfirm: 'Los demás dispositivos con esta cuenta seguirán conectados.',
-      disconnectConfirm: 'Esto revoca el acceso de Hermes en el proveedor y elimina las credenciales de este dispositivo.',
+      disconnectConfirm: 'Esto revoca el acceso de Aither en el proveedor y elimina las credenciales de este dispositivo.',
       failedRemove: provider => `No se pudo eliminar ${provider}`,
       noProviderKeys: 'No hay claves API de proveedores disponibles.',
       searchKeys: 'Buscar proveedores…',
@@ -2322,7 +2322,7 @@ export const esOverrides = {
       localEndpoint: {
         title: 'Endpoint local o personalizado',
         description:
-          'Conecta Hermes con cualquier endpoint compatible con OpenAI (Zyphra, vLLM, llama.cpp, Ollama, etc.).'
+          'Conecta Aither con cualquier endpoint compatible con OpenAI (Zyphra, vLLM, llama.cpp, Ollama, etc.).'
       },
       loading: 'Cargando proveedores...'
     },
@@ -2460,16 +2460,16 @@ export const esOverrides = {
         needsSetupConfirmAction: 'Seleccionar de todos modos',
         unavailableTitle: 'Los comandos de terminal no están disponibles',
         unavailableMessage: (backend: string) =>
-          `Hermes no puede ejecutar comandos de shell ahora mismo: ${backend} no está listo. Cambia a Local o termina de configurar ${backend} y vuelve a intentarlo.`,
+          `Aither no puede ejecutar comandos de shell ahora mismo: ${backend} no está listo. Cambia a Local o termina de configurar ${backend} y vuelve a intentarlo.`,
         openBackendSettings: 'Abrir ajustes del terminal',
         useLocal: 'Usar Local',
         switchedToLocal: 'Los comandos de terminal ahora se ejecutan localmente. Se aplica a las sesiones nuevas.'
       },
       browserRealProfile: {
         unavailable:
-          'No disponible: la máquina que ejecuta Hermes no tiene Chrome, Edge, Brave ni Chromium como navegador predeterminado, así que no hay ningún perfil que copiar. Los agentes en la nube nunca tienen uno.',
+          'No disponible: la máquina que ejecuta Aither no tiene Chrome, Edge, Brave ni Chromium como navegador predeterminado, así que no hay ningún perfil que copiar. Los agentes en la nube nunca tienen uno.',
         unavailableNoProfile:
-          'Aún no disponible: el navegador predeterminado de la máquina que ejecuta Hermes nunca se ha abierto, así que no tiene ningún perfil que copiar. Ábrelo una vez para crearlo y vuelve.',
+          'Aún no disponible: el navegador predeterminado de la máquina que ejecuta Aither nunca se ha abierto, así que no tiene ningún perfil que copiar. Ábrelo una vez para crearlo y vuelve.',
         label: 'Usar mi perfil real del navegador',
         description:
           'Copia los inicios de sesión y las cookies de tu navegador predeterminado en una instantánea administrada con la que navega el agente, y también inicia sesión con ellos en el navegador integrado. Tu perfil en uso nunca se abre directamente. Se aplica a las sesiones nuevas.',
@@ -2488,7 +2488,7 @@ export const esOverrides = {
         signinsFailed: 'No se pudieron importar los inicios de sesión al navegador integrado',
         prompt: {
           title: 'Mantén la sesión iniciada en tus sitios',
-          body: 'Deja que Hermes navegue con una instantánea de tu perfil predeterminado del navegador, para que los sitios se abran con la sesión ya iniciada, para el agente y en el navegador integrado.',
+          body: 'Deja que Aither navegue con una instantánea de tu perfil predeterminado del navegador, para que los sitios se abran con la sesión ya iniciada, para el agente y en el navegador integrado.',
           bulletSnapshot: 'Las cookies y los inicios de sesión se copian en una instantánea administrada.',
           bulletLiveProfile: 'Tu perfil del navegador en uso nunca se abre directamente.',
           bulletLocal: 'Nada sale de este equipo.',
@@ -2570,7 +2570,7 @@ export const esOverrides = {
     unlockedHint: 'Bloquéalo para que el agente no pueda cambiar este skill. Tú puedes seguir editándolo.',
     archive: 'Archivar',
     skillArchivedTitle: 'Skill archivado',
-    skillArchivedMessage: 'Puedes restaurarlo con hermes curator restore.',
+    skillArchivedMessage: 'Puedes restaurarlo con aither curator restore.',
     tabPlugins: 'Plugins',
     plugins: {
       agentTitle: 'Plugins del agente',
@@ -2580,7 +2580,7 @@ export const esOverrides = {
       halfDesktopHint: 'esta app, igual para todos los perfiles',
       halfAgent: 'Agente',
       halfAgentIn: (profile: string) => `Agente en ${profile}`,
-      defaultProfile: 'Hermes (predeterminado)',
+      defaultProfile: 'Aither (predeterminado)',
       kindAgent: 'Agente',
       kindDesktop: 'Escritorio',
       kindBoth: 'Agente + Escritorio',
@@ -2601,23 +2601,23 @@ export const esOverrides = {
       loadFailed: 'No se pudieron cargar los plugins del agente',
       toggleFailed: (name: string) => `No se pudo cambiar ${name}`,
       restartRequired: 'Reinicio necesario',
-      restartRequiredTip: 'Reinicia Hermes para que este plugin surta efecto.',
-      restartRequiredToast: (name: string) => `${name} está activado. Reinicia Hermes para que surta efecto.`,
+      restartRequiredTip: 'Reinicia Aither para que este plugin surta efecto.',
+      restartRequiredToast: (name: string) => `${name} está activado. Reinicia Aither para que surta efecto.`,
       restartRequiredBanner: (count: number, names: string) =>
         count === 1
-          ? `${names} necesita reiniciar Hermes para surtir efecto.`
-          : `${count} plugins necesitan reiniciar Hermes para surtir efecto: ${names}.`,
+          ? `${names} necesita reiniciar Aither para surtir efecto.`
+          : `${count} plugins necesitan reiniciar Aither para surtir efecto: ${names}.`,
       toolsetOn: (name: string, profile: string) => `Herramientas de agente de ${name} activadas para ${profile}`,
       toolsetOff: (name: string, profile: string) => `Herramientas de agente de ${name} desactivadas para ${profile}`,
       toolsetToggleFailed: (name: string) =>
         `No se pudieron cambiar las herramientas de agente de ${name}; el panel de Escritorio no se modificó`,
       legacyBackend:
-        'Este backend es anterior a los interruptores de plugins por clave: actualiza Hermes para gestionarlo aquí.',
+        'Este backend es anterior a los interruptores de plugins por clave: actualiza Aither para gestionarlo aquí.',
       portableBadge: 'portátil',
       serverStates: {
         connected: 'conectado',
         app_not_running: 'la app no se está ejecutando',
-        hermes_not_connected: 'falta la conexión MCP',
+        aither_not_connected: 'falta la conexión MCP',
         endpoint_unavailable: 'endpoint no disponible',
         no_interactive_session: 'sin sesión interactiva',
         version_too_old: 'versión demasiado antigua',
@@ -2627,7 +2627,7 @@ export const esOverrides = {
       },
       alreadyInstalled: (name: string) => `${name} ya está instalado en este perfil.`,
       catalogProvenance: (sha: string) =>
-        `Instalado desde el catálogo de Hermes${sha ? ` en el commit fijado ${sha}` : ''}.`,
+        `Instalado desde el catálogo de Aither${sha ? ` en el commit fijado ${sha}` : ''}.`,
       pinnedProvenance: (sha: string) =>
         `Fijado al commit ${sha}. Las actualizaciones se rechazan hasta que se reinstale con un nuevo commit fijado.`,
       pinnedBadge: (sha: string) => `fijado @ ${sha}`,
@@ -2648,9 +2648,9 @@ export const esOverrides = {
       deepLinkErrorTitle: 'Enlace de instalación de plugin rechazado',
       deepLinkCatalogInvalidName: 'Falta el nombre del catálogo del enlace o no es válido.',
       deepLinkCatalogUnknown: (name: string) =>
-        `\u201C${name}\u201D no está en el catálogo de plugins de Hermes. No se instaló nada.`,
+        `\u201C${name}\u201D no está en el catálogo de plugins de Aither. No se instaló nada.`,
       deepLinkCatalogUnavailable:
-        'No se pudo cargar el catálogo de plugins de Hermes. Comprueba tu conexión y vuelve a abrir el enlace.',
+        'No se pudo cargar el catálogo de plugins de Aither. Comprueba tu conexión y vuelve a abrir el enlace.',
       settingsToggle: (name: string) => `Configuración: ${name}`,
       settingsForm: {
         save: 'Guardar configuración',
@@ -2733,7 +2733,7 @@ export const esOverrides = {
     loadFailed: 'No se pudo cargar el grafo de memoria',
     loading: 'Cargando…',
     emptyTitle: 'Aún no se ha aprendido nada',
-    emptyDesc: 'A medida que Hermes crea skills y memorias para tu trabajo, aparecerán aquí.',
+    emptyDesc: 'A medida que Aither crea skills y memorias para tu trabajo, aparecerán aquí.',
     share: 'Compartir mapa',
     shareHint:
       'Copia el código para compartir este mapa o pega uno para cargarlo. Solo incluye el diseño, no el texto de tus memorias ni skills.',
@@ -2822,7 +2822,7 @@ export const esOverrides = {
       placeholder: 'Buscar mascotas…',
       loading: 'Cargando la galería petdex…',
       error: 'No se pudo acceder a la galería petdex.',
-      staleBackend: 'Reinicia Hermes para usar mascotas; el backend es anterior a esta función.',
+      staleBackend: 'Reinicia Aither para usar mascotas; el backend es anterior a esta función.',
       empty: 'No hay mascotas coincidentes.',
       turnOff: 'Desactivar',
       turnOn: 'Activar',
@@ -2849,8 +2849,8 @@ export const esOverrides = {
       hatchComposing: 'Uniendo las piezas…',
       hatchSaving: 'Ya casi…',
       namePlaceholder: 'Ponle nombre a tu mascota',
-      staleBackend: 'Actualiza Hermes para generar mascotas.',
-      backgroundHint: 'Puedes cerrar esto; Hermes te avisará cuando termine.',
+      staleBackend: 'Actualiza Aither para generar mascotas.',
+      backgroundHint: 'Puedes cerrar esto; Aither te avisará cuando termine.',
       slowProviderHint: 'Esto puede tardar varios minutos',
       remix: 'Remixar',
       remixConfirmTitle: '¿Remixar este aspecto?',
@@ -2890,7 +2890,7 @@ export const esOverrides = {
       },
       settings: {
         title: 'Configuración',
-        detail: 'Configura Hermes Desktop'
+        detail: 'Configura Aither Desktop'
       },
       capabilities: {
         title: 'Capacidades',
@@ -2931,7 +2931,7 @@ export const esOverrides = {
     noSessions: 'Aún no hay sesiones.',
     gatewayRunning: 'Gateway de mensajería en ejecución',
     gatewayStopped: 'Gateway de mensajería detenido',
-    hermesActiveSessions: (version, count) => `Hermes ${version} · Sesiones activas ${count}`,
+    aitherActiveSessions: (version, count) => `Aither ${version} · Sesiones activas ${count}`,
     restartGateway: 'Reiniciar gateway',
     openBrowser: 'Alternar navegador',
     toggleBrowser: 'Alternar navegador',
@@ -2941,7 +2941,7 @@ export const esOverrides = {
     sharedGatewayRestartConfirm: 'Reiniciar todo',
     sharedGatewayRestarted: (count: number) =>
       `Gateway compartido reiniciado (${count} ${count === 1 ? 'bot' : 'bots'})`,
-    updateHermes: 'Actualizar Hermes',
+    updateAither: 'Actualizar Aither',
     reloadWindow: 'Recargar ventana',
     actionRunning: 'en ejecución',
     actionDone: 'listo',
@@ -2984,7 +2984,7 @@ export const esOverrides = {
         'Sube un resumen (versiones, claves de configuración, recuentos de errores; sin texto de registros) y obtén un enlace para compartir (se elimina automáticamente en 6 h)',
       debugShareConfirm: '¿Subir el informe de depuración a un paste público?',
       debugShareConfirmDesc:
-        'Sube un resumen a un servicio de paste público: versiones de Hermes, Python y del sistema operativo, nombres de las plataformas conectadas y de los toolsets, claves de configuración (sin valores) y recuentos de advertencias/errores. No contiene líneas de registro ni texto de mensajes. Los pastes se eliminan automáticamente a las 6 horas; si paste.rs no está disponible, la alternativa dpaste.com los mantiene públicos 1 día y no se pueden eliminar antes.',
+        'Sube un resumen a un servicio de paste público: versiones de Aither, Python y del sistema operativo, nombres de las plataformas conectadas y de los toolsets, claves de configuración (sin valores) y recuentos de advertencias/errores. No contiene líneas de registro ni texto de mensajes. Los pastes se eliminan automáticamente a las 6 horas; si paste.rs no está disponible, la alternativa dpaste.com los mantiene públicos 1 día y no se pueden eliminar antes.',
       debugShareRunning: 'Subiendo informe de depuración…',
       debugShareLinks: 'Enlaces para compartir',
       debugShareFailed: 'No se pudieron compartir los datos de depuración',
@@ -3034,14 +3034,14 @@ export const esOverrides = {
       sectionTitle: 'Disponibles para instalar',
       badges: { official: 'Oficial', verified: 'Verificado' },
       notInstalled: 'No instalado',
-      intro: (name: string) => `${name} es un plugin del catálogo de Hermes. Al instalarlo se activa y luego puedes introducir sus credenciales aquí.`,
+      intro: (name: string) => `${name} es un plugin del catálogo de Aither. Al instalarlo se activa y luego puedes introducir sus credenciales aquí.`,
       disclosure: 'Aviso:',
       install: 'Instalar',
       installing: 'Instalando…',
       installed: (name: string) => `${name} instalado`,
       installedDetail: 'Introduce sus credenciales para conectarlo.',
       installFailed: (name: string) => `No se pudo instalar ${name}`,
-      lazyOff: 'Las instalaciones automáticas de plugins están desactivadas (security.allow_lazy_installs), así que Hermes no lo instala desde aquí.',
+      lazyOff: 'Las instalaciones automáticas de plugins están desactivadas (security.allow_lazy_installs), así que Aither no lo instala desde aquí.',
       runCommand: 'Instálalo desde una terminal:',
     },
     search: 'Buscar mensajería...',
@@ -3128,7 +3128,7 @@ export const esOverrides = {
     restartNeeded: 'Guardado. Reinicia el gateway de mensajería para que la nueva configuración surta efecto.',
     restartNow: 'Reiniciar ahora',
     restarting: 'Reiniciando…',
-    restartFailedManual: 'Hermes no pudo reiniciarse para aplicar tu configuración de mensajería',
+    restartFailedManual: 'Aither no pudo reiniciarse para aplicar tu configuración de mensajería',
     restartFailedManualDetail:
       'Vuelve a pulsar Reiniciar; si sigue fallando, abre los registros y envía un diagnóstico.',
     restartAgain: 'Reiniciar de nuevo',
@@ -3137,7 +3137,7 @@ export const esOverrides = {
       title: 'Team Gateway',
       badge: 'Sin token de bot',
       intro: (platform: string) =>
-        `${platform} llega a este agente a través del bot compartido de Hermes. Vincula tu cuenta de ${platform} y escribe al bot para hablar con tu agente.`,
+        `${platform} llega a este agente a través del bot compartido de Aither. Vincula tu cuenta de ${platform} y escribe al bot para hablar con tu agente.`,
       link: (platform: string) => `Vincular ${platform}`,
       linkAnother: (platform: string) => `Vincular otra cuenta de ${platform}`,
       linkedAccounts: 'Cuentas vinculadas',
@@ -3145,7 +3145,7 @@ export const esOverrides = {
       unlinkFailed: 'No se pudo desvincular la cuenta',
       unlinkConfirmTitle: '¿Desvincular esta cuenta?',
       unlinkConfirmDesc: (account, platform) =>
-        `${account} ya no podrá escribir a Hermes en ${platform} hasta que se vuelva a vincular.`,
+        `${account} ya no podrá escribir a Aither en ${platform} hasta que se vuelva a vincular.`,
       stepOpen: (platform: string) => `1. Escanea el código con el móvil o abre el bot en ${platform}.`,
       stepSend: '2. Envía al bot este mensaje desde la cuenta que quieres vincular:',
       open: (platform: string) => `Abrir ${platform}`,
@@ -3167,11 +3167,11 @@ export const esOverrides = {
     telegramQr: {
       title: 'Elige cómo conectar tu bot de Telegram',
       subtitle:
-        'Ambas opciones conectan un bot que controlas y guardan sus credenciales solo en esta instalación de Hermes.',
+        'Ambas opciones conectan un bot que controlas y guardan sus credenciales solo en esta instalación de Aither.',
       quickSetup: 'Configuración rápida',
       recommended: 'Recomendado',
       quickHelp:
-        'Escanea un código QR y confirma en Telegram. Hermes crea el bot y detecta tu ID de usuario de Telegram automáticamente.',
+        'Escanea un código QR y confirma en Telegram. Aither crea el bot y detecta tu ID de usuario de Telegram automáticamente.',
       createWithQr: 'Crear con QR',
       starting: 'Iniciando…',
       replaceWarning:
@@ -3288,7 +3288,7 @@ export const esOverrides = {
       },
       MATRIX_USER_ID: {
         label: 'ID de usuario del bot',
-        placeholder: '@hermes:example.org'
+        placeholder: '@aither:example.org'
       },
       MATRIX_ALLOWED_USERS: {
         label: 'IDs de usuarios de Matrix permitidos',
@@ -3410,7 +3410,7 @@ export const esOverrides = {
     failedImport: 'No se pudo importar el perfil',
     failedExport: 'No se pudo exportar el perfil',
     exportNeedsHost: name =>
-      `El navegador no puede guardar un archivo de perfil. En el host de Hermes, ejecuta: hermes profile export ${name}`,
+      `El navegador no puede guardar un archivo de perfil. En el host de Aither, ejecuta: aither profile export ${name}`,
     allProfiles: 'Todos los perfiles',
     showAllProfiles: 'Mostrar todos los perfiles',
     notServedHere: 'No se ofrece aquí',
@@ -3426,10 +3426,10 @@ export const esOverrides = {
       onGateway: (name: string, gateway: string) => `${name} · ${gateway}`,
       switchTo: (name: string, gateway: string) => `Abrir ${name} en ${gateway}`,
       deleteOn: (gateway: string) => ` en ${gateway}`,
-      localDevice: 'Este dispositivo (backend local: instala Hermes si falta; si no, abre una sesión nueva)',
-      installDeviceTitle: '¿Instalar Hermes en este dispositivo?',
+      localDevice: 'Este dispositivo (backend local: instala Aither si falta; si no, abre una sesión nueva)',
+      installDeviceTitle: '¿Instalar Aither en este dispositivo?',
       installDeviceDesc:
-        'Esto instalará Hermes localmente y luego abrirá una sesión nueva en este equipo. No se instala nada hasta que confirmes.',
+        'Esto instalará Aither localmente y luego abrirá una sesión nueva en este equipo. No se instala nada hasta que confirmes.',
       installDeviceConfirm: 'Instalar localmente',
       connectExistingInstead: 'Conectar uno existente en su lugar'
     },
@@ -3446,9 +3446,9 @@ export const esOverrides = {
       sandboxed: 'En sandbox',
       title: (profile: string) => `Conectar ${profile} a un host remoto`,
       description:
-        'Las sesiones de este perfil se ejecutarán en el Hermes remoto que indiques, en lugar de en este equipo.',
+        'Las sesiones de este perfil se ejecutarán en el Aither remoto que indiques, en lugar de en este equipo.',
       urlLabel: 'Dirección remota',
-      urlPlaceholder: 'https://hermes.example.com',
+      urlPlaceholder: 'https://aither.example.com',
       urlInvalid: 'Introduce una dirección completa que empiece por http:// o https://',
       tokenLabel: 'Token de acceso',
       tokenPlaceholder: 'Pega el token de sesión remota',
@@ -3482,7 +3482,7 @@ export const esOverrides = {
     defaultProfile: 'Perfil predeterminado',
     defaultSet: (name: string) => `${name} es ahora el predeterminado`,
     defaultDescription:
-      'Se usa al abrir Hermes y para los chats nuevos. Las sesiones existentes se quedan en sus perfiles.',
+      'Se usa al abrir Aither y para los chats nuevos. Las sesiones existentes se quedan en sus perfiles.',
     failedSetDefault: 'No se pudo establecer el perfil predeterminado',
     setColor: color => `Definir color ${color}`,
     autoColor: 'Auto',
@@ -3519,7 +3519,7 @@ export const esOverrides = {
     deleteDescMid: ' y quitará su directorio ',
     deleteDescSuffix: '. Esto no se puede deshacer.',
     deleting: 'Eliminando...',
-    createDesc: 'Los perfiles son entornos independientes de Hermes: configuración, skills y SOUL.md separados.',
+    createDesc: 'Los perfiles son entornos independientes de Aither: configuración, skills y SOUL.md separados.',
     nameLabel: 'Nombre',
     cloneFrom: 'Clonar desde',
     cloneFromNone: 'Ninguno (vacío)',
@@ -3554,7 +3554,7 @@ export const esOverrides = {
     failedRename: 'No se pudo renombrar el perfil'
   },
   modelAssignment: {
-    saveFailed: 'Hermes no guardó ese cambio de modelo.',
+    saveFailed: 'Aither no guardó ese cambio de modelo.',
     confirmTitle: 'Aviso sobre la selección de modelo',
     confirmDetail: 'Confirma solo si aceptas esta contrapartida.',
     confirmAction: 'Confirmar',
@@ -3623,7 +3623,7 @@ export const esOverrides = {
     everyHourAt: minute => `Cada hora en :${minute}`,
     newCron: 'Nueva tarea cron',
     emptyDescNew:
-      'Programa un prompt para ejecutarlo con una expresión cron. Hermes lo ejecutará y entregará los resultados al destino que elijas.',
+      'Programa un prompt para ejecutarlo con una expresión cron. Aither lo ejecutará y entregará los resultados al destino que elijas.',
     emptyDescSearch: 'Prueba una búsqueda más amplia.',
     emptyTitleNew: 'Aún no hay tareas programadas',
     emptyTitleSearch: 'Sin coincidencias',
@@ -3843,9 +3843,9 @@ export const esOverrides = {
     storageCorrupt: {
       title: 'La base de datos de sesiones está dañada',
       body: (profiles: string) =>
-        `Hermes no puede leer todo el historial de sesiones de ${profiles}. Los chats que faltan en esta lista no se eliminaron; el archivo donde se guardan está dañado.`,
+        `Aither no puede leer todo el historial de sesiones de ${profiles}. Los chats que faltan en esta lista no se eliminaron; el archivo donde se guardan está dañado.`,
       action:
-        'Sal de Hermes en este perfil y luego inspecciona el archivo sin modificarlo, o restaura una instantánea:',
+        'Sal de Aither en este perfil y luego inspecciona el archivo sin modificarlo, o restaura una instantánea:',
       guide: 'Guía de recuperación'
     },
     noFilterMatches: 'Ninguna sesión coincide con estos filtros',
@@ -3945,13 +3945,13 @@ export const esOverrides = {
     switchingProfileSlow: 'Aún conectando. Los mensajes que envíes ahora esperarán y llegarán a este agente.',
     switchProfileFailed: profile => `No se pudo cambiar a ${profile}`,
     willSendTo: profile => `Se enviará a ${profile}`,
-    placeholderStarting: 'Iniciando Hermes...',
-    placeholderReconnecting: 'Reconectando con Hermes…',
+    placeholderStarting: 'Iniciando Aither...',
+    placeholderReconnecting: 'Reconectando con Aither…',
     placeholderFollowUp: 'Enviar seguimiento',
     browseAllSessions: 'Ver todas las sesiones…',
     newSessionPlaceholders: [
       '¿Qué vamos a construir?',
-      'Dale una tarea a Hermes',
+      'Dale una tarea a Aither',
       '¿Qué tienes en mente?',
       'Describe lo que necesitas',
       '¿Qué abordamos?',
@@ -3990,8 +3990,8 @@ export const esOverrides = {
     voiceControls: 'Voz',
     sessionControls: 'Controles de sesión',
     voiceEngine: 'Motor del chat de voz',
-    voiceEngineChained: 'Voz a texto + voz de Hermes',
-    voiceEngineLive: 'GPT-Live (full-duplex, delega en Hermes)',
+    voiceEngineChained: 'Voz a texto + voz de Aither',
+    voiceEngineLive: 'GPT-Live (full-duplex, delega en Aither)',
     voiceEngineLiveNeedsKey: 'Requiere una clave API de OpenAI',
     voiceEngineChangeFailed: 'No se pudo cambiar el motor del chat de voz',
     voiceEngineChainedShort: 'voz a texto',
@@ -4016,7 +4016,7 @@ export const esOverrides = {
       '/resume': 'Reanudar una sesión guardada',
       '/details': 'controlar el nivel de detalle de la transcripción',
       '/copy': 'copiar selección o último mensaje del asistente',
-      '/quit': 'salir de hermes',
+      '/quit': 'salir de aither',
       '/start': 'Confirmar los pings de inicio de la plataforma sin responder',
       '/new': 'Iniciar un chat nuevo de escritorio',
       '/topic': 'Activar o inspeccionar las sesiones por tema de los MD de Telegram',
@@ -4042,18 +4042,18 @@ export const esOverrides = {
       '/queue':
         'Poner un prompt en cola para el siguiente turno, o listar/editar/quitar/mover/vaciar los prompts en cola',
       '/steer': 'Insertar un mensaje tras la siguiente llamada a herramienta sin interrumpir',
-      '/goal': 'Fijar un objetivo permanente en el que Hermes trabaja durante varios turnos hasta cumplirlo',
+      '/goal': 'Fijar un objetivo permanente en el que Aither trabaja durante varios turnos hasta cumplirlo',
       '/refine': 'Revisar esta conversación ahora y guardar lo aprendido en memoria/skills',
       '/review':
         'Lanzar un subagente independiente para revisar el trabajo que se acaba de comentar (PR, código, docs)',
       '/loop': 'Volver a ejecutar un prompt a intervalos regulares en esta sesión',
-      '/plan': 'Escribir un plan de implementación en markdown en .hermes/plans/ sin ejecutar nada',
+      '/plan': 'Escribir un plan de implementación en markdown en .aither/plans/ sin ejecutar nada',
       '/moa': 'Ejecutar un prompt con el preajuste predeterminado de Mixture of Agents y luego restaurar tu modelo',
       '/status': 'Mostrar el estado de la sesión actual',
       '/context':
         'Mostrar la vista detallada de la ventana de contexto con indicador de uso, desglose por categoría, estadísticas de compresión y rendimiento',
       '/whoami': 'Mostrar tu acceso a los comandos de barra (admin / usuario)',
-      '/profile': 'Cambiar el perfil activo de Hermes',
+      '/profile': 'Cambiar el perfil activo de Aither',
       '/personality': 'Establecer una personalidad predefinida',
       '/timestamps': 'Mostrar u ocultar las marcas de tiempo [HH:MM] en los mensajes y /history',
       '/diff': 'Mostrar los cambios de git en el directorio de trabajo',
@@ -4076,7 +4076,7 @@ export const esOverrides = {
       '/usage':
         'Mostrar el uso de tokens y los límites de frecuencia; `reset` canjea un restablecimiento de límite de Codex acumulado',
       '/platform': 'Pausar, reanudar o listar una plataforma del gateway que falla',
-      '/version': 'Mostrar la versión de Hermes Agent',
+      '/version': 'Mostrar la versión de Aither',
       '/debug': 'Informe de depuración (versiones, claves de configuración, recuentos de errores; sin texto de registros): muestra primero el aviso de privacidad; /debug upload comparte enlaces',
       '/model': 'Cambiar el modelo de esta sesión'
     },
@@ -4091,7 +4091,7 @@ export const esOverrides = {
       'composer.history': 'recorrer el menú emergente o el historial'
     },
     attachUrlTitle: 'Adjuntar una URL',
-    attachUrlDesc: 'Hermes obtendrá la página y la incluirá como contexto para este turno.',
+    attachUrlDesc: 'Aither obtendrá la página y la incluirá como contexto para este turno.',
     urlPlaceholder: 'https://example.com/post',
     urlHintPre: 'Incluye la URL completa, p. ej. ',
     attach: 'Adjuntar',
@@ -4316,7 +4316,7 @@ export const esOverrides = {
       createPr: 'Crear PR',
       openPr: 'Abrir PR',
       ghMissing: 'Instala GitHub CLI (gh) e inicia sesión para abrir PR',
-      agentShip: 'Pedir a Hermes que abra un PR',
+      agentShip: 'Pedir a Aither que abra un PR',
       agentShipUnavailable: 'El chat al que pertenecen estos cambios no está en pantalla.',
       agentShipPrompt:
         'Revisa los cambios actuales, haz un commit con un mensaje convencional claro, envía la rama y abre un pull request.',
@@ -4332,23 +4332,23 @@ export const esOverrides = {
     }
   },
   updates: {
-    discontinuedTitle: 'Esta versión de Hermes ya no tiene soporte',
+    discontinuedTitle: 'Esta versión de Aither ya no tiene soporte',
     discontinuedBody:
-      'Esta versión de Hermes ya no tiene soporte y podría dejar de funcionar; desinstálala. Tus datos permanecen en el disco.',
+      'Esta versión de Aither ya no tiene soporte y podría dejar de funcionar; desinstálala. Tus datos permanecen en el disco.',
     channels: { stable: 'Estable', canary: 'Canary' },
-    appName: 'Hermes',
+    appName: 'Aither',
     availableBodyRelease: tag => `La versión ${tag} está lista para instalarse.`,
     releaseAvailable: tag => `La versión ${tag} está disponible.`,
     checkingShort: 'Comprobando…',
     availableBodyAppInstaller:
-      'Hay una nueva versión de Hermes. Hermes se cerrará, Windows terminará la actualización y Hermes volverá a abrirse automáticamente.',
+      'Hay una nueva versión de Aither. Aither se cerrará, Windows terminará la actualización y Aither volverá a abrirse automáticamente.',
     applyingBodyAppInstaller:
-      'Hermes se cerrará y Windows terminará la actualización. Hermes volverá a abrirse al finalizar; no tienes que hacer nada.',
+      'Aither se cerrará y Windows terminará la actualización. Aither volverá a abrirse al finalizar; no tienes que hacer nada.',
     applyingCloseAppInstaller:
-      'Esta ventana se cerrará; Windows terminará la actualización y Hermes volverá a abrirse automáticamente.',
+      'Esta ventana se cerrará; Windows terminará la actualización y Aither volverá a abrirse automáticamente.',
     checkUnknownTitleAppInstaller: 'No se pudieron buscar actualizaciones',
     checkUnknownBodyAppInstaller:
-      'Windows no pudo buscar actualizaciones ahora. También se instalan automáticamente al reiniciar Hermes.',
+      'Windows no pudo buscar actualizaciones ahora. También se instalan automáticamente al reiniciar Aither.',
     versionDetailsTitle: 'Detalles de la versión',
     versionDetailsBody:
       'Esta instalación se administra fuera de la app. Actualízala de la misma forma en que la instalaste.',
@@ -4362,9 +4362,9 @@ export const esOverrides = {
     versionDetailsDistributionDesktopMsix: 'Aplicación de escritorio (MSIX)',
     versionDetailsDistributionDesktopInstaller: 'Aplicación de escritorio (instalador)',
     versionDetailsDistributionSourceInstaller: 'Código fuente (script de instalación)',
-    versionDetailsDistributionSourceInstallerDesktop: 'Código fuente (script de instalación) + hermes desktop',
+    versionDetailsDistributionSourceInstallerDesktop: 'Código fuente (script de instalación) + aither desktop',
     versionDetailsDistributionSource: 'Código fuente',
-    versionDetailsDistributionSourceDesktop: 'Código fuente + hermes desktop',
+    versionDetailsDistributionSourceDesktop: 'Código fuente + aither desktop',
     versionDetailsDistributionStore: 'Microsoft Store',
     versionDetailsRuntime: 'Entorno de ejecución',
     versionDetailsRuntimeEmbedded: 'Entorno de ejecución integrado',
@@ -4375,12 +4375,12 @@ export const esOverrides = {
     versionUnavailable: 'Versión no disponible',
     bundleOutOfSync: 'La compilación de la app está desactualizada',
     bundleOutOfSyncDesc:
-      'El entorno de ejecución de Hermes se actualizó, pero la app de escritorio sigue siendo una compilación anterior: faltarán funciones nuevas de la interfaz (como el modo Bot) hasta que se actualice. Ejecuta la actualización de abajo para recompilar la app. Si eso no elimina este aviso, reinstala desde el instalador de escritorio más reciente.',
+      'El entorno de ejecución de Aither se actualizó, pero la app de escritorio sigue siendo una compilación anterior: faltarán funciones nuevas de la interfaz (como el modo Bot) hasta que se actualice. Ejecuta la actualización de abajo para recompilar la app. Si eso no elimina este aviso, reinstala desde el instalador de escritorio más reciente.',
     bundleOutOfSyncAction: 'Obtener el instalador',
     bundleSwapPending: 'Reinicia para terminar la actualización',
     bundleSwapPendingDesc:
-      'La app actualizada ya está instalada; Hermes solo necesita reiniciarse para cargarla. Los chats y los ajustes no se tocan.',
-    bundleSwapPendingAction: 'Reiniciar Hermes',
+      'La app actualizada ya está instalada; Aither solo necesita reiniciarse para cargarla. Los chats y los ajustes no se tocan.',
+    bundleSwapPendingAction: 'Reiniciar Aither',
     checkNow: 'Comprobar ahora',
     seeWhatsNew: 'Ver novedades',
     releaseNotes: 'Notas de la versión',
@@ -4404,9 +4404,9 @@ export const esOverrides = {
       fetch: 'Descargando…',
       pull: 'Casi listo…',
       pydeps: 'Terminando…',
-      update: 'Actualizando Hermes…',
+      update: 'Actualizando Aither…',
       rebuild: 'Reconstruyendo la aplicación de escritorio…',
-      restart: 'Reiniciando Hermes…',
+      restart: 'Reiniciando Aither…',
       done: 'Actualización completada',
       manual: 'Actualizar desde la terminal',
       guiSkew: 'Actualiza la aplicación de escritorio',
@@ -4416,10 +4416,10 @@ export const esOverrides = {
     checkFailedTitle: 'No se pudieron buscar actualizaciones',
     tryAgain: 'Intentar de nuevo',
     notAvailableTitle: 'Actualización no disponible',
-    unsupportedMessage: 'Esta versión de Hermes no puede actualizarse desde la app.',
+    unsupportedMessage: 'Esta versión de Aither no puede actualizarse desde la app.',
     connectionRetry:
-      'Hermes no pudo llegar al servidor de actualizaciones. Comprueba tu conexión a internet y vuelve a intentarlo. Si usas un Hermes remoto, asegúrate de que esté en línea.',
-    gitUnusable: 'Hermes no pudo ejecutar Git en este equipo, así que no pudo buscar actualizaciones.',
+      'Aither no pudo llegar al servidor de actualizaciones. Comprueba tu conexión a internet y vuelve a intentarlo. Si usas un Aither remoto, asegúrate de que esté en línea.',
+    gitUnusable: 'Aither no pudo ejecutar Git en este equipo, así que no pudo buscar actualizaciones.',
     connectionSettings: 'Configuración de conexión',
     openDownloadPage: 'Abrir la página de descarga',
     latestBody: 'Estás usando la versión más reciente.',
@@ -4428,10 +4428,10 @@ export const esOverrides = {
     latestBodyBackendAhead: track => `El backend está por delante de la última versión (${track}).`,
     allSetTitle: 'Todo listo',
     availableTitle: 'Nueva actualización disponible',
-    availableBody: 'Hay una nueva versión de Hermes lista para instalar.',
+    availableBody: 'Hay una nueva versión de Aither lista para instalar.',
     availableTitleBackend: 'Actualización del backend disponible',
     availableBodyBackend:
-      'Hay una versión más reciente del backend de Hermes al que estás conectado lista para instalar.',
+      'Hay una versión más reciente del backend de Aither al que estás conectado lista para instalar.',
     availableBodyNoChangelog:
       'Hay una versión más reciente lista. Las notas de la versión no están disponibles para este tipo de instalación.',
     updateNow: 'Actualizar ahora',
@@ -4444,31 +4444,31 @@ export const esOverrides = {
     manualTitle: 'Actualizar desde la terminal',
     manualUnavailableTitle: 'No se puede actualizar desde aquí',
     manualBody:
-      'Instalaste Hermes desde la línea de comandos, así que las actualizaciones también se ejecutan ahí. Pega esto en tu terminal:',
-    manualPickedUp: 'Hermes usará la nueva versión la próxima vez que lo abras.',
-    manualBodyBackend: 'El backend de Hermes se gestiona fuera de esta app. Ejecuta esto en el servidor que lo aloja:',
+      'Instalaste Aither desde la línea de comandos, así que las actualizaciones también se ejecutan ahí. Pega esto en tu terminal:',
+    manualPickedUp: 'Aither usará la nueva versión la próxima vez que lo abras.',
+    manualBodyBackend: 'El backend de Aither se gestiona fuera de esta app. Ejecuta esto en el servidor que lo aloja:',
     manualPickedUpBackend: 'El backend cargará la nueva versión cuando termine la actualización.',
     guiSkewTitle: 'Actualiza la aplicación de escritorio',
     guiSkewBody:
-      'El backend se actualizó, pero el paquete de esta aplicación de escritorio no cambió. Actualiza o reinstala la aplicación de escritorio de Hermes (tu AppImage / .deb / .rpm) para que coincidan.',
+      'El backend se actualizó, pero el paquete de esta aplicación de escritorio no cambió. Actualiza o reinstala la aplicación de escritorio de Aither (tu AppImage / .deb / .rpm) para que coincidan.',
     copy: 'Copiar',
     copied: 'Copiado',
     done: 'Listo',
     applyingBody:
-      'El actualizador de Hermes tomará el control en su propia ventana y volverá a abrir Hermes al terminar.',
+      'El actualizador de Aither tomará el control en su propia ventana y volverá a abrir Aither al terminar.',
     applyingBodyBackend:
-      'El backend remoto está aplicando la actualización y se reiniciará. Hermes se reconectará automáticamente cuando vuelva a estar disponible.',
-    applyingClose: 'Hermes se cerrará para aplicar la actualización.',
+      'El backend remoto está aplicando la actualización y se reiniciará. Aither se reconectará automáticamente cuando vuelva a estar disponible.',
+    applyingClose: 'Aither se cerrará para aplicar la actualización.',
     errorTitle: 'La actualización no terminó',
     errorBody: 'No pasa nada: no se perdió nada. Puedes intentarlo de nuevo ahora.',
-    blockerTitle: '¿Cerrar las vistas previas locales para actualizar Hermes?',
+    blockerTitle: '¿Cerrar las vistas previas locales para actualizar Aither?',
     blockerBody:
-      'Hermes necesita detener estas vistas previas locales antes de actualizar. Esto no modifica ni elimina tus archivos.',
-    foreignBlockerTitle: 'Cierra otros procesos para actualizar Hermes',
+      'Aither necesita detener estas vistas previas locales antes de actualizar. Esto no modifica ni elimina tus archivos.',
+    foreignBlockerTitle: 'Cierra otros procesos para actualizar Aither',
     foreignBlockerBody:
-      'Hermes no puede cerrar estos procesos automáticamente de forma segura. Cierra la app, el terminal o el servicio al que pertenece cada uno y vuelve a intentar la actualización.',
+      'Aither no puede cerrar estos procesos automáticamente de forma segura. Cierra la app, el terminal o el servicio al que pertenece cada uno y vuelve a intentar la actualización.',
     mixedBlockerBody:
-      'Hermes puede cerrar las vistas previas locales que se indican abajo. Los demás procesos deben cerrarse manualmente antes de continuar con la actualización.',
+      'Aither puede cerrar las vistas previas locales que se indican abajo. Los demás procesos deben cerrarse manualmente antes de continuar con la actualización.',
     closePreviewsAndUpdate: 'Cerrar vistas previas y actualizar',
     closePreviewsAndCheckAgain: 'Cerrar vistas previas y volver a comprobar',
     localPreview: 'Vista previa local',
@@ -4510,7 +4510,7 @@ export const esOverrides = {
       skipped: 'Omitido',
       failed: 'Falló'
     },
-    oneTimeTitle: 'Hermes necesita una instalación única',
+    oneTimeTitle: 'Aither necesita una instalación única',
     unsupportedDesc: platform =>
       `La instalación automática del primer inicio aún no está disponible en ${platform}. Abre Terminal y ejecuta el comando de abajo; luego vuelve a abrir la app. Los siguientes inicios omitirán este paso.`,
     installCommand: 'Comando de instalación',
@@ -4518,25 +4518,25 @@ export const esOverrides = {
     viewDocs: 'Ver docs de instalación',
     installTo: 'Se instalará en',
     retryAfterRun: 'Ya lo ejecuté -- reintentar',
-    setupChoiceTitle: 'Configurar Hermes Desktop',
+    setupChoiceTitle: 'Configurar Aither Desktop',
     setupChoiceDesc:
-      'Conecta esta app con un gateway de Hermes que ya esté en ejecución o instala Hermes localmente en este equipo.',
-    connectExistingTitle: 'Conectar con un Hermes existente',
+      'Conecta esta app con un gateway de Aither que ya esté en ejecución o instala Aither localmente en este equipo.',
+    connectExistingTitle: 'Conectar con un Aither existente',
     connectExistingShort: 'Conectar existente',
     connectExistingDesc:
       'Usa un backend remoto con un token de sesión o inicio de sesión en el navegador. No se iniciará ninguna instalación local.',
-    installLocalTitle: 'Instalar Hermes localmente',
-    installLocalDesc: 'Descarga Hermes, crea su entorno de Python y ejecuta el backend en este equipo.',
-    localStartUnavailable: 'No se pudo iniciar la instalación local. Reinicia Hermes Desktop e inténtalo de nuevo.',
-    remoteSetupTitle: 'Conectar con un Hermes existente',
+    installLocalTitle: 'Instalar Aither localmente',
+    installLocalDesc: 'Descarga Aither, crea su entorno de Python y ejecuta el backend en este equipo.',
+    localStartUnavailable: 'No se pudo iniciar la instalación local. Reinicia Aither Desktop e inténtalo de nuevo.',
+    remoteSetupTitle: 'Conectar con un Aither existente',
     remoteSetupDesc:
-      'Introduce la URL de tu gateway. Hermes Desktop detectará si necesita un token o iniciar sesión en el navegador.',
+      'Introduce la URL de tu gateway. Aither Desktop detectará si necesita un token o iniciar sesión en el navegador.',
     remoteUrlTitle: 'URL del gateway',
-    remoteUrlDesc: 'Usa la URL base del gateway de Hermes e incluye https:// si es remoto.',
-    remoteUrlPlaceholder: 'https://gateway.example.com/hermes',
+    remoteUrlDesc: 'Usa la URL base del gateway de Aither e incluye https:// si es remoto.',
+    remoteUrlPlaceholder: 'https://gateway.example.com/aither',
     probing: 'Detectando la autenticación del gateway…',
     probeError:
-      'Hermes no puede llegar a esa dirección. Comprueba la URL y que el otro equipo esté ejecutando Hermes; las opciones de inicio de sesión aparecen cuando responde.',
+      'Aither no puede llegar a esa dirección. Comprueba la URL y que el otro equipo esté ejecutando Aither; las opciones de inicio de sesión aparecen cuando responde.',
     probeErrorDetails: 'Detalles',
     identityProvider: 'tu proveedor de identidad',
     authTitle: 'Autenticación',
@@ -4557,12 +4557,12 @@ export const esOverrides = {
     applyRemote: 'Aplicar y reconectar',
     backToSetup: 'Atrás',
     failedTitle: 'Falló la instalación',
-    settingUpTitle: 'Configurando Hermes Agent',
+    settingUpTitle: 'Configurando Aither',
     finishingTitle: 'Terminando',
     failedDesc:
-      'Uno de los pasos de configuración no terminó. Puede ocurrir si hay otra copia de Hermes en ejecución, se cortó la conexión a internet o un antivirus bloqueó el instalador. Cierra las demás ventanas de Hermes y elige Recargar y reintentar. Si vuelve a fallar, abre los registros y envíalos al soporte.',
+      'Uno de los pasos de configuración no terminó. Puede ocurrir si hay otra copia de Aither en ejecución, se cortó la conexión a internet o un antivirus bloqueó el instalador. Cierra las demás ventanas de Aither y elige Recargar y reintentar. Si vuelve a fallar, abre los registros y envíalos al soporte.',
     activeDesc:
-      'Esta configuración se realiza una sola vez. El instalador de Hermes está descargando dependencias y configurando tu máquina. Los siguientes inicios omitirán este paso.',
+      'Esta configuración se realiza una sola vez. El instalador de Aither está descargando dependencias y configurando tu máquina. Los siguientes inicios omitirán este paso.',
     progress: (completed, total) => `${completed} de ${total} pasos completados`,
     currentStage: stage => ` -- ahora: ${stage}`,
     fetchingManifest: 'Obteniendo manifiesto del instalador...',
@@ -4588,12 +4588,12 @@ export const esOverrides = {
     mainModel: 'El modelo con el que empiezan los chats nuevos y cuánto piensa antes de responder.',
     behavior: 'Cómo te hablan tus agentes y qué muestran en un chat.',
     projectsDiscovery:
-      'Dónde trabajan tus agentes en este ordenador y qué carpetas revisa Hermes en busca de proyectos.'
+      'Dónde trabajan tus agentes en este ordenador y qué carpetas revisa Aither en busca de proyectos.'
   },
   freeTier: {
     providerRowTitle: 'Nous · plan gratuito',
     providerRowPitch: 'Inicia sesión con una cuenta de Nous para desbloquear más modelos y herramientas.',
-    readyTitle: 'Hermes está listo.',
+    readyTitle: 'Aither está listo.',
     readyCaption: 'Gratis · conectores incluidos',
     begin: 'Empezar',
     signInInstead: 'Iniciar sesión con una cuenta de Nous',
@@ -4629,26 +4629,26 @@ export const esOverrides = {
     errorBody: 'No se completó el inicio de sesión. Vuelve a intentarlo cuando quieras.',
     busyHeading: 'Ya casi está',
     busyBody: (wait: string) =>
-      `Hermes no pudo terminar de iniciar tu sesión porque el servicio de Nous está ocupado. Vuelve a intentarlo en ${wait}. Mientras tanto, tu sesión sigue aquí.`,
+      `Aither no pudo terminar de iniciar tu sesión porque el servicio de Nous está ocupado. Vuelve a intentarlo en ${wait}. Mientras tanto, tu sesión sigue aquí.`,
     unreachableBody:
-      'Hermes no pudo llegar al servicio de Nous para terminar de iniciar tu sesión. Comprueba tu conexión a internet y vuelve a intentarlo. Tu sesión sigue aquí.',
+      'Aither no pudo llegar al servicio de Nous para terminar de iniciar tu sesión. Comprueba tu conexión a internet y vuelve a intentarlo. Tu sesión sigue aquí.',
     alreadySignedInHeading: 'Ya has iniciado sesión.',
-    alreadySignedInBody: 'Este Hermes ya tiene la sesión iniciada en una cuenta de Nous.',
+    alreadySignedInBody: 'Este Aither ya tiene la sesión iniciada en una cuenta de Nous.',
     offer: {
-      heading: 'Sigue adelante con Hermes',
-      body: 'Estás usando el uso gratuito. Si sigues usando Hermes, empezarás a encontrarte con límites. Inicia sesión con una cuenta gratuita de Nous para tener un uso mayor.',
+      heading: 'Sigue adelante con Aither',
+      body: 'Estás usando el uso gratuito. Si sigues usando Aither, empezarás a encontrarte con límites. Inicia sesión con una cuenta gratuita de Nous para tener un uso mayor.',
       signIn: 'Iniciar sesión',
       notNow: 'Ahora no'
     },
     setupFailed: {
       gateClosed:
-        'Esta versión de Hermes no puede iniciarse sin una cuenta de Nous. Inicia sesión o crea una: es gratis y solo lleva un minuto.',
+        'Esta versión de Aither no puede iniciarse sin una cuenta de Nous. Inicia sesión o crea una: es gratis y solo lleva un minuto.',
       paused:
-        'El uso de Hermes sin iniciar sesión está en pausa por un momento. Hermes seguirá comprobándolo. Iniciar sesión es gratis y te permite empezar ahora mismo.',
+        'El uso de Aither sin iniciar sesión está en pausa por un momento. Aither seguirá comprobándolo. Iniciar sesión es gratis y te permite empezar ahora mismo.',
       rateLimited: (wait: string) =>
-        `Mucha gente está empezando ahora mismo, así que Hermes volverá a intentarlo en ${wait}. Iniciar sesión es gratis y te ahorra la espera.`,
+        `Mucha gente está empezando ahora mismo, así que Aither volverá a intentarlo en ${wait}. Iniciar sesión es gratis y te ahorra la espera.`,
       unreachable:
-        'Hermes no pudo llegar al servicio de Nous. Comprueba tu conexión a internet y pulsa Reintentar. O conecta otro proveedor por ahora.',
+        'Aither no pudo llegar al servicio de Nous. Comprueba tu conexión a internet y pulsa Reintentar. O conecta otro proveedor por ahora.',
       serverError:
         'El servicio de Nous tuvo un fallo. Pulsa Reintentar en un momento o conecta otro proveedor por ahora.',
       powRequired:
@@ -4656,7 +4656,7 @@ export const esOverrides = {
       locked:
         'Esta sesión no puede continuar sin iniciar sesión. Inicia sesión o crea una cuenta gratuita de Nous para seguir.',
       generic:
-        'Hermes no pudo configurar el acceso gratuito sin iniciar sesión. Iniciar sesión es gratis; también puedes conectar otro proveedor.',
+        'Aither no pudo configurar el acceso gratuito sin iniciar sesión. Iniciar sesión es gratis; también puedes conectar otro proveedor.',
       signInBelow: 'Iniciar sesión es gratis. Elige Nous abajo.',
       tryAgain: 'Reintentar',
       retrying: 'Reintentando…'
@@ -4799,13 +4799,13 @@ export const esOverrides = {
       update: 'actualizar',
       updateInProgress: 'Actualización en curso',
       commitsBehind: (count, branch) => `${count} ${count === 1 ? 'commit' : 'commits'} detrás de ${branch}`,
-      desktopVersion: version => `Hermes Desktop v${version}`,
+      desktopVersion: version => `Aither Desktop v${version}`,
       backendVersion: version => `backend v${version}`,
       clientLabel: version => `cliente v${version}`,
       connectionSsh: host => `SSH: ${host}`,
       connectionRemote: host => `Remoto: ${host}`,
       connectionCloud: host => `Nube: ${host}`,
-      connectionCloudTooltip: host => `Hermes Cloud · ${host}`,
+      connectionCloudTooltip: host => `Aither Cloud · ${host}`,
       connectionSshTooltip: host => `SSH · ${host}`,
       connectionRemoteTooltip: host => `Remoto · ${host}`,
       backendLabel: version => `backend v${version}`,
@@ -4986,7 +4986,7 @@ export const esOverrides = {
     binaryTitle: 'Esto parece un archivo binario',
     binaryBody: label => `Previsualizar ${label} puede mostrar texto ilegible.`,
     largeTitle: 'Este archivo es grande',
-    largeBody: (label, size) => `${label} pesa ${size}. Hermes solo mostrará los primeros 512 KB.`,
+    largeBody: (label, size) => `${label} pesa ${size}. Aither solo mostrará los primeros 512 KB.`,
     previewAnyway: 'Previsualizar de todos modos',
     truncated: 'Mostrando los primeros 512 KB.',
     noInlineTitle: 'Sin vista previa inline',
@@ -5026,12 +5026,12 @@ export const esOverrides = {
   },
   interfaceMode: {
     title: 'Modo de interfaz',
-    hint: 'Cambia lo que se muestra, no lo que Hermes puede hacer.',
+    hint: 'Cambia lo que se muestra, no lo que Aither puede hacer.',
     sessionNote:
       'Definido por el modo Simple. Un cambio aquí dura esta sesión; cambia a Avanzado para que sea permanente.',
     simple: {
       label: 'Simple',
-      description: 'Para hablar con Hermes. Barra lateral y chat; sin paneles de terminal, archivos ni diferencias.'
+      description: 'Para hablar con Aither. Barra lateral y chat; sin paneles de terminal, archivos ni diferencias.'
     },
     advanced: {
       label: 'Avanzado',
@@ -5126,7 +5126,7 @@ export const esOverrides = {
       loadingSession: 'Cargando sesión',
       showEarlier: 'Mostrar mensajes anteriores',
       showNewer: 'Mostrar mensajes más recientes',
-      loadingResponse: 'Hermes está cargando una respuesta',
+      loadingResponse: 'Aither está cargando una respuesta',
       loadingLocalModel: (model: string) => `Cargando ${model} en memoria`,
       processingPrompt: 'Procesando el prompt',
       waitingForModel: model => `Esperando a ${model}`,
@@ -5195,11 +5195,11 @@ export const esOverrides = {
         timeout: {
           title: (provider: string) => `Sin conexión con ${provider}`,
           body: (provider: string) =>
-            `Hermes no pudo conectar con ${provider}. Revisa tu conexión y vuelve a intentarlo.`
+            `Aither no pudo conectar con ${provider}. Revisa tu conexión y vuelve a intentarlo.`
         },
         no_reply: {
           title: 'La respuesta no llegó',
-          body: 'Hermes terminó este turno, pero no llegó ninguna respuesta a esta ventana. Reinténtalo para enviarla de nuevo.'
+          body: 'Aither terminó este turno, pero no llegó ninguna respuesta a esta ventana. Reinténtalo para enviarla de nuevo.'
         },
         stream_drop: {
           title: 'La respuesta se cortó',
@@ -5260,21 +5260,21 @@ export const esOverrides = {
           body: (provider: string) => `${provider} no devolvió nada para este mensaje. Reinténtalo en un momento.`
         },
         loop_error: {
-          title: 'Hermes no pudo terminar este paso',
+          title: 'Aither no pudo terminar este paso',
           body: 'Algo salió mal al procesar la respuesta. Reinténtalo; si vuelve a ocurrir, envía un diagnóstico desde los detalles.'
         },
         agent_init_failed: {
           title: 'No se pudo iniciar este chat',
           body: (provider: string) =>
-            `Hermes no pudo conectar con ${provider} para este chat. Reinténtalo; si sigue fallando, revisa el proveedor en Configuración.`
+            `Aither no pudo conectar con ${provider} para este chat. Reinténtalo; si sigue fallando, revisa el proveedor en Configuración.`
         },
         SESSION_NOT_OWNED: {
           title: 'Chat abierto en otro sitio',
-          body: 'Este chat está abierto en otra ventana de Hermes o en un terminal. Empieza un chat nuevo aquí o ciérralo allí primero.'
+          body: 'Este chat está abierto en otra ventana de Aither o en un terminal. Empieza un chat nuevo aquí o ciérralo allí primero.'
         },
         disk_full: {
           title: 'Tu disco está lleno',
-          body: 'Hermes no pudo guardar esta conversación. Libera espacio y reinténtalo.'
+          body: 'Aither no pudo guardar esta conversación. Libera espacio y reinténtalo.'
         },
         free_tier_disabled: {
           title: 'Inicia sesión para seguir chateando',
@@ -5290,7 +5290,7 @@ export const esOverrides = {
         },
         free_tier_model_not_free: {
           title: 'Este modelo requiere iniciar sesión',
-          body: 'Por ahora Hermes usa el modelo gratuito. Inicia sesión con una cuenta de Nous para tener más modelos; es gratis.'
+          body: 'Por ahora Aither usa el modelo gratuito. Inicia sesión con una cuenta de Nous para tener más modelos; es gratis.'
         },
         free_tier_route: {
           title: 'Sin acceso al modelo gratuito',
@@ -5333,7 +5333,7 @@ export const esOverrides = {
       errorRateLimitResetBody: (provider: string, time: string) =>
         `Alcanzaste el límite de solicitudes de ${provider}. Se restablece a las ${time}.`,
       errorGenericProvider: 'El servicio de IA',
-      errorToastTitle: 'Hermes no pudo terminar la respuesta',
+      errorToastTitle: 'Aither no pudo terminar la respuesta',
       errorRetry: 'Reintentar',
       errorSwitchToModel: (model, note) => (note ? `Cambiar a ${model} (${note})` : `Cambiar a ${model}`),
       errorSwitchModelFailed: 'No se pudo cambiar de modelo',
@@ -5349,8 +5349,8 @@ export const esOverrides = {
       errorChooseModel: 'Elegir un modelo',
       errorCompressConversation: 'Comprimir conversación',
       errorCompressFailed: 'No se pudo comprimir la conversación',
-      errorOpenHermesFolder: 'Abrir la carpeta de Hermes',
-      errorOpenHermesFolderFailed: 'No se pudo abrir la carpeta de Hermes',
+      errorOpenAitherFolder: 'Abrir la carpeta de Aither',
+      errorOpenAitherFolderFailed: 'No se pudo abrir la carpeta de Aither',
       errorUpdateApiKey: 'Actualizar clave API',
       errorSignInAgain: (provider: string) => `Volver a iniciar sesión en ${provider}`,
       errorSignInFreeTier: 'Inicia sesión o regístrate en Nous Portal',
@@ -5454,7 +5454,7 @@ export const esOverrides = {
       envRequired: 'Rellena primero las credenciales obligatorias',
       sendFailed: 'No se pudo enviar la respuesta de configuración MCP',
       reloadFailed: 'Servidor guardado, pero falló la recarga de herramientas MCP — se cargarán en la próxima sesión',
-      gatewayDisconnected: 'Hermes está sin conexión ahora mismo. Reconéctate y vuelve a enviarlo.'
+      gatewayDisconnected: 'Aither está sin conexión ahora mismo. Reconéctate y vuelve a enviarlo.'
     },
     tool: {
       copyCode: 'Copiar código',
@@ -5647,20 +5647,20 @@ export const esOverrides = {
     }
   },
   prompts: {
-    gatewayDisconnected: 'Hermes está sin conexión ahora mismo. Reconéctate y vuelve a enviarlo.',
+    gatewayDisconnected: 'Aither está sin conexión ahora mismo. Reconéctate y vuelve a enviarlo.',
     reconnect: 'Reconectar',
     sudoSendFailed: 'No se pudo enviar la contraseña sudo',
     sudoRequestClosed: 'El comando dejó de esperar la contraseña. Ejecútalo de nuevo.',
     secretSendFailed: 'No se pudo enviar el secreto',
     sudoTitle: 'Contraseña de administrador',
     sudoDesc:
-      'Revisa el comando antes de introducir tu contraseña de sudo. Hermes la guarda en memoria y se la pasa a sudo, no al modelo, para este comando y para cualquier comando sudo posterior en esta sesión. La salida del comando sigue llegando al modelo.',
+      'Revisa el comando antes de introducir tu contraseña de sudo. Aither la guarda en memoria y se la pasa a sudo, no al modelo, para este comando y para cualquier comando sudo posterior en esta sesión. La salida del comando sigue llegando al modelo.',
     sudoCommandUnavailable: 'Este agente no indicó el comando. Cancela si no puedes verificarlo en la conversación.',
     sudoInstallDesc:
-      'Hermes necesita tu contraseña de sudo para instalar los paquetes de Bot Screen (TigerVNC + Xfce) en el host del gateway. Solo se envía a ese host.',
+      'Aither necesita tu contraseña de sudo para instalar los paquetes de Bot Screen (TigerVNC + Xfce) en el host del gateway. Solo se envía a ese host.',
     sudoPlaceholder: 'contraseña sudo',
     secretTitle: 'Se requiere un secreto',
-    secretDesc: 'Hermes necesita una credencial para continuar.',
+    secretDesc: 'Aither necesita una credencial para continuar.',
     secretPlaceholder: 'valor secreto',
     vaultUnlockSendFailed: 'No se pudo enviar la contraseña maestra',
     vaultUnlockTitle: (name: string) => `Desbloquear ${name}`,
@@ -5672,7 +5672,7 @@ export const esOverrides = {
     vaultSaveSendFailed: 'No se pudo guardar el acceso',
     vaultSaveTitle: (site: string) => `¿Guardar tu acceso a ${site}?`,
     vaultSaveDesc: (origin: string) =>
-      `Hermes llegó a una página de inicio de sesión en ${origin} y no tiene un acceso para ella. Introdúcelo una vez aquí; se cifra en este equipo y se rellena en la página sin que el modelo vea nunca la contraseña.`,
+      `Aither llegó a una página de inicio de sesión en ${origin} y no tiene un acceso para ella. Introdúcelo una vez aquí; se cifra en este equipo y se rellena en la página sin que el modelo vea nunca la contraseña.`,
     vaultSaveIdentifierLabel: 'Correo electrónico o nombre de usuario',
     vaultSaveIdentifierPlaceholder: 'tu@ejemplo.com',
     vaultSavePasswordPlaceholder: 'Contraseña',
@@ -5682,10 +5682,10 @@ export const esOverrides = {
     vaultCodeSendFailed: 'No se pudo enviar el código',
     vaultCodeTitle: (site: string) => `Código de verificación de ${site}`,
     vaultCodeDesc: (site: string) =>
-      `${site} pide un código de un solo uso (SMS, correo o app de autenticación). Introdúcelo aquí y Hermes lo escribe en la página; el modelo nunca lo ve.`,
+      `${site} pide un código de un solo uso (SMS, correo o app de autenticación). Introdúcelo aquí y Aither lo escribe en la página; el modelo nunca lo ve.`,
     vaultCodeLabel: 'Código',
     vaultCodeFootnote:
-      'Consejo: guarda la clave del autenticador con este acceso en Configuración → Contraseñas e inicios de sesión y Hermes introducirá los códigos por ti.',
+      'Consejo: guarda la clave del autenticador con este acceso en Configuración → Contraseñas e inicios de sesión y Aither introducirá los códigos por ti.',
     vaultCodeSkip: 'Omitir',
     vaultCodeConfirm: 'Introducir código'
   },
@@ -5762,8 +5762,8 @@ export const esOverrides = {
     sessionExportFailed: 'No se pudo exportar la sesión',
     imageSaved: 'Imagen guardada',
     downloadStarted: 'Descarga iniciada',
-    restartToUseSaveImage: 'Reinicia Hermes Desktop para usar Guardar imagen.',
-    restartToSaveImages: 'Reinicia Hermes Desktop para guardar imágenes',
+    restartToUseSaveImage: 'Reinicia Aither Desktop para usar Guardar imagen.',
+    restartToSaveImages: 'Reinicia Aither Desktop para guardar imágenes',
     imageDownloadFailed: 'Falló la descarga de imagen',
     openImage: 'Abrir imagen',
     downloadImage: 'Descargar imagen',
@@ -5789,7 +5789,7 @@ export const esOverrides = {
       systemNote: platform => `↻ Transferido a ${platform}; puedes reanudar aquí cuando quieras.`,
       failed: error => `La transferencia falló: ${error}`,
       timedOut:
-        'Hermes no pudo llegar a tu conexión de mensajería. Iníciala desde Configuración → Mensajería y vuelve a intentar el traspaso.',
+        'Aither no pudo llegar a tu conexión de mensajería. Iníciala desde Configuración → Mensajería y vuelve a intentar el traspaso.',
       startMessaging: 'Iniciar mensajería'
     }
   },
@@ -5802,14 +5802,14 @@ export const esOverrides = {
       },
       skills: {
         title: 'Enséñale una vez',
-        text: 'Las skills son carpetas de instrucciones que Hermes carga cuando el trabajo las necesita.'
+        text: 'Las skills son carpetas de instrucciones que Aither carga cuando el trabajo las necesita.'
       },
       messaging: {
-        title: 'Hermes lejos de tu escritorio',
+        title: 'Aither lejos de tu escritorio',
         text: 'Conecta Telegram, Discord, Slack y más: el mismo agente, la misma memoria.'
       },
       artifacts: {
-        title: 'Todo lo que ha creado Hermes',
+        title: 'Todo lo que ha creado Aither',
         text: 'Imágenes, archivos y enlaces de cada sesión, indexados en un solo lugar.'
       },
       cron: {
@@ -5822,7 +5822,7 @@ export const esOverrides = {
       },
       profiles: {
         title: 'Los perfiles son independientes',
-        text: 'Cada uno es su propio Hermes: sus propias claves, su propia memoria, sus propias sesiones.'
+        text: 'Cada uno es su propio Aither: sus propias claves, su propia memoria, sus propias sesiones.'
       },
       'composer-mentions': {
         title: 'Adjunta y ordena',

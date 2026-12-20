@@ -21,7 +21,7 @@ import type { InstallStamp } from './install-stamp'
 const tempDirs: string[] = []
 
 function makeTempDir(): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hermes-handoff-'))
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aither-handoff-'))
   tempDirs.push(dir)
 
   return dir
@@ -60,15 +60,15 @@ describe('shouldAttemptSecondaryBundleHandoff', () => {
       isPackaged: true,
       installStamp: makeStableStamp(),
       platform: 'darwin' as const,
-      execPath: '/Volumes/Hermes Agent/Hermes Agent.app/Contents/MacOS/Hermes Agent',
-      userDataDir: '/Users/u/Library/Application Support/Hermes Agent',
+      execPath: '/Volumes/Aither/Aither.app/Contents/MacOS/Aither',
+      userDataDir: '/Users/u/Library/Application Support/Aither',
       appVersion: '0.25.0',
       env: {},
-      argv: ['Hermes Agent'],
+      argv: ['Aither'],
       access: () => {
         throw Object.assign(new Error('read-only file system'), { code: 'EROFS' })
       },
-      exists: (target: string) => target === '/Applications/Hermes Agent.app'
+      exists: (target: string) => target === '/Applications/Aither.app'
     }
 
     // Newer DMG (0.25.0 > 0.24.0) -> handoff!
@@ -110,25 +110,25 @@ describe('shouldAttemptSecondaryBundleHandoff', () => {
       isPackaged: true,
       installStamp: makeStableStamp(),
       platform: 'linux' as const,
-      execPath: '/tmp/.mount_HermesNew/hermes-desktop',
-      userDataDir: '/home/u/.config/hermes-desktop',
+      execPath: '/tmp/.mount_AitherNew/aither-desktop',
+      userDataDir: '/home/u/.config/aither-desktop',
       appVersion: '0.25.0',
-      env: { APPDIR: '/tmp/.mount_HermesNew', APPIMAGE: '/home/u/Downloads/Hermes-0.25.0.AppImage' },
-      argv: ['hermes-desktop'],
+      env: { APPDIR: '/tmp/.mount_AitherNew', APPIMAGE: '/home/u/Downloads/Aither-0.25.0.AppImage' },
+      argv: ['aither-desktop'],
       readLockPid: () => 4242
     }
 
     expect(
       shouldAttemptSecondaryBundleHandoff({
         ...base,
-        readProcessAppImage: () => '/home/u/Apps/Hermes.AppImage'
+        readProcessAppImage: () => '/home/u/Apps/Aither.AppImage'
       })
     ).toBe(true)
 
     expect(
       shouldAttemptSecondaryBundleHandoff({
         ...base,
-        readProcessAppImage: () => '/home/u/Downloads/Hermes-0.25.0.AppImage'
+        readProcessAppImage: () => '/home/u/Downloads/Aither-0.25.0.AppImage'
       })
     ).toBe(false)
   })
@@ -140,14 +140,14 @@ describe('refreshLinuxBundledGatewayService', () => {
     const unitDir = path.join(homeDir, '.config', 'systemd', 'user')
     fs.mkdirSync(unitDir, { recursive: true })
 
-    const gatewayUnit = path.join(unitDir, 'hermes-gateway.service')
+    const gatewayUnit = path.join(unitDir, 'aither-gateway.service')
     const otherUnit = path.join(unitDir, 'other-app.service')
-    const oldRoot = path.join(homeDir, '.local', 'share', 'hermes', 'bundles', '0.24.0-old', 'agent-payload')
-    const newRoot = path.join(homeDir, '.local', 'share', 'hermes', 'bundles', '0.25.0-new', 'agent-payload')
+    const oldRoot = path.join(homeDir, '.local', 'share', 'aither', 'bundles', '0.24.0-old', 'agent-payload')
+    const newRoot = path.join(homeDir, '.local', 'share', 'aither', 'bundles', '0.25.0-new', 'agent-payload')
 
     fs.writeFileSync(
       gatewayUnit,
-      `[Service]\nExecStart=${oldRoot}/bin/hermes gateway run\nEnvironment=HERMES_RUNTIME_DIR=${oldRoot}/tools\n`,
+      `[Service]\nExecStart=${oldRoot}/bin/aither gateway run\nEnvironment=AITHER_RUNTIME_DIR=${oldRoot}/tools\n`,
       'utf8'
     )
     fs.writeFileSync(otherUnit, `[Service]\nExecStart=${oldRoot}/bin/something\n`, 'utf8')
@@ -161,10 +161,10 @@ describe('refreshLinuxBundledGatewayService', () => {
     })
 
     const updated = fs.readFileSync(gatewayUnit, 'utf8')
-    expect(updated).toContain(`ExecStart=${newRoot}/bin/hermes gateway run`)
-    expect(updated).toContain(`HERMES_RUNTIME_DIR=${newRoot}/tools`)
+    expect(updated).toContain(`ExecStart=${newRoot}/bin/aither gateway run`)
+    expect(updated).toContain(`AITHER_RUNTIME_DIR=${newRoot}/tools`)
     expect(fs.readFileSync(otherUnit, 'utf8')).toContain(oldRoot)
-    expect(logs.some(line => line.includes('updated systemd unit hermes-gateway.service'))).toBe(true)
+    expect(logs.some(line => line.includes('updated systemd unit aither-gateway.service'))).toBe(true)
   })
 
   it('never rewrites a Canary gateway unit when upgrading Stable', async () => {
@@ -172,12 +172,12 @@ describe('refreshLinuxBundledGatewayService', () => {
     const unitDir = path.join(homeDir, '.config', 'systemd', 'user')
     fs.mkdirSync(unitDir, { recursive: true })
 
-    const oldStable = path.join(homeDir, '.local', 'share', 'hermes', 'bundles', '0.24.0-stable', 'agent-payload')
-    const canaryRoot = path.join(homeDir, '.local', 'share', 'hermes', 'bundles', '0.25.0-canary', 'agent-payload')
-    const newStable = path.join(homeDir, '.local', 'share', 'hermes', 'bundles', '0.25.0-stable', 'agent-payload')
+    const oldStable = path.join(homeDir, '.local', 'share', 'aither', 'bundles', '0.24.0-stable', 'agent-payload')
+    const canaryRoot = path.join(homeDir, '.local', 'share', 'aither', 'bundles', '0.25.0-canary', 'agent-payload')
+    const newStable = path.join(homeDir, '.local', 'share', 'aither', 'bundles', '0.25.0-stable', 'agent-payload')
 
-    const canaryUnit = path.join(unitDir, 'hermes-gateway-canary.service')
-    fs.writeFileSync(canaryUnit, `[Service]\nExecStart=${canaryRoot}/bin/hermes gateway run\n`, 'utf8')
+    const canaryUnit = path.join(unitDir, 'aither-gateway-canary.service')
+    fs.writeFileSync(canaryUnit, `[Service]\nExecStart=${canaryRoot}/bin/aither gateway run\n`, 'utf8')
 
     await refreshLinuxBundledGatewayService(newStable, {
       homeDir,
@@ -191,13 +191,13 @@ describe('refreshLinuxBundledGatewayService', () => {
   })
 
   it('rewrites systemd bundle payload paths containing spaces without truncating the path prefix', () => {
-    const oldRoot = '/mnt/User Data/hermes/bundles/0.24.0-old/agent-payload'
-    const newRoot = '/mnt/User Data/hermes/bundles/0.25.0-new/agent-payload'
+    const oldRoot = '/mnt/User Data/aither/bundles/0.24.0-old/agent-payload'
+    const newRoot = '/mnt/User Data/aither/bundles/0.25.0-new/agent-payload'
     const unit = [
       '[Service]',
-      `ExecStart="${oldRoot}/bin/hermes" gateway run`,
+      `ExecStart="${oldRoot}/bin/aither" gateway run`,
       `WorkingDirectory=${oldRoot}`,
-      `Environment="HERMES_RUNTIME_DIR=${oldRoot}/tools"`,
+      `Environment="AITHER_RUNTIME_DIR=${oldRoot}/tools"`,
       'Environment=OTHER_VAR=keep-me'
     ].join('\n')
 
@@ -205,9 +205,9 @@ describe('refreshLinuxBundledGatewayService', () => {
     expect(rewritten).toBe(
       [
         '[Service]',
-        `ExecStart="${newRoot}/bin/hermes" gateway run`,
+        `ExecStart="${newRoot}/bin/aither" gateway run`,
         `WorkingDirectory=${newRoot}`,
-        `Environment="HERMES_RUNTIME_DIR=${newRoot}/tools"`,
+        `Environment="AITHER_RUNTIME_DIR=${newRoot}/tools"`,
         'Environment=OTHER_VAR=keep-me'
       ].join('\n')
     )
@@ -219,31 +219,31 @@ describe('refreshLinuxBundledGatewayService', () => {
 describe('filterMacBundlePidsFromPsComm', () => {
   it('matches only processes executing inside the target .app bundle and ignores argv mentions', () => {
     const psOutput = [
-      '  101 /Applications/Hermes Agent.app/Contents/MacOS/Hermes Agent',
-      '  102 /Applications/Hermes Agent.app/Contents/Frameworks/Hermes Agent Helper.app/Contents/MacOS/Hermes Agent Helper',
+      '  101 /Applications/Aither.app/Contents/MacOS/Aither',
+      '  102 /Applications/Aither.app/Contents/Frameworks/Aither Helper.app/Contents/MacOS/Aither Helper',
       '  202 /usr/bin/vim',
       '  303 /bin/zsh',
-      '  404 /Applications/Hermes Agent.app/Contents/MacOS/Hermes Agent'
+      '  404 /Applications/Aither.app/Contents/MacOS/Aither'
     ].join('\n')
 
-    expect(filterMacBundlePidsFromPsComm(psOutput, '/Applications/Hermes Agent.app', 404)).toEqual([101, 102])
+    expect(filterMacBundlePidsFromPsComm(psOutput, '/Applications/Aither.app', 404)).toEqual([101, 102])
   })
 })
 
 describe('isDurablePayloadForPlan and buildBundleMigrationCliArgs', () => {
   it('rejects a FUSE-mount fallback path when an AppImage payload copy plan applies', () => {
     const plan = {
-      appimage: '/home/u/Apps/Hermes.AppImage',
-      source: '/tmp/.mount_Hermes/resources/agent-payload',
-      root: '/home/u/.local/share/hermes/bundles',
+      appimage: '/home/u/Apps/Aither.AppImage',
+      source: '/tmp/.mount_Aither/resources/agent-payload',
+      root: '/home/u/.local/share/aither/bundles',
       key: '0.25.0-abc'
     }
 
-    expect(isDurablePayloadForPlan('/tmp/.mount_Hermes/resources/agent-payload', plan, 'linux')).toBe(false)
+    expect(isDurablePayloadForPlan('/tmp/.mount_Aither/resources/agent-payload', plan, 'linux')).toBe(false)
     expect(
-      isDurablePayloadForPlan('/home/u/.local/share/hermes/bundles/0.25.0-abc/agent-payload', plan, 'linux')
+      isDurablePayloadForPlan('/home/u/.local/share/aither/bundles/0.25.0-abc/agent-payload', plan, 'linux')
     ).toBe(true)
-    expect(isDurablePayloadForPlan('/Applications/Hermes.app/Contents/Resources/agent-payload', null, 'darwin')).toBe(
+    expect(isDurablePayloadForPlan('/Applications/Aither.app/Contents/Resources/agent-payload', null, 'darwin')).toBe(
       true
     )
 
@@ -252,7 +252,7 @@ describe('isDurablePayloadForPlan and buildBundleMigrationCliArgs', () => {
     expect(isDurablePayloadForPlan('/tmp/appimage_extracted_abcdef/resources/agent-payload', null, 'linux', '/tmp')).toBe(
       false
     )
-    expect(isDurablePayloadForPlan('/opt/hermes/resources/agent-payload', null, 'linux', '/tmp')).toBe(true)
+    expect(isDurablePayloadForPlan('/opt/aither/resources/agent-payload', null, 'linux', '/tmp')).toBe(true)
   })
 
   it('removeSupersededPayloadCopy removes only the superseded build and respects serviceUnitDirs', async () => {
@@ -267,12 +267,12 @@ describe('isDurablePayloadForPlan and buildBundleMigrationCliArgs', () => {
 
     const sysUnitDir = path.join(homeDir, 'system-units')
     fs.mkdirSync(sysUnitDir, { recursive: true })
-    const unitFile = path.join(sysUnitDir, 'hermes-gateway.service')
-    fs.writeFileSync(unitFile, `[Service]\nExecStart=${oldStableDir}/agent-payload/bin/hermes\n`, 'utf8')
+    const unitFile = path.join(sysUnitDir, 'aither-gateway.service')
+    fs.writeFileSync(unitFile, `[Service]\nExecStart=${oldStableDir}/agent-payload/bin/aither\n`, 'utf8')
 
     const plan = {
-      appimage: '/home/u/Apps/Hermes.AppImage',
-      source: '/tmp/.mount_Hermes/resources/agent-payload',
+      appimage: '/home/u/Apps/Aither.AppImage',
+      source: '/tmp/.mount_Aither/resources/agent-payload',
       root: bundlesRoot,
       key: '0.25.0-stable'
     }
@@ -313,7 +313,7 @@ describe('isDurablePayloadForPlan and buildBundleMigrationCliArgs', () => {
   it('builds consistent inspect and migrate CLI flag lists', () => {
     expect(
       buildBundleMigrationCliArgs('inspect', {
-        runningAppPath: '/Apps/Hermes.AppImage',
+        runningAppPath: '/Apps/Aither.AppImage',
         bundleVersion: '0.25.0',
         bundleCommit: 'deadbeef',
         bundleCommitDate: 1700000000
@@ -322,7 +322,7 @@ describe('isDurablePayloadForPlan and buildBundleMigrationCliArgs', () => {
       'inspect',
       '--json',
       '--running-app-path',
-      '/Apps/Hermes.AppImage',
+      '/Apps/Aither.AppImage',
       '--bundle-version',
       '0.25.0',
       '--bundle-commit',
@@ -333,7 +333,7 @@ describe('isDurablePayloadForPlan and buildBundleMigrationCliArgs', () => {
 
     expect(
       buildBundleMigrationCliArgs('migrate', {
-        sourceRoot: '/home/u/.hermes/hermes-agent',
+        sourceRoot: '/home/u/.aither/aither-agent',
         keepCheckout: true,
         forceStop: true
       })
@@ -342,7 +342,7 @@ describe('isDurablePayloadForPlan and buildBundleMigrationCliArgs', () => {
       '--yes',
       '--json',
       '--source-root',
-      '/home/u/.hermes/hermes-agent',
+      '/home/u/.aither/aither-agent',
       '--keep-checkout',
       '--force-stop'
     ])

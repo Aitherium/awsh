@@ -1,4 +1,4 @@
-#!/usr/bin/env -S bash -c 'exec "$BASH" "$(dirname "$0")/run-in-hermes-env" python3 "$0" "$@"'
+#!/usr/bin/env -S bash -c 'exec "$BASH" "$(dirname "$0")/run-in-aither-env" python3 "$0" "$@"'
 """Regenerate apps/shared/src/slash-exec-verdicts.json: for every registry command and alias, whether
 the shared gateway's slash.exec runs the bare command for a local session (``command_verdict``).
 

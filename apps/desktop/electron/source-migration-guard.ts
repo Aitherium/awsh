@@ -5,10 +5,10 @@
  * and BEFORE ensureLocalGateway(). Strictly scoped to Stable bundled artifacts — never
  * Canary, commit builds, channel builds, Light, Nix/Docker/APT stewards, dev, or CI.
  *
- * Wire contract matches `hermes_cli/bundle_migration/models.py` (`SourceInstallInspection.to_dict()`
+ * Wire contract matches `aither_cli/bundle_migration/models.py` (`SourceInstallInspection.to_dict()`
  * and `MigrationResult.to_dict()`).
  *
- * User data (~/.hermes/, %LOCALAPPDATA%\hermes\data, Electron userData) is NEVER deleted.
+ * User data (~/.aither/, %LOCALAPPDATA%\aither\data, Electron userData) is NEVER deleted.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -72,7 +72,7 @@ export interface SourceInspectionReport {
   found: boolean
   source_root: string | null
   detected_via: string[]
-  hermes_home: string
+  aither_home: string
   git: SourceGitState | null
   downgrade_risk: SourceDowngradeRisk
   running_gateway_pids: number[]
@@ -137,7 +137,7 @@ export interface SourceMigrationGuardDeps {
   isPackaged: boolean
   installStamp: Readonly<InstallStamp> | null
   userDataDir: string
-  hermesHome: string
+  aitherHome: string
   payloadRoot: string | null
   platform?: NodeJS.Platform
   env?: NodeJS.ProcessEnv
@@ -150,16 +150,16 @@ export interface SourceMigrationGuardDeps {
   canProvisionCliLinks?: () => boolean
   /** Inspect whether a managed source checkout or source shims/services exist (read-only). */
   inspectSource: (opts: {
-    hermesHome: string
+    aitherHome: string
     runningAppPath: string | null
     bundleVersion: string | null
     bundleCommit: string | null
     bundleCommitDate: number | null
   }) => Promise<SourceInspectionReport | null>
-  /** Execute the migration via the bundled payload's hermes_cli.bundle_migration module. */
+  /** Execute the migration via the bundled payload's aither_cli.bundle_migration module. */
   migrateSource: (opts: {
     sourceRoot: string | null
-    hermesHome: string
+    aitherHome: string
     runningAppPath: string | null
     bundleVersion: string | null
     bundleCommit: string | null
@@ -167,7 +167,7 @@ export interface SourceMigrationGuardDeps {
     keepCheckout: boolean
     forceStop: boolean
   }) => Promise<SourceMigrationExecutionResult>
-  /** Invoked right after migration succeeds to re-link ~/.local/bin/hermes to the bundle. */
+  /** Invoked right after migration succeeds to re-link ~/.local/bin/aither to the bundle. */
   afterMigrate?: () => Promise<void> | void
   log: (message: string) => void
 }
@@ -239,7 +239,7 @@ const KEEP_CODE_LABELS: Readonly<Record<string, string>> = {
   uncommitted_changes: 'it has uncommitted local changes',
   stashed_changes: 'it has stashed git changes',
   ignored_local_files: 'it contains gitignored local files',
-  foreign_home_service: 'another Hermes home still has a service pointing at this checkout',
+  foreign_home_service: 'another Aither home still has a service pointing at this checkout',
   unpushed_commits: 'it has unpushed local commits',
   unverified_remote_refs: 'its remote tracking refs could not be verified',
   git_inspection_failed: 'its git state could not be verified safely',
@@ -306,7 +306,7 @@ function buildMigrationDetailLines(
 
   if (report.can_delete_checkout) {
     lines.push(
-      'The source checkout is a clean NousResearch/hermes-agent clone with no local edits or unpushed commits, ' +
+      'The source checkout is a clean Aitherium/awsh-tui clone with no local edits or unpushed commits, ' +
         'so it can be safely removed.'
     )
   } else if (report.source_root) {
@@ -318,7 +318,7 @@ function buildMigrationDetailLines(
   }
 
   lines.push(
-    `Your user data (${report.hermes_home}, configs, API keys, skills, memories, and sessions) will not be touched.`
+    `Your user data (${report.aither_home}, configs, API keys, skills, memories, and sessions) will not be touched.`
   )
 
   return lines
@@ -426,7 +426,7 @@ async function runMigrationWithLiveWorkPrompt(
 ): Promise<{ cancelled: true } | { cancelled: false; result: SourceMigrationExecutionResult }> {
   const execResult = await deps.migrateSource({
     sourceRoot: ctx.sourceRoot,
-    hermesHome: deps.hermesHome,
+    aitherHome: deps.aitherHome,
     runningAppPath: ctx.runningAppPath,
     bundleVersion: ctx.bundleVersion,
     bundleCommit: ctx.bundleCommit,
@@ -462,7 +462,7 @@ async function runMigrationWithLiveWorkPrompt(
 
   const forced = await deps.migrateSource({
     sourceRoot: ctx.sourceRoot,
-    hermesHome: deps.hermesHome,
+    aitherHome: deps.aitherHome,
     runningAppPath: ctx.runningAppPath,
     bundleVersion: ctx.bundleVersion,
     bundleCommit: ctx.bundleCommit,
@@ -609,7 +609,7 @@ export async function guardSourceToBundleMigration(
     const runningAppPath = deps.runningAppPath ?? null
 
     const report = await deps.inspectSource({
-      hermesHome: deps.hermesHome,
+      aitherHome: deps.aitherHome,
       runningAppPath,
       bundleVersion,
       bundleCommit,
@@ -659,5 +659,5 @@ export async function guardSourceToBundleMigration(
 }
 
 function appNameOrFallback(appName: string): string {
-  return appName || 'Hermes Agent'
+  return appName || 'Aither'
 }

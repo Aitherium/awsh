@@ -322,7 +322,7 @@ describe('ErrorBoundary portal teardown recovery', () => {
 })
 
 describe('RootErrorFallback classic recovery', () => {
-  const SHELL_KEY = 'hermes.desktop.agentShell.v1'
+  const SHELL_KEY = 'aither.desktop.agentShell.v1'
   let stopSync: (() => void) | undefined
   let resetChoice: (() => void) | undefined
 

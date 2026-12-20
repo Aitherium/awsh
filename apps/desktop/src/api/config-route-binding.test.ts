@@ -2,14 +2,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
-  getHermesConfigRecord,
+  getAitherConfigRecord,
   peekConfigReadOrigin,
   retainConfigReadOrigin,
-  saveHermesConfig,
+  saveAitherConfig,
   setApiRequestConnection,
   setApiRequestProfile
-} from '@/hermes'
-import type { HermesConfigRecord } from '@/types/hermes'
+} from '@/aither'
+import type { AitherConfigRecord } from '@/types/aither'
 
 describe('config read/write route binding', () => {
   let api: ReturnType<typeof vi.fn>
@@ -18,7 +18,7 @@ describe('config read/write route binding', () => {
     api = vi.fn(async (request: { method?: string }) =>
       request.method === 'PUT' ? { ok: true } : { model: 'from-read' }
     )
-    Object.defineProperty(window, 'hermesDesktop', {
+    Object.defineProperty(window, 'aitherDesktop', {
       configurable: true,
       value: { api }
     })
@@ -30,14 +30,14 @@ describe('config read/write route binding', () => {
     setApiRequestConnection(null)
     setApiRequestProfile(null)
     vi.restoreAllMocks()
-    Reflect.deleteProperty(window, 'hermesDesktop')
+    Reflect.deleteProperty(window, 'aitherDesktop')
   })
 
   it('config record read from A cannot be written to B after primary changes', async () => {
     setApiRequestConnection('connection-a')
     setApiRequestProfile('default')
 
-    const record = await getHermesConfigRecord()
+    const record = await getAitherConfigRecord()
 
     expect(peekConfigReadOrigin(record)).toEqual({ connectionId: 'connection-a', profile: 'default' })
     expect(api).toHaveBeenCalledWith(
@@ -45,7 +45,7 @@ describe('config read/write route binding', () => {
     )
 
     setApiRequestConnection('connection-b')
-    await saveHermesConfig(record)
+    await saveAitherConfig(record)
 
     const puts = api.mock.calls.filter(call => call[0].method === 'PUT')
 
@@ -62,24 +62,24 @@ describe('config read/write route binding', () => {
   })
 
   it('keeps delayed reads and derived writes isolated for the same profile on two gateways', async () => {
-    const readA = Promise.withResolvers<HermesConfigRecord>()
-    const readB = Promise.withResolvers<HermesConfigRecord>()
+    const readA = Promise.withResolvers<AitherConfigRecord>()
+    const readB = Promise.withResolvers<AitherConfigRecord>()
     api.mockReturnValueOnce(readA.promise)
     api.mockReturnValueOnce(readB.promise)
 
     const ownerA = Object.freeze({ connectionId: 'connection-a', profile: 'worker' })
     const ownerB = Object.freeze({ connectionId: 'connection-b', profile: 'worker' })
-    const pendingA = getHermesConfigRecord(ownerA)
-    const pendingB = getHermesConfigRecord(ownerB)
+    const pendingA = getAitherConfigRecord(ownerA)
+    const pendingB = getAitherConfigRecord(ownerB)
     setApiRequestConnection('unrelated-gateway')
     setApiRequestProfile('unrelated-profile')
 
     readB.resolve({ model: 'model-b' })
     const recordB = await pendingB
-    await saveHermesConfig(retainConfigReadOrigin({ ...recordB, model: 'updated-b' }, recordB))
+    await saveAitherConfig(retainConfigReadOrigin({ ...recordB, model: 'updated-b' }, recordB))
     readA.resolve({ model: 'model-a' })
     const recordA = await pendingA
-    await saveHermesConfig(retainConfigReadOrigin({ ...recordA, model: 'updated-a' }, recordA))
+    await saveAitherConfig(retainConfigReadOrigin({ ...recordA, model: 'updated-a' }, recordA))
 
     expect(api.mock.calls.map(([request]) => request)).toEqual([
       { ...ownerA, priority: 'foreground', path: '/api/config' },

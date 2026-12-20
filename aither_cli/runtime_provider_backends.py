@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, Optional
 
+from aither_cli.aither_connect import expand_env_secret_ref
 from agent.azure_identity_adapter import is_token_provider
 from agent.custom_entry_pool import bare_custom_withheld
 from agent.secret_scope import get_secret_str
@@ -126,7 +127,9 @@ def _resolve_openrouter_runtime(
     model_cfg = rp._get_model_config()
     cfg_base_url = model_cfg.get("base_url") if isinstance(model_cfg.get("base_url"), str) else ""
     cfg_provider = (model_cfg.get("provider") if isinstance(model_cfg.get("provider"), str) else "").strip().lower()
-    cfg_api_key = next((v.strip() for v in (model_cfg.get("api_key"), model_cfg.get("api")) if isinstance(v, str) and v.strip()), "")
+    cfg_api_key = expand_env_secret_ref(
+        next((v.strip() for v in (model_cfg.get("api_key"), model_cfg.get("api")) if isinstance(v, str) and v.strip()), "")
+    )
     requested_norm = (requested_provider or "").strip().lower()
     # Aliases resolving to "custom" (ollama, vllm, …) follow bare-custom trust + routing rules.
     if requested_norm and requested_norm != "custom" and rp._resolves_to_custom(requested_norm):

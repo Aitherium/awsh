@@ -54,9 +54,10 @@ EXPECTED_5_FAMILY_IDS = {
 EXPECTED_FUSION_PRESETS = {
     "aither-fusion-sovereign",
     "aither-fusion-balanced",
-    "aither-fusion-hybrid-deepseek-neon",
-    "aither-fusion-local-cpu",
-    "aither-fusion-cloud-byok",
+    "aither-fusion-max",
+    "aither-fusion-fast",
+    "aither-fusion-hybrid-deepseek",
+    "aither-fusion-hybrid-neon",
 }
 
 
@@ -367,8 +368,23 @@ def test_build_models_payload_complete_roster_and_clean_fusion_presets(tmp_path:
     assert local_models[0] == "aitherzeal-35b-v2-128e  [loaded · 256K tq2 · vision]"
     # Zero duplicate alias spam (including current_model not re-prepended as bare alias!)
     bare_local = [strip_picker_badge(m) for m in local_models]
-    for spam in ("aitherzeal-35b-5070", "aitherzeal-35b", "aitherzeal-35b-v2", "aither-zeal-35b", "aither-vision", "default"):
+    for spam in (
+        "aitherzeal-35b-5070",
+        "aitherzeal-35b",
+        "aitherzeal-35b-v2",
+        "aither-zeal-35b",
+        "aither-vision",
+        "aither-coding",
+        "aither-small",
+        "aither-orchestrator",
+        "deepseek-v4-flash-pool",
+        "aitherbits-4b",
+        "aither-bits-4b",
+        "aitherbits-4b-omni",
+        "default",
+    ):
         assert spam not in bare_local
+    assert not any(m.lower().startswith(("bonsai-", "bonsai2", "ternary-bonsai")) for m in bare_local)
     # All 5 families present with [on disk] and [installable] badges!
     assert any(m.startswith("aitherbits-4b-v3-omni  [on disk") and "audio+vision" in m for m in local_models)
     assert any(m.startswith("aithercore-3b-mixed  [on disk") for m in local_models)
@@ -386,13 +402,24 @@ def test_build_models_payload_complete_roster_and_clean_fusion_presets(tmp_path:
     # ── Aither Copilot Fusion assertions ──
     fusion_row = providers_by_name["Aither Copilot Fusion (Sovereign $0)"]
     fusion_models = fusion_row["models"]
-    assert len(fusion_models) == 6
+    assert len(fusion_models) == 7
     bare_fusion = [strip_picker_badge(m) for m in fusion_models[:-1]]
     assert set(bare_fusion) == EXPECTED_FUSION_PRESETS
     assert fusion_models[-1] == FUSION_CONFIGURE_ACTION
     # ZERO raw dump / virtual alias spam
-    for forbidden in ("aither-small", "deepseek-v4-flash-pool", "aither-orchestrator", "aitherzeal-35b-5070", "default"):
-        assert all(forbidden not in m for m in fusion_models)
+    for forbidden in (
+        "aither-small",
+        "deepseek-v4-flash-pool",
+        "aither-orchestrator",
+        "aither-coding",
+        "aither-vision",
+        "aitherbits-4b",
+        "aither-bits-4b",
+        "aitherbits-4b-omni",
+        "aitherzeal-35b-5070",
+        "default",
+    ):
+        assert all(strip_picker_badge(m) != forbidden for m in fusion_models)
     # Action row skips reasoning step in Ink + Classic pickers
     assert fusion_row["capabilities"][FUSION_CONFIGURE_ACTION] == {"fast": False, "reasoning": False}
 
@@ -412,13 +439,13 @@ def test_public_fusion_row_not_stripped_by_whitespace_filter(tmp_path: Path, mon
     ]
     enrich_picker_rows(rows)
     assert rows[0]["fusion_presets"] is True
-    assert len(rows[0]["models"]) == 6
+    assert len(rows[0]["models"]) == 7
     assert rows[0]["models"][-1] == FUSION_CONFIGURE_ACTION
     # Simulates inventory.py / model_switch_providers.py filtering guard
     from aither_cli.models_validate import drop_unofferable_model_ids
 
     drop_unofferable_model_ids([r for r in rows if not (r.get("aither_roster_enriched") or r.get("fusion_presets"))])
-    assert len(rows[0]["models"]) == 6
+    assert len(rows[0]["models"]) == 7
 
 
 # ---------------------------------------------------------------------------

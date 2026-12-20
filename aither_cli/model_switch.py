@@ -1485,7 +1485,7 @@ def _extract_picker_badge_status(raw_input: str) -> str:
         return "installable"
     if "[loaded" in low:
         return "loaded"
-    if any(tok in low for tok in ("[local $0", "[local fast", "[local 4b", "[cpu $0", "[cloud byok")):
+    if any(tok in low for tok in ("[local $0", "[local fast", "[local 4b", "[frontier", "[cpu $0", "[cloud byok")):
         return "fusion_preset"
     return ""
 

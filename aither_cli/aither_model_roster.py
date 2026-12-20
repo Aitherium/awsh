@@ -430,12 +430,19 @@ COPILOT_FUSION_PRESET_SPECS: tuple[tuple[str, str, str], ...] = (
     # (model_id, fusion_preset_name, human_badge)
     ("aither-fusion-sovereign", "sovereign", "Local $0 · AitherBits + AitherZeal"),
     ("aither-fusion-balanced", "balanced", "Local fast · DeepSeek V4 Flash · Gemini 4 Neon"),
-    ("aither-fusion-hybrid-deepseek-neon", "hybrid-deepseek-neon", "Local 4B · DeepSeek V4 Flash · Gemini 4 Neon"),
-    ("aither-fusion-local-cpu", "local-cpu", "CPU $0 · AitherBits 4B + AitherCore 14B"),
-    ("aither-fusion-cloud-byok", "cloud-byok", "Cloud BYOK · DeepSeek V4 + Gemini 4 Neon"),
+    ("aither-fusion-max", "max", "Frontier · DeepSeek V4 Flash · Claude Opus 4.7 · Gemini 4 Hydrogen"),
+    ("aither-fusion-fast", "fast", "Local $0 fast · AitherBits 4B"),
+    ("aither-fusion-hybrid-deepseek", "hybrid-deepseek-neon", "Local 4B · DeepSeek V4 Flash & Pro"),
+    ("aither-fusion-hybrid-neon", "hybrid-deepseek-neon", "Local 4B · DeepSeek V4 Flash · Gemini 4 Neon"),
 )
 
-FUSION_MODEL_TO_PRESET: dict[str, str] = {mid: pname for mid, pname, _badge in COPILOT_FUSION_PRESET_SPECS}
+FUSION_MODEL_TO_PRESET: dict[str, str] = {
+    **{mid: pname for mid, pname, _badge in COPILOT_FUSION_PRESET_SPECS},
+    # Accepted wire / CLI aliases preserved for backwards compatibility.
+    "aither-fusion-hybrid-deepseek-neon": "hybrid-deepseek-neon",
+    "aither-fusion-local-cpu": "local-cpu",
+    "aither-fusion-cloud-byok": "cloud-byok",
+}
 
 # ---------------------------------------------------------------------------
 # Badge Formatting & Stripping
@@ -443,7 +450,7 @@ FUSION_MODEL_TO_PRESET: dict[str, str] = {mid: pname for mid, pname, _badge in C
 
 # Matches the trailing "  [...]" or " [...]" picker badge emitted by this module.
 _PICKER_BADGE_RE = re.compile(
-    r"\s+\[(?:loaded|on disk|installable|local \$0|local fast|local 4b|cpu \$0|cloud byok)[^\]]*\]\s*$",
+    r"\s+\[(?:loaded|on disk|installable|local \$0|local fast|local 4b|frontier|cpu \$0|cloud byok)[^\]]*\]\s*$",
     re.IGNORECASE,
 )
 
@@ -654,6 +661,7 @@ _GENERIC_SINGLE_MODEL_ALIASES: frozenset[str] = frozenset({
     "aitherzeal-35b-dgx",
     "aitherbits-4b",
     "aither-bits-4b",
+    "aitherbits-4b-omni",
     "bonsai-selfhost",
     "bonsai-local",
     "bonsai2-4b",
@@ -667,8 +675,14 @@ _CRYPTIC_STANDBY_VIRTUAL_IDS: frozenset[str] = frozenset({
     "aither-small",
     "aither-orchestrator",
     "aither-coding",
+    "aither-vision",
     "deepseek-v4-flash-pool",
 })
+
+
+def _is_generic_or_bonsai_alias(model_id: str) -> bool:
+    ml = str(model_id or "").strip().lower()
+    return ml in _GENERIC_SINGLE_MODEL_ALIASES or ml.startswith(("bonsai-", "bonsai2", "ternary-bonsai"))
 
 
 def resolve_loaded_canonical_id(
@@ -772,14 +786,19 @@ def deduplicate_awzeal_model_ids(
 
     # Heuristic dedup without /health: collapse all known aliases of the same roster entry,
     # preferring specific non-generic wire IDs (e.g. aitherzeal-35b-v2-128e over aitherzeal-35b-5070).
-    cleaned_bases = [m for m in base_items if m.lower() != "default"]
+    cleaned_bases = [
+        m for m in base_items
+        if m.lower() != "default"
+        and m.lower() not in _CRYPTIC_STANDBY_VIRTUAL_IDS
+        and not m.lower().startswith(("bonsai-", "bonsai2", "ternary-bonsai"))
+    ]
     if not cleaned_bases:
-        cleaned_bases = list(base_items)
+        cleaned_bases = [m for m in base_items if m.lower() != "default"] or list(base_items)
 
     # Check if EVERY base item belongs to a single AitherZeal / AitherBits alias cluster.
     specific_entries: list[AitherRosterEntry] = []
     for m in cleaned_bases:
-        if m.lower() in _GENERIC_SINGLE_MODEL_ALIASES:
+        if _is_generic_or_bonsai_alias(m):
             continue
         hit = find_roster_entry(m)
         if hit is not None and hit not in specific_entries:
@@ -788,7 +807,7 @@ def deduplicate_awzeal_model_ids(
     if len(specific_entries) == 1:
         sole = specific_entries[0]
         if all(
-            (m.lower() in _GENERIC_SINGLE_MODEL_ALIASES or find_roster_entry(m) is sole)
+            (_is_generic_or_bonsai_alias(m) or find_roster_entry(m) is sole)
             for m in cleaned_bases
         ):
             canonical, _ = resolve_loaded_canonical_id(cleaned_bases, health=None)
@@ -798,8 +817,8 @@ def deduplicate_awzeal_model_ids(
     seen_roster: set[str] = set()
     seen_low: set[str] = set()
     # First pass: prefer non-generic IDs when multiple aliases map to the same roster entry.
-    ordered = [m for m in cleaned_bases if m.lower() not in _GENERIC_SINGLE_MODEL_ALIASES] + [
-        m for m in cleaned_bases if m.lower() in _GENERIC_SINGLE_MODEL_ALIASES
+    ordered = [m for m in cleaned_bases if not _is_generic_or_bonsai_alias(m)] + [
+        m for m in cleaned_bases if _is_generic_or_bonsai_alias(m)
     ]
     for m in ordered:
         ml = m.lower()
@@ -811,7 +830,7 @@ def deduplicate_awzeal_model_ids(
                 continue
             seen_roster.add(hit.id)
             chosen = m if ml in {w.lower() for w in hit.preferred_wire_ids} else (
-                hit.preferred_wire_ids[0] if hit.preferred_wire_ids and ml in _GENERIC_SINGLE_MODEL_ALIASES else m
+                hit.preferred_wire_ids[0] if hit.preferred_wire_ids and _is_generic_or_bonsai_alias(m) else m
             )
             seen_low.add(chosen.lower())
             out.append(chosen)
@@ -1120,8 +1139,14 @@ def is_copilot_fusion_row(name: str = "", api_url: str = "", slug: str = "") -> 
     n = str(name or "").strip().lower()
     s = str(slug or "").strip().lower()
     u = str(api_url or "").strip().lower()
-    if "copilot fusion" in n or "copilot-fusion" in s or "fusion.a30.services" in u:
+    if "copilot fusion" in n or "copilot-fusion" in s or "fusion.a30.services" in u or "fusion-standby" in n:
         return True
+    if u and _is_loopback_url(u):
+        try:
+            if urllib.parse.urlparse(u).port == 8150:
+                return True
+        except ValueError:
+            pass
     try:
         from aither_cli.aither_connect import is_copilot_fusion_route
 
@@ -1403,6 +1428,7 @@ def enrich_picker_rows(rows: list[dict[str, Any]]) -> None:
                 health=health,
                 on_disk_map=on_disk_map,
                 extra_ggufs=extra_ggufs,
+                include_extras=False,
             )
             row["models"] = display_models
             row["total_models"] = len(display_models)
@@ -1804,6 +1830,13 @@ def apply_fusion_preset_selection(model_id: str, *, sync_router: bool = True) ->
         from aither_cli.cli_fusion_command import run_fusion_command
 
         res = run_fusion_command(f"preset {preset_name}", emit=lambda _m: None, sync_router=sync_router)
+        if clean == "aither-fusion-hybrid-deepseek":
+            run_fusion_command(
+                "set closer deepseek:deepseek-v4-pro",
+                emit=lambda _m: None,
+                sync_router=sync_router,
+            )
+            return True, "Fusion preset set to 'hybrid-deepseek' (Local 4B · DeepSeek V4 Flash & Pro)"
         if res.get("ok"):
             return True, str(res.get("message") or f"Fusion preset set to '{preset_name}'")
     except ImportError:

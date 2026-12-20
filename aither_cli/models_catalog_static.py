@@ -775,9 +775,10 @@ AITHER_MODEL_FAMILIES: tuple[dict[str, Any], ...] = (
 COPILOT_FUSION_PRESETS: tuple[str, ...] = (
     "aither-fusion-sovereign",
     "aither-fusion-balanced",
-    "aither-fusion-hybrid-deepseek-neon",
-    "aither-fusion-local-cpu",
-    "aither-fusion-cloud-byok",
+    "aither-fusion-max",
+    "aither-fusion-fast",
+    "aither-fusion-hybrid-deepseek",
+    "aither-fusion-hybrid-neon",
 )
 
 FUSION_CLOUD_MODELS: tuple[str, ...] = (

@@ -316,8 +316,11 @@ DEFAULT_CONTEXT_LENGTHS = {
     "gpt-5.3-codex-spark": 128000, "gpt-5.1-chat": 128000, "gpt-5": 400000,
     "gpt-4.1": 1047576, "gpt-4": 128000,
     # Google / Gemma ("gemma4" is Ollama-style naming, e.g. gemma4:31b-cloud)
-    "gemini": 1048576,
+    "gemini-4-neon": 1048576, "gemini-4-hydrogen": 1048576, "gemini": 1048576,
     "gemma-4": 256000, "gemma4": 256000, "gemma-4-31b": 256000, "gemma-3": 131072, "gemma": 8192,
+    # Aither 5-family models (AitherBits, AitherCore, AitherZeal, AitherGale, AitherApex)
+    "aitherapex": 262144, "aithergale": 262144,
+    "aitherzeal": 131072, "aithercore": 131072, "aitherbits": 131072,
     # DeepSeek — V4 family is 1M; deepseek-chat/-reasoner alias v4-flash modes. ``deepseek-flash``
     # (version-less canonical id, 2026-09 Flash refresh) needs a discrete entry or the
     # longest-key-first scan falls through to the 128K ``deepseek`` catch-all below.
@@ -422,7 +425,7 @@ def is_anthropic_fast_mode_model(model: Optional[str]) -> bool:
     return re.sub(r"-\d{8}$", "", name) in _ANTHROPIC_FAST_MODE_MODELS
 
 
-_CONTEXT_LENGTH_KEYS = ("context_length", "context_window", "context_size", "max_context_length", "max_position_embeddings",
+_CONTEXT_LENGTH_KEYS = ("max_ctx", "context_length", "context_window", "context_size", "max_context_length", "max_position_embeddings",
     "max_model_len", "max_input_tokens", "max_sequence_length", "max_seq_len", "n_ctx_train", "n_ctx", "ctx_size")
 # Hosts whose plain /models omits every window but publishes it on request (NanoGPT: ?detailed=true).
 _MODELS_QUERY_BY_HOST = {"nano-gpt.com": {"detailed": "true"}}
@@ -951,9 +954,141 @@ def fetch_model_metadata(force_refresh: bool = False) -> dict[str, dict[str, Any
         return {}
 
 
+def _extract_awzeal_context_length(payload: dict[str, Any]) -> Optional[int]:
+    """Extract context window from an ``awzeal`` / ``llama.cpp`` payload (``/models`` item, ``/props``, or ``/health``)."""
+    if not isinstance(payload, dict):
+        return None
+    ctx = _extract_first_int(payload, _CONTEXT_LENGTH_KEYS)
+    if ctx is not None and ctx > 0:
+        return ctx
+    for nested_key in ("default_generation_settings", "meta", "metadata", "capabilities", "model_info"):
+        nested = payload.get(nested_key)
+        if isinstance(nested, dict):
+            nested_ctx = _extract_first_int(nested, _CONTEXT_LENGTH_KEYS)
+            if nested_ctx is not None and nested_ctx > 0:
+                return nested_ctx
+    kv_cap = payload.get("kv_tokens_capacity")
+    if isinstance(kv_cap, int) and kv_cap > 0:
+        return kv_cap
+    return None
+
+
+def _extract_kv_cache_info(payload: dict[str, Any]) -> dict[str, Any]:
+    """Extract ``aitherkvcache`` / ``kv_quant`` / ``kv_tokens_capacity`` metadata from a server payload."""
+    if not isinstance(payload, dict):
+        return {}
+    sources: list[dict[str, Any]] = [payload]
+    for k in ("meta", "metadata", "capabilities", "default_generation_settings"):
+        sub = payload.get(k)
+        if isinstance(sub, dict):
+            sources.append(sub)
+    kv_quant = ""
+    kv_cap: Optional[int] = None
+    akv_flag: Optional[bool] = None
+    for src in sources:
+        if not kv_quant:
+            for qk in ("kv_quant", "kv_cache_quant", "kv_cache_type_k", "kv_cache_type"):
+                val = src.get(qk)
+                if isinstance(val, str) and val.strip():
+                    kv_quant = val.strip()
+                    break
+        if kv_cap is None:
+            cap = src.get("kv_tokens_capacity")
+            if isinstance(cap, int) and cap > 0:
+                kv_cap = cap
+        akv = src.get("aitherkvcache")
+        if isinstance(akv, bool):
+            akv_flag = akv
+        elif isinstance(akv, dict):
+            akv_flag = bool(akv.get("enabled", True))
+            if not kv_quant:
+                q = akv.get("kv_quant") or akv.get("quant") or akv.get("mode")
+                if isinstance(q, str) and q.strip():
+                    kv_quant = q.strip()
+            if kv_cap is None and isinstance(akv.get("kv_tokens_capacity"), int) and akv["kv_tokens_capacity"] > 0:
+                kv_cap = akv["kv_tokens_capacity"]
+    out: dict[str, Any] = {}
+    if akv_flag is None and kv_quant and kv_quant.lower() not in ("f16", "fp16", "bf16", "none", "off"):
+        akv_flag = True
+    if akv_flag is not None:
+        out["aitherkvcache"] = akv_flag
+    if kv_quant:
+        out["kv_quant"] = kv_quant
+    if kv_cap is not None:
+        out["kv_tokens_capacity"] = kv_cap
+    return out
+
+
+def _apply_awzeal_props_and_health(
+    cache: dict[str, dict[str, Any]],
+    candidate_url: str,
+    headers: dict[str, str],
+    verify: Any,
+) -> None:
+    """Enrich local / ``aitherium-awzeal`` model entries with ``/props`` and ``/health`` context & ``aitherkvcache``."""
+    root = _server_root(candidate_url)
+    merged_ctx: Optional[int] = None
+    kv_info: dict[str, Any] = {}
+    for path in ("/props", "/health"):
+        try:
+            resp = model_metadata_http.get(
+                f"{root}{path}",
+                headers=headers,
+                timeout=(1.5, 2.5),
+                verify=verify,
+            )
+            if resp.status_code != 200:
+                continue
+            data = resp.json()
+            if not isinstance(data, dict):
+                continue
+            if merged_ctx is None:
+                merged_ctx = _extract_awzeal_context_length(data)
+            info = _extract_kv_cache_info(data)
+            for k, v in info.items():
+                kv_info.setdefault(k, v)
+        except Exception:
+            continue
+    if merged_ctx is None and not kv_info:
+        return
+    for entry in cache.values():
+        if not isinstance(entry, dict):
+            continue
+        if merged_ctx is not None:
+            cur = entry.get("context_length")
+            if not isinstance(cur, int) or cur <= 0 or (cur <= 8192 and merged_ctx > cur):
+                entry["context_length"] = merged_ctx
+        for k, v in kv_info.items():
+            entry.setdefault(k, v)
+
+
+def get_endpoint_kv_cache_info(base_url: str, model: str = "", api_key: str = "") -> dict[str, Any]:
+    """Return ``{"aitherkvcache": bool, "kv_quant": str, "kv_tokens_capacity": int}`` if detected."""
+    if not base_url:
+        return {}
+    try:
+        meta = fetch_endpoint_model_metadata(base_url, api_key=api_key)
+    except Exception:
+        meta = {}
+    entry = meta.get(model) if (meta and model) else None
+    if not entry and meta:
+        entry = next(iter(meta.values()), None)
+    if isinstance(entry, dict):
+        info = {k: entry[k] for k in ("aitherkvcache", "kv_quant", "kv_tokens_capacity") if k in entry}
+        if info:
+            return info
+    return {}
+
+
 def _endpoint_model_entry(model: dict[str, Any], model_id: str, context_length: Optional[int]) -> dict[str, Any]:
     """Cache entry for one ``/models`` item; optional keys are set only when known."""
-    optional = (("context_length", context_length), ("max_completion_tokens", _extract_first_int(model, _MAX_COMPLETION_KEYS)), ("pricing", _extract_pricing(model) or None))
+    kv = _extract_kv_cache_info(model)
+    optional = (
+        ("context_length", context_length),
+        ("max_completion_tokens", _extract_first_int(model, _MAX_COMPLETION_KEYS)),
+        ("pricing", _extract_pricing(model) or None),
+        *kv.items(),
+    )
     return {"name": model.get("name", model_id), **{k: v for k, v in optional if v is not None}}
 
 
@@ -989,7 +1124,7 @@ def _parse_models_payload(payload: dict[str, Any]) -> dict[str, dict[str, Any]]:
     for model in payload.get("data", []):
         model_id = model.get("id") if isinstance(model, dict) else None
         if model_id:
-            _add_model_aliases(cache, model_id, _endpoint_model_entry(model, model_id, _extract_first_int(model, _CONTEXT_LENGTH_KEYS)))
+            _add_model_aliases(cache, model_id, _endpoint_model_entry(model, model_id, _extract_awzeal_context_length(model)))
     return cache
 
 
@@ -1039,9 +1174,17 @@ def fetch_endpoint_model_metadata(base_url: str, api_key: object = "", force_ref
                 response.read()
                 payload = response.json()
             cache = _parse_models_payload(payload)
-            if any(m.get("owned_by") == "llamacpp" for m in payload.get("data", []) if isinstance(m, dict)):
+            _owned_by_vals = {
+                str(m.get("owned_by") or "").strip().lower()
+                for m in payload.get("data", [])
+                if isinstance(m, dict)
+            }
+            if "llamacpp" in _owned_by_vals:
                 with contextlib.suppress(Exception):
                     _apply_llamacpp_props(cache, request_candidate, headers, verify)
+            if local or "llamacpp" in _owned_by_vals or "aitherium-awzeal" in _owned_by_vals:
+                with contextlib.suppress(Exception):
+                    _apply_awzeal_props_and_health(cache, request_candidate, headers, verify)
             if cache and not local and (disk_slot := _endpoint_disk_slot(memo_key)):
                 _endpoint_disk_cache_put(disk_slot, cache)
             return _remember_endpoint_models(memo_key, cache)
@@ -1585,12 +1728,29 @@ def _query_local_context_length_uncached(model: str, base_url: str, api_key: str
             return None
         resp = client.get(f"{server_url}/v1/models/{model}")
         return _context_length_from_model_payload(resp.json()) if resp.status_code == 200 else None
+    def _awzeal_props_or_health_ctx(client) -> Optional[int]:
+        for path in ("/props", "/health"):
+            try:
+                resp = client.get(f"{server_url}{path}")
+                if resp.status_code == 200:
+                    data = resp.json()
+                    if isinstance(data, dict):
+                        ctx = _extract_awzeal_context_length(data)
+                        if ctx:
+                            return ctx
+            except Exception:
+                continue
+        return None
     typed = {
         "ollama": _ollama_ctx,
         "lm-studio": lambda client: _lmstudio_context(client, lmstudio_url, model),
         "llamacpp": lambda client: llamacpp_context(client, server_url, model),
     }.get(server_type)
-    probes = ([typed] if typed else []) + [_model_detail_ctx, lambda client: _openai_models_list_context(client, server_url, model)]
+    probes = ([typed] if typed else []) + [
+        _model_detail_ctx,
+        _awzeal_props_or_health_ctx,
+        lambda client: _openai_models_list_context(client, server_url, model),
+    ]
     try:
         with httpx.Client(timeout=3.0, headers=_auth_headers(api_key, base_url), verify=model_metadata_http.resolve_verify(base_url)) as client:
             return next((ctx for ctx in (probe(client) for probe in probes) if ctx is not None), None)

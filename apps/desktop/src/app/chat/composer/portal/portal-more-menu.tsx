@@ -55,7 +55,7 @@ export function PortalMoreMenu({
   const connectionId = useStore($activeConnectionId)
   const wake = useStore($wakeWord)
   const wakeOn = wake.listening || wake.enabled
-  const phrase = wake.phrase || 'hey hermes'
+  const phrase = wake.phrase || 'hey aither'
 
   return (
     <DropdownMenu>

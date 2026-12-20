@@ -47,7 +47,7 @@ describe('disconnectSavedConnection', () => {
     }
     const remove = vi.fn().mockResolvedValue({ ok: true, registry: nextRegistry })
 
-    Object.defineProperty(window, 'hermesDesktop', {
+    Object.defineProperty(window, 'aitherDesktop', {
       configurable: true,
       value: { connections: { remove } }
     })
@@ -83,7 +83,7 @@ describe('disconnectSavedConnection', () => {
     }
     const remove = vi.fn().mockResolvedValue({ ok: true, registry: nextRegistry })
 
-    Object.defineProperty(window, 'hermesDesktop', {
+    Object.defineProperty(window, 'aitherDesktop', {
       configurable: true,
       value: { connections: { remove } }
     })

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { RowButton } from '@/components/ui/row-button'
-import type { SessionInfo } from '@/hermes'
+import type { SessionInfo } from '@/aither'
 import { useI18n } from '@/i18n'
 import { ChevronDown, ChevronRight, EyeOff } from '@/lib/icons'
 import { coarseElapsed } from '@/lib/time'

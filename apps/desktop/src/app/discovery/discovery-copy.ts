@@ -78,7 +78,7 @@ const en: DiscoveryCopy = {
     openIntroduction: 'Open introduction'
   },
   renameItem: {
-    title: 'Hermes got a new look',
+    title: 'Aither got a new look',
     description: 'See the new names and where your work lives',
     action: 'Open'
   },
@@ -86,15 +86,15 @@ const en: DiscoveryCopy = {
   routineResult: { description: (agent, when) => `${agent} · finished ${when}`, action: 'Open' },
   newVersion: {
     eyebrow: 'Update ready',
-    title: 'A new version of Hermes is ready',
+    title: 'A new version of Aither is ready',
     description: 'It loads when you start a new chat. Nothing you’re doing is lost.',
-    notice: 'A new Hermes is ready. It loads when you start a new chat.',
+    notice: 'A new Aither is ready. It loads when you start a new chat.',
     refresh: 'Refresh now',
     later: 'Later'
   },
   renameSplash: {
     eyebrow: 'Welcome back / What moved',
-    title: 'Hermes got a new look',
+    title: 'Aither got a new look',
     subtitle: 'New names, familiar concepts. Select a row to find its new home.',
     listLabel: 'What was renamed',
     renamed: (classic, current) => `${classic}, now ${current}`,
@@ -132,7 +132,7 @@ const fr: DiscoveryCopy = {
     openIntroduction: 'Ouvrir la présentation'
   },
   renameItem: {
-    title: 'Hermes fait peau neuve',
+    title: 'Aither fait peau neuve',
     description: 'Voyez les nouveaux noms et où se trouve votre travail',
     action: 'Ouvrir'
   },
@@ -140,15 +140,15 @@ const fr: DiscoveryCopy = {
   routineResult: { description: (agent, when) => `${agent} · terminé ${when}`, action: 'Ouvrir' },
   newVersion: {
     eyebrow: 'Mise à jour prête',
-    title: 'Une nouvelle version de Hermes est prête',
+    title: 'Une nouvelle version de Aither est prête',
     description: 'Elle se charge quand vous lancez une nouvelle discussion. Rien de ce que vous faites n’est perdu.',
-    notice: 'Une nouvelle version de Hermes est prête. Elle se charge quand vous lancez une nouvelle discussion.',
+    notice: 'Une nouvelle version de Aither est prête. Elle se charge quand vous lancez une nouvelle discussion.',
     refresh: 'Actualiser',
     later: 'Plus tard'
   },
   renameSplash: {
     eyebrow: 'Bon retour / Ce qui a changé',
-    title: 'Hermes fait peau neuve',
+    title: 'Aither fait peau neuve',
     subtitle: 'Nouveaux noms, concepts familiers. Choisissez une ligne pour trouver sa nouvelle place.',
     listLabel: 'Ce qui a été renommé',
     renamed: (classic, current) => `${classic}, désormais ${current}`,
@@ -186,7 +186,7 @@ const de: DiscoveryCopy = {
     openIntroduction: 'Einführung öffnen'
   },
   renameItem: {
-    title: 'Hermes sieht jetzt neu aus',
+    title: 'Aither sieht jetzt neu aus',
     description: 'Sieh dir die neuen Namen an und wo deine Arbeit liegt',
     action: 'Öffnen'
   },
@@ -194,15 +194,15 @@ const de: DiscoveryCopy = {
   routineResult: { description: (agent, when) => `${agent} · fertig ${when}`, action: 'Öffnen' },
   newVersion: {
     eyebrow: 'Update bereit',
-    title: 'Eine neue Version von Hermes ist bereit',
+    title: 'Eine neue Version von Aither ist bereit',
     description: 'Sie lädt, wenn du einen neuen Chat startest. Nichts, woran du arbeitest, geht verloren.',
-    notice: 'Eine neue Version von Hermes ist bereit. Sie lädt, wenn du einen neuen Chat startest.',
+    notice: 'Eine neue Version von Aither ist bereit. Sie lädt, wenn du einen neuen Chat startest.',
     refresh: 'Jetzt neu laden',
     later: 'Später'
   },
   renameSplash: {
     eyebrow: 'Willkommen zurück / Was sich geändert hat',
-    title: 'Hermes sieht jetzt neu aus',
+    title: 'Aither sieht jetzt neu aus',
     subtitle: 'Neue Namen, vertraute Konzepte. Wähl eine Zeile, um zu sehen, wo sie jetzt liegt.',
     listLabel: 'Was umbenannt wurde',
     renamed: (classic, current) => `${classic}, jetzt ${current}`,
@@ -240,7 +240,7 @@ const es: DiscoveryCopy = {
     openIntroduction: 'Abrir la presentación'
   },
   renameItem: {
-    title: 'Hermes tiene un nuevo aspecto',
+    title: 'Aither tiene un nuevo aspecto',
     description: 'Mira los nuevos nombres y dónde está tu trabajo',
     action: 'Abrir'
   },
@@ -248,15 +248,15 @@ const es: DiscoveryCopy = {
   routineResult: { description: (agent, when) => `${agent} · terminado ${when}`, action: 'Abrir' },
   newVersion: {
     eyebrow: 'Actualización lista',
-    title: 'Hay una nueva versión de Hermes lista',
+    title: 'Hay una nueva versión de Aither lista',
     description: 'Se carga cuando empiezas un chat nuevo. No se pierde nada de lo que estás haciendo.',
-    notice: 'Hay una nueva versión de Hermes lista. Se carga cuando empiezas un chat nuevo.',
+    notice: 'Hay una nueva versión de Aither lista. Se carga cuando empiezas un chat nuevo.',
     refresh: 'Actualizar ahora',
     later: 'Más tarde'
   },
   renameSplash: {
     eyebrow: 'Bienvenido de nuevo / Qué ha cambiado',
-    title: 'Hermes tiene un nuevo aspecto',
+    title: 'Aither tiene un nuevo aspecto',
     subtitle: 'Nombres nuevos, conceptos conocidos. Elige una fila para ver dónde está ahora.',
     listLabel: 'Qué cambió de nombre',
     renamed: (classic, current) => `${classic}, ahora ${current}`,
@@ -294,7 +294,7 @@ const ja: DiscoveryCopy = {
     openIntroduction: '紹介を開く'
   },
   renameItem: {
-    title: 'Hermes が新しくなりました',
+    title: 'Aither が新しくなりました',
     description: '新しい名前と、作業の置き場所を確認',
     action: '開く'
   },
@@ -302,15 +302,15 @@ const ja: DiscoveryCopy = {
   routineResult: { description: (agent, when) => `${agent} · ${when} 完了`, action: '開く' },
   newVersion: {
     eyebrow: 'アップデート準備完了',
-    title: 'Hermes の新しいバージョンの準備ができました',
+    title: 'Aither の新しいバージョンの準備ができました',
     description: '新しいチャットを始めたときに読み込まれます。作業中の内容は失われません。',
-    notice: 'Hermes の新しいバージョンの準備ができました。新しいチャットを始めると読み込まれます。',
+    notice: 'Aither の新しいバージョンの準備ができました。新しいチャットを始めると読み込まれます。',
     refresh: '今すぐ更新',
     later: 'あとで'
   },
   renameSplash: {
     eyebrow: 'おかえりなさい / 変わったところ',
-    title: 'Hermes が新しくなりました',
+    title: 'Aither が新しくなりました',
     subtitle: '名前は新しく、考え方はそのまま。行を選ぶと新しい場所がわかります。',
     listLabel: '名前が変わったもの',
     renamed: (classic, current) => `${classic} は ${current} になりました`,
@@ -348,7 +348,7 @@ const zh: DiscoveryCopy = {
     openIntroduction: '打开介绍'
   },
   renameItem: {
-    title: 'Hermes 换了新面貌',
+    title: 'Aither 换了新面貌',
     description: '看看新名字，以及你的工作在哪里',
     action: '打开'
   },
@@ -356,15 +356,15 @@ const zh: DiscoveryCopy = {
   routineResult: { description: (agent, when) => `${agent} · ${when} 完成`, action: '打开' },
   newVersion: {
     eyebrow: '更新已就绪',
-    title: 'Hermes 新版本已就绪',
+    title: 'Aither 新版本已就绪',
     description: '开始新对话时就会加载。你正在做的事不会丢失。',
-    notice: 'Hermes 新版本已就绪。开始新对话时就会加载。',
+    notice: 'Aither 新版本已就绪。开始新对话时就会加载。',
     refresh: '立即刷新',
     later: '稍后'
   },
   renameSplash: {
     eyebrow: '欢迎回来 / 有哪些变化',
-    title: 'Hermes 换了新面貌',
+    title: 'Aither 换了新面貌',
     subtitle: '名字是新的，概念还是熟悉的。选择一行，看看它的新位置。',
     listLabel: '改名的内容',
     renamed: (classic, current) => `${classic}，现在叫 ${current}`,
@@ -402,7 +402,7 @@ const zhHant: DiscoveryCopy = {
     openIntroduction: '開啟介紹'
   },
   renameItem: {
-    title: 'Hermes 換了新面貌',
+    title: 'Aither 換了新面貌',
     description: '看看新名稱，以及你的工作在哪裡',
     action: '開啟'
   },
@@ -410,15 +410,15 @@ const zhHant: DiscoveryCopy = {
   routineResult: { description: (agent, when) => `${agent} · ${when} 完成`, action: '開啟' },
   newVersion: {
     eyebrow: '更新已就緒',
-    title: 'Hermes 新版本已就緒',
+    title: 'Aither 新版本已就緒',
     description: '開始新對話時就會載入。你正在做的事不會遺失。',
-    notice: 'Hermes 新版本已就緒。開始新對話時就會載入。',
+    notice: 'Aither 新版本已就緒。開始新對話時就會載入。',
     refresh: '立即重新整理',
     later: '稍後'
   },
   renameSplash: {
     eyebrow: '歡迎回來 / 有哪些變化',
-    title: 'Hermes 換了新面貌',
+    title: 'Aither 換了新面貌',
     subtitle: '名稱是新的，概念還是熟悉的。選一列，看看它的新位置。',
     listLabel: '改名的內容',
     renamed: (classic, current) => `${classic}，現在叫 ${current}`,
@@ -456,7 +456,7 @@ const ru: DiscoveryCopy = {
     openIntroduction: 'Открыть знакомство'
   },
   renameItem: {
-    title: 'Hermes выглядит по-новому',
+    title: 'Aither выглядит по-новому',
     description: 'Новые названия и где теперь ваша работа',
     action: 'Открыть'
   },
@@ -464,15 +464,15 @@ const ru: DiscoveryCopy = {
   routineResult: { description: (agent, when) => `${agent} · завершено ${when}`, action: 'Открыть' },
   newVersion: {
     eyebrow: 'Обновление готово',
-    title: 'Новая версия Hermes готова',
+    title: 'Новая версия Aither готова',
     description: 'Она загрузится, когда вы начнёте новый чат. Ничего из того, что вы делаете, не потеряется.',
-    notice: 'Новая версия Hermes готова. Она загрузится, когда вы начнёте новый чат.',
+    notice: 'Новая версия Aither готова. Она загрузится, когда вы начнёте новый чат.',
     refresh: 'Обновить сейчас',
     later: 'Позже'
   },
   renameSplash: {
     eyebrow: 'С возвращением / Что изменилось',
-    title: 'Hermes выглядит по-новому',
+    title: 'Aither выглядит по-новому',
     subtitle: 'Новые названия, знакомые понятия. Выберите строку, чтобы найти её новое место.',
     listLabel: 'Что переименовано',
     renamed: (classic, current) => `${classic}, теперь ${current}`,
@@ -510,7 +510,7 @@ const ar: DiscoveryCopy = {
     openIntroduction: 'فتح التعريف'
   },
   renameItem: {
-    title: 'Hermes بشكل جديد',
+    title: 'Aither بشكل جديد',
     description: 'اطّلع على الأسماء الجديدة وأين يوجد عملك',
     action: 'فتح'
   },
@@ -518,15 +518,15 @@ const ar: DiscoveryCopy = {
   routineResult: { description: (agent, when) => `${agent} · اكتمل ${when}`, action: 'فتح' },
   newVersion: {
     eyebrow: 'التحديث جاهز',
-    title: 'إصدار جديد من Hermes جاهز',
+    title: 'إصدار جديد من Aither جاهز',
     description: 'يُحمَّل عندما تبدأ محادثة جديدة. لن يضيع شيء مما تعمل عليه.',
-    notice: 'إصدار جديد من Hermes جاهز. يُحمَّل عندما تبدأ محادثة جديدة.',
+    notice: 'إصدار جديد من Aither جاهز. يُحمَّل عندما تبدأ محادثة جديدة.',
     refresh: 'التحديث الآن',
     later: 'لاحقًا'
   },
   renameSplash: {
     eyebrow: 'مرحبًا بعودتك / ما الذي تغيّر',
-    title: 'Hermes بشكل جديد',
+    title: 'Aither بشكل جديد',
     subtitle: 'أسماء جديدة، ومفاهيم مألوفة. اختر صفًا لتجد مكانه الجديد.',
     listLabel: 'ما الذي تغيّر اسمه',
     renamed: (classic, current) => `${classic}، أصبحت ${current}`,

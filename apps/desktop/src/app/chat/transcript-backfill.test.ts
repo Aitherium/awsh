@@ -15,12 +15,12 @@ import {
   unhideOpeningUserRows
 } from './transcript-backfill'
 
-vi.mock('@/hermes', () => ({
+vi.mock('@/aither', () => ({
   getOlderSessionMessages: vi.fn(),
   getSessionMessages: vi.fn()
 }))
 
-const { getOlderSessionMessages, getSessionMessages } = await import('@/hermes')
+const { getOlderSessionMessages, getSessionMessages } = await import('@/aither')
 
 const chat = (id: string, rowId?: number): ChatMessage => ({
   id,

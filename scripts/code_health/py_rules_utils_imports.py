@@ -12,9 +12,9 @@ from collections.abc import Iterable, Iterator
 
 from scripts.code_health.py_ast import Ctx, _call_name, _dotted
 
-# First-party modules ``utils`` may build on. ``hermes_constants`` reaches ``agent`` and ``aither_cli``
+# First-party modules ``utils`` may build on. ``aither_constants`` reaches ``agent`` and ``aither_cli``
 # inside a few functions; ``utils`` calls only its home helpers.
-ALLOWED = frozenset({"utils", "hermes_constants", "aither_platform", "hermes_yaml"})
+ALLOWED = frozenset({"utils", "aither_constants", "aither_platform", "aither_yaml"})
 _IMPORT_CALLS = {"importlib.import_module", "__import__"}
 
 

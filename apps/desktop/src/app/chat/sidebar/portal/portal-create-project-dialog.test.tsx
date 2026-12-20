@@ -14,7 +14,7 @@ vi.mock('@/store/portal-projects-sync', async importOriginal => ({
 }))
 vi.mock('@/store/notifications', () => ({ notify: vi.fn(), notifyError: vi.fn() }))
 
-import type { SessionInfo } from '@/hermes'
+import type { SessionInfo } from '@/aither'
 import { notify } from '@/store/notifications'
 import {
   $portalAgentProjects,

@@ -3,13 +3,13 @@ import { Info, X } from "lucide-react";
 import { useI18n } from "@/i18n";
 
 /**
- * `hermes dashboard` is deprecated: one notice above every page, dismissed for the browser session.
- * Print-only, like the CLI's startup line (`hermes_cli/subcommands/dashboard.py::DASHBOARD_DEPRECATION`,
+ * `aither dashboard` is deprecated: one notice above every page, dismissed for the browser session.
+ * Print-only, like the CLI's startup line (`aither_cli/subcommands/dashboard.py::DASHBOARD_DEPRECATION`,
  * which carries the same wording).
  */
 const STORAGE_KEY = "dashboardDeprecatedBannerDismissed";
 export const DASHBOARD_DEPRECATED_TEXT =
-  "The Web Dashboard is deprecated: the gateway's Webapp (`hermes webapp`) and Hermes Desktop replace it. See what a move would do with `hermes gateway migrate --backends --apply --dry-run`.";
+  "The Web Dashboard is deprecated: the gateway's Webapp (`aither webapp`) and Aither Desktop replace it. See what a move would do with `aither gateway migrate --backends --apply --dry-run`.";
 
 function readDismissed(): boolean {
   try {

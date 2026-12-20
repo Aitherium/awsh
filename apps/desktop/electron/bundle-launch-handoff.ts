@@ -211,7 +211,7 @@ export function acquirePrimaryOrSecondaryLock(opts: {
     const stalePid = removeStaleSingletonLock(opts.app.getPath('userData'))
 
     if (stalePid !== null) {
-      console.error(`[hermes] removed stale SingletonLock (owner ${stalePid} dead); retrying launch`)
+      console.error(`[aither] removed stale SingletonLock (owner ${stalePid} dead); retrying launch`)
 
       return opts.app.requestSingleInstanceLock()
     }
@@ -227,11 +227,11 @@ export function acquirePrimaryOrSecondaryLock(opts: {
 
   const env = opts.env ?? process.env
   const argv = opts.argv ?? process.argv
-  const isPackaged = Boolean(opts.app.isPackaged) || Boolean(env.HERMES_DESKTOP_IS_PACKAGED)
+  const isPackaged = Boolean(opts.app.isPackaged) || Boolean(env.AITHER_DESKTOP_IS_PACKAGED)
 
   // Fast-path non-Stable / dev / test stubs without touching optional Electron app getters.
   if (!isStableBundledDesktop({ isPackaged, stamp: opts.installStamp, env, argv })) {
-    console.error('[hermes] another Hermes Desktop instance holds the single-instance lock; exiting')
+    console.error('[aither] another Aither Desktop instance holds the single-instance lock; exiting')
     opts.app.exit(0)
 
     return { isPrimaryInstance: false, secondaryBundleHandoff: false }
@@ -249,7 +249,7 @@ export function acquirePrimaryOrSecondaryLock(opts: {
   })
 
   if (!secondaryBundleHandoff) {
-    console.error('[hermes] another Hermes Desktop instance holds the single-instance lock; exiting')
+    console.error('[aither] another Aither Desktop instance holds the single-instance lock; exiting')
     opts.app.exit(0)
   }
 
@@ -543,7 +543,7 @@ export interface BundleLaunchGuardsDeps {
   appName: string
   isPackaged: boolean
   installStamp: Readonly<InstallStamp> | null
-  hermesHome: string
+  aitherHome: string
   resourcesPath: string
   onMacGuardResult?: (result: MacApplicationsGuardResult) => void
   log: (message: string) => void
@@ -622,7 +622,7 @@ export async function runBundleLaunchGuards(deps: BundleLaunchGuardsDeps): Promi
       isPackaged: deps.isPackaged,
       installStamp: deps.installStamp,
       userDataDir,
-      hermesHome: deps.hermesHome,
+      aitherHome: deps.aitherHome,
       payloadRoot: inspectPayload.root,
       runningAppPath,
       bundleVersion: bundleStampVersion(deps.installStamp, deps.app.getVersion()),
@@ -639,7 +639,7 @@ export async function runBundleLaunchGuards(deps: BundleLaunchGuardsDeps): Promi
 
         return shouldProvisionBundledCliLinks(inspectPayload.root, deps.log)
       },
-      inspectSource: async ({ hermesHome, runningAppPath: appPath, bundleVersion, bundleCommit, bundleCommitDate }) => {
+      inspectSource: async ({ aitherHome, runningAppPath: appPath, bundleVersion, bundleCommit, bundleCommitDate }) => {
         const args = buildBundleMigrationCliArgs('inspect', {
           runningAppPath: appPath,
           bundleVersion,
@@ -647,7 +647,7 @@ export async function runBundleLaunchGuards(deps: BundleLaunchGuardsDeps): Promi
           bundleCommitDate
         })
         const parsed = await runBundledSourceMigrationCli(inspectPayload, args, {
-          hermesHome,
+          aitherHome,
           timeoutMs: SOURCE_MIGRATION_INSPECT_TIMEOUT_MS,
           log: deps.log
         })
@@ -656,7 +656,7 @@ export async function runBundleLaunchGuards(deps: BundleLaunchGuardsDeps): Promi
       },
       migrateSource: async ({
         sourceRoot,
-        hermesHome,
+        aitherHome,
         runningAppPath: appPath,
         bundleVersion,
         bundleCommit,
@@ -689,7 +689,7 @@ export async function runBundleLaunchGuards(deps: BundleLaunchGuardsDeps): Promi
           forceStop
         })
         const parsed = await runBundledSourceMigrationCli(durablePayload, args, {
-          hermesHome,
+          aitherHome,
           timeoutMs: SOURCE_MIGRATION_RUN_TIMEOUT_MS,
           log: deps.log
         })

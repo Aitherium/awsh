@@ -1,7 +1,7 @@
-import { BROWSER_NATIVE_DIAL, buildHermesWebSocketUrl, cloudSignInIpcFacts, normalizeBasePath } from '@hermes/shared'
+import { BROWSER_NATIVE_DIAL, buildAitherWebSocketUrl, cloudSignInIpcFacts, normalizeBasePath } from '@aither/shared'
 
 import { cloudMachinesCopy } from '@/app/settings/cloud-machines-copy'
-import type { HermesApiRequest } from '@/global'
+import type { AitherApiRequest } from '@/global'
 import { getRuntimeI18nLocale } from '@/i18n/runtime'
 import { readWebappSession, webappSignInRequired } from '@/lib/browser-launch-session'
 import { announceCloudSignIn } from '@/lib/cloud-signin-refusal'
@@ -15,11 +15,11 @@ export interface BrowserBootstrap {
   token: string
 }
 
-const SESSION_HEADER = 'X-Hermes-Session-Token'
+const SESSION_HEADER = 'X-Aither-Session-Token'
 const DEFAULT_TIMEOUT_MS = 30_000
 // Exceeds Cloud's 15s webappWakeBudget so waking instances are not aborted early.
 export const GATEWAY_TICKET_MINT_TIMEOUT_MS = 20_000
-const REAUTH_EVENT = 'hermes:browser-reauth-required'
+const REAUTH_EVENT = 'aither:browser-reauth-required'
 
 export class BrowserApiError extends Error {
   readonly body: string
@@ -36,7 +36,7 @@ export class BrowserApiError extends Error {
 }
 
 /**
- * The serving gateway's relay refused a Hermes Cloud machine because this Hermes's Nous login
+ * The serving gateway's relay refused a Aither Cloud machine because this Aither's Nous login
  * cannot open it (409 `cloud_signin_required`): only a new Nous sign-in helps. Still an HTTP error
  * (callers that read a 409 keep reading it), worded for its cause instead of the raw body.
  */
@@ -61,7 +61,7 @@ export class CloudSignInRequiredError extends BrowserApiError {
 const CLOUD_SIGNIN_REQUIRED = 'cloud_signin_required'
 /** Set by the serving gateway's relay on ITS OWN refusals only, never on a machine's forwarded
  *  answer (the relay keeps a fixed allow-list of upstream headers; webapp_relay_proxy.RELAY_REFUSAL_HEADER). */
-const RELAY_REFUSAL_HEADER = 'x-hermes-relay-refusal'
+const RELAY_REFUSAL_HEADER = 'x-aither-relay-refusal'
 
 /** The refusal a `cloud_signin_required` body names, or null for any other body. */
 function refusalFromBody(text: string): CloudSignInRequiredError | null {
@@ -112,7 +112,7 @@ const typedIpcRefusals = new WeakMap<object, CloudSignInRequiredError>()
 
 /**
  * The one reader of a refused Nous login, for both shells: the typed error itself (the Webapp's
- * relay refusal), or Desktop main's structured IPC rejection (`@hermes/shared` cloud-signin-ipc).
+ * relay refusal), or Desktop main's structured IPC rejection (`@aither/shared` cloud-signin-ipc).
  * Never text: a remote's error message or body that mentions the marker stays an ordinary error.
  */
 export function cloudSignInRefusalOf(error: unknown): CloudSignInRequiredError | null {
@@ -249,9 +249,9 @@ export function browserBootstrap(): BrowserBootstrap | null {
   }
 
   const win = window as Window & BrowserHostGlobals
-  const authRequired = win.__HERMES_AUTH_REQUIRED__ === true
-  const basePath = normalizeBasePath(win.__HERMES_BASE_PATH__)
-  const privateSession = !authRequired && win.__HERMES_UI_SURFACE__ === 'webapp'
+  const authRequired = win.__AITHER_AUTH_REQUIRED__ === true
+  const basePath = normalizeBasePath(win.__AITHER_BASE_PATH__)
+  const privateSession = !authRequired && win.__AITHER_UI_SURFACE__ === 'webapp'
   const token = privateSession ? readWebappSession(basePath) : ''
 
   return {
@@ -268,11 +268,11 @@ export function endpointUrl(path: string, basePath: string, profile?: null | str
   const url = new URL(`${normalizedBase}${suffix}`, window.location.origin)
 
   if (url.origin !== window.location.origin) {
-    throw new Error('Hermes API paths must remain on the Webapp origin')
+    throw new Error('Aither API paths must remain on the Webapp origin')
   }
 
   if (normalizedBase && url.pathname !== normalizedBase && !url.pathname.startsWith(`${normalizedBase}/`)) {
-    throw new Error('Hermes API paths must remain inside the configured base path')
+    throw new Error('Aither API paths must remain inside the configured base path')
   }
 
   if (profile && !url.searchParams.has('profile')) {
@@ -289,7 +289,7 @@ export function websocketUrl(
   credential: { ticket?: string },
   profile?: null | string
 ): string {
-  return buildHermesWebSocketUrl({
+  return buildAitherWebSocketUrl({
     authParam: credential.ticket ? ['ticket', credential.ticket] : undefined,
     basePath,
     params: profile ? { profile } : undefined,
@@ -489,22 +489,22 @@ export async function browserFetchBlob(bootstrap: BrowserBootstrap, request: Bro
   return (await browserFetchBlobResponse(bootstrap, request)).blob
 }
 
-/** An automatic dial refused because its Hermes Cloud machine sleeps: nothing was sent, so it was
+/** An automatic dial refused because its Aither Cloud machine sleeps: nothing was sent, so it was
  *  not woken. The dial parks until the user's own open, which wakes it. */
 export class CloudMachineAsleepError extends Error {
   constructor(
     readonly connectionId: string,
     label: string
   ) {
-    super(`The Hermes Cloud machine "${label}" is asleep; open it to wake it.`)
+    super(`The Aither Cloud machine "${label}" is asleep; open it to wake it.`)
     this.name = 'CloudMachineAsleepError'
   }
 }
 
 /** Marks a background read; the relay answers `machine_asleep` instead of waking a sleeping machine. */
-export const BACKGROUND_HEADER = 'X-Hermes-Background'
+export const BACKGROUND_HEADER = 'X-Aither-Background'
 
-/** The relay's answer to a background read of a sleeping Hermes Cloud machine (nothing was sent). */
+/** The relay's answer to a background read of a sleeping Aither Cloud machine (nothing was sent). */
 export function isMachineAsleep(error: unknown): boolean {
   if (!(error instanceof BrowserApiError) || error.status !== 409) {
     return false
@@ -519,7 +519,7 @@ export function isMachineAsleep(error: unknown): boolean {
 
 export async function browserApi<T>(
   bootstrap: BrowserBootstrap,
-  request: HermesApiRequest,
+  request: AitherApiRequest,
   options?: { signal?: AbortSignal }
 ): Promise<T> {
   const headers = new Headers()
@@ -540,7 +540,7 @@ export async function browserApi<T>(
   }
 
   // A background read (no user asked for it): the serving gateway's relay does not wake a sleeping
-  // Hermes Cloud machine for it (`webapp_relay_proxy.BACKGROUND_HEADER`).
+  // Aither Cloud machine for it (`webapp_relay_proxy.BACKGROUND_HEADER`).
   if (request.passive) {
     const parked = parkedSignIns.get(bootstrap.basePath)
 
@@ -580,7 +580,7 @@ export async function browserApi<T>(
   }
 
   if (/^\s*<(?:!doctype|html)/i.test(text)) {
-    throw new Error(`Hermes API returned HTML for ${request.path}`)
+    throw new Error(`Aither API returned HTML for ${request.path}`)
   }
 
   return JSON.parse(text) as T
@@ -626,7 +626,7 @@ export async function fileEndpointUrl(
     const ticket = String(result?.ticket || '')
 
     if (!ticket) {
-      throw new Error('Hermes did not return a file ticket')
+      throw new Error('Aither did not return a file ticket')
     }
     url.searchParams.set('ticket', ticket)
   }
@@ -682,7 +682,7 @@ export async function ticketedWebsocketUrl(
   const ticket = String(result?.ticket || '').trim()
 
   if (!ticket) {
-    throw new Error(`Hermes did not return a ticket for ${path}`)
+    throw new Error(`Aither did not return a ticket for ${path}`)
   }
 
   if (!gateway) {

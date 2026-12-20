@@ -98,7 +98,7 @@ function inferredHomePrefix(path: string): string {
 /**
  * Format a filesystem path for UI chrome.
  *
- *   /Users/brooklyn/www/hermes-agent  →  ~/www/hermes-agent
+ *   /Users/brooklyn/www/aither-agent  →  ~/www/aither-agent
  *   /Users/brooklyn                   →  ~
  *   C:\Users\brooklyn\src             →  ~/src
  *   /var/log                          →  /var/log
@@ -139,20 +139,20 @@ export function displayPath(raw: null | string | undefined, options: DisplayPath
 }
 
 /**
- * The home directory a Hermes profile folder lives under, when its layout says so: the default
- * profile is `<home>/.hermes`, a named one `<home>/.hermes/profiles/<name>`. The backend may be
+ * The home directory a Aither profile folder lives under, when its layout says so: the default
+ * profile is `<home>/.aither`, a named one `<home>/.aither/profiles/<name>`. The backend may be
  * another machine, so its home is read from its own paths rather than this machine's. A custom
- * `HERMES_HOME` elsewhere gives null and `displayPath` falls back to its heuristic.
+ * `AITHER_HOME` elsewhere gives null and `displayPath` falls back to its heuristic.
  */
-export function homeOfHermesProfile(raw: null | string | undefined): null | string {
-  const match = normalizeDisplayPath(raw || '').match(/^(.+)\/\.hermes(?:\/profiles\/[^/]+)?$/)
+export function homeOfAitherProfile(raw: null | string | undefined): null | string {
+  const match = normalizeDisplayPath(raw || '').match(/^(.+)\/\.aither(?:\/profiles\/[^/]+)?$/)
 
   return match ? match[1]! : null
 }
 
-/** A profile folder for display: `~/.hermes`, `~/.hermes/profiles/ops` on the machine that owns it. */
+/** A profile folder for display: `~/.aither`, `~/.aither/profiles/ops` on the machine that owns it. */
 export function displayProfilePath(raw: null | string | undefined): string {
-  return displayPath(raw, { home: homeOfHermesProfile(raw) })
+  return displayPath(raw, { home: homeOfAitherProfile(raw) })
 }
 
 /** Last path segment for compact labels (statusbar leaf, settings rows). */

@@ -1,6 +1,6 @@
-export const SITE_URL = 'https://hermesagent.com';
+export const SITE_URL = 'https://aitheragent.com';
 /** The pre-cutover host, which 301s to SITE_URL. The search index still holds its URLs until the next crawl. */
-export const LEGACY_SITE_URL = 'https://hermes-agent.nousresearch.com';
+export const LEGACY_SITE_URL = 'https://awsh.aitherium.com';
 export const DOCS_BASE_PATH = '/docs';
 export const LOCALES = ['en', 'zh-Hans'] as const;
 

@@ -8,11 +8,11 @@ import { $apiRequestScope } from '@/api/client'
 import { RootTooltipProvider } from '@/components/ui/tooltip'
 import { en } from '@/i18n/en'
 import { queryClient } from '@/lib/query-client'
-import { $botMeta, $lastRoster } from '@/plugins/hermes-bots/data'
-import { botsText } from '@/plugins/hermes-bots/i18n'
-import { rosterSectionRenderers } from '@/plugins/hermes-bots/roster-pane-sections'
-import type { RosterRow } from '@/plugins/hermes-bots/types'
-import { $botSections } from '@/plugins/hermes-bots/user-sections'
+import { $botMeta, $lastRoster } from '@/plugins/aither-bots/data'
+import { botsText } from '@/plugins/aither-bots/i18n'
+import { rosterSectionRenderers } from '@/plugins/aither-bots/roster-pane-sections'
+import type { RosterRow } from '@/plugins/aither-bots/types'
+import { $botSections } from '@/plugins/aither-bots/user-sections'
 import { $sidebarAgentExpanded } from '@/store/agent-sidebar-preferences'
 import { $connectionsRegistry } from '@/store/connection-registry-state'
 import { $defaultProfileRoute } from '@/store/default-profile'
@@ -37,7 +37,7 @@ let botMode = false
 vi.mock('@/hooks/use-media-query', () => ({ matchesQuery: () => false, useMediaQuery: () => narrow }))
 vi.mock('../chat/sidebar/use-fleet-roster', () => ({ useFleetRoster: () => {} }))
 vi.mock('../chat/sidebar/simplified-bot-chat-row', () => ({ useBotModeLoaded: () => botMode }))
-vi.mock('@/plugins/hermes-bots/i18n', async original =>
+vi.mock('@/plugins/aither-bots/i18n', async original =>
   (await import('@/test/bots-screen-mocks')).botsI18nMock(original)
 )
 const roster: { agents: SimplifiedAgent[]; owner: string | null } = { agents: [], owner: 'alpha' }
@@ -213,8 +213,8 @@ it.each(['directory', 'navigation'])(
 it('keeps the unfinished-delete notice when the roster loads empty', async () => {
   narrow = false
   roster.agents = []
-  const message = "Deletion of profile 'worker' did not finish. Finish it with `hermes profile delete worker`."
-  $unfinishedProfileDeletes.set([{ message, name: 'worker', path: '/home/user/.hermes/profiles/worker' }])
+  const message = "Deletion of profile 'worker' did not finish. Finish it with `aither profile delete worker`."
+  $unfinishedProfileDeletes.set([{ message, name: 'worker', path: '/home/user/.aither/profiles/worker' }])
 
   try {
     render(
@@ -243,7 +243,7 @@ it.each(['local', null] as const)(
     $profiles.set([
       {
         name: 'default',
-        path: '/home/user/.hermes',
+        path: '/home/user/.aither',
         has_env: false,
         is_default: true,
         model: null,
@@ -252,7 +252,7 @@ it.each(['local', null] as const)(
       },
       {
         name: 'analyst',
-        path: '/home/user/.hermes/profiles/analyst',
+        path: '/home/user/.aither/profiles/analyst',
         has_env: false,
         is_default: false,
         model: null,

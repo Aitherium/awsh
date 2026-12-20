@@ -318,13 +318,13 @@ describe('PluginsTab', () => {
 
   it('renders a unified package as ONE row with a Desktop switch and an Agent switch', () => {
     $pluginRecords.set({
-      media: { id: 'media', name: 'Media Studio', kind: 'disk', status: 'loaded', packageName: 'hermes-media-studio' }
+      media: { id: 'media', name: 'Media Studio', kind: 'disk', status: 'loaded', packageName: 'aither-media-studio' }
     })
     $agentPlugins.set([
       {
         description: '',
-        key: 'hermes-media-studio',
-        name: 'hermes-media-studio',
+        key: 'aither-media-studio',
+        name: 'aither-media-studio',
         source: 'git',
         status: 'disabled',
         version: '1'
@@ -346,7 +346,7 @@ describe('PluginsTab', () => {
         name: 'Media Studio',
         kind: 'disk',
         status: 'loaded',
-        packageName: 'hermes-media-studio',
+        packageName: 'aither-media-studio',
         packageOrigin: { repo: 'https://github.com/NousResearch/hermes-media-studio.git', sha: 'abc' }
       }
     })
@@ -367,16 +367,16 @@ describe('PluginsTab', () => {
   })
 
   it('badges "Install here" with the catalog tier of the package it came from', async () => {
-    seedCatalog([{ ...weatherEntry, name: 'hermes-media-studio', tier: 'official' }])
+    seedCatalog([{ ...weatherEntry, name: 'aither-media-studio', tier: 'official' }])
     $pluginRecords.set({
       media: {
         id: 'media',
         name: 'Media Studio',
         kind: 'disk',
         status: 'loaded',
-        packageName: 'hermes-media-studio',
+        packageName: 'aither-media-studio',
         packageOrigin: {
-          catalogName: 'hermes-media-studio',
+          catalogName: 'aither-media-studio',
           repo: 'https://github.com/NousResearch/hermes-media-studio.git',
           sha: 'abc'
         }
@@ -387,13 +387,13 @@ describe('PluginsTab', () => {
     screen.getByRole('button', { name: 'Install here' }).click()
 
     await waitFor(() => {
-      expect($pluginInstallRequest.get()).toMatchObject({ catalogName: 'hermes-media-studio', tier: 'official' })
+      expect($pluginInstallRequest.get()).toMatchObject({ catalogName: 'aither-media-studio', tier: 'official' })
     })
   })
 
   it('disables "Install here" when the package has no known origin (hand-copied folder)', () => {
     $pluginRecords.set({
-      media: { id: 'media', name: 'Media Studio', kind: 'disk', status: 'loaded', packageName: 'hermes-media-studio' }
+      media: { id: 'media', name: 'Media Studio', kind: 'disk', status: 'loaded', packageName: 'aither-media-studio' }
     })
 
     renderPlugins({ profile: 'workbot', scopeLabel: 'workbot' })
@@ -1010,7 +1010,7 @@ describe('PluginsTab catalog UX', () => {
         '/capabilities?tab=plugins&agentProfile=workbot&connection=local'
       )
       // An installed list advertises nothing above itself.
-      expect(screen.queryByText('Extend Hermes with plugins')).toBeNull()
+      expect(screen.queryByText('Extend Aither with plugins')).toBeNull()
     })
 
     it('keeps Install from Git for an agent on another machine, which the Capabilities page cannot reach', async () => {
@@ -1190,7 +1190,7 @@ describe('PluginsTab catalog UX', () => {
     it('uninstalls a standalone desktop plugin from the agent page through its own action', async () => {
       $pluginRecords.set({
         'accent-picker': {
-          file: '/home/u/.hermes/desktop-plugins/accent-picker/plugin.js',
+          file: '/home/u/.aither/desktop-plugins/accent-picker/plugin.js',
           id: 'accent-picker',
           kind: 'disk',
           name: 'Accent Picker',
@@ -1214,7 +1214,7 @@ describe('PluginsTab catalog UX', () => {
     it('offers no Uninstall on a bundled desktop plugin', async () => {
       $pluginRecords.set({
         kanban: { id: 'kanban', kind: 'bundled', name: 'Kanban', status: 'disabled' },
-        'hermes-bots': { id: 'hermes-bots', kind: 'bundled', name: 'Bot Mode', status: 'loaded' }
+        'aither-bots': { id: 'aither-bots', kind: 'bundled', name: 'Bot Mode', status: 'loaded' }
       })
 
       await act(async () => {
@@ -1380,7 +1380,7 @@ describe('PluginsTab catalog UX', () => {
   it('offers no desktop Uninstall for a bundled plugin or a unified package half', () => {
     $pluginRecords.set({
       bots: { id: 'bots', name: 'Bot Mode', kind: 'bundled', status: 'loaded' },
-      media: { id: 'media', name: 'Media Studio', kind: 'disk', status: 'loaded', packageName: 'hermes-media-studio' }
+      media: { id: 'media', name: 'Media Studio', kind: 'disk', status: 'loaded', packageName: 'aither-media-studio' }
     })
 
     renderPlugins({ profile: null })
@@ -1575,8 +1575,8 @@ describe('PluginsTab restart-required state (HADESK-215)', () => {
   }
 
   it.each([
-    { label: 'Portal Agent Settings', redesigned: true, agentLayout: true, installedOnly: true, restartBtn: 'Restart Hermes' },
-    { label: 'Portal Capabilities cards', redesigned: true, agentLayout: false, installedOnly: false, restartBtn: 'Restart Hermes' },
+    { label: 'Portal Agent Settings', redesigned: true, agentLayout: true, installedOnly: true, restartBtn: 'Restart Aither' },
+    { label: 'Portal Capabilities cards', redesigned: true, agentLayout: false, installedOnly: false, restartBtn: 'Restart Aither' },
     { label: 'Classic List detail', redesigned: false, agentLayout: false, installedOnly: false, restartBtn: 'Restart gateway' }
   ])(
     'surfaces restart-required badge and banner in $label, clears on toggle-off, and stays scoped to its profile',
@@ -1921,7 +1921,7 @@ describe('PluginsTab restart-required state (HADESK-215)', () => {
       </I18nProvider>
     )
 
-    await restartFromBanner(rendered.container, 'Restart Hermes')
+    await restartFromBanner(rendered.container, 'Restart Aither')
 
     expect(runGatewayRestart).toHaveBeenCalledWith(owner)
   })

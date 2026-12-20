@@ -706,7 +706,7 @@ describe('ConnectionSheet sign-in that could not start', () => {
 
   it('offers reopen only once a pending sign-in has a link to reopen', () => {
     const open = vi.fn(async () => undefined)
-    window.hermesDesktop = { ...window.hermesDesktop, openExternal: open } as typeof window.hermesDesktop
+    window.aitherDesktop = { ...window.aitherDesktop, openExternal: open } as typeof window.aitherDesktop
 
     renderShopify(shopifyOperation('pending'))
     expect(screen.getByText('Waiting for Shopify…')).toBeTruthy()

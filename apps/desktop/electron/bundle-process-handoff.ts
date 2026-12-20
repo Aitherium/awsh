@@ -77,14 +77,14 @@ function extractLastJsonObject(stdout: string): unknown {
 }
 
 /**
- * Execute `python -m hermes_cli.bundle_migration <args>` inside the bundled payload's
+ * Execute `python -m aither_cli.bundle_migration <args>` inside the bundled payload's
  * own Python runtime (read-only cache safe on macOS code-signed bundles).
  */
 export async function runBundledSourceMigrationCli(
   payload: PayloadInfo,
   args: string[],
   opts: {
-    hermesHome: string
+    aitherHome: string
     timeoutMs: number
     env?: NodeJS.ProcessEnv
     platform?: NodeJS.Platform
@@ -95,14 +95,14 @@ export async function runBundledSourceMigrationCli(
   const platform = opts.platform ?? process.platform
   const childEnv: NodeJS.ProcessEnv = {
     ...env,
-    HERMES_HOME: opts.hermesHome,
-    HERMES_RUNTIME_DIR: payload.toolsDir,
+    AITHER_HOME: opts.aitherHome,
+    AITHER_RUNTIME_DIR: payload.toolsDir,
     PYTHONPATH: payloadPythonPath(payload),
     ...payloadPycacheEnv(env, platform)
   }
 
   try {
-    const { stdout } = await execFileAsync(payload.storePython, ['-P', '-m', 'hermes_cli.bundle_migration', ...args], {
+    const { stdout } = await execFileAsync(payload.storePython, ['-P', '-m', 'aither_cli.bundle_migration', ...args], {
       cwd: payload.root,
       env: childEnv,
       timeout: opts.timeoutMs,
@@ -328,7 +328,7 @@ function replaceUnquotedSystemdLine(line: string, newPayloadRoot: string, prevTr
 
 function extractReferencedBundlePayloadRoots(unitText: string): string[] {
   const roots = new Set<string>()
-  const re = /(?:^|(?<=[=:"']))(\/[^"'\r\n]*?\/hermes\/bundles\/[^/"'\r\n]+\/agent-payload)/gm
+  const re = /(?:^|(?<=[=:"']))(\/[^"'\r\n]*?\/aither\/bundles\/[^/"'\r\n]+\/agent-payload)/gm
 
   for (const match of unitText.matchAll(re)) {
     const candidate = match[1]?.replace(/\\"/g, '"').replace(/\\\\/g, '\\').replace(/\/+$/, '')
@@ -418,7 +418,7 @@ export async function refreshLinuxBundledGatewayService(
   let failedAny = false
 
   for (const entry of entries) {
-    if (!entry.isFile() || !entry.name.startsWith('hermes-gateway') || !entry.name.endsWith('.service')) {
+    if (!entry.isFile() || !entry.name.startsWith('aither-gateway') || !entry.name.endsWith('.service')) {
       continue
     }
 

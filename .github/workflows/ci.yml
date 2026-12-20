@@ -91,14 +91,14 @@ jobs:
             help_out="$(/tmp/smoke-venv/bin/${bin_name} --help)"
             echo "${help_out}" | head -n 3
             echo "${help_out}" | grep -q "^usage: ${bin_name} "
-            if echo "${help_out}" | grep -q "^usage: hermes "; then
-              echo "ERROR: ${bin_name} --help still reports 'usage: hermes'" >&2
+            if echo "${help_out}" | grep -q "^usage: aither "; then
+              echo "ERROR: ${bin_name} --help still reports 'usage: aither'" >&2
               exit 1
             fi
           done
           test -x /tmp/smoke-venv/bin/aither-acp
-          if [ -e /tmp/smoke-venv/bin/hermes ]; then
-            echo "ERROR: legacy 'hermes' binary must not be installed" >&2
+          if [ -e /tmp/smoke-venv/bin/aither ]; then
+            echo "ERROR: legacy 'aither' binary must not be installed" >&2
             exit 1
           fi
       - name: Run core Python unit tests
@@ -106,17 +106,17 @@ jobs:
           set -euo pipefail
           uv venv --python ">=3.11,<3.15" /tmp/test-venv
           uv pip install --python /tmp/test-venv/bin/python -e . pytest pytest-asyncio pytest-mock
-          HERMES_PYTHON=/tmp/test-venv/bin/python bash scripts/run_tests.sh \
+          AITHER_PYTHON=/tmp/test-venv/bin/python bash scripts/run_tests.sh \
             tests/test_aither_sovereignty_gate.py \
             tests/test_v430_awsh_tui_upgrades.py \
             tests/test_cockpit_fleet_bridge.py \
-            tests/hermes_cli/test_local_discovery.py \
-            tests/hermes_cli/test_catalog_json.py \
-            tests/hermes_cli/test_catalog_variants.py \
-            tests/hermes_cli/test_local_recommendation.py \
-            tests/hermes_cli/test_local_recommendation_policy.py \
-            tests/hermes_cli/test_local_quickstart.py \
-            tests/hermes_cli/test_no_provider_names_profile.py \
-            tests/hermes_cli/test_cli_first_run_setup.py \
-            tests/hermes_cli/test_setup_reconfigure.py \
-            tests/hermes_cli/test_setup_quick_import.py
+            tests/aither_cli/test_local_discovery.py \
+            tests/aither_cli/test_catalog_json.py \
+            tests/aither_cli/test_catalog_variants.py \
+            tests/aither_cli/test_local_recommendation.py \
+            tests/aither_cli/test_local_recommendation_policy.py \
+            tests/aither_cli/test_local_quickstart.py \
+            tests/aither_cli/test_no_provider_names_profile.py \
+            tests/aither_cli/test_cli_first_run_setup.py \
+            tests/aither_cli/test_setup_reconfigure.py \
+            tests/aither_cli/test_setup_quick_import.py

@@ -1,4 +1,4 @@
-import { JsonRpcGatewayError } from '@hermes/shared/json-rpc-channel'
+import { JsonRpcGatewayError } from '@aither/shared/json-rpc-channel'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 import { createSlashHandler } from '../app/createSlashHandler.js'
@@ -44,8 +44,8 @@ it.each([
 })
 
 it.each([
-  ['/backup export', 'backup', 'Run `hermes profile export [name] -o <file>` in a terminal.'],
-  ['/worktree new', 'worktree', 'Start in a fresh worktree with `hermes -w`, or use the classic CLI (`hermes --cli`).'],
+  ['/backup export', 'backup', 'Run `aither profile export [name] -o <file>` in a terminal.'],
+  ['/worktree new', 'worktree', 'Start in a fresh worktree with `aither -w`, or use the classic CLI (`aither --cli`).'],
   ['/palette', 'palette', 'Type / to search commands (the composer completes and filters them).']
 ])('%s names the refusal and what to use instead (T10)', async (cmd, name, hint) => {
   const request = vi.fn(async (method: string) => {

@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { registry } from '@/contrib/registry'
-import type { HermesConnection } from '@/global'
+import type { AitherConnection } from '@/global'
 import { $connection } from '@/store/session'
 import { $shellChoice } from '@/store/shell-variant'
 import { $tabStripDefault, setTabStripDefault } from '@/store/tabstrip-prefs'
@@ -69,7 +69,7 @@ afterEach(() => {
   container = null
   disposePane = null
   globalThis.document.querySelectorAll('[data-titlebar-cluster]').forEach(element => element.remove())
-  delete globalThis.document.documentElement.dataset.hermesDesktopHost
+  delete globalThis.document.documentElement.dataset.aitherDesktopHost
   $shellChoice.set(null)
   vi.useRealTimers()
   vi.restoreAllMocks()
@@ -152,11 +152,11 @@ describe('TreeGroup', () => {
           act(() => setTabStripDefault('never'))
         }
 
-        const savedDefault = localStorage.getItem('hermes.desktop.tabStripDefault')
+        const savedDefault = localStorage.getItem('aither.desktop.tabStripDefault')
         render(<TreeGroup leftEdge node={node} rightEdge topEdge />)
         expect(container!.querySelector('[data-zone-tabstrip]')).toBeNull()
         expect(node.tabStrip).toBe(source === 'zone' ? 'never' : undefined)
-        expect(localStorage.getItem('hermes.desktop.tabStripDefault')).toBe(savedDefault)
+        expect(localStorage.getItem('aither.desktop.tabStripDefault')).toBe(savedDefault)
       } finally {
         act(() => setTabStripDefault(originalDefault))
       }
@@ -385,7 +385,7 @@ describe('TreeGroup', () => {
         data: {},
         id: 'workspace',
         render: () => <div>Chat</div>,
-        title: 'Hermes'
+        title: 'Aither'
       })
       vi.stubGlobal('CSS', { escape: (value: string) => value })
 
@@ -628,7 +628,7 @@ describe('TreeGroup', () => {
       'matchMedia',
       vi.fn().mockReturnValue({ addEventListener: vi.fn(), matches: true, removeEventListener: vi.fn() })
     )
-    globalThis.document.documentElement.dataset.hermesDesktopHost = 'browser'
+    globalThis.document.documentElement.dataset.aitherDesktopHost = 'browser'
 
     const hold = (target: Element) =>
       act(() => {
@@ -710,7 +710,7 @@ describe('TreeGroup', () => {
       vi.fn().mockReturnValue({ addEventListener: vi.fn(), matches: true, removeEventListener: vi.fn() })
     )
     stubMenuDomApis()
-    globalThis.document.documentElement.dataset.hermesDesktopHost = 'browser'
+    globalThis.document.documentElement.dataset.aitherDesktopHost = 'browser'
 
     render(<TreeGroup node={terminalGroup(false)} parentAxis="column" />)
 
@@ -762,11 +762,11 @@ describe('window-controls overlap drag spacer', () => {
 
   afterEach(() => {
     $connection.set(null)
-    delete (window as unknown as { hermesDesktop?: unknown }).hermesDesktop
+    delete (window as unknown as { aitherDesktop?: unknown }).aitherDesktop
   })
 
   it('paints no drag spacer over the renderer-drawn cluster, keeping only the layout padding', () => {
-    ;(window as unknown as { hermesDesktop?: unknown }).hermesDesktop = {
+    ;(window as unknown as { aitherDesktop?: unknown }).aitherDesktop = {
       windowControls: { custom: true }
     }
     $connection.set({
@@ -775,7 +775,7 @@ describe('window-controls overlap drag spacer', () => {
       nativeChrome: { end: 144, start: 0, top: 34 },
       nativeOverlayWidth: 144,
       windowButtonPosition: null
-    } as unknown as HermesConnection)
+    } as unknown as AitherConnection)
 
     const zone = mountZone()
     expect(zone.querySelector('[data-window-controls-drag]')).toBeNull()
@@ -784,14 +784,14 @@ describe('window-controls overlap drag spacer', () => {
   })
 
   it('keeps the drag spacer under native macOS traffic lights', () => {
-    ;(window as unknown as { hermesDesktop?: unknown }).hermesDesktop = {}
+    ;(window as unknown as { aitherDesktop?: unknown }).aitherDesktop = {}
     $connection.set({
       customWindowControls: false,
       isFullscreen: false,
       nativeChrome: null,
       nativeOverlayWidth: 0,
       windowButtonPosition: { x: 11, y: 23 }
-    } as unknown as HermesConnection)
+    } as unknown as AitherConnection)
 
     const zone = mountZone()
     const spacer = zone.querySelector<HTMLElement>('[data-window-controls-drag]')

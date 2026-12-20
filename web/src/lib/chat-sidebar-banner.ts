@@ -5,7 +5,7 @@
  * Pure helpers so the wording is testable without React.
  */
 
-import { WS_CLOSE_GATEWAY_LOST, WS_CLOSE_GATEWAY_UNAVAILABLE, isRelayGatewayCloseCode } from '@hermes/shared'
+import { WS_CLOSE_GATEWAY_LOST, WS_CLOSE_GATEWAY_UNAVAILABLE, isRelayGatewayCloseCode } from '@aither/shared'
 
 /** The side panel could not connect; the chat itself is unaffected. */
 export const SIDECAR_DISCONNECTED_MESSAGE =

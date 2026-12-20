@@ -31,5 +31,5 @@ export function buildNavigationTree(items: NavigationItem[], pages: NavigationPa
       children: item.items.map(node),
     };
   }
-  return { name: 'Hermes Agent', children: items.map(node) };
+  return { name: 'Aither', children: items.map(node) };
 }

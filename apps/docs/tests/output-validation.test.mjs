@@ -48,12 +48,12 @@ const PLUGINS = [
   {
     name: "alpha", description: "Alpha", repo: "https://github.com/acme/alpha",
     sha: "0000000000000000000000000000000000000000", shaShort: "0000000", tier: "official",
-    category: "memory", maintainer: "Ana", maintainerSlug: "ana", installCommand: "hermes plugins install alpha",
+    category: "memory", maintainer: "Ana", maintainerSlug: "ana", installCommand: "aither plugins install alpha",
   },
   {
     name: "beta", description: "Beta", repo: "https://github.com/acme/beta",
     sha: "1111111111111111111111111111111111111111", shaShort: "1111111", tier: "community",
-    category: "tools", maintainer: "Bo", maintainerSlug: "bo", installCommand: "hermes plugins install beta",
+    category: "tools", maintainer: "Bo", maintainerSlug: "bo", installCommand: "aither plugins install beta",
   },
 ];
 
@@ -79,7 +79,7 @@ const PAGE_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><t
 
 /** A complete, valid bilingual export rooted at <tmp>/apps/docs. */
 function buildExport(t) {
-  const root = mkdtempSync(path.join(tmpdir(), "hermes-validate-"));
+  const root = mkdtempSync(path.join(tmpdir(), "aither-validate-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const appDir = path.join(root, "apps", "docs");
   const outDir = path.join(appDir, "out");
@@ -122,19 +122,19 @@ function buildExport(t) {
   writeFileSync(writePublic("img", "favicon.ico"), "ICO");
   writeFileSync(writePublic("img", "logo@2x.png"), "PNG2");
   writeFileSync(writePublic("search-config.json"), JSON.stringify({
-    appId: "A1B2C3D4E5", apiKey: "0123456789abcdef0123456789abcdef", indexName: "hermes docs",
+    appId: "A1B2C3D4E5", apiKey: "0123456789abcdef0123456789abcdef", indexName: "aither docs",
   }));
   writeFileSync(writePublic("oauth", "client-metadata.json"), JSON.stringify({
     client_id: "https://nousresearch.github.io/hermes-agent/docs/oauth/client-metadata.json",
-    client_name: "Hermes Agent",
+    client_name: "Aither",
     application_type: "native",
     grant_types: ["authorization_code", "refresh_token"],
     response_types: ["code"],
     token_endpoint_auth_method: "none",
     redirect_uris: ["http://127.0.0.1:27890/callback", "http://localhost:27890/callback"],
   }));
-  writeFileSync(writePublic("llms.txt"), "# Hermes Agent docs\n");
-  writeFileSync(writePublic("llms-full.txt"), "# Hermes Agent docs (full)\n");
+  writeFileSync(writePublic("llms.txt"), "# Aither docs\n");
+  writeFileSync(writePublic("llms-full.txt"), "# Aither docs (full)\n");
   writeFileSync(writePublic("api", "skills.json"), JSON.stringify([
     { name: "skill-one", category: "productivity", source: "built-in", overview: "One." },
     { name: "skill-two", category: "devops", source: "optional", overview: "Two." },
@@ -158,10 +158,10 @@ function buildExport(t) {
   writeFileSync(writePublic("api", "automation-blueprints-index.json"), JSON.stringify([
     { key: "daily-digest", title: "Daily digest", description: "", category: "automation",
       tags: [], fields: [], source: "builtin", plugin: null, schedule: "0 9 * * *",
-      scheduleHuman: "daily at 09:00", command: "/jobs add daily-digest", appUrl: "hermes://x" },
+      scheduleHuman: "daily at 09:00", command: "/jobs add daily-digest", appUrl: "aither://x" },
   ]));
   writeFileSync(writePublic("api", "model-catalog.json"), JSON.stringify({
-    version: 1, updated_at: "2026-10-26T19:00:43Z", metadata: { source: "hermes-agent repo" },
+    version: 1, updated_at: "2026-10-26T19:00:43Z", metadata: { source: "aither-agent repo" },
     providers: { openrouter: { metadata: { display_name: "OpenRouter" }, models: [{ id: "org/model-one", description: "" }] } },
   }));
 
@@ -463,7 +463,7 @@ test("rejects a missing absolute same-origin asset URL", (t) => {
   const { appDir, outDir } = buildExport(t);
   const page = path.join(outDir, "index.html");
   writeFileSync(page, readFileSync(page, "utf8").replace(
-    "/docs/_next/static/app.js", "https://hermesagent.com/docs/missing.js"));
+    "/docs/_next/static/app.js", "https://aitheragent.com/docs/missing.js"));
   const result = runValidator(appDir);
   assert.notEqual(result.status, 0);
   assert.ok(result.stderr.includes("missing.js"), result.stderr);
@@ -702,7 +702,7 @@ test("rejects a placeholder redirect URI in the OAuth metadata", (t) => {
 test("rejects a malformed search-config.json without printing its key", (t) => {
   const { appDir } = buildExport(t);
   rewriteArtifact(appDir, "search-config.json", JSON.stringify({
-    appId: "A1B2C3D4E5", apiKey: "", indexName: "hermes docs",
+    appId: "A1B2C3D4E5", apiKey: "", indexName: "aither docs",
   }));
   const result = runValidator(appDir);
   assert.notEqual(result.status, 0);

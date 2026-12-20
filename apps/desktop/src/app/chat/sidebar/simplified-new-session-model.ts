@@ -1,6 +1,6 @@
 import { mainChatOccupied } from '@/app/open-session'
 import { setWorkspaceScope } from '@/components/pane-shell/workspace-scope'
-import type { SessionInfo } from '@/hermes'
+import type { SessionInfo } from '@/aither'
 import { $showsAdvancedChrome } from '@/store/interface-mode'
 import { clearPendingPortalProjectNewChat } from '@/store/portal-projects'
 import { type AgentProfileRoute, newSessionInAgent, newSessionInProfile } from '@/store/profile'

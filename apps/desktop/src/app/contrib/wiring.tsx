@@ -28,7 +28,7 @@ import { ShellModalHosts } from '@/components/shell-modal-hosts'
 import { TipHost } from '@/components/tips'
 import { UpdateHoldOverlay } from '@/components/update-hold-overlay'
 import { emitGatewayEvent } from '@/contrib/events'
-import { getLatestSessionMessages } from '@/hermes'
+import { getLatestSessionMessages } from '@/aither'
 import { translateNow } from '@/i18n'
 import { type ChatMessage, chatMessageText } from '@/lib/chat-messages'
 import { isMessagingSource } from '@/lib/session-source'
@@ -88,7 +88,7 @@ import { $archivedSessions } from '@/store/sidebar-archive'
 import { armWakeWord, stopClientCapture } from '@/store/wake-word'
 import { isAuxiliaryWindow, isBrowserWindow, isHudWindow } from '@/store/windows'
 import { useSkinCommand } from '@/themes/use-skin-command'
-import type { SessionInfo } from '@/types/hermes'
+import type { SessionInfo } from '@/types/aither'
 
 import { closeWorkspaceTab } from '../chat/close-tab'
 import { requestComposerInsert } from '../chat/composer/focus'
@@ -101,7 +101,7 @@ import { NewVersionNotice } from '../discovery/new-version-notice'
 import { NotificationBell } from '../discovery/notification-tray'
 import { useGatewayBoot } from '../gateway/hooks/use-gateway-boot'
 import { useGatewayRequest } from '../gateway/hooks/use-gateway-request'
-import { useHermesConfigRecord } from '../hooks/use-config-record'
+import { useAitherConfigRecord } from '../hooks/use-config-record'
 import { useKeybinds } from '../hooks/use-keybinds'
 import { useHudHandoff } from '../hud/handoff'
 import { ModelPickerOverlay } from '../model-picker-overlay'
@@ -144,7 +144,7 @@ import { SessionSwitcher } from '../session-switcher'
 import { useBackgroundQueueDrain } from '../session/hooks/use-background-queue-drain'
 import { useContextSuggestions } from '../session/hooks/use-context-suggestions'
 import { useCwdActions } from '../session/hooks/use-cwd-actions'
-import { useHermesConfig } from '../session/hooks/use-hermes-config'
+import { useAitherConfig } from '../session/hooks/use-aither-config'
 import { useMessageStream } from '../session/hooks/use-message-stream'
 import { useModelControls } from '../session/hooks/use-model-controls'
 import { useOwnerQueueReconcile } from '../session/hooks/use-owner-queue-reconcile'
@@ -222,7 +222,7 @@ function useRouteRequestNavigation(navigate: ReturnType<typeof useNavigate>): vo
   const routeRequest = useStore($routeRequest)
   const routeRequestSeenRef = useRef(0)
 
-  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- one-shot request-seen sentinel, not an atom mirror
+  // eslint-disable-next-line aither-desktop/no-atom-mirrored-ref -- one-shot request-seen sentinel, not an atom mirror
   useEffect(() => {
     if (!routeRequest || routeRequest.seq === routeRequestSeenRef.current) {
       return
@@ -294,7 +294,7 @@ function useStatusbarSurfaces(
     [actions, agentsOpen, chatOpen, commandCenterOpen]
   )
 }
-// Recovery actions raised by toast buttons (Restart Hermes, Open Billing, cron
+// Recovery actions raised by toast buttons (Restart Aither, Open Billing, cron
 // review) fire from stores with no router context. Each counter is
 // consumed here: the ref skips the initial mount value, and only a fresh
 // request navigates or recycles the backend.
@@ -307,7 +307,7 @@ function useRecoveryRequestToasts(): void {
   const backendRestartSeenRef = useRef(0)
   const cronReviewSeenRef = useRef(0)
 
-  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- one-shot request-seen sentinel, not an atom mirror
+  // eslint-disable-next-line aither-desktop/no-atom-mirrored-ref -- one-shot request-seen sentinel, not an atom mirror
   useEffect(() => {
     if (backendRestartRequest === backendRestartSeenRef.current) {
       return
@@ -317,18 +317,18 @@ function useRecoveryRequestToasts(): void {
 
     if (backendRestartRequest > 0) {
       if ($connection.get()?.mode === 'remote') {
-        void reconnectGateway().catch(err => notifyError(err, translateNow('notifications.errors.restartHermesFailed')))
+        void reconnectGateway().catch(err => notifyError(err, translateNow('notifications.errors.restartAitherFailed')))
 
         return
       }
 
-      void window.hermesDesktop
+      void window.aitherDesktop
         ?.recycleBackend?.(normalizeProfileKey($activeGatewayProfile.get()))
-        .catch(err => notifyError(err, translateNow('notifications.errors.restartHermesFailed')))
+        .catch(err => notifyError(err, translateNow('notifications.errors.restartAitherFailed')))
     }
   }, [backendRestartRequest])
 
-  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- one-shot request-seen sentinel, not an atom mirror
+  // eslint-disable-next-line aither-desktop/no-atom-mirrored-ref -- one-shot request-seen sentinel, not an atom mirror
   useEffect(() => {
     if (billingSettingsRequest === billingSettingsSeenRef.current) {
       return
@@ -341,7 +341,7 @@ function useRecoveryRequestToasts(): void {
     }
   }, [billingSettingsRequest, navigate])
 
-  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- one-shot request-seen sentinel, not an atom mirror
+  // eslint-disable-next-line aither-desktop/no-atom-mirrored-ref -- one-shot request-seen sentinel, not an atom mirror
   useEffect(() => {
     if (cronReviewRequest === cronReviewSeenRef.current) {
       return
@@ -581,7 +581,7 @@ export function ContribWiring({ children }: { children: ReactNode }) {
     requestGateway
   })
 
-  const { refreshHermesConfig, sttEnabled, voiceMaxRecordingSeconds } = useHermesConfig({ activeSessionIdRef })
+  const { refreshAitherConfig, sttEnabled, voiceMaxRecordingSeconds } = useAitherConfig({ activeSessionIdRef })
 
   const { applySavedMainModel, followDefaultModel, refreshCurrentModel, selectModel } = useModelControls({
     cacheOwnerConnectionId: activeConnectionId || undefined,
@@ -643,7 +643,7 @@ export function ContribWiring({ children }: { children: ReactNode }) {
     activeSessionIdRef,
     hydrateFromStoredSession,
     queryClient,
-    refreshHermesConfig,
+    refreshAitherConfig,
     refreshSessions,
     sessionStateByRuntimeIdRef,
     updateSessionState
@@ -705,7 +705,7 @@ export function ContribWiring({ children }: { children: ReactNode }) {
   })
 
   useFreshSessionSync(startFreshSessionDraft, navigate, location.pathname, selectedStoredSessionId, activeSessionId)
-  useGatewayScopeRefresh(activeConnectionId, activeGatewayProfile, refreshCurrentModel, refreshHermesConfig)
+  useGatewayScopeRefresh(activeConnectionId, activeGatewayProfile, refreshCurrentModel, refreshAitherConfig)
 
   // New session anchored to a workspace. Seeds cwd + branch from the clicked
   // workspace; an explicit worktree path also drills the sidebar into that
@@ -748,7 +748,7 @@ export function ContribWiring({ children }: { children: ReactNode }) {
   const startWorkSessionRequest = useStore($startWorkSessionRequest)
   const lastStartWorkTokenRef = useRef(startWorkSessionRequest?.token ?? 0)
 
-  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- legitimate non-atom ref write (see eslint rule comment)
+  // eslint-disable-next-line aither-desktop/no-atom-mirrored-ref -- legitimate non-atom ref write (see eslint rule comment)
   useEffect(() => {
     if (!startWorkSessionRequest || startWorkSessionRequest.token === lastStartWorkTokenRef.current) {
       return
@@ -996,7 +996,7 @@ export function ContribWiring({ children }: { children: ReactNode }) {
     onGatewayReady: g => {
       gatewayRef.current = g
     },
-    refreshHermesConfig,
+    refreshAitherConfig,
     refreshSessions
   })
 
@@ -1016,7 +1016,7 @@ export function ContribWiring({ children }: { children: ReactNode }) {
     const report = () => void reportPendingUpdateRun(requestGateway)
     report()
 
-    return window.hermesDesktop?.updates?.onPendingRun?.(report)
+    return window.aitherDesktop?.updates?.onPendingRun?.(report)
   }, [gatewayState, requestGateway])
 
   useDesktopMetrics({
@@ -1052,7 +1052,7 @@ export function ContribWiring({ children }: { children: ReactNode }) {
     refreshActiveTranscript,
     refreshCronJobs,
     refreshCurrentModel,
-    refreshHermesConfig,
+    refreshAitherConfig,
     refreshMessagingSessions,
     refreshSessions,
     requestGateway,
@@ -1067,7 +1067,7 @@ export function ContribWiring({ children }: { children: ReactNode }) {
   // display.resume_last_session gates the cold-start restore. `undefined` while
   // the record is still loading holds the restore latch open; a failed fetch
   // falls back to the historical behavior (resume).
-  const configRecord = useHermesConfigRecord()
+  const configRecord = useAitherConfigRecord()
   const resumeLastSession = configRecord.isPending
     ? undefined
     : (configRecord.data?.display as { resume_last_session?: unknown } | undefined)?.resume_last_session !== false
@@ -1302,7 +1302,7 @@ export function ContribWiring({ children }: { children: ReactNode }) {
     windowButtonPosition: connection?.windowButtonPosition
   }
 
-  const customWindowControls = connection?.customWindowControls ?? window.hermesDesktop?.windowControls?.custom ?? false
+  const customWindowControls = connection?.customWindowControls ?? window.aitherDesktop?.windowControls?.custom ?? false
   // Windows/Linux/WSLg: the window has no native caption buttons, so the
   // renderer paints its own min/max/close (main decides via customWindowControls).
   const titlebarToolsRight = titlebarToolsRightCss(nativeOverlayWidth, titlebarChrome, customWindowControls)
@@ -1366,7 +1366,7 @@ export function ContribWiring({ children }: { children: ReactNode }) {
         <MainWindowOverlays
           enabled={gatewayState === 'open'}
           onCompleted={() => {
-            void refreshHermesConfig()
+            void refreshAitherConfig()
             void refreshCurrentModel()
             void queryClient.invalidateQueries({ queryKey: ['model-options'] })
           }}
@@ -1406,7 +1406,7 @@ export function ContribWiring({ children }: { children: ReactNode }) {
               gateway={gateway}
               onClose={closeOverlayToPreviousRoute}
               onConfigSaved={() => {
-                void refreshHermesConfig()
+                void refreshAitherConfig()
                 void refreshCurrentModel()
                 void queryClient.invalidateQueries({ queryKey: ['model-options'] })
               }}

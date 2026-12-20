@@ -27,7 +27,7 @@ WORKFLOW = "stable-release.yml"
 # A fetch refspec may hold one ``*``; the parsers filter what the globs over-match.
 _ATTEMPT_GLOBS = ("rc.*", "abandoned-rc.*")
 # Local namespace for the remote's release-line branches, kept apart from the user's own remotes.
-_RELEASE_LINE_PREFIX = "hermes-release"
+_RELEASE_LINE_PREFIX = "aither-release"
 
 
 class ReleaseRefused(RuntimeError):
@@ -329,7 +329,7 @@ def release(commit: str, *, bump: str, repo: Path, remote: str, repository: str,
             url = (execute([
                 "gh", "release", "create", tag, "--repo", repository,
                 "--verify-tag", "--draft", "--notes-file", file.name,
-                "--title", f"Hermes Agent v{version}",
+                "--title", f"Aither v{version}",
             ]) or "").strip()
         finally:
             os.unlink(file.name)

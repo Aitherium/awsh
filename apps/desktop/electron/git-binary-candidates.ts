@@ -31,8 +31,8 @@ const UGIT_DIR = 'UGit'
 const UGIT_APP_PREFIX = 'app-'
 /** Where the UGit-bundled Git-for-Windows puts git.exe inside an app dir. */
 const UGIT_GIT_REL = path.join('resources', 'app', 'git', 'cmd', 'git.exe')
-/** PM-managed Git tool directories under the Hermes local application root. */
-const HERMES_TOOLS_DIR = path.join('hermes', 'tools')
+/** PM-managed Git tool directories under the Aither local application root. */
+const AITHER_TOOLS_DIR = path.join('aither', 'tools')
 const MANAGED_GIT_PREFIX = 'git-'
 
 /**
@@ -88,15 +88,15 @@ export function toolsDirGitBinaries(toolsRoot: string, fs: GitCandidateFs): stri
     .filter(fs.existsSync)
 }
 
-/** Find Git installed by Hermes PM under `%LOCALAPPDATA%\hermes\tools`. */
+/** Find Git installed by Aither PM under `%LOCALAPPDATA%\aither\tools`. */
 export function managedGitBinaries(localAppData: string, fs: GitCandidateFs): string[] {
-  return toolsDirGitBinaries(path.join(localAppData, HERMES_TOOLS_DIR), fs)
+  return toolsDirGitBinaries(path.join(localAppData, AITHER_TOOLS_DIR), fs)
 }
 
 /**
  * resolveGitBinary's fixed Windows candidate list, in preference order: the
  * Git shipped inside a bundled (Store/MSIX) payload — the same copy the bundled
- * CLI finds through HERMES_RUNTIME_DIR — then the Hermes-managed and PortableGit
+ * CLI finds through AITHER_RUNTIME_DIR — then the Aither-managed and PortableGit
  * copies, then UGit's bundled copies, then the standard Git-for-Windows locations.
  */
 export function windowsGitCandidates(env: WindowsGitEnv, fs: GitCandidateFs): string[] {
@@ -104,8 +104,8 @@ export function windowsGitCandidates(env: WindowsGitEnv, fs: GitCandidateFs): st
 
   if (env.localAppData) {
     candidates.push(...managedGitBinaries(env.localAppData, fs))
-    candidates.push(path.join(env.localAppData, 'hermes', 'git', 'cmd', 'git.exe'))
-    candidates.push(path.join(env.localAppData, 'hermes', 'git', 'bin', 'git.exe'))
+    candidates.push(path.join(env.localAppData, 'aither', 'git', 'cmd', 'git.exe'))
+    candidates.push(path.join(env.localAppData, 'aither', 'git', 'bin', 'git.exe'))
     candidates.push(...ugitGitBinaries(env.localAppData, fs))
   }
 

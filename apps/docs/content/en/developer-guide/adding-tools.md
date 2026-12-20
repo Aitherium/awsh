@@ -1,7 +1,7 @@
 ---
 sidebar_position: 2
 title: "Adding Tools"
-description: "How to add a new tool to Hermes Agent — schemas, handlers, registration, and toolsets"
+description: "How to add a new tool to Aither — schemas, handlers, registration, and toolsets"
 ---
 
 # Adding Tools
@@ -9,12 +9,12 @@ description: "How to add a new tool to Hermes Agent — schemas, handlers, regis
 Before writing a tool, ask yourself: **should this be a [skill](creating-skills.md) instead?**
 
 :::warning[Built-in Core Tools Only]
-This page is for adding a **built-in Hermes tool** to the repository itself.
+This page is for adding a **built-in Aither tool** to the repository itself.
 If you want a personal, project-local, or otherwise custom tool without
-modifying Hermes core, use the plugin route instead:
+modifying Aither core, use the plugin route instead:
 
 - [Plugins](../user-guide/features/plugins.md)
-- [Build a Hermes Plugin](./plugins/index.md)
+- [Build a Aither Plugin](./plugins/index.md)
 
 Default to plugins for most custom tool creation. Only follow this page when
 you explicitly want to ship a new built-in tool in `tools/` and `tools/toolsets.py`.
@@ -30,7 +30,7 @@ Adding a tool touches **3 files**:
 
 1. **`tools/your_tool.py`** — handler, schema, check function, `registry.register()` call
 2. **`tools/registry.py`** — add the module name to `_TOOL_MODULES`, the list of tool modules imported at startup
-3. **`tools/toolsets.py`** — add tool name to `_HERMES_CORE_TOOLS` (or a specific toolset)
+3. **`tools/toolsets.py`** — add tool name to `_AITHER_CORE_TOOLS` (or a specific toolset)
 
 `just check` fails when a file under `tools/` calls `registry.register()` at its top level and is not in `_TOOL_MODULES`.
 
@@ -125,7 +125,7 @@ In `tools/toolsets.py`, add the tool name:
 
 ```python
 # If it should be available on all platforms (CLI + messaging):
-_HERMES_CORE_TOOLS = [
+_AITHER_CORE_TOOLS = [
     ...
     "weather",  # <-- add here
 ]
@@ -218,4 +218,4 @@ OPTIONAL_ENV_VARS = {
 - [ ] Handler returns JSON strings, errors returned as `{"error": "..."}`
 - [ ] Optional: API key added to `OPTIONAL_ENV_VARS` in `aither_cli/config.py`
 - [ ] Optional: Added to `toolset_distributions.py` for batch processing
-- [ ] Tested with `hermes chat -q "Use the weather tool for London"`
+- [ ] Tested with `aither chat -q "Use the weather tool for London"`

@@ -1,21 +1,21 @@
-import { Codicon, host } from '@hermes/plugin-sdk'
+import { Codicon, host } from '@aither/plugin-sdk'
 import { useStore } from '@nanostores/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { RowButton } from '@/components/ui/row-button'
-import { $lastRoster, botSelectionKey } from '@/plugins/hermes-bots/data'
-import { botsText, useBots } from '@/plugins/hermes-bots/i18n'
-import { displayRequest, type DisplayThumbnail } from '@/plugins/hermes-bots/screen-connection'
-import { ScreenHero } from '@/plugins/hermes-bots/screen-hero'
-import { openBotScreen } from '@/plugins/hermes-bots/screen-open'
+import { $lastRoster, botSelectionKey } from '@/plugins/aither-bots/data'
+import { botsText, useBots } from '@/plugins/aither-bots/i18n'
+import { displayRequest, type DisplayThumbnail } from '@/plugins/aither-bots/screen-connection'
+import { ScreenHero } from '@/plugins/aither-bots/screen-hero'
+import { openBotScreen } from '@/plugins/aither-bots/screen-open'
 import {
   type PortalTone,
   screenBotOwnFirst,
   screenTonePhrase,
   useScreenPortalState
-} from '@/plugins/hermes-bots/screen-portal'
-import type { RosterRow } from '@/plugins/hermes-bots/types'
+} from '@/plugins/aither-bots/screen-portal'
+import type { RosterRow } from '@/plugins/aither-bots/types'
 import { notifyError } from '@/store/notifications'
 
 import { useBotModeLoaded } from '../simplified-bot-chat-row'

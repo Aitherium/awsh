@@ -80,7 +80,7 @@ export function escapeMarkup(value) {
 
 export const LEGACY_REDIRECTS = {
   '/guides/automation-templates': '/guides/automation-blueprints',
-  '/guides/build-a-hermes-plugin': '/developer-guide/plugins',
+  '/guides/build-a-aither-plugin': '/developer-guide/plugins',
   '/quickstart': '/getting-started/quickstart',
   '/installation': '/getting-started/installation',
   // Skill pages that moved from bundled/ to optional/ when the skill graduated.
@@ -91,13 +91,13 @@ export const LEGACY_REDIRECTS = {
   '/user-guide/skills/bundled/media/media-songsee': '/user-guide/skills/optional/media/media-songsee',
   '/user-guide/skills/bundled/productivity/productivity-box': '/user-guide/skills/optional/productivity/productivity-box',
   '/user-guide/skills/bundled/research/research-llm-wiki': '/user-guide/skills/optional/research/research-llm-wiki',
-  '/user-guide/skills/bundled/software-development/software-development-hermes-agent-skill-authoring': '/user-guide/skills/optional/software-development/software-development-hermes-agent-skill-authoring',
-  '/user-guide/skills/bundled/software-development/software-development-inspecting-hermes-desktop-dom': '/user-guide/skills/optional/software-development/software-development-inspecting-hermes-desktop-dom',
+  '/user-guide/skills/bundled/software-development/software-development-aither-agent-skill-authoring': '/user-guide/skills/optional/software-development/software-development-aither-agent-skill-authoring',
+  '/user-guide/skills/bundled/software-development/software-development-inspecting-aither-desktop-dom': '/user-guide/skills/optional/software-development/software-development-inspecting-aither-desktop-dom',
   '/user-guide/skills/bundled/software-development/software-development-node-inspect-debugger': '/user-guide/skills/optional/software-development/software-development-node-inspect-debugger',
   '/user-guide/skills/bundled/software-development/software-development-python-debugpy': '/user-guide/skills/optional/software-development/software-development-python-debugpy',
 };
 
-const redirectMarker = '<!-- hermes-docs-redirect -->';
+const redirectMarker = '<!-- aither-docs-redirect -->';
 const redirectScript = `(() => {
   const target = new URL(document.currentScript.dataset.redirect, window.location.origin);
   if (window.location.search) target.search = window.location.search;

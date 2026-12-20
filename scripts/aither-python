@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Run Python in this checkout's environment: `scripts/aither-python ARGS...`.
+#
+# A GitHub Actions job runs the interpreter setup-pm exported as AITHER_PYTHON,
+# so a recipe never re-runs setup on a runner. Anywhere else AITHER_PYTHON may
+# be inherited from a wrapped `aither` (a release venv without the dev tools),
+# so scripts/run-in-aither-env applies (and if stale, syncs) the environment
+# `source ./activate` gives a shell.
+set -euo pipefail
+
+if [ "${GITHUB_ACTIONS:-}" = true ] && [ -z "${__AITHER_ACTIVATED:-}" ] && [ -n "${AITHER_PYTHON:-}" ] \
+    && [ -x "$AITHER_PYTHON" ]; then
+    exec "$AITHER_PYTHON" "$@"
+fi
+exec "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/run-in-aither-env" python "$@"

@@ -10,11 +10,11 @@
  */
 
 import type { AppendMessage, ThreadMessage } from '@assistant-ui/react'
-import { JsonRpcGatewayError, randomUuid } from '@hermes/shared'
+import { JsonRpcGatewayError, randomUuid } from '@aither/shared'
 
 import type { ClientSessionState, ImageAttachResponse } from '@/app/types'
 import { unquoteReferenceValue } from '@/components/assistant-ui/reference-kinds'
-import { PROMPT_SUBMIT_REQUEST_TIMEOUT_MS } from '@/hermes'
+import { PROMPT_SUBMIT_REQUEST_TIMEOUT_MS } from '@/aither'
 import {
   branchGroupForUser,
   type ChatMessage,

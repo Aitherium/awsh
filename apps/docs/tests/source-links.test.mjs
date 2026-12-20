@@ -18,7 +18,7 @@ const checkerCli = fileURLToPath(new URL('../scripts/check-source-links.mjs', im
 
 /** A scratch app whose content tree mirrors the shapes the corpus uses. */
 function buildApp(t, { plant } = {}) {
-  const root = mkdtempSync(path.join(tmpdir(), 'hermes-source-links-'));
+  const root = mkdtempSync(path.join(tmpdir(), 'aither-source-links-'));
   const appDir = path.join(root, 'apps', 'docs');
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const en = (...segments) => {

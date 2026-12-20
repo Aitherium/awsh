@@ -22,7 +22,7 @@ import tempfile
 import traceback
 from typing import Any, Literal
 
-import hermes_yaml as yaml
+import aither_yaml as yaml
 
 from aither_cli.update_channel import artifact_version, is_canary_tag, release_version
 from scripts.releases import downloads_page, handoff, r2
@@ -189,7 +189,7 @@ def linux_feed_references(text: str) -> list[str]:
 
 
 def _expected_appimage_name(version: str, arch: str) -> str:
-    return f"HermesBundled-{artifact_version(version)}-linux-{APPIMAGE_ARCH[arch]}.AppImage"
+    return f"AitherBundled-{artifact_version(version)}-linux-{APPIMAGE_ARCH[arch]}.AppImage"
 
 
 def _format_feed_yaml(feed: dict[str, Any]) -> str:

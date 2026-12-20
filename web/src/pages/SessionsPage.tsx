@@ -1429,9 +1429,9 @@ export default function SessionsPage() {
         const res = await fetch(api.exportSessionUrl(id, rowProfile(id)), {
           credentials: "include",
           headers: {
-            "X-Hermes-Session-Token":
-              (window as unknown as { __HERMES_SESSION_TOKEN__?: string })
-                .__HERMES_SESSION_TOKEN__ ?? "",
+            "X-Aither-Session-Token":
+              (window as unknown as { __AITHER_SESSION_TOKEN__?: string })
+                .__AITHER_SESSION_TOKEN__ ?? "",
           },
         });
         if (!res.ok) {
@@ -1713,7 +1713,7 @@ export default function SessionsPage() {
               <span className="text-xs font-mondwest tracking-[0.12em] truncate">
                 {activeAction === "restart"
                   ? t.status.restartGateway
-                  : t.status.updateHermes}
+                  : t.status.updateAither}
               </span>
 
               <Badge

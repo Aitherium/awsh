@@ -10,7 +10,7 @@ import { queryClient } from '@/lib/query-client'
 import { $agentPlugins, $agentPluginsStatus, type AgentPluginRow } from '@/store/agent-plugins'
 import { $activeGatewayProfile, $profiles } from '@/store/profile'
 import { $settingsScopeOverride } from '@/store/settings-scope'
-import type { ProfileInfo } from '@/types/hermes'
+import type { ProfileInfo } from '@/types/aither'
 
 import { $catalogCardView } from '../capabilities/catalog/store'
 import { PluginsTab } from '../capabilities/plugins/plugins-tab'
@@ -256,8 +256,8 @@ describe('Settings ▸ Plugins ownership (review of #133182)', () => {
     await waitFor(() => expect(screen.queryByLabelText(/Destination/)).toBeNull())
     await waitFor(() => expect(screen.getByText('No plugin has settings yet.')).toBeTruthy())
 
-    expect(chip('Hermes')).toBeTruthy()
-    fireEvent.click(chip('Hermes')!)
+    expect(chip('Aither')).toBeTruthy()
+    fireEvent.click(chip('Aither')!)
     await waitFor(() => expect(document.querySelector('[data-tour$="review-notes"]')).toBeTruthy())
   })
 

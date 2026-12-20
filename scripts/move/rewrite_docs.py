@@ -12,7 +12,7 @@ Text it reads: ``*.md``, ``*.mdx``, ``*.txt`` whole; ``*.yaml``/``*.yml``/``*.ya
 1. Path tokens: a moved file (``tui_gateway/entry.py``), a moved directory with a trailing slash
    (``tui_gateway/``), a bare stem (``tools/cronjob_tools``), a ``.symbol`` or sentence-final ``.`` after
    either, a glob under a moved directory (``agent/turn_*.py``), a unique root file (``run_agent.py``),
-   and the same path behind ``github.com/<org>/hermes-agent/blob/<ref>/``. ``::symbol`` and ``:line`` stay.
+   and the same path behind ``github.com/<org>/aither-agent/blob/<ref>/``. ``::symbol`` and ``:line`` stay.
 2. Dotted module names (``tui_gateway.entry``). A dotted name is a module reference only when it resolves: a
    moved module, or a moved module plus an attribute that module defines. A config key (``DEFAULT_CONFIG`` path,
    ``plugins.enabled``, ``providers.<id>.api_key``), an i18n key and a name whose root is ambiguous stay.
@@ -21,8 +21,8 @@ Text it reads: ``*.md``, ``*.mdx``, ``*.txt`` whole; ``*.yaml``/``*.yml``/``*.ya
    an import statement that parses as Python and starts its line. ``from providers like Daloopa`` is English:
    it does not parse, so it stays. A bare word alone (backticked or not) is never rewritten.
 
-Left alone, and counted as ``skip-*``: a path behind any ``/`` (``~/.hermes/cron/``, ``$HERMES_HOME/...``,
-``./x``); bare directories that also name HERMES_HOME dirs or other projects' dirs (``tools/``, ``cron/``), and a
+Left alone, and counted as ``skip-*``: a path behind any ``/`` (``~/.aither/cron/``, ``$AITHER_HOME/...``,
+``./x``); bare directories that also name AITHER_HOME dirs or other projects' dirs (``tools/``, ``cron/``), and a
 glob that takes every file of one (``cron/*``, ``plugins/**``); a glob that also matches a file that stayed,
 or whose files were renamed or went to different folders (``tools/*.py`` when three files left ``tools/``);
 a name whose root is a moved *file* that other projects share (``utils.x``, ``cli.x``); config keys
@@ -67,7 +67,7 @@ EXCLUDED = (
     "optional-skills/mlops/**", "skills/mlops/**", "locales/**", "contributors/**",
     "scripts/move/**", "tests/scripts/test_move_*", "node_modules/**", "**/node_modules/**",
 )
-#: Root names that also mean something else (HERMES_HOME dirs, MCP methods, other projects' packages).
+#: Root names that also mean something else (AITHER_HOME dirs, MCP methods, other projects' packages).
 #: A bare ``name/`` or ``name.attr`` on one of them is by hand; it needs a second segment that is a module.
 AMBIGUOUS_ROOTS = frozenset({
     "agent", "tools", "plugins", "cron", "gateway", "providers", "skills", "cli", "utils", "config",
@@ -90,7 +90,7 @@ FILE_EXT = {"py", "md", "mdx", "txt", "yaml", "yml", "json", "toml", "ts", "tsx"
 TEXT_SUFFIXES = (".md", ".mdx", ".txt")
 YAML_SUFFIXES = (".yaml", ".yml", ".yaml.example", ".yml.example")
 _TOKEN = re.compile(r"(?<![\w.\-~$@%#])[A-Za-z_][\w.\-]*(?:/[\w.\-*<>{}\[\]]*)*")
-_BLOB = re.compile(r"github\.com/[\w.\-]+/hermes-agent/blob/main/")  # a commit or tag permalink keeps its old path
+_BLOB = re.compile(r"github\.com/[\w.\-]+/aither-agent/blob/main/")  # a commit or tag permalink keeps its old path
 _DOTTED = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*")
 _IMPORT = re.compile(r"(?:^|(?<=[\s`'\"(]))(from\s+|import\s+|-m\s+|-m[\"'],\s*[\"'])([A-Za-z_][\w.]*)(?![\w/\-])")
 _CODE_SPAN = re.compile(r"(`+)(?!`).+?(?<!`)\1(?!`)")

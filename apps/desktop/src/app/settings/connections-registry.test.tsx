@@ -65,7 +65,7 @@ beforeEach(() => {
   setLaunchMode.mockResolvedValue({ ok: true, registry: { ...registry, launchMode: 'last-used' } })
   setPrimary.mockResolvedValue({ ok: true, registry: { ...registry, primary: 'homelab' } })
   test.mockResolvedValue({ ok: true, reachable: true })
-  Object.defineProperty(window, 'hermesDesktop', {
+  Object.defineProperty(window, 'aitherDesktop', {
     configurable: true,
     value: { connections: { list, remove, save, setLaunchMode, setPrimary, test } }
   })
@@ -92,8 +92,8 @@ describe('ConnectionsRegistrySection', () => {
     save.mockRejectedValueOnce(new Error('plaintext consent required'))
     const applyConnectionConfig = vi.fn()
     const select = vi.fn()
-    Object.assign(window.hermesDesktop, { applyConnectionConfig })
-    Object.assign(window.hermesDesktop.connections!, { select })
+    Object.assign(window.aitherDesktop, { applyConnectionConfig })
+    Object.assign(window.aitherDesktop.connections!, { select })
     render(<ConnectionsRegistrySection />)
     fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
     const values = screen.getAllByPlaceholderText('Saved — leave blank to keep')
@@ -129,7 +129,7 @@ describe('ConnectionsRegistrySection', () => {
     const pendingLogin = deferred<{ connected: boolean }>()
     const oauthLoginConnectionConfig = vi.fn().mockReturnValue(pendingLogin.promise)
 
-    Object.assign(window.hermesDesktop, {
+    Object.assign(window.aitherDesktop, {
       applyConnectionConfig,
       saveConnectionConfig,
       probeConnectionConfig,
@@ -173,7 +173,7 @@ describe('ConnectionsRegistrySection', () => {
   it('refreshes a cached roster immediately after a successful connection test', async () => {
     _resetFleetRosterForTests()
     const getAgentRoster = vi.fn().mockResolvedValue({ agents: [], sources: [] })
-    Object.assign(window.hermesDesktop!, { getAgentRoster })
+    Object.assign(window.aitherDesktop!, { getAgentRoster })
 
     try {
       await refreshFleetRoster()
@@ -221,16 +221,16 @@ describe('ConnectionsRegistrySection', () => {
 
   it('signs a hand-registered Cloud connection in and saves it as oauth (#89529)', async () => {
     const oauthLoginConnectionConfig = vi.fn().mockResolvedValue({ connected: true, ok: true })
-    Object.assign(window.hermesDesktop!, { oauthLoginConnectionConfig })
+    Object.assign(window.aitherDesktop!, { oauthLoginConnectionConfig })
 
     render(<ConnectionsRegistrySection />)
 
     await screen.findByText('Homelab')
     fireEvent.click(screen.getByText('Add connection'))
-    fireEvent.click(screen.getByRole('button', { name: 'Hermes Cloud' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Aither Cloud' }))
     fireEvent.change(screen.getByPlaceholderText('Homelab'), { target: { value: 'Team cloud' } })
     fireEvent.change(screen.getByPlaceholderText('http://homelab.lan:9119'), {
-      target: { value: 'https://team.hermes.cloud' }
+      target: { value: 'https://team.aither.cloud' }
     })
 
     // Cloud never takes a pasted token: no token box, a sign-in button instead.
@@ -242,7 +242,7 @@ describe('ConnectionsRegistrySection', () => {
     // draft must sign in on the legacy shared portal jar, which is the jar the
     // saved cloud entry reads — never a private per-connection jar.
     await waitFor(() =>
-      expect(oauthLoginConnectionConfig).toHaveBeenCalledWith('https://team.hermes.cloud', {
+      expect(oauthLoginConnectionConfig).toHaveBeenCalledWith('https://team.aither.cloud', {
         connectionId: null,
         label: 'Team cloud',
         authMode: 'oauth',
@@ -257,12 +257,12 @@ describe('ConnectionsRegistrySection', () => {
       authMode: 'oauth',
       kind: 'cloud',
       label: 'Team cloud',
-      url: 'https://team.hermes.cloud'
+      url: 'https://team.aither.cloud'
     })
     expect(save.mock.calls[0][0].token).toBeUndefined()
   })
 
-  it('saves a custom remote Hermes path for SSH connections', async () => {
+  it('saves a custom remote Aither path for SSH connections', async () => {
     render(<ConnectionsRegistrySection />)
 
     await waitFor(() => expect(screen.getByText('Homelab')).toBeTruthy())
@@ -271,7 +271,7 @@ describe('ConnectionsRegistrySection', () => {
     fireEvent.change(screen.getByPlaceholderText('Homelab'), { target: { value: 'Build host' } })
     fireEvent.change(screen.getByPlaceholderText('user@host:22'), { target: { value: 'dev@build.test:2222' } })
     fireEvent.change(screen.getByPlaceholderText('auto-detect'), {
-      target: { value: '/opt/hermes/bin/hermes' }
+      target: { value: '/opt/aither/bin/aither' }
     })
     fireEvent.click(screen.getByText('Save connection').closest('button')!)
 
@@ -280,11 +280,11 @@ describe('ConnectionsRegistrySection', () => {
       host: 'dev@build.test:2222',
       kind: 'ssh',
       label: 'Build host',
-      remoteHermesPath: '/opt/hermes/bin/hermes'
+      remoteAitherPath: '/opt/aither/bin/aither'
     })
   })
 
-  it('clears a saved remote Hermes path back to auto-detect', async () => {
+  it('clears a saved remote Aither path back to auto-detect', async () => {
     const sshRegistry: DesktopConnectionsRegistry = {
       ...registry,
       connections: [
@@ -294,7 +294,7 @@ describe('ConnectionsRegistrySection', () => {
           id: 'build-host',
           kind: 'ssh',
           label: 'Build host',
-          remoteHermesPath: '/opt/hermes/bin/hermes',
+          remoteAitherPath: '/opt/aither/bin/aither',
           tokenPreview: null,
           tokenSet: false,
           user: 'dev'
@@ -308,12 +308,12 @@ describe('ConnectionsRegistrySection', () => {
     await screen.findByText('Build host')
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
     const pathInput = screen.getByPlaceholderText('auto-detect') as HTMLInputElement
-    expect(pathInput.value).toBe('/opt/hermes/bin/hermes')
+    expect(pathInput.value).toBe('/opt/aither/bin/aither')
     fireEvent.change(pathInput, { target: { value: '   ' } })
     fireEvent.click(screen.getByText('Save connection').closest('button')!)
 
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
-    expect(save.mock.calls[0][0]).toMatchObject({ id: 'build-host', remoteHermesPath: '' })
+    expect(save.mock.calls[0][0]).toMatchObject({ id: 'build-host', remoteAitherPath: '' })
   })
 
   it('disables Local on create while the managed entry exists', async () => {
@@ -493,7 +493,7 @@ describe.each([
   it('names every machine and dispatches nothing until confirmed', async () => {
     $shellChoice.set(redesign)
     const updateAll = vi.fn().mockResolvedValue({ ok: true, results: [] })
-    Object.assign(window.hermesDesktop.connections!, { updateAll })
+    Object.assign(window.aitherDesktop.connections!, { updateAll })
     render(
       <>
         <ConnectionsRegistrySection />
@@ -530,7 +530,7 @@ describe.each([
         { connectionId: 'homelab', kind: 'remote', label: 'Homelab', ok: false, reason: 'target-changed', skipped: true }
       ]
     })
-    Object.assign(window.hermesDesktop.connections!, { updateAll })
+    Object.assign(window.aitherDesktop.connections!, { updateAll })
     render(
       <>
         <ConnectionsRegistrySection />
@@ -558,7 +558,7 @@ describe.each([
   it.runIf(redesign)('opens on Cancel, so a stray Enter updates nothing', async () => {
     $shellChoice.set(redesign)
     const updateAll = vi.fn().mockResolvedValue({ ok: true, results: [] })
-    Object.assign(window.hermesDesktop.connections!, { updateAll })
+    Object.assign(window.aitherDesktop.connections!, { updateAll })
     render(
       <>
         <ConnectionsRegistrySection />
@@ -617,7 +617,7 @@ describe('ConnectionsRegistrySection in the redesign', () => {
   it('files the fleet-wide update inside Advanced instead of a footer bar on the list card', async () => {
     $shellChoice.set(true)
     const updateAll = vi.fn().mockResolvedValue({ ok: true, results: [] })
-    Object.assign(window.hermesDesktop!.connections!, { updateAll })
+    Object.assign(window.aitherDesktop!.connections!, { updateAll })
 
     const { container } = render(<ConnectionsRegistrySection />)
 
@@ -661,7 +661,7 @@ describe('saved connection status in the redesign', () => {
       .fn()
       .mockResolvedValue(roster([{ connectionId: 'local', reachable: false }], ['local', 'local']))
 
-    Object.assign(window.hermesDesktop!, { getAgentRoster })
+    Object.assign(window.aitherDesktop!, { getAgentRoster })
 
     render(<ConnectionsRegistrySection />)
     await screen.findByText('Homelab')
@@ -689,7 +689,7 @@ describe('saved connection status in the redesign', () => {
     // The registry's primary reads in the metadata line, not as a pill beside the name.
     list.mockResolvedValue({ ...registry, primary: 'homelab' })
     const probe = deferred<ReturnType<typeof roster>>()
-    Object.assign(window.hermesDesktop!, { getAgentRoster: vi.fn(() => probe.promise) })
+    Object.assign(window.aitherDesktop!, { getAgentRoster: vi.fn(() => probe.promise) })
 
     render(<ConnectionsRegistrySection />)
     await screen.findByText('This device')
@@ -704,7 +704,7 @@ describe('saved connection status in the redesign', () => {
 
   it('leaves a connect-on-demand source without a guessed status', async () => {
     $shellChoice.set(true)
-    Object.assign(window.hermesDesktop!, {
+    Object.assign(window.aitherDesktop!, {
       getAgentRoster: vi
         .fn()
         .mockResolvedValue(roster([{ connectionId: 'local', reachable: false, error: 'connect-on-demand' }]))
@@ -712,7 +712,7 @@ describe('saved connection status in the redesign', () => {
 
     render(<ConnectionsRegistrySection />)
     await screen.findByText('This device')
-    await waitFor(() => expect(window.hermesDesktop!.getAgentRoster).toHaveBeenCalled())
+    await waitFor(() => expect(window.aitherDesktop!.getAgentRoster).toHaveBeenCalled())
     expect(statusTextFor('This device')).toBeNull()
   })
 })

@@ -277,7 +277,7 @@ export function createDesktopPrestageController(
     configPath,
     emitStatusPatch: patch => {
       for (const window of windows.getAllWindows()) {
-        window.webContents.send('hermes:updates:status', patch)
+        window.webContents.send('aither:updates:status', patch)
       }
     },
     log
@@ -289,13 +289,13 @@ export function registerPrestageIpc(
   controller: PrestageController,
   resolveStrategy: () => Promise<UpdaterStrategy | null>
 ): void {
-  ipc.handle('hermes:updates:prestage:get', async (): Promise<PrestagePreference> => {
+  ipc.handle('aither:updates:prestage:get', async (): Promise<PrestagePreference> => {
     const strategy = await resolveStrategy().catch(() => null)
 
     return controller.getPreference(strategy)
   })
 
-  ipc.handle('hermes:updates:prestage:set', async (_event: unknown, enabled: unknown): Promise<PrestagePreference> => {
+  ipc.handle('aither:updates:prestage:set', async (_event: unknown, enabled: unknown): Promise<PrestagePreference> => {
     const strategy = await resolveStrategy().catch(() => null)
 
     return controller.setPreference(Boolean(enabled), strategy)

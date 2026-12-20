@@ -5,7 +5,7 @@ description: "Running one kanban board across several per-agent gateways: single
 
 # Multi-gateway deployment
 
-Hermes supports multiple gateway processes running concurrently — one per agent
+Aither supports multiple gateway processes running concurrently — one per agent
 (default, writer, admin, coder, researcher). Each gateway opens its own connection
 to platform APIs and delivers messages for its agent's subscribers.
 
@@ -31,14 +31,14 @@ processes.
 ## Configuration
 
 On the dispatch-owning gateway (typically the `default` agent), no change is
-needed. On every other agent's gateway, add to `~/.hermes/config.yaml`:
+needed. On every other agent's gateway, add to `~/.aither/config.yaml`:
 
 ```yaml
 kanban:
   dispatch_in_gateway: false
 ```
 
-Or set the env var: `HERMES_KANBAN_DISPATCH_IN_GATEWAY=false`
+Or set the env var: `AITHER_KANBAN_DISPATCH_IN_GATEWAY=false`
 
 ## What each gateway does
 

@@ -14,11 +14,11 @@ import { $treeDragging, SESSION_TILE_DRAG } from '@/components/pane-shell/tree/s
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { RootTooltipProvider } from '@/components/ui/tooltip'
 import { $pluginRecords } from '@/contrib/plugins-store'
-import { $openBotChat, $pendingBotOpen } from '@/plugins/hermes-bots/bot-state'
-import { $botMeta, $lastRoster } from '@/plugins/hermes-bots/data'
-import { $groupChats } from '@/plugins/hermes-bots/group-chat'
-import { botsText } from '@/plugins/hermes-bots/i18n'
-import { openRosterBot } from '@/plugins/hermes-bots/roster-actions'
+import { $openBotChat, $pendingBotOpen } from '@/plugins/aither-bots/bot-state'
+import { $botMeta, $lastRoster } from '@/plugins/aither-bots/data'
+import { $groupChats } from '@/plugins/aither-bots/group-chat'
+import { botsText } from '@/plugins/aither-bots/i18n'
+import { openRosterBot } from '@/plugins/aither-bots/roster-actions'
 import {
   $hiddenSidebarAgents,
   $hiddenSidebarAgentsExpanded,
@@ -90,11 +90,11 @@ import { PortalSidebar } from './portal/portal-sidebar'
 import { $sessionListPinDragging } from './reorderable-list'
 import { $simplifiedPinnedRows } from './use-simplified-pin-writes'
 
-vi.mock('@/plugins/hermes-bots/roster-actions', () => ({ openRosterBot: vi.fn(async () => true) }))
-vi.mock('@/plugins/hermes-bots/create-dialog', () => ({ CreateGroupChatDialog: () => <div role="dialog" /> }))
+vi.mock('@/plugins/aither-bots/roster-actions', () => ({ openRosterBot: vi.fn(async () => true) }))
+vi.mock('@/plugins/aither-bots/create-dialog', () => ({ CreateGroupChatDialog: () => <div role="dialog" /> }))
 // Bot Mode's copy hook reads the plugin runtime, which this harness never boots: bind it to the
 // bundles directly, as the other Bot Mode component tests do (botsText()).
-vi.mock('@/plugins/hermes-bots/i18n', async original => (await import('@/test/bots-screen-mocks')).botsI18nMock(original))
+vi.mock('@/plugins/aither-bots/i18n', async original => (await import('@/test/bots-screen-mocks')).botsI18nMock(original))
 
 vi.mock('@/store/profile', async importOriginal => ({
   ...(await importOriginal<typeof ProfileModule>()),
@@ -411,7 +411,7 @@ describe('Portal sidebar', () => {
     $selectedStoredSessionId.set('pinned')
     mount()
     const research = screen.getByRole('group', { name: /^Research ·/ })
-    const defaultAgent = screen.getByRole('group', { name: /^Hermes ·/ })
+    const defaultAgent = screen.getByRole('group', { name: /^Aither ·/ })
     expect(research.getAttribute('aria-current')).toBe('true')
     expect(defaultAgent.hasAttribute('aria-current')).toBe(false)
 
@@ -432,14 +432,14 @@ describe('Portal sidebar', () => {
     fireEvent.click(within(screen.getByRole('region', { name: 'Pinned' })).getByText('Pinned plan'))
     expect(resume).toHaveBeenCalledWith('pinned', expect.objectContaining({ profile: 'research' }))
 
-    const agentGroup = screen.getByRole('group', { name: /^Hermes ·/ })
+    const agentGroup = screen.getByRole('group', { name: /^Aither ·/ })
 
-    expect(within(agentGroup).getAllByRole('button', { name: 'Hermes' })).toHaveLength(1)
+    expect(within(agentGroup).getAllByRole('button', { name: 'Aither' })).toHaveLength(1)
     expect(within(research).getAllByRole('button', { name: 'Research' })).toHaveLength(1)
     expect(screen.queryByRole('button', { name: 'Bot Chat' })).toBeNull()
     expect(within(agentGroup).queryByText('Pinned plan')).toBeNull()
     expect(within(agentGroup).queryByText('Chats', { exact: true })).toBeNull()
-    expect(within(agentGroup).queryByLabelText('Agents: Hermes')).toBeNull()
+    expect(within(agentGroup).queryByLabelText('Agents: Aither')).toBeNull()
     expect(screen.getByLabelText('Agents: research')).toBeTruthy()
     fireEvent.click(screen.getByText('Regular chat'))
     expect(resume).toHaveBeenCalledWith('regular', expect.objectContaining({ profile: 'default' }))
@@ -548,7 +548,7 @@ describe('Portal sidebar', () => {
   })
 
   it('hides only the chosen machine’s agent, preserves its chats in search, and restores it after remount', async () => {
-    vi.spyOn(apiClient, 'hermesApi').mockResolvedValue({ results: [] })
+    vi.spyOn(apiClient, 'aitherApi').mockResolvedValue({ results: [] })
     $sessions.set([
       makeSessionInfo({ id: 'a', title: 'Alpha notes', profile: 'research', connection_id: 'alpha', pinned: true }),
       makeSessionInfo({ id: 'b', title: 'Beta notes', profile: 'research', connection_id: 'beta' })
@@ -588,22 +588,22 @@ describe('Portal sidebar', () => {
     $sessionProfilesTruncated.set({ default: true })
     const loadMore = vi.fn()
     mount({ onLoadMoreSessions: loadMore })
-    const hermes = () => screen.getByRole('group', { name: /^Hermes ·/ })
+    const aither = () => screen.getByRole('group', { name: /^Aither ·/ })
 
     // The one Load more sits in the truncated agent's own list, not at the foot of the sidebar.
     expect(await screen.findAllByRole('button', { name: 'Load more' })).toHaveLength(1)
-    expect(within(hermes()).getByRole('button', { name: 'Load more' })).toBeTruthy()
+    expect(within(aither()).getByRole('button', { name: 'Load more' })).toBeTruthy()
     expect(
       within(screen.getByRole('group', { name: /^Research ·/ })).queryByRole('button', { name: 'Load more' })
     ).toBeNull()
-    fireEvent.click(within(hermes()).getByRole('button', { name: 'Load more' }))
+    fireEvent.click(within(aither()).getByRole('button', { name: 'Load more' }))
     expect(loadMore).toHaveBeenCalledTimes(1)
 
     // A collapsed agent offers its Expand toggle, never paging.
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse: Hermes' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse: Aither' }))
     expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Expand: Hermes' }))
-    expect(await within(hermes()).findByRole('button', { name: 'Load more' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Expand: Aither' }))
+    expect(await within(aither()).findByRole('button', { name: 'Load more' })).toBeTruthy()
   })
 
   // HADESK-489: only the window's own machine reported truncation, so another machine's agent stopped at page one.
@@ -659,40 +659,40 @@ describe('Portal sidebar', () => {
     const telegram = makeSessionInfo({ id: 'tg', source: 'telegram', connection_id: 'local', profile: 'default' })
     $messagingSessions.set([telegram])
     $messagingTruncated.set(true)
-    vi.spyOn(apiClient, 'hermesApi').mockResolvedValue({
+    vi.spyOn(apiClient, 'aitherApi').mockResolvedValue({
       sessions: [telegram],
       total: 2,
       profile_totals: { default: 1, research: 1 }
     })
     const actions = renderHook(() => useSessionListActions({ profileScope: ALL_PROFILES }))
     mount({ onLoadMoreMessaging: actions.result.current.loadMoreMessagingForPlatform })
-    const hermes = () => screen.getByRole('group', { name: /^Hermes ·/ })
+    const aither = () => screen.getByRole('group', { name: /^Aither ·/ })
     const research = () => screen.getByRole('group', { name: /^Research ·/ })
 
     // Which profile the unloaded Telegram chats belong to is not known yet: folding the agent whose
     // chat was loaded hands the pager to the agents still open.
-    expect(await within(hermes()).findByRole('button', { name: 'Load more' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse: Hermes' }))
+    expect(await within(aither()).findByRole('button', { name: 'Load more' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse: Aither' }))
     expect(await within(research()).findByRole('button', { name: 'Load more' })).toBeTruthy()
 
     // A page reports each profile's share: the other Telegram chat is Research's, so its pager stays
-    // with Research even after Hermes opens again.
+    // with Research even after Aither opens again.
     fireEvent.click(within(research()).getByRole('button', { name: 'Load more' }))
     await waitFor(() => expect($messagingPlatformTotals.get()).toMatchObject({ 'research:telegram': 1 }))
-    fireEvent.click(screen.getByRole('button', { name: 'Expand: Hermes' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Expand: Aither' }))
     await waitFor(() =>
       expect(within(research()).getByRole('button', { name: 'Load more' }).hasAttribute('disabled')).toBe(false)
     )
-    expect(within(hermes()).queryByRole('button', { name: 'Load more' })).toBeNull()
+    expect(within(aither()).queryByRole('button', { name: 'Load more' })).toBeNull()
   })
 
   it('offers Show less after a page only when folding would hide a chat', async () => {
     $sessionProfilesTruncated.set({ default: true })
     mount()
-    const hermes = () => screen.getByRole('group', { name: /^Hermes ·/ })
+    const aither = () => screen.getByRole('group', { name: /^Aither ·/ })
 
-    fireEvent.click(await within(hermes()).findByRole('button', { name: 'Load more' }))
-    expect(within(hermes()).queryByRole('button', { name: 'Show less' })).toBeNull()
+    fireEvent.click(await within(aither()).findByRole('button', { name: 'Load more' }))
+    expect(within(aither()).queryByRole('button', { name: 'Show less' })).toBeNull()
   })
 
   it('retains agent expansion across navigation remounts and hide/show', () => {
@@ -721,13 +721,13 @@ describe('Portal sidebar', () => {
     expect(within(idle).queryByRole('button', { name: /^(Collapse|Expand): Idle$/ })).toBeNull()
     // Research's only chat is pinned (lives in Pinned), so it shows no dead fold chevron either.
     expect(screen.queryByRole('button', { name: /^(Collapse|Expand): Research$/ })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Collapse: Hermes' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Collapse: Aither' })).toBeTruthy()
 
     act(() => $sessions.set([...$sessions.get(), makeSessionInfo({ id: 'first', title: 'First chat', profile: 'idle' })]))
     expect(within(idle).getByRole('button', { name: 'Collapse: Idle' })).toBeTruthy()
   })
   it('hides an empty Pinned, bringing its drop target out only while a chat is dragged', () => {
-    vi.spyOn(apiClient, 'hermesApi').mockImplementation(() => new Promise(() => {}))
+    vi.spyOn(apiClient, 'aitherApi').mockImplementation(() => new Promise(() => {}))
     $sessions.set([makeSessionInfo({ id: 'regular', title: 'Regular chat', profile: 'default' })])
     const view = mount()
     const shelf = () => view.container.querySelector('[data-slot="pinned-shelf"]')
@@ -765,7 +765,7 @@ describe('Portal sidebar', () => {
   })
 
   it('brings an empty Pinned out for a sidebar row drag too, not only a session tab', () => {
-    vi.spyOn(apiClient, 'hermesApi').mockImplementation(() => new Promise(() => {}))
+    vi.spyOn(apiClient, 'aitherApi').mockImplementation(() => new Promise(() => {}))
     $sessions.set([makeSessionInfo({ id: 'regular', title: 'Regular chat', profile: 'default' })])
     const view = mount()
     const shelf = () => view.container.querySelector('[data-slot="pinned-shelf"]')
@@ -788,7 +788,7 @@ describe('Portal sidebar', () => {
   })
 
   it('hides an empty Group chats, keeping the first one a click away', async () => {
-    $pluginRecords.set({ 'hermes-bots': { id: 'hermes-bots', kind: 'bundled', name: 'Bot Mode', status: 'loaded' } })
+    $pluginRecords.set({ 'aither-bots': { id: 'aither-bots', kind: 'bundled', name: 'Bot Mode', status: 'loaded' } })
     mount()
 
     // No section, so no "+" of its own: New group chat stands in the Agents header instead.
@@ -801,7 +801,7 @@ describe('Portal sidebar', () => {
   })
 
   it('draws the Group chats section once it holds a room, with its own "+"', () => {
-    $pluginRecords.set({ 'hermes-bots': { id: 'hermes-bots', kind: 'bundled', name: 'Bot Mode', status: 'loaded' } })
+    $pluginRecords.set({ 'aither-bots': { id: 'aither-bots', kind: 'bundled', name: 'Bot Mode', status: 'loaded' } })
     $groupChats.set({
       Team: { engine: 'desktop', log: [], members: [{ connectionId: 'local', name: 'one' }], roomId: 'team', watermarks: {} }
     })
@@ -813,7 +813,7 @@ describe('Portal sidebar', () => {
     expect(screen.getAllByRole('button', { name: botsText().group.newTitle })).toHaveLength(1)
   })
   it('opens the agent canonical chat even while its side chats are collapsed', () => {
-    $pluginRecords.set({ 'hermes-bots': { id: 'hermes-bots', kind: 'bundled', name: 'Bot Mode', status: 'loaded' } })
+    $pluginRecords.set({ 'aither-bots': { id: 'aither-bots', kind: 'bundled', name: 'Bot Mode', status: 'loaded' } })
     $sessions.set([...$sessions.get(), makeSessionInfo({ id: 'research-side', title: 'Research side', profile: 'research' })])
     mount()
     fireEvent.click(screen.getByRole('button', { name: 'Collapse: Research' }))
@@ -932,7 +932,7 @@ describe('Portal sidebar', () => {
     const mutate = vi.spyOn(sessionsApi, 'mutateSessionHttp').mockResolvedValue({})
     let switched = false
     $apiRequestScope.set({ connectionId: 'local', profile: 'default' })
-    vi.spyOn(apiClient, 'hermesApi').mockImplementation(request => {
+    vi.spyOn(apiClient, 'aitherApi').mockImplementation(request => {
       if (request.path.includes('/api/profiles/sessions/sidebar')) {
         return (
           switched
@@ -993,7 +993,7 @@ describe('Portal sidebar', () => {
     const telegram = makeSessionInfo({ id: 'tg', source: 'telegram', connection_id: 'local' })
     $messagingSessions.set([telegram])
     $messagingTruncated.set(true)
-    const request = vi.spyOn(apiClient, 'hermesApi').mockResolvedValue({ sessions: [telegram], total: 160 })
+    const request = vi.spyOn(apiClient, 'aitherApi').mockResolvedValue({ sessions: [telegram], total: 160 })
     const actions = renderHook(() => useSessionListActions({ profileScope: ALL_PROFILES }))
     mount({ onLoadMoreMessaging: actions.result.current.loadMoreMessagingForPlatform })
 
@@ -1169,7 +1169,7 @@ describe('Portal sidebar', () => {
     $sessions.set([...$sessions.get(), makeSessionInfo({ id: 'research-side', title: 'Research side', profile: 'research' })])
     mount()
     const research = screen.getByRole('button', { name: 'Collapse: Research', expanded: true })
-    const defaultAgent = screen.getByRole('button', { name: 'Collapse: Hermes', expanded: true })
+    const defaultAgent = screen.getByRole('button', { name: 'Collapse: Aither', expanded: true })
     fireEvent.click(research)
     fireEvent.click(screen.getByText('Regular chat'))
     act(() => {
@@ -1207,7 +1207,7 @@ describe('Portal sidebar', () => {
     const old = now - 30 * 86_400
     const recent = now - 5 * 60
 
-    const request = vi.spyOn(apiClient, 'hermesApi').mockResolvedValue({
+    const request = vi.spyOn(apiClient, 'aitherApi').mockResolvedValue({
       results: [
         { session_id: 'comet', title: 'Comet hit', session_started: old, last_active: recent, snippet: 'comet' }
       ]
@@ -1264,7 +1264,7 @@ describe('Portal sidebar', () => {
       { ...hit, session_id: 'marker', title: 'Comet search-only' }
     ]
 
-    vi.spyOn(apiClient, 'hermesApi').mockImplementation(async req => ({
+    vi.spyOn(apiClient, 'aitherApi').mockImplementation(async req => ({
       results: req.profile === 'default' && req.connectionId === 'alpha' ? results : []
     }))
     mount()
@@ -1293,7 +1293,7 @@ describe('Portal sidebar', () => {
         }
       ]
     })
-    vi.spyOn(apiClient, 'hermesApi').mockResolvedValue({
+    vi.spyOn(apiClient, 'aitherApi').mockResolvedValue({
       results: [
         { session_id: 'search-only-remote', title: 'Remote search result', snippet: 'remote', session_started: 1 }
       ]
@@ -1312,7 +1312,7 @@ describe('Portal sidebar', () => {
   })
 
   it('answers a search with an agent named by it even when the agent has no chats', async () => {
-    vi.spyOn(apiClient, 'hermesApi').mockResolvedValue({ results: [] })
+    vi.spyOn(apiClient, 'aitherApi').mockResolvedValue({ results: [] })
     $profiles.set([...$profiles.get(), { name: 'idle', display_name: 'Idle', is_default: false }] as typeof $profiles.value)
     mount()
     searchFor('Idle')
@@ -1323,7 +1323,7 @@ describe('Portal sidebar', () => {
   })
 
   it('holds disclosures open during a search without recording a fold', async () => {
-    vi.spyOn(apiClient, 'hermesApi').mockResolvedValue({ results: [] })
+    vi.spyOn(apiClient, 'aitherApi').mockResolvedValue({ results: [] })
     mount()
     searchFor('Pinned')
 
@@ -1360,16 +1360,16 @@ describe('Portal sidebar', () => {
     })
     mount()
 
-    const agent = screen.getByRole('group', { name: 'Hermes · Alpha' })
+    const agent = screen.getByRole('group', { name: 'Aither · Alpha' })
     expect(within(agent).getByText('Served chat')).toBeTruthy()
     expect(screen.getAllByRole('group', { name: / · Alpha$/ })).toHaveLength(1)
 
-    fireEvent.click(within(agent).getByRole('button', { name: 'Collapse: Hermes' }))
+    fireEvent.click(within(agent).getByRole('button', { name: 'Collapse: Aither' }))
     expect($sidebarAgentExpanded.get()).toEqual({ [agentSidebarKey({ connectionId: 'alpha', profile: 'research' })]: false })
   })
 
   it('shows loading rather than no matches while a search is pending', () => {
-    vi.spyOn(apiClient, 'hermesApi').mockImplementation(() => new Promise(() => {}))
+    vi.spyOn(apiClient, 'aitherApi').mockImplementation(() => new Promise(() => {}))
 
     try {
       mount()
@@ -1382,7 +1382,7 @@ describe('Portal sidebar', () => {
   })
 
   it('withholds actions for a genuine search-only twin and restores the loaded row when search clears', async () => {
-    vi.spyOn(apiClient, 'hermesApi')
+    vi.spyOn(apiClient, 'aitherApi')
       .mockResolvedValueOnce({ results: [] })
       .mockResolvedValue({
         results: [{ session_id: 'regular', title: 'Other owner chat', snippet: 'other', session_started: 1 }]
@@ -1410,7 +1410,7 @@ describe('Portal sidebar', () => {
     $sessions.set([
       makeSessionInfo({ connection_id: 'local', id: 'ambient-local', profile: 'default', title: 'Ambient local chat' })
     ])
-    vi.spyOn(apiClient, 'hermesApi').mockResolvedValue({
+    vi.spyOn(apiClient, 'aitherApi').mockResolvedValue({
       results: [
         { profile: 'default', session_id: 'ambient-local', snippet: 'ambient', session_started: 1, title: 'Ambient local chat' }
       ]
@@ -1445,7 +1445,7 @@ describe('Portal sidebar', () => {
         }
       ]
     })
-    vi.spyOn(apiClient, 'hermesApi').mockImplementation(async request => ({
+    vi.spyOn(apiClient, 'aitherApi').mockImplementation(async request => ({
       // Only the remote machine has this id; the local scopes see nothing.
       results:
         request.connectionId === 'remote-b'
@@ -1484,7 +1484,7 @@ describe('Portal sidebar', () => {
         }
       ]
     })
-    vi.spyOn(apiClient, 'hermesApi').mockImplementation(async request => ({
+    vi.spyOn(apiClient, 'aitherApi').mockImplementation(async request => ({
       // Only THIS machine has the chat; the remote ambient scopes see nothing.
       results:
         request.connectionId === 'local'
@@ -1529,7 +1529,7 @@ describe('Portal sidebar', () => {
     const archive = vi.fn()
     const remove = vi.fn()
     // The backend names the serving profile on every hit; both scopes answer with the same chat.
-    vi.spyOn(apiClient, 'hermesApi').mockResolvedValue({
+    vi.spyOn(apiClient, 'aitherApi').mockResolvedValue({
       results: [
         { session_id: 'older-only', title: 'Older FTS chat', snippet: 'older', session_started: 1, profile: 'research' }
       ]
@@ -1570,7 +1570,7 @@ describe('Portal sidebar', () => {
   })
 
   it('keeps a newly pinned search result visible after clearing search, before the list refreshes', async () => {
-    vi.spyOn(apiClient, 'hermesApi')
+    vi.spyOn(apiClient, 'aitherApi')
       .mockResolvedValueOnce({ results: [] })
       .mockResolvedValue({
         results: [{ session_id: 'older', title: 'Older plan', snippet: 'older', session_started: 1 }]
@@ -1629,11 +1629,11 @@ describe('Portal sidebar', () => {
         makeSessionInfo({ id: `chat-${index}`, title: `Recent ${index}`, profile: 'default', last_active: 500 - index })
       )
     ])
-    vi.spyOn(apiClient, 'hermesApi').mockResolvedValue({ results: [] })
+    vi.spyOn(apiClient, 'aitherApi').mockResolvedValue({ results: [] })
     mount()
 
     const pins = within(screen.getByRole('region', { name: 'Pinned' }))
-    const agent = within(screen.getByRole('group', { name: /^Hermes ·/ }))
+    const agent = within(screen.getByRole('group', { name: /^Aither ·/ }))
 
     // Pinned owns all four; the agent lists none of them, and still states all nine chats as its own.
     expect(pins.getAllByText(/^Pinned \d$/)).toHaveLength(4)
@@ -1689,10 +1689,10 @@ describe('Portal sidebar', () => {
         last_active: 301
       })
     ])
-    vi.spyOn(apiClient, 'hermesApi').mockResolvedValue({ results: [] })
+    vi.spyOn(apiClient, 'aitherApi').mockResolvedValue({ results: [] })
     mount()
 
-    const agent = within(screen.getByRole('group', { name: /^Hermes ·/ }))
+    const agent = within(screen.getByRole('group', { name: /^Aither ·/ }))
     const pins = within(screen.getByRole('region', { name: 'Pinned' }))
 
     // Routine runs neither render nor spend the agent's rows: two chats, no folded "Show more".
@@ -1719,10 +1719,10 @@ describe('Portal sidebar', () => {
       makeSessionInfo({ id: 'archived-chat', title: 'Archived chat', profile: 'default', archived: true, last_active: 100 })
     ])
     // The background archive reload never resolves, so the seeded rows are what renders.
-    vi.spyOn(apiClient, 'hermesApi').mockImplementation(() => new Promise<never>(() => {}))
+    vi.spyOn(apiClient, 'aitherApi').mockImplementation(() => new Promise<never>(() => {}))
     mount()
 
-    const agent = within(screen.getByRole('group', { name: /^Hermes ·/ }))
+    const agent = within(screen.getByRole('group', { name: /^Aither ·/ }))
     expect(agent.getByText('Archived chat')).toBeTruthy()
   })
 
@@ -1763,7 +1763,7 @@ describe('Portal sidebar', () => {
   ])(
     'reveals a searched pinned chat %s the Agents viewport without moving other scroll regions',
     (_position, rowTop, expected) => {
-      vi.spyOn(apiClient, 'hermesApi').mockResolvedValue({ results: [] })
+      vi.spyOn(apiClient, 'aitherApi').mockResolvedValue({ results: [] })
       mount()
       // A search is where a pinned chat is also listed under its agent, so a reveal has a row.
       searchFor('Pinned plan')
@@ -1820,7 +1820,7 @@ describe('Portal sidebar', () => {
         .closest<HTMLElement>('[data-session-key]')!
 
     const unreadRow = row(/^Research ·/, 'Research note')
-    const regularRow = row(/^Hermes ·/, 'Regular chat')
+    const regularRow = row(/^Aither ·/, 'Regular chat')
 
     // HADESK-284: glyphs are decorative (`aria-hidden`) and the row's accessible name carries the state.
     expect(within(unreadRow).getByRole('button', { name: 'Research note, Finished — unread' })).toBeTruthy()
@@ -1889,7 +1889,7 @@ describe('Portal sidebar', () => {
     $cronSessions.set([])
     $messagingSessions.set([])
     $sessionsLoading.set(true)
-    const apiSpy = vi.spyOn(apiClient, 'hermesApi').mockResolvedValue({
+    const apiSpy = vi.spyOn(apiClient, 'aitherApi').mockResolvedValue({
       results: [
         {
           last_active: 1000,
@@ -1919,7 +1919,7 @@ describe('Portal sidebar', () => {
     const heading = () => view.container.querySelector('[data-slot="gateway-group"]')
 
     // Collapse the local device heading (writes canonical ["gateway","local"]: false).
-    fireEvent.click(screen.getAllByRole('button', { name: 'Collapse agents for Hermes host' })[0]!)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Collapse agents for Aither host' })[0]!)
     expect(heading()?.getAttribute('data-open')).toBe('false')
 
     // Clicking the untagged pinned chat must re-expand the local device heading.

@@ -6,11 +6,11 @@ import { clearWebappSession, seedWebappSession } from '@/test/webapp-session'
 
 import { installBrowserDesktopBridge } from './browser-desktop-bridge'
 
-type ServedWindow = Window & { __HERMES_DASHBOARD_PROFILE__?: string; hermesDesktop?: Window['hermesDesktop'] }
+type ServedWindow = Window & { __AITHER_DASHBOARD_PROFILE__?: string; aitherDesktop?: Window['aitherDesktop'] }
 
 const win = window as unknown as ServedWindow
 
-// The gateway's own caps (hermes_cli/web_routers/profiles.py): the batched sidebar reads at most 500
+// The gateway's own caps (aither_cli/web_routers/profiles.py): the batched sidebar reads at most 500
 // recents per profile and has no offset; the per-slice list pages by offset, 500 rows a page.
 const SERVER_CAP = 500
 
@@ -58,10 +58,10 @@ function stubGateway(chats: Record<string, number>) {
 }
 
 afterEach(() => {
-  delete win.__HERMES_DASHBOARD_PROFILE__
+  delete win.__AITHER_DASHBOARD_PROFILE__
   clearWebappSession()
-  Reflect.deleteProperty(win, 'hermesDesktop')
-  document.documentElement.removeAttribute('data-hermes-desktop-host')
+  Reflect.deleteProperty(win, 'aitherDesktop')
+  document.documentElement.removeAttribute('data-aither-desktop-host')
   $connection.set(null)
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -72,11 +72,11 @@ describe('a Webapp sidebar read', () => {
   // reads as the end of the profile's history: its older chats could never be listed.
   it('pages a profile past the gateway cap, and only the profiles that have more', async () => {
     stubGateway({ default: 700, work: 10 })
-    win.__HERMES_DASHBOARD_PROFILE__ = 'default'
+    win.__AITHER_DASHBOARD_PROFILE__ = 'default'
     seedWebappSession('served-token')
     expect(installBrowserDesktopBridge()).toBe(true)
 
-    const sidebar = await win.hermesDesktop!.api<{
+    const sidebar = await win.aitherDesktop!.api<{
       recents: { profiles_truncated: Record<string, boolean>; sessions: { profile: string }[] }
     }>({ path: '/api/profiles/sessions/sidebar?recents_profile=all&recents_limit=550&cron_limit=50&messaging_limit=100' })
 

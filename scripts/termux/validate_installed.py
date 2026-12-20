@@ -15,7 +15,7 @@ import subprocess
 import tempfile
 import time
 
-_HOME_ENV_KEYS = ("HERMES_HOME", "HOME", "PYTHONPYCACHEPREFIX")
+_HOME_ENV_KEYS = ("AITHER_HOME", "HOME", "PYTHONPYCACHEPREFIX")
 _TRANSIENT_CLEANUP_ERRNOS = frozenset({
     errno.ENOTEMPTY,
     errno.EEXIST,
@@ -253,7 +253,7 @@ def remove_proof_home(home: Path, *, timeout: float = 10.0) -> None:
 
 @contextlib.contextmanager
 def proof_home_dir(base_dir: Path, *, cleanup_timeout: float = 10.0):
-    home = Path(tempfile.mkdtemp(prefix="hermes-install-proof-", dir=base_dir))
+    home = Path(tempfile.mkdtemp(prefix="aither-install-proof-", dir=base_dir))
     failed = False
     try:
         yield home
@@ -270,8 +270,8 @@ def proof_home_dir(base_dir: Path, *, cleanup_timeout: float = 10.0):
 
 def _tui_home_roots(cwd: Path, env: dict[str, str]) -> tuple[Path | str, ...]:
     homes: list[Path | str] = [cwd]
-    if hermes_home := env.get("HERMES_HOME"):
-        homes.append(hermes_home)
+    if aither_home := env.get("AITHER_HOME"):
+        homes.append(aither_home)
     return tuple(homes)
 
 
@@ -336,7 +336,7 @@ def validate_update_refusal(project_root: Path, result: subprocess.CompletedProc
 
     # Commit artifacts have no update channel, even when installed through dpkg.
     commit_build = is_commit_build(project_root)
-    expected = COMMIT_BUILD_UPDATE_MESSAGE if commit_build else "pkg upgrade hermes-agent"
+    expected = COMMIT_BUILD_UPDATE_MESSAGE if commit_build else "pkg upgrade aither-agent"
     if result.returncode != 2 or expected not in result.stdout + result.stderr:
         raise RuntimeError(f"wrong updater refusal ({result.returncode}): {result.stdout}\n{result.stderr}")
     print("COMMIT_BUILD_UPDATE_REFUSAL_OK" if commit_build else "APT_UPDATE_REFUSAL_OK", flush=True)
@@ -346,7 +346,7 @@ def build_validation_env(prefix: Path, root: Path, home: Path) -> dict[str, str]
     return {
         "PREFIX": str(prefix),
         "HOME": str(home),
-        "HERMES_HOME": str(home / "state"),
+        "AITHER_HOME": str(home / "state"),
         "PATH": str(prefix / "bin"),
         "TERM": "xterm-256color",
         "LANG": "C.UTF-8",
@@ -355,8 +355,8 @@ def build_validation_env(prefix: Path, root: Path, home: Path) -> dict[str, str]
             str(root / "tools/ffmpeg" / prefix.relative_to("/") / "lib"),
             str(root / "runtime-libs/lib"),
         )),
-        "HERMES_RUNTIME_DIR": str(root / "tools"),
-        "HERMES_DISABLE_LAZY_INSTALLS": "1",
+        "AITHER_RUNTIME_DIR": str(root / "tools"),
+        "AITHER_DISABLE_LAZY_INSTALLS": "1",
         "PYTHONPATH": str(root / "app"),
         "PYTHONPYCACHEPREFIX": str(home / "pycache"),
     }
@@ -364,13 +364,13 @@ def build_validation_env(prefix: Path, root: Path, home: Path) -> dict[str, str]
 
 def main() -> None:
     prefix = Path(os.environ["PREFIX"])
-    root = prefix / "lib/hermes-agent"
+    root = prefix / "lib/aither-agent"
     with proof_home_dir(prefix / "tmp") as home:
         env = build_validation_env(prefix, root, home)
-        launcher = prefix / "bin/hermes"
+        launcher = prefix / "bin/aither"
         run([str(launcher), "--version"], env, home)
         run([str(launcher), "chat", "--help"], env, home)
-        run([str(prefix / "bin/hermes-acp"), "--check"], env, home)
+        run([str(prefix / "bin/aither-acp"), "--check"], env, home)
         python = root / "venv/bin/python"
         run([
             str(python), "-c",

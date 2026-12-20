@@ -10,7 +10,7 @@ import { SearchPage } from '@/components/search-page';
 export const metadata: Metadata = {
   alternates: catalogAlternates('/search', 'en'),
   title: 'Search',
-  description: 'Search the Hermes Agent documentation.',
+  description: 'Search the Aither documentation.',
 };
 
 export default function Page() {

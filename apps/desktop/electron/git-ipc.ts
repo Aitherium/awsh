@@ -37,84 +37,84 @@ export interface GitIpcDeps {
 export function registerGitIpc({ resolveGitBinary, resolveGhBinary }: GitIpcDeps) {
   // Git-driven worktree management ("Start work" flow). Errors surface to the
   // renderer as rejected promises so it can toast a friendly message.
-  ipcMain.handle('hermes:git:worktreeList', async (_event, repoPath) =>
+  ipcMain.handle('aither:git:worktreeList', async (_event, repoPath) =>
     (await loadWorktreeOps()).listWorktrees(repoPath, resolveGitBinary())
   )
 
-  ipcMain.handle('hermes:git:worktreeAdd', async (_event, repoPath, options) =>
+  ipcMain.handle('aither:git:worktreeAdd', async (_event, repoPath, options) =>
     (await loadWorktreeOps()).addWorktree(repoPath, options || {}, resolveGitBinary())
   )
 
-  ipcMain.handle('hermes:git:worktreeRemove', async (_event, repoPath, worktreePath, options) =>
+  ipcMain.handle('aither:git:worktreeRemove', async (_event, repoPath, worktreePath, options) =>
     (await loadWorktreeOps()).removeWorktree(repoPath, worktreePath, options || {}, resolveGitBinary())
   )
 
-  ipcMain.handle('hermes:git:branchSwitch', async (_event, repoPath, branch) =>
+  ipcMain.handle('aither:git:branchSwitch', async (_event, repoPath, branch) =>
     (await loadWorktreeOps()).switchBranch(repoPath, branch, resolveGitBinary())
   )
 
-  ipcMain.handle('hermes:git:branchList', async (_event, repoPath) =>
+  ipcMain.handle('aither:git:branchList', async (_event, repoPath) =>
     (await loadWorktreeOps()).listBranches(repoPath, resolveGitBinary())
   )
 
-  ipcMain.handle('hermes:git:baseBranchList', async (_event, repoPath) =>
+  ipcMain.handle('aither:git:baseBranchList', async (_event, repoPath) =>
     (await loadWorktreeOps()).listBaseBranches(repoPath, resolveGitBinary())
   )
 
   // Compact repo status (branch, ahead/behind, change counts + files) for the
   // composer coding rail. Returns null on a non-repo / remote backend so the rail
   // hides cleanly rather than erroring.
-  ipcMain.handle('hermes:git:repoStatus', async (_event, repoPath) =>
+  ipcMain.handle('aither:git:repoStatus', async (_event, repoPath) =>
     (await loadReviewOps()).repoStatus(repoPath, resolveGitBinary())
   )
 
   // Codex-style review pane: list changed files for a scope, fetch one file's
   // unified diff, and stage / unstage / revert. Reads return empty on failure;
   // mutations reject so the renderer can toast.
-  ipcMain.handle('hermes:git:review:list', async (_event, repoPath, scope, baseRef) =>
+  ipcMain.handle('aither:git:review:list', async (_event, repoPath, scope, baseRef) =>
     (await loadReviewOps()).reviewList(repoPath, scope, baseRef, resolveGitBinary())
   )
-  ipcMain.handle('hermes:git:review:diff', async (_event, repoPath, filePath, scope, baseRef, staged) =>
+  ipcMain.handle('aither:git:review:diff', async (_event, repoPath, filePath, scope, baseRef, staged) =>
     (await loadReviewOps()).reviewDiff(repoPath, filePath, scope, baseRef, staged, resolveGitBinary())
   )
   // Working-tree-vs-HEAD diff for one file (the preview's "show the diff" view).
-  ipcMain.handle('hermes:git:fileDiff', async (_event, repoPath, filePath) =>
+  ipcMain.handle('aither:git:fileDiff', async (_event, repoPath, filePath) =>
     (await loadReviewOps()).fileDiffVsHead(repoPath, filePath, resolveGitBinary())
   )
-  ipcMain.handle('hermes:git:review:stage', async (_event, repoPath, filePath) =>
+  ipcMain.handle('aither:git:review:stage', async (_event, repoPath, filePath) =>
     (await loadReviewOps()).reviewStage(repoPath, filePath ?? null, resolveGitBinary())
   )
-  ipcMain.handle('hermes:git:review:unstage', async (_event, repoPath, filePath) =>
+  ipcMain.handle('aither:git:review:unstage', async (_event, repoPath, filePath) =>
     (await loadReviewOps()).reviewUnstage(repoPath, filePath ?? null, resolveGitBinary())
   )
-  ipcMain.handle('hermes:git:review:revert', async (_event, repoPath, filePath) =>
+  ipcMain.handle('aither:git:review:revert', async (_event, repoPath, filePath) =>
     (await loadReviewOps()).reviewRevert(repoPath, filePath ?? null, resolveGitBinary())
   )
-  ipcMain.handle('hermes:git:review:revParse', async (_event, repoPath, ref) =>
+  ipcMain.handle('aither:git:review:revParse', async (_event, repoPath, ref) =>
     (await loadReviewOps()).reviewRevParse(repoPath, ref, resolveGitBinary())
   )
-  ipcMain.handle('hermes:git:review:commit', async (_event, repoPath, message, push) =>
+  ipcMain.handle('aither:git:review:commit', async (_event, repoPath, message, push) =>
     (await loadReviewOps()).reviewCommit(repoPath, message, Boolean(push), resolveGitBinary())
   )
-  ipcMain.handle('hermes:git:review:commitContext', async (_event, repoPath) =>
+  ipcMain.handle('aither:git:review:commitContext', async (_event, repoPath) =>
     (await loadReviewOps()).reviewCommitContext(repoPath, resolveGitBinary())
   )
-  ipcMain.handle('hermes:git:review:push', async (_event, repoPath) =>
+  ipcMain.handle('aither:git:review:push', async (_event, repoPath) =>
     (await loadReviewOps()).reviewPush(repoPath, resolveGitBinary())
   )
-  ipcMain.handle('hermes:git:review:shipInfo', async (_event, repoPath) =>
+  ipcMain.handle('aither:git:review:shipInfo', async (_event, repoPath) =>
     (await loadReviewOps()).reviewShipInfo(repoPath, resolveGhBinary(), resolveGitBinary())
   )
-  ipcMain.handle('hermes:git:review:prList', async (_event, repoPath, branches, numbers) =>
+  ipcMain.handle('aither:git:review:prList', async (_event, repoPath, branches, numbers) =>
     (await loadReviewOps()).reviewPrList(repoPath, resolveGhBinary(), branches, numbers, resolveGitBinary())
   )
-  ipcMain.handle('hermes:git:review:createPr', async (_event, repoPath) =>
+  ipcMain.handle('aither:git:review:createPr', async (_event, repoPath) =>
     (await loadReviewOps()).reviewCreatePr(repoPath, resolveGitBinary(), resolveGhBinary())
   )
 
   // Repo-first project discovery: scan bounded roots for git repos (pure fs walk,
   // no native addon). Never throws to the renderer — failures yield an empty list.
-  ipcMain.handle('hermes:git:scanRepos', async (_event, roots, options) => {
+  ipcMain.handle('aither:git:scanRepos', async (_event, roots, options) => {
     try {
       return await (await loadRepoScan()).scanGitRepos(roots || [], options || {})
     } catch {

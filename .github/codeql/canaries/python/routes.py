@@ -13,7 +13,7 @@ from fastapi import APIRouter
 
 from aither_cli import kanban_db
 from aither_cli.profiles import get_profile_dir
-from hermes_constants import get_default_hermes_root
+from aither_constants import get_default_aither_root
 from utils.files import atomic_write_text
 
 router = APIRouter()
@@ -30,7 +30,7 @@ def raw_board(board: str):
 @router.get("/canary/raw-profile")
 def raw_profile(profile: str):
     """EXPECT ALERT: profile name joined into a path with no validation."""
-    return (get_default_hermes_root() / "profiles" / profile / "config.yaml").read_text()
+    return (get_default_aither_root() / "profiles" / profile / "config.yaml").read_text()
 
 
 @router.post("/canary/direct-write")

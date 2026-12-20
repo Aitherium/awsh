@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { DEVICE_NOT_THIS, userDeviceAgentKey, type UserDeviceAnswer } from '@hermes/shared'
+import { DEVICE_NOT_THIS, userDeviceAgentKey, type UserDeviceAnswer } from '@aither/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createClientSessionState } from '@/lib/chat-runtime'
@@ -88,7 +88,7 @@ function installBridge(mode: 'always' | 'ask') {
     state: async () => $userDevice.get()!
   }
 
-  ;(window as unknown as { hermesDesktop: { userDevice: UserDeviceBridge } }).hermesDesktop = { userDevice: bridge }
+  ;(window as unknown as { aitherDesktop: { userDevice: UserDeviceBridge } }).aitherDesktop = { userDevice: bridge }
   $userDevice.set({
     agents: authority.agents,
     descriptor: {
@@ -120,7 +120,7 @@ describe('device.* server requests', () => {
   })
 
   afterEach(() => {
-    delete (window as unknown as { hermesDesktop?: unknown }).hermesDesktop
+    delete (window as unknown as { aitherDesktop?: unknown }).aitherDesktop
     $userDevice.set(null)
   })
 

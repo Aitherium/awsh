@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import type { HermesApiRequest } from '@/global'
+import type { AitherApiRequest } from '@/global'
 
 import { CloudRestError, cloudRestError, createCloudMachinesClient, ROUTE_MISSING_CODE } from './cloud-machines-client'
 
@@ -29,10 +29,10 @@ const wireSnapshot = {
   self: { machineId: 'm1' }
 }
 
-function fakeApi(answer: (request: HermesApiRequest) => unknown) {
-  return vi.fn(async (request: HermesApiRequest) => answer(request)) as unknown as (<T>(
-    request: HermesApiRequest
-  ) => Promise<T>) & { mock: { calls: [HermesApiRequest][] } }
+function fakeApi(answer: (request: AitherApiRequest) => unknown) {
+  return vi.fn(async (request: AitherApiRequest) => answer(request)) as unknown as (<T>(
+    request: AitherApiRequest
+  ) => Promise<T>) & { mock: { calls: [AitherApiRequest][] } }
 }
 
 describe('createCloudMachinesClient', () => {
@@ -67,7 +67,7 @@ describe('createCloudMachinesClient', () => {
   it('turns a refused route into its code and minimum balance, across an IPC prefix', async () => {
     const api = fakeApi(() => {
       throw new Error(
-        'Error invoking remote method \'hermes:api\': Error: 402: {"detail":{"code":"insufficient_balance","message":"Low","minBalanceUsd":5}}'
+        'Error invoking remote method \'aither:api\': Error: 402: {"detail":{"code":"insufficient_balance","message":"Low","minBalanceUsd":5}}'
       )
     })
     const client = createCloudMachinesClient({ api })

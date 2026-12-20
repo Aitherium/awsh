@@ -32,8 +32,8 @@ describe('deviceExecEnv', () => {
         DB_PASSWORD: 'p',
         GITHUB_TOKEN: 'g',
         GOOGLE_APPLICATION_CREDENTIALS: '/c.json',
-        HERMES_DESKTOP_REMOTE_TOKEN: 'r',
-        HERMES_HOME: '/h',
+        AITHER_DESKTOP_REMOTE_TOKEN: 'r',
+        AITHER_HOME: '/h',
         HF_TOKEN: 'hf',
         HOME: '/home/u',
         LANG: 'en_US.UTF-8',
@@ -67,7 +67,7 @@ const host = (): DescriptorHost => ({
   env: {},
   exists: file => file === '/bin/bash',
   findOnPath: () => null,
-  hermesToolsDirs: [],
+  aitherToolsDirs: [],
   home: '/home/u',
   hostname: 'h',
   platform: 'linux',
@@ -80,7 +80,7 @@ const host = (): DescriptorHost => ({
   version: ''
 })
 
-describe('hermes:user-device:set-mode', () => {
+describe('aither:user-device:set-mode', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'user-device-ipc-'))
 
   afterAll(() => fs.rmSync(dir, { force: true, recursive: true }))
@@ -90,8 +90,8 @@ describe('hermes:user-device:set-mode', () => {
     // An older build saved a machine-wide `mode` (Off by default): the setting is per agent and on now.
     fs.writeFileSync(path.join(dir, USER_DEVICE_SETTINGS_FILE), JSON.stringify({ deviceId: 'device-aaaa-1111', mode: 'off' }))
 
-    const api = registerUserDeviceIpc({ findOnPath: () => null, hermesHome: dir, host, rememberLog: () => undefined })
-    const call = (channel: string, ...args: unknown[]) => electron.handlers.get(`hermes:user-device:${channel}`)!({}, ...args)
+    const api = registerUserDeviceIpc({ findOnPath: () => null, aitherHome: dir, host, rememberLog: () => undefined })
+    const call = (channel: string, ...args: unknown[]) => electron.handlers.get(`aither:user-device:${channel}`)!({}, ...args)
     const authorize = { device_id: 'device-aaaa-1111', session_id: 's1', summary: 'ls', tool: 'terminal' }
 
     // The settings path is now a directory: writing the file fails.
@@ -121,12 +121,12 @@ describe('a removed connection', () => {
     // Commands run in the home it reports: one that exists here.
     const api = registerUserDeviceIpc({
       findOnPath: () => null,
-      hermesHome: dir,
+      aitherHome: dir,
       host: () => ({ ...host(), home: dir }),
       rememberLog: () => undefined
     })
 
-    const call = (channel: string, ...args: unknown[]) => electron.handlers.get(`hermes:user-device:${channel}`)!({}, ...args)
+    const call = (channel: string, ...args: unknown[]) => electron.handlers.get(`aither:user-device:${channel}`)!({}, ...args)
     const agent = { connectionId: 'spark', profile: 'coder' }
     const exec = (grant: string, command: string) =>
       call('exec', { command, device_id: DEVICE, exec_id: command, grant, profile: 'coder', session_id: 's1' }, agent)

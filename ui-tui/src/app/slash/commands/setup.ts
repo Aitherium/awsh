@@ -1,7 +1,7 @@
-import { withInkSuspended } from '@hermes/ink'
+import { withInkSuspended } from '@aither/ink'
 
 import { t } from '../../../i18n/runtime.js'
-import { launchHermesCommand } from '../../../lib/externalCli.js'
+import { launchAitherCommand } from '../../../lib/externalCli.js'
 import { runExternalSetup } from '../../setupHandoff.js'
 import type { SlashCommand } from '../types.js'
 
@@ -14,7 +14,7 @@ export const setupCommands: SlashCommand[] = [
         args: ['setup', ...arg.split(/\s+/).filter(Boolean)],
         ctx,
         done: t('slashCmd.setup.setup.done'),
-        launcher: launchHermesCommand,
+        launcher: launchAitherCommand,
         suspend: withInkSuspended
       })
   },
@@ -43,7 +43,7 @@ export const setupCommands: SlashCommand[] = [
         args,
         ctx,
         done: t('slashCmd.setup.setup.done'),
-        launcher: launchHermesCommand,
+        launcher: launchAitherCommand,
         suspend: withInkSuspended
       })
     }

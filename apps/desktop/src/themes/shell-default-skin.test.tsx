@@ -5,7 +5,7 @@ import { $shellChoice } from '@/store/shell-variant'
 
 import { type ThemeContextValue, ThemeProvider, useTheme } from './context'
 
-const SKIN_KEY = 'hermes-desktop-theme-v2'
+const SKIN_KEY = 'aither-desktop-theme-v2'
 
 let seen: ThemeContextValue | null = null
 

@@ -12,7 +12,7 @@ export interface BootTranslations {
     loadingSessions: string
     retryingRemoteBackend: string
     startingDesktopConnection: string
-    startingHermesDesktop: string
+    startingAitherDesktop: string
   }
   /**
    * Boot/loading copy for the browser-hosted renderer (the Webapp): a browser tab runs the same
@@ -26,14 +26,14 @@ export interface BootTranslations {
     loadingHeadline: string
     steps: {
       startingConnection: string
-      startingHermes: string
+      startingAither: string
     }
   }
   errors: {
     backgroundExited: string
     backgroundExitedDuringStartup: string
     backendStopped: string
-    restartHermes: string
+    restartAither: string
     openLogs: string
     desktopBootFailed: string
     gatewayConnectionLost: string

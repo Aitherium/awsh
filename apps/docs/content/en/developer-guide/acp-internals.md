@@ -6,7 +6,7 @@ description: "How the ACP adapter works: lifecycle, sessions, event bridge, appr
 
 # ACP Internals
 
-The ACP adapter wraps Hermes' synchronous `AIAgent` in an async JSON-RPC stdio server.
+The ACP adapter wraps Aither' synchronous `AIAgent` in an async JSON-RPC stdio server.
 
 Key implementation files:
 
@@ -21,12 +21,12 @@ Key implementation files:
 ## Boot flow
 
 ```text
-hermes acp / hermes-acp / python -m acp_adapter
+aither acp / aither-acp / python -m acp_adapter
   -> acp_adapter.entry.main()
   -> parse --version / --check / --setup before server startup
-  -> load ~/.hermes/.env
+  -> load ~/.aither/.env
   -> configure stderr logging
-  -> construct HermesACPAgent
+  -> construct AitherACPAgent
   -> acp.run_agent(agent, use_unstable_protocol=True)
 ```
 
@@ -45,7 +45,7 @@ session-wide cancellation flag.
 
 ## Major components
 
-### `HermesACPAgent`
+### `AitherACPAgent`
 
 `acp_adapter/server.py` implements the ACP agent protocol.
 
@@ -108,15 +108,15 @@ asyncio.run_coroutine_threadsafe(...)
 
 Mapping:
 
-- `allow_once` -> Hermes `once`
-- `allow_always` -> Hermes `always`
-- reject options -> Hermes `deny`
+- `allow_once` -> Aither `once`
+- `allow_always` -> Aither `always`
+- reject options -> Aither `deny`
 
 Timeouts and bridge failures deny by default.
 
 ### Tool rendering helpers
 
-`acp_adapter/tools.py` maps Hermes tools to ACP tool kinds and builds editor-facing content.
+`acp_adapter/tools.py` maps Aither tools to ACP tool kinds and builds editor-facing content.
 
 Examples:
 
@@ -131,7 +131,7 @@ Examples:
 new_session(cwd)
   -> create SessionState
   -> create AIAgent(platform="acp", enabled_toolsets=<_get_platform_tools(config, "acp"), as on the
-                   gateway: platform_toolsets.acp (default hermes-acp) plus the resolver's extras
+                   gateway: platform_toolsets.acp (default aither-acp) plus the resolver's extras
                    such as plugin toolsets, with its admitted MCP servers keyed mcp-<server>>,
                    disabled_toolsets=<agent.disabled_toolsets>)
   -> bind task_id/session_id to cwd override
@@ -146,7 +146,7 @@ prompt(..., session_id)
 ```
 
 A turn that ends in a terminal failure (provider refusal, non-retryable error, exhausted
-retries, interrupt before any reply) is closed by the core loop with a Hermes-authored
+retries, interrupt before any reply) is closed by the core loop with a Aither-authored
 assistant row ("Your request was not processed…" / "This turn did not complete…") so the
 durable transcript never ends on an open `user` row. Without it the next prompt would be
 merged into the failed request and replayed. Context-overflow failures are exempt: their
@@ -168,12 +168,12 @@ repair is session rotation, not another row.
 
 ACP does not implement its own auth store.
 
-Instead it reuses Hermes' runtime resolver:
+Instead it reuses Aither' runtime resolver:
 
 - `acp_adapter/auth.py`
 - `aither_cli/runtime_provider.py`
 
-So ACP advertises and uses the currently configured Hermes provider/credentials. It also always advertises a terminal setup auth method (`hermes-setup`, args `--setup`) so first-run ACP clients can open Hermes' interactive model/provider configuration before starting a normal ACP session.
+So ACP advertises and uses the currently configured Aither provider/credentials. It also always advertises a terminal setup auth method (`aither-setup`, args `--setup`) so first-run ACP clients can open Aither' interactive model/provider configuration before starting a normal ACP session.
 
 ## Working directory binding
 
@@ -196,13 +196,13 @@ ACP temporarily installs an approval callback on the terminal tool during prompt
 
 ## Current limitations
 
-- ACP sessions are persisted to the shared `~/.hermes/state.db` (through `persistence_assembly.open_persistence`) and transparently restored across process restarts; they appear in `session_search`
+- ACP sessions are persisted to the shared `~/.aither/state.db` (through `persistence_assembly.open_persistence`) and transparently restored across process restarts; they appear in `session_search`
 - non-text prompt blocks are currently ignored for request text extraction
 - editor-specific UX varies by ACP client implementation
 
 ## Related files
 
 - `tests/acp_adapter/` — ACP test suite
-- `tools/toolsets.py` — `hermes-acp` toolset definition
-- `aither_cli/main.py` — `hermes acp` CLI subcommand
-- `pyproject.toml` — `[acp]` optional dependency + `hermes-acp` script
+- `tools/toolsets.py` — `aither-acp` toolset definition
+- `aither_cli/main.py` — `aither acp` CLI subcommand
+- `pyproject.toml` — `[acp]` optional dependency + `aither-acp` script

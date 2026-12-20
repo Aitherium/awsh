@@ -1,4 +1,4 @@
-import { compactNumber } from '@hermes/shared'
+import { compactNumber } from '@aither/shared'
 import { useMemo, useState } from 'react'
 
 import { Button } from '@/components/ui/button'

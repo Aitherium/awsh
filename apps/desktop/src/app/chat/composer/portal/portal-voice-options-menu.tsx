@@ -24,7 +24,7 @@ import { GHOST_ICON_BTN } from '../control-classes'
 
 import { PORTAL_TIP_DELAY } from './tip'
 
-/** The hint copy echoes the configured phrase: "hey hermes" reads as "Hey Hermes". */
+/** The hint copy echoes the configured phrase: "hey aither" reads as "Hey Aither". */
 function titleCasePhrase(phrase: string) {
   return phrase.replace(/\b\p{L}/gu, letter => letter.toUpperCase())
 }
@@ -48,7 +48,7 @@ export function PortalVoiceOptionsMenu({ autoSpeak, disabled, onToggleAutoSpeak,
   const wake = useStore($wakeWord)
   const activeProfile = useStore($activeGatewayProfile)
   const connectionId = useStore($activeConnectionId)
-  const phrase = wake.phrase || 'hey hermes'
+  const phrase = wake.phrase || 'hey aither'
   const wakeOn = wake.listening || wake.enabled
 
   return (

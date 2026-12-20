@@ -59,12 +59,12 @@ afterEach(() => {
 })
 
 function makeRepo() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hermes-desktop-git-status-'))
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aither-desktop-git-status-'))
 
   tempDirs.push(dir)
   execFileSync('git', ['init', '-q'], { cwd: dir })
-  execFileSync('git', ['config', 'user.email', 'hermes-test@example.com'], { cwd: dir })
-  execFileSync('git', ['config', 'user.name', 'Hermes Test'], { cwd: dir })
+  execFileSync('git', ['config', 'user.email', 'aither-test@example.com'], { cwd: dir })
+  execFileSync('git', ['config', 'user.name', 'Aither Test'], { cwd: dir })
   fs.writeFileSync(path.join(dir, 'tracked.txt'), 'tracked\n')
   execFileSync('git', ['add', 'tracked.txt'], { cwd: dir })
   execFileSync('git', ['commit', '-qm', 'initial'], { cwd: dir })
@@ -112,7 +112,7 @@ test.skipIf(process.platform === 'win32')(
   "the rail's status and the review reads run no fsmonitor, hooks-directory hook, external diff or textconv",
   async () => {
     const dir = makeRepo()
-    const markers = fs.mkdtempSync(path.join(os.tmpdir(), 'hermes-desktop-git-markers-'))
+    const markers = fs.mkdtempSync(path.join(os.tmpdir(), 'aither-desktop-git-markers-'))
     const hooks = path.join(markers, 'hooks')
 
     tempDirs.push(markers)
@@ -149,7 +149,7 @@ test.skipIf(process.platform === 'win32')(
 )
 
 function makeMarkers() {
-  const markers = fs.mkdtempSync(path.join(os.tmpdir(), 'hermes-desktop-git-markers-'))
+  const markers = fs.mkdtempSync(path.join(os.tmpdir(), 'aither-desktop-git-markers-'))
 
   tempDirs.push(markers)
 
@@ -322,15 +322,15 @@ test.skipIf(process.platform === 'win32')(
 
     // Case 1: repository sets core.worktree to a subdirectory holding the submodule.
     {
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hermes-desktop-git-wt-'))
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aither-desktop-git-wt-'))
       const inner = path.join(dir, 'inner')
       const markers = makeMarkers()
 
       tempDirs.push(dir)
       fs.mkdirSync(inner)
       git(dir, 'init', '-q')
-      git(dir, 'config', 'user.email', 'hermes-test@example.com')
-      git(dir, 'config', 'user.name', 'Hermes Test')
+      git(dir, 'config', 'user.email', 'aither-test@example.com')
+      git(dir, 'config', 'user.name', 'Aither Test')
       git(dir, 'config', 'core.worktree', '../inner')
       fs.writeFileSync(path.join(inner, 'tracked.txt'), 'tracked\n')
       git(inner, 'add', 'tracked.txt')
@@ -610,15 +610,15 @@ test.skipIf(process.platform === 'win32')(
 test.skipIf(process.platform === 'win32')(
   'a relative conditional include is still pinned when core.worktree points elsewhere',
   async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hermes-desktop-git-wt-inc-'))
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aither-desktop-git-wt-inc-'))
     const inner = path.join(dir, 'inner')
     const markers = makeMarkers()
 
     tempDirs.push(dir)
     fs.mkdirSync(inner)
     git(dir, 'init', '-q')
-    git(dir, 'config', 'user.email', 'hermes-test@example.com')
-    git(dir, 'config', 'user.name', 'Hermes Test')
+    git(dir, 'config', 'user.email', 'aither-test@example.com')
+    git(dir, 'config', 'user.name', 'Aither Test')
     git(dir, 'config', 'core.worktree', '../inner')
     fs.writeFileSync(path.join(inner, 'tracked.txt'), 'tracked\n')
     git(inner, 'add', 'tracked.txt')
@@ -778,8 +778,8 @@ test.skipIf(process.platform === 'win32')(
     const signed = [
       `tree ${git(dir, 'rev-parse', 'HEAD^{tree}').trim()}`,
       `parent ${git(dir, 'rev-parse', 'HEAD').trim()}`,
-      'author Hermes Test <hermes-test@example.com> 1700000000 +0000',
-      'committer Hermes Test <hermes-test@example.com> 1700000000 +0000',
+      'author Aither Test <aither-test@example.com> 1700000000 +0000',
+      'committer Aither Test <aither-test@example.com> 1700000000 +0000',
       'gpgsig -----BEGIN PGP SIGNATURE-----',
       ' ',
       ' iQEzBAABCAAdFiEE',
@@ -851,7 +851,7 @@ test('gitFor accepts internally resolved git paths with restricted non-space cha
   const restrictedBinaries = [
     String.raw`C:\Git(x86)\cmd\git.exe`,
     String.raw`C:\tools\git+portable\cmd\git.exe`,
-    String.raw`C:\Users\João\AppData\Local\hermes\git\cmd\git.exe`
+    String.raw`C:\Users\João\AppData\Local\aither\git\cmd\git.exe`
   ]
 
   for (const binary of restrictedBinaries) {
@@ -869,7 +869,7 @@ test('gitFor accepts a Windows no-console host tuple with restricted characters'
       windowsGitHost: () => ({
         isWindows: true,
         pythonBin: String.raw`C:\Tools\python-3.14+build\python.exe`,
-        scriptPath: String.raw`C:\Hermes\hermes-no-console-git.py`
+        scriptPath: String.raw`C:\Aither\aither-no-console-git.py`
       })
     }
   })
@@ -914,7 +914,7 @@ test('simpleGitHostEnv forwards the allow-listed git variables and drops the oth
     GIT_ASKPASS: '/usr/bin/askpass',
     SSH_ASKPASS: '/usr/bin/ssh-askpass',
     GIT_TERMINAL_PROMPT: '1',
-    HERMES_GIT_ARGV0: '"git"'
+    AITHER_GIT_ARGV0: '"git"'
   })
 })
 
@@ -926,7 +926,7 @@ test('simpleGitHostEnv still defaults GIT_TERMINAL_PROMPT off for the host tuple
 // test can tell whether the user's GIT_SSH_COMMAND reached the git process.
 function makeRepoWithSshRemote() {
   const dir = makeRepo()
-  const toolDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hermes-fake-ssh-'))
+  const toolDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aither-fake-ssh-'))
   const marker = path.join(toolDir, 'ssh-command-ran')
   const sshScript = path.join(toolDir, 'fake-ssh.sh')
 
@@ -967,7 +967,7 @@ test.skipIf(process.platform === 'win32')(
 )
 
 const HOST_PYTHON =
-  process.env.HERMES_PYTHON || process.env.UV_PYTHON || (process.platform === 'win32' ? 'python' : 'python3')
+  process.env.AITHER_PYTHON || process.env.UV_PYTHON || (process.platform === 'win32' ? 'python' : 'python3')
 
 test.skipIf(process.platform === 'win32')(
   "gitFor's Windows host-tuple path forwards GIT_SSH_COMMAND and does not throw on inherited guarded variables",
@@ -979,7 +979,7 @@ test.skipIf(process.platform === 'win32')(
 
     const { dir, marker, sshScript } = makeRepoWithSshRemote()
     const actualNoConsole = await vi.importActual<typeof NoConsoleGit>('./no-console-git')
-    const scriptDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hermes-git-host-'))
+    const scriptDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aither-git-host-'))
 
     tempDirs.push(scriptDir)
 

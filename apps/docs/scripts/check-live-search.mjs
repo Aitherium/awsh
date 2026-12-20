@@ -9,7 +9,7 @@
 // the top hits, and then drives the real search modal in a headless browser.
 //
 // Usage: node apps/docs/scripts/check-live-search.mjs [--no-browser]
-//   DOCS_URL       site to probe (default https://hermesagent.com/docs)
+//   DOCS_URL       site to probe (default https://aitheragent.com/docs)
 //   PLAYWRIGHT_DIR directory holding node_modules/playwright (browser check)
 // Exit 0 = search works; exit 1 = broken. Reasons go to stderr and, in
 // Actions, to the step summary and `::error::` annotations (alert receivers
@@ -21,7 +21,7 @@ import path from 'node:path';
 
 import { QUERIES, UA, checkAlgolia, checkHitPagesOpen, readDeployedConfig } from './live-search-probe.mjs';
 
-const DOCS_URL = (process.env.DOCS_URL || 'https://hermesagent.com/docs').replace(/\/$/, '');
+const DOCS_URL = (process.env.DOCS_URL || 'https://aitheragent.com/docs').replace(/\/$/, '');
 // The whole probe gets one deadline, so a slow-drip server fails the check
 // with time left to retry and alert instead of running into the job's timeout.
 const PROBE_DEADLINE_MS = 240_000;

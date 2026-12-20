@@ -2,7 +2,7 @@
 // drivers (selected through .gitattributes) and git 2.54+ configured hooks (`hook.<name>.*`, run
 // whatever core.hooksPath says). A fixed `-c` pin cannot reach them, so each automatic read
 // discovers the names for its checkout and pins every one off. Port of
-// hermes_cli/_subprocess_compat.py::noninteractive_repo_git_env: bounded and fail-closed — null
+// aither_cli/_subprocess_compat.py::noninteractive_repo_git_env: bounded and fail-closed — null
 // means discovery cannot be trusted and the caller skips the read instead of running it half pinned.
 
 import fs from 'node:fs/promises'
@@ -13,7 +13,7 @@ import { execGit } from './no-console-git'
 
 // The rail runs `status`/`diff` on whatever project is open, unprompted: a repo's own config must not
 // make that run its fsmonitor, pager or editor. The program pins of
-// hermes_cli/_subprocess_compat.py::_GIT_CONFIG_OVERRIDES; its prompt pins (credential.helper,
+// aither_cli/_subprocess_compat.py::_GIT_CONFIG_OVERRIDES; its prompt pins (credential.helper,
 // core.askPass, core.sshCommand) stay out because a push here authenticates through the user's helper.
 // External diff and textconv programs are refused per diff by NO_DRIVER_DIFF_FLAGS, as `harden_git_argv`
 // does there (an empty diff.external alone makes every patch diff fail).

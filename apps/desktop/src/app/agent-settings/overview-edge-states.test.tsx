@@ -9,7 +9,7 @@ import { $fleetRoster, refreshFleetRoster } from '@/store/fleet-roster'
 import type * as FleetRoster from '@/store/fleet-roster'
 import { registerGatewayReconnect } from '@/store/gateway-reconnect'
 import { $gatewayState } from '@/store/session'
-import type { SkillInfo, ToolsetInfo } from '@/types/hermes'
+import type { SkillInfo, ToolsetInfo } from '@/types/aither'
 
 import type * as ToolsetsData from '../capabilities/toolsets/toolsets-data'
 
@@ -45,7 +45,7 @@ vi.mock('../capabilities/toolsets/toolsets-data', async importOriginal => ({
   ...(await importOriginal<typeof ToolsetsData>()),
   useToolsetsQuery: () => state.tools
 }))
-vi.mock('../hooks/use-config-record', () => ({ useHermesConfigRecord: () => state.config }))
+vi.mock('../hooks/use-config-record', () => ({ useAitherConfigRecord: () => state.config }))
 vi.mock('./overview-actions', () => ({ AgentOverviewActions: () => null }))
 vi.mock('./default-agent', () => ({ useIsDefaultAgent: () => false }))
 vi.mock('./data', async importOriginal => ({

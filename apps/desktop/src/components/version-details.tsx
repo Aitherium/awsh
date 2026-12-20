@@ -85,8 +85,8 @@ export function hasVersionDetailRows(
         version.distribution === 'nix' ||
         version.distribution === 'docker' ||
         distributionLabelKey(version) ||
-        version.hermesRuntime?.type === 'embedded' ||
-        version.hermesRuntime?.type === 'external' ||
+        version.aitherRuntime?.type === 'embedded' ||
+        version.aitherRuntime?.type === 'external' ||
         version.installId
     )
   )
@@ -127,7 +127,7 @@ interface VersionDetailsProps {
 
 /**
  * Shared build-provenance display. Reads from `$desktopVersion`
- * (populated from the build stamp / `hermes:version` IPC), so every
+ * (populated from the build stamp / `aither:version` IPC), so every
  * surface — the About settings page, the updates overlay — shows the
  * same version, branch, commit, distribution, runtime, and install id
  * from one source of truth. Renders nothing when it has no rows.
@@ -166,12 +166,12 @@ function formatRuntimeLabel(
   version: DesktopVersionInfo,
   u: ReturnType<typeof useI18n>['t']['updates']
 ): string | null {
-  if (version.hermesRuntime?.type === 'embedded') {
+  if (version.aitherRuntime?.type === 'embedded') {
     return u.versionDetailsRuntimeEmbedded
   }
-  if (version.hermesRuntime?.type === 'external') {
-    return version.hermesRuntime.source
-      ? runtimeSourceLabel(version.hermesRuntime.source)
+  if (version.aitherRuntime?.type === 'external') {
+    return version.aitherRuntime.source
+      ? runtimeSourceLabel(version.aitherRuntime.source)
       : u.versionDetailsRuntimeExternal
   }
 
@@ -210,7 +210,7 @@ function VersionDetailsList({
           <dd className="break-all text-right">
             <ExternalLink
               className="break-all font-mono text-xs"
-              href={`https://github.com/NousResearch/hermes-agent/commit/${version.commit}`}
+              href={`https://github.com/Aitherium/awsh-tui/commit/${version.commit}`}
               native
             >
               {version.commit.slice(0, 14)}
@@ -245,7 +245,7 @@ function VersionDetailsList({
         <div className="flex justify-between gap-4">
           <dt className="text-muted-foreground">{u.versionDetailsInstallId}</dt>
           <dd className="break-all text-right font-mono text-xs">
-            {version.installId} ({version.hermesRoot})
+            {version.installId} ({version.aitherRoot})
           </dd>
         </div>
       )}

@@ -13,11 +13,11 @@ import { ErrorState } from '@/components/ui/error-state'
 import { SearchField } from '@/components/ui/search-field'
 import { useI18n } from '@/i18n'
 import { ChevronDown } from '@/lib/icons'
-import { $lastRoster } from '@/plugins/hermes-bots/data'
-import { useBots } from '@/plugins/hermes-bots/i18n'
-import type { RosterRow } from '@/plugins/hermes-bots/types'
-import { createBotSection, moveBotsToSection } from '@/plugins/hermes-bots/user-sections'
-import { SectionNameDialog } from '@/plugins/hermes-bots/user-sections-ui'
+import { $lastRoster } from '@/plugins/aither-bots/data'
+import { useBots } from '@/plugins/aither-bots/i18n'
+import type { RosterRow } from '@/plugins/aither-bots/types'
+import { createBotSection, moveBotsToSection } from '@/plugins/aither-bots/user-sections'
+import { SectionNameDialog } from '@/plugins/aither-bots/user-sections-ui'
 import { $sidebarAgentExpanded } from '@/store/agent-sidebar-preferences'
 import { $connectionsRegistry } from '@/store/connection-registry-state'
 import { $defaultProfileRoute } from '@/store/default-profile'
@@ -46,7 +46,7 @@ import { NewAgentButton } from './new-agent-button'
 const SEARCH_FROM = 9
 /** A card dragged toward a section carries its agent id under a type only this page's sections take,
  *  so dropping it on the composer or a tab never pastes the id. */
-const AGENT_CARD_DRAG_MIME = 'application/x-hermes-agent-directory-card'
+const AGENT_CARD_DRAG_MIME = 'application/x-aither-agent-directory-card'
 
 /** Every gateway lists at least its default agent, so an empty roster is loading until this window's
  *  agent list and the roster have both been read again; still empty after that, the reads failed. */

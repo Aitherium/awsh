@@ -1,7 +1,7 @@
 import { connectionScopedAtom } from '@/lib/connection-scoped'
 import { Codecs } from '@/lib/persisted'
 
-const SIDEBAR_PINNED_STORAGE_KEY = 'hermes.desktop.pinnedSessions'
+const SIDEBAR_PINNED_STORAGE_KEY = 'aither.desktop.pinnedSessions'
 
 // Pins are CONNECTION-scoped, not global: they are lists of session ids owned by
 // one gateway's state.db, and multiple windows in this app can be connected to

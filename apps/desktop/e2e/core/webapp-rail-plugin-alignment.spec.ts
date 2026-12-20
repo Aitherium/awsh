@@ -51,8 +51,8 @@ interface RailGeometry {
   pluginsScrollWidth: number
 }
 
-function writeSyntheticRailPlugin(hermesHome: string, count: number): void {
-  const dir = path.join(hermesHome, 'desktop-plugins', PLUGIN_ID)
+function writeSyntheticRailPlugin(aitherHome: string, count: number): void {
+  const dir = path.join(aitherHome, 'desktop-plugins', PLUGIN_ID)
   fs.mkdirSync(dir, { recursive: true })
   const items = Array.from({ length: count }, (_, idx) => {
     const n = idx + 1
@@ -63,7 +63,7 @@ function writeSyntheticRailPlugin(hermesHome: string, count: number): void {
 
   fs.writeFileSync(
     path.join(dir, 'plugin.js'),
-    `import { ROUTES_AREA, SIDEBAR_NAV_AREA } from '@hermes/plugin-sdk'
+    `import { ROUTES_AREA, SIDEBAR_NAV_AREA } from '@aither/plugin-sdk'
 import { jsx } from 'react/jsx-runtime'
 export default {
   id: '${PLUGIN_ID}',
@@ -437,13 +437,13 @@ test('rail plugin icons stay on the core axis across scrollbar modes, overflow, 
   test.setTimeout(180_000)
 
   await withWebapp('rail-plugin-alignment', async (sandbox, _provider, browser) => {
-    writeSyntheticRailPlugin(sandbox.hermesHome, 10)
+    writeSyntheticRailPlugin(sandbox.aitherHome, 10)
     seedUiPreferences(
-      sandbox.hermesHome,
+      sandbox.aitherHome,
       {
         ...DISCOVERY_SPLASHES_SEEN,
-        'hermes-desktop-mode-v1': 'light',
-        'hermes-desktop-tips-enabled-v1': 'false'
+        'aither-desktop-mode-v1': 'light',
+        'aither-desktop-tips-enabled-v1': 'false'
       },
       { overwrite: true }
     )

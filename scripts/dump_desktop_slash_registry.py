@@ -1,4 +1,4 @@
-#!/usr/bin/env -S bash -c 'exec "$BASH" "$(dirname "$0")/run-in-hermes-env" python3 "$0" "$@"'
+#!/usr/bin/env -S bash -c 'exec "$BASH" "$(dirname "$0")/run-in-aither-env" python3 "$0" "$@"'
 """Regenerate apps/desktop/src/lib/desktop-slash-registry.json from COMMAND_REGISTRY.
 
 Run after changing any ``desktop=`` value or alias in ``aither_cli/commands.py``;

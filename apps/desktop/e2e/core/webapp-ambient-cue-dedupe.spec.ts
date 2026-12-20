@@ -21,9 +21,9 @@ import { expect, type Page, test } from '@playwright/test'
 
 import { composer, recordWebSockets, send, storedSessionForMarker, webappLaunchLink, withWebapp } from './harness'
 
-const IDB_NAME = 'hermes-browser-ambient-cues'
+const IDB_NAME = 'aither-browser-ambient-cues'
 const IDB_STORE = 'ledgers'
-const SCOPE_KEY = 'hermes:browser:ambient-cues:/'
+const SCOPE_KEY = 'aither:browser:ambient-cues:/'
 
 interface RecordedClaim {
   hasBeenActive?: boolean
@@ -33,7 +33,7 @@ interface RecordedClaim {
 
 type DesktopBridgeWindow = Window & {
   __ambientClaims?: RecordedClaim[]
-  hermesDesktop?: { claimAmbientCue: (key: string) => Promise<boolean> }
+  aitherDesktop?: { claimAmbientCue: (key: string) => Promise<boolean> }
 }
 
 async function installSuspendedAutoplayAndRecorderOnInit(page: Page): Promise<void> {
@@ -64,14 +64,14 @@ async function installSuspendedAutoplayAndRecorderOnInit(page: Page): Promise<vo
 
     const win = window as DesktopBridgeWindow
     win.__ambientClaims = []
-    let currentBridge: DesktopBridgeWindow['hermesDesktop']
+    let currentBridge: DesktopBridgeWindow['aitherDesktop']
 
-    Object.defineProperty(win, 'hermesDesktop', {
+    Object.defineProperty(win, 'aitherDesktop', {
       configurable: true,
       get() {
         return currentBridge
       },
-      set(value: DesktopBridgeWindow['hermesDesktop']) {
+      set(value: DesktopBridgeWindow['aitherDesktop']) {
         if (value && typeof value.claimAmbientCue === 'function') {
           const original = value.claimAmbientCue.bind(value)
           value.claimAmbientCue = async (key: string) => {
@@ -141,13 +141,13 @@ function trackSessionResumes(page: Page): Set<string> {
 }
 
 async function claimCue(page: Page, key: string): Promise<boolean> {
-  return page.evaluate(cueKey => (window as DesktopBridgeWindow).hermesDesktop!.claimAmbientCue(cueKey), key)
+  return page.evaluate(cueKey => (window as DesktopBridgeWindow).aitherDesktop!.claimAmbientCue(cueKey), key)
 }
 
 async function installClaimRecorder(page: Page): Promise<void> {
   await page.evaluate(() => {
     const win = window as DesktopBridgeWindow
-    const desktop = win.hermesDesktop!
+    const desktop = win.aitherDesktop!
     const original = desktop.claimAmbientCue.bind(desktop)
     win.__ambientClaims = []
 
@@ -478,7 +478,7 @@ test('two Webapp tabs deduplicate turn-end sound and ambient cue claims across I
           }
         })
 
-        return (window as DesktopBridgeWindow).hermesDesktop!.claimAmbientCue(key)
+        return (window as DesktopBridgeWindow).aitherDesktop!.claimAmbientCue(key)
       }, `sound:fail-open-${nonce}`)
       expect(failOpen).toBe(true)
     } finally {

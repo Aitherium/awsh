@@ -5,23 +5,23 @@ import { PreviewDocumentFrame } from './preview-document-frame'
 
 afterEach(() => {
   cleanup()
-  document.documentElement.removeAttribute('data-hermes-desktop-host')
+  document.documentElement.removeAttribute('data-aither-desktop-host')
   vi.unstubAllGlobals()
 })
 
 it.each(['allow-scripts', ''])('sends browser HTML only to its own isolated frame (%s)', sandbox => {
-  document.documentElement.dataset.hermesDesktopHost = 'browser'
-  vi.stubGlobal('__HERMES_BASE_PATH__', '/hermes')
-  vi.stubGlobal('__HERMES_UI_SURFACE__', 'webapp')
+  document.documentElement.dataset.aitherDesktopHost = 'browser'
+  vi.stubGlobal('__AITHER_BASE_PATH__', '/aither')
+  vi.stubGlobal('__AITHER_UI_SURFACE__', 'webapp')
   const { container, rerender } = render(<PreviewDocumentFrame sandbox={sandbox} srcDoc="<h1>private</h1>" />)
   const frame = container.querySelector('iframe')!
   expect(frame.getAttribute('srcdoc')).toBeNull()
-  expect(frame.src).toBe(`${window.location.origin}/hermes/assets/webapp-preview.html`)
+  expect(frame.src).toBe(`${window.location.origin}/aither/assets/webapp-preview.html`)
   expect(frame.getAttribute('sandbox')).toBe('allow-scripts')
   const send = vi.spyOn(frame.contentWindow!, 'postMessage')
   fireEvent.load(frame)
   expect(send).toHaveBeenLastCalledWith({
-    type: 'hermes-preview-document', html: '<h1>private</h1>', scripts: sandbox === 'allow-scripts'
+    type: 'aither-preview-document', html: '<h1>private</h1>', scripts: sandbox === 'allow-scripts'
   }, '*')
   rerender(<PreviewDocumentFrame sandbox={sandbox} srcDoc="<h1>updated</h1>" />)
   expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ html: '<h1>updated</h1>' }), '*')

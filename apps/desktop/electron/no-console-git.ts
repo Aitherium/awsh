@@ -1,6 +1,6 @@
 // Electron is a GUI-subsystem process, so a direct git.exe spawn allocates its
 // own console even when Node's windowsHide is set. windowsHide is SW_HIDE and,
-// from a console-less parent, does not stop that flash (hermes_cli/_subprocess_compat.py).
+// from a console-less parent, does not stop that flash (aither_cli/_subprocess_compat.py).
 //
 // The flag that does is CREATE_NO_WINDOW (0x08000000). A console-subsystem
 // python.exe started with that flag owns one hidden console; git is then
@@ -17,12 +17,12 @@ import { StringDecoder } from 'node:string_decoder'
 export const CREATE_NO_WINDOW = 0x08000000
 
 export const NO_CONSOLE_GIT_SCRIPT = `import json, os, subprocess, sys
-git = json.loads(os.environ["HERMES_GIT_ARGV0"])
+git = json.loads(os.environ["AITHER_GIT_ARGV0"])
 argv = [git, *sys.argv[1:]]
 kwargs = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE}
-if sys.platform == "win32" or os.environ.get("HERMES_GIT_NO_CONSOLE") == "1":
+if sys.platform == "win32" or os.environ.get("AITHER_GIT_NO_CONSOLE") == "1":
     kwargs["creationflags"] = 0x08000000
-if os.environ.get("HERMES_GIT_DRY_RUN") == "1":
+if os.environ.get("AITHER_GIT_DRY_RUN") == "1":
     sys.stdout.write(json.dumps({"argv": argv, "creationflags": kwargs.get("creationflags", 0)}))
     raise SystemExit(0)
 proc = subprocess.run(argv, **kwargs)
@@ -79,14 +79,14 @@ export function resolveNoConsolePython({
   }
 
   const candidates: string[] = []
-  const override = env.HERMES_DESKTOP_PYTHON
+  const override = env.AITHER_DESKTOP_PYTHON
 
   if (override) {
     candidates.push(override)
   }
 
-  const hermesRoot = env.HERMES_DESKTOP_HERMES_ROOT
-  const searchRoots = hermesRoot ? [hermesRoot, ...roots] : roots
+  const aitherRoot = env.AITHER_DESKTOP_AITHER_ROOT
+  const searchRoots = aitherRoot ? [aitherRoot, ...roots] : roots
 
   for (const root of searchRoots) {
     if (!root) {
@@ -115,7 +115,7 @@ export function resolveNoConsolePython({
 }
 
 export function ensureNoConsoleGitScript(dir = os.tmpdir()) {
-  const scriptPath = path.join(dir, 'hermes-no-console-git.py')
+  const scriptPath = path.join(dir, 'aither-no-console-git.py')
 
   try {
     if (fs.readFileSync(scriptPath, 'utf8') === NO_CONSOLE_GIT_SCRIPT) {
@@ -157,7 +157,7 @@ export function noConsoleGitEnv(base: NodeJS.ProcessEnv | undefined, gitBin: str
     }
   }
 
-  env.HERMES_GIT_ARGV0 = JSON.stringify(gitBin || 'git')
+  env.AITHER_GIT_ARGV0 = JSON.stringify(gitBin || 'git')
 
   if (!env.GIT_TERMINAL_PROMPT) {
     env.GIT_TERMINAL_PROMPT = '0'

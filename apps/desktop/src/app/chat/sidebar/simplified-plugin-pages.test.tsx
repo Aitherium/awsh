@@ -26,7 +26,7 @@ afterEach(() => {
 it.each([
   [en.simplifiedAgents.chats, '/', '/artifacts'],
   [en.profiles.title, '/profiles', '/'],
-  ['Hermes Market', '/capabilities', '/'],
+  ['Aither Market', '/capabilities', '/'],
   [en.simplifiedAgents.library, '/artifacts', '/'],
   [en.cron.title, '/cron', '/']
 ])('navigates from the core %s destination to %s without plugin pages', (label, route, from) => {
@@ -73,7 +73,7 @@ it('keeps plugin pages reachable and respects visibility, preferences, and unloa
         </RootTooltipProvider>
       </MemoryRouter>
     )
-    const capabilities = screen.getByRole('button', { name: 'Hermes Market' })
+    const capabilities = screen.getByRole('button', { name: 'Aither Market' })
     expect(capabilities.hasAttribute('aria-current')).toBe(false)
     expect(screen.queryByRole('button', { name: 'Advanced page' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Hidden page' })).toBeNull()
@@ -112,13 +112,13 @@ it('right-clicking a rail destination opens no menu, not even the app-wide one',
     data: { label: 'Plain', path: '/plain' }
   })
 
-  const desktopWindow = window as unknown as { hermesDesktop?: Window['hermesDesktop'] }
-  const previousBridge = desktopWindow.hermesDesktop
+  const desktopWindow = window as unknown as { aitherDesktop?: Window['aitherDesktop'] }
+  const previousBridge = desktopWindow.aitherDesktop
 
-  desktopWindow.hermesDesktop = {
+  desktopWindow.aitherDesktop = {
     openExternal: vi.fn().mockResolvedValue(undefined),
     writeClipboard: vi.fn().mockResolvedValue(true)
-  } as unknown as Window['hermesDesktop']
+  } as unknown as Window['aitherDesktop']
 
   try {
     render(
@@ -142,7 +142,7 @@ it('right-clicking a rail destination opens no menu, not even the app-wide one',
   } finally {
     cleanup()
     dispose()
-    desktopWindow.hermesDesktop = previousBridge
+    desktopWindow.aitherDesktop = previousBridge
   }
 })
 
@@ -176,9 +176,9 @@ it('applies nav preferences to the rail’s core destinations as classic does to
       en.profiles.title,
       'Board',
       en.simplifiedAgents.library,
-      // Connections and Hermes Market both host setup surfaces; Hermes Market is never hidden.
+      // Connections and Aither Market both host setup surfaces; Aither Market is never hidden.
       'Connections',
-      'Hermes Market',
+      'Aither Market',
       en.commandCenter.settings
     ])
     act(dispose)
@@ -186,7 +186,7 @@ it('applies nav preferences to the rail’s core destinations as classic does to
       en.simplifiedAgents.chats,
       en.profiles.title,
       'Connections',
-      'Hermes Market',
+      'Aither Market',
       en.simplifiedAgents.library,
       en.cron.title,
       en.commandCenter.settings

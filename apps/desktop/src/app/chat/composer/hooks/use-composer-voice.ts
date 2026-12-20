@@ -109,7 +109,7 @@ export function useComposerVoice({
   const previousSessionIdRef = useRef(sessionId)
   const voiceStartRequest = useStore($voiceConversationStartRequest)
 
-  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- session-id adopt token, not an atom mirror
+  // eslint-disable-next-line aither-desktop/no-atom-mirrored-ref -- session-id adopt token, not an atom mirror
   useEffect(() => {
     adoptSpokenReplySession(previousSessionIdRef.current, sessionId)
     previousSessionIdRef.current = sessionId
@@ -188,7 +188,7 @@ export function useComposerVoice({
     await onSubmit(text, { voiceTurn: true })
   }
 
-  /** A GPT-Live delegation → Hermes turn. The bubble and the persisted row are
+  /** A GPT-Live delegation → Aither turn. The bubble and the persisted row are
    *  what the user said; the transcript window rides the model input only. */
   const submitLiveDelegation = async (text: string, voiceContext: string) => {
     triggerHaptic('submit')
@@ -206,7 +206,7 @@ export function useComposerVoice({
         .map(m => ({ role: m.role as 'assistant' | 'user', text: chatMessageText(m) }))
     )
 
-  /** The tool Hermes is running right now, for quiet progress in the voice. */
+  /** The tool Aither is running right now, for quiet progress in the voice. */
   const activeToolLabel = () => {
     const last = $messages.get().findLast(m => m.role === 'assistant' && !m.hidden)
     const running = last?.parts.findLast(part => part.type === 'tool-call' && part.result === undefined)
@@ -292,7 +292,7 @@ export function useComposerVoice({
     }
   }, [voiceConversationActive])
 
-  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- ownership token used only by unmount cleanup
+  // eslint-disable-next-line aither-desktop/no-atom-mirrored-ref -- ownership token used only by unmount cleanup
   useEffect(() => {
     if (target !== 'main') {
       return

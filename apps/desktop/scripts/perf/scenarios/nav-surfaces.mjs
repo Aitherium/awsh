@@ -45,8 +45,8 @@ export default {
     const result = await cdp.eval(`
       (async () => {
         ${measure}
-        const tree = () => window.__HERMES_LAYOUT_TREE__
-        const tiles = () => window.__HERMES_SESSION_TILES__
+        const tree = () => window.__AITHER_LAYOUT_TREE__
+        const tiles = () => window.__AITHER_SESSION_TILES__
         if (!tree() || !tiles() || !window.__PERF_DRIVE__) return { error: 'dev hooks missing' }
         const samples = []
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-import { getStatus } from '@/hermes'
+import { getStatus } from '@/aither'
 import { type I18nContextValue, useI18n } from '@/i18n'
 import { evaluateRuntimeReadiness, type RuntimeReadinessResult } from '@/lib/runtime-readiness'
 import { isSignedOutStatus } from '@/lib/signed-out-status'
@@ -13,7 +13,7 @@ import {
   hasMessagingGatewayPlatform,
   setMessagingGatewayPlatformsEnabled
 } from '@/store/sidebar-messaging'
-import type { StatusResponse } from '@/types/hermes'
+import type { StatusResponse } from '@/types/aither'
 
 // Statusbar health is ambient chrome, not live data — nothing the user acts on
 // within seconds. 60s + an actively-viewed check keeps traffic low; focus and

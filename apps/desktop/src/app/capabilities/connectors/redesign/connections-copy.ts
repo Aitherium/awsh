@@ -229,7 +229,7 @@ export const en: ConnectionsCopy = {
     },
     'model-providers': {
       name: 'Model providers',
-      subtitle: 'Sign in to an AI subscription and use its models in Hermes.'
+      subtitle: 'Sign in to an AI subscription and use its models in Aither.'
     },
     'customers-growth': {
       name: 'Customers & growth',
@@ -373,7 +373,7 @@ export const en: ConnectionsCopy = {
     reopenSignIn: 'Reopen sign-in page',
     reviewAll: count => `Review all ${count}`,
     reviewTools: 'Review all tools',
-    signInBody: app => `Opens ${app} in your browser. Hermes never sees your password.`,
+    signInBody: app => `Opens ${app} in your browser. Aither never sees your password.`,
     signInWith: app => `Sign in with ${app}`,
     startsOff: 'Starts off',
     startsOn: 'Starts on',

@@ -116,7 +116,7 @@ export function onBrowserZoomSettled(callback: () => void): () => void {
     }
   }
 
-  const unsubscribe = window.hermesDesktop?.zoom?.onChanged?.(() => {
+  const unsubscribe = window.aitherDesktop?.zoom?.onChanged?.(() => {
     cancel()
     callback()
     raf1 = window.requestAnimationFrame(() => {
@@ -136,8 +136,8 @@ export function onBrowserZoomSettled(callback: () => void): () => void {
 }
 
 /** App scale is independent of browser zoom and monitor pixel density. */
-export function createBrowserZoom(basePath: string): NonNullable<Window['hermesDesktop']['zoom']> {
-  const storageKey = `hermes:browser:ui-scale:${basePath || '/'}`
+export function createBrowserZoom(basePath: string): NonNullable<Window['aitherDesktop']['zoom']> {
+  const storageKey = `aither:browser:ui-scale:${basePath || '/'}`
   const listeners = new Set<(state: ZoomState) => void>()
   let percent = 100
 

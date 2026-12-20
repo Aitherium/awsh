@@ -1,4 +1,4 @@
-// window.hermesDesktop.userDevice: the preload surface over hermes:user-device:*.
+// window.aitherDesktop.userDevice: the preload surface over aither:user-device:*.
 import type {
   DeviceAuthorizeRequestParams,
   DeviceAuthorizeResult,

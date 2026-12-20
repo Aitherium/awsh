@@ -41,17 +41,17 @@ test('windowsQuote doubles % so a batch script cannot expand %VAR% in a value', 
 
   const script = buildTerminalScript({
     args: ['--tui', '--resume', 'sess-%USERPROFILE%'],
-    command: 'C:\\hermes\\hermes.exe',
+    command: 'C:\\aither\\aither.exe',
     cwd: 'C:\\Users\\b\\100%',
-    env: { HERMES_NOTE: '50%off' },
+    env: { AITHER_NOTE: '50%off' },
     platform: 'win32'
   })
 
   assert.deepEqual(script.split('\r\n'), [
     '@echo off',
     'cd /d "C:\\Users\\b\\100%%"',
-    'set "HERMES_NOTE=50%%off"',
-    '"C:\\hermes\\hermes.exe" "--tui" "--resume" "sess-%%USERPROFILE%%"',
+    'set "AITHER_NOTE=50%%off"',
+    '"C:\\aither\\aither.exe" "--tui" "--resume" "sess-%%USERPROFILE%%"',
     ''
   ])
 })
@@ -59,10 +59,10 @@ test('windowsQuote doubles % so a batch script cannot expand %VAR% in a value', 
 test('terminalScriptEnv drops PATH in any casing and keeps the rest', () => {
   const env = terminalScriptEnv(
     { Path: 'C:\\junk', PATH: '/junk', PYTHONPATH: '/repo', PYTHONUTF8: '1' },
-    '/home/b/.hermes'
+    '/home/b/.aither'
   )
 
-  assert.deepEqual(env, { PYTHONPATH: '/repo', PYTHONUTF8: '1', HERMES_HOME: '/home/b/.hermes' })
+  assert.deepEqual(env, { PYTHONPATH: '/repo', PYTHONUTF8: '1', AITHER_HOME: '/home/b/.aither' })
 })
 
 test('terminalScriptEnv skips empty values and an absent home', () => {
@@ -71,10 +71,10 @@ test('terminalScriptEnv skips empty values and an absent home', () => {
 
 test('buildTerminalScript execs the resolved runtime with its env', () => {
   const script = buildTerminalScript({
-    args: ['-m', 'hermes_cli.main', '--tui', '--resume', 'sess'],
-    command: '/home/b/.hermes/hermes-agent/venv/bin/python',
+    args: ['-m', 'aither_cli.main', '--tui', '--resume', 'sess'],
+    command: '/home/b/.aither/aither-agent/venv/bin/python',
     cwd: "/home/b/o'brien",
-    env: { PYTHONPATH: '/home/b/.hermes/hermes-agent' },
+    env: { PYTHONPATH: '/home/b/.aither/aither-agent' },
     platform: 'darwin'
   })
 
@@ -83,8 +83,8 @@ test('buildTerminalScript execs the resolved runtime with its env', () => {
     [
       '#!/bin/sh',
       `cd '/home/b/o'\\''brien' || exit 1`,
-      `export PYTHONPATH='/home/b/.hermes/hermes-agent'`,
-      `exec '/home/b/.hermes/hermes-agent/venv/bin/python' '-m' 'hermes_cli.main' '--tui' '--resume' 'sess'`,
+      `export PYTHONPATH='/home/b/.aither/aither-agent'`,
+      `exec '/home/b/.aither/aither-agent/venv/bin/python' '-m' 'aither_cli.main' '--tui' '--resume' 'sess'`,
       ''
     ].join('\n')
   )
@@ -93,7 +93,7 @@ test('buildTerminalScript execs the resolved runtime with its env', () => {
 test('buildTerminalScript emits a cmd script on Windows', () => {
   const script = buildTerminalScript({
     args: ['--tui', '--resume', 'sess'],
-    command: 'C:\\hermes\\venv\\Scripts\\hermes.exe',
+    command: 'C:\\aither\\venv\\Scripts\\aither.exe',
     cwd: 'C:\\Users\\b',
     env: { PYTHONUTF8: '1' },
     platform: 'win32'
@@ -103,7 +103,7 @@ test('buildTerminalScript emits a cmd script on Windows', () => {
     '@echo off',
     'cd /d "C:\\Users\\b"',
     'set "PYTHONUTF8=1"',
-    '"C:\\hermes\\venv\\Scripts\\hermes.exe" "--tui" "--resume" "sess"',
+    '"C:\\aither\\venv\\Scripts\\aither.exe" "--tui" "--resume" "sess"',
     ''
   ])
 })
@@ -113,7 +113,7 @@ test('buildTerminalScript refuses control characters so no value can add a launc
 
   const base = {
     args: ['--tui', '--resume', 'sess'],
-    command: 'C:\\hermes\\hermes.exe',
+    command: 'C:\\aither\\aither.exe',
     cwd: 'C:\\Users\\b',
     env: { PYTHONUTF8: '1' },
     platform: 'win32' as const
@@ -163,7 +163,7 @@ test.skipIf(process.platform === 'win32')('a POSIX working directory with a tab 
 })
 
 test('the POSIX launcher refuses only NUL in values, which /bin/sh cannot carry', () => {
-  const spec = { args: ['--resume', 'sess'], command: '/usr/bin/hermes', cwd: '/home/b/a\tb', platform: 'linux' as const }
+  const spec = { args: ['--resume', 'sess'], command: '/usr/bin/aither', cwd: '/home/b/a\tb', platform: 'linux' as const }
 
   assert.match(buildTerminalScript(spec), /^cd '\/home\/b\/a\tb' \|\| exit 1$/m)
   assert.throws(() => buildTerminalScript({ ...spec, cwd: '/home/b/a\u0000b' }), /cwd contains control characters/)

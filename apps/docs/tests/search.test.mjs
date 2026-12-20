@@ -49,16 +49,16 @@ test('paged requests move the page into the body', () => {
 
 test('canonical-origin results become root-relative links that keep query and hash', () => {
   assert.equal(
-    transformResultUrl('https://hermesagent.com/docs/user-guide/cli?x=1#setup'),
+    transformResultUrl('https://aitheragent.com/docs/user-guide/cli?x=1#setup'),
     '/docs/user-guide/cli?x=1#setup',
   );
-  assert.equal(transformResultUrl('https://hermesagent.com/docs/skills/'), '/docs/skills/');
+  assert.equal(transformResultUrl('https://aitheragent.com/docs/skills/'), '/docs/skills/');
 });
 
 test('results indexed under the pre-cutover host still open', () => {
   // The index keeps the old host's URLs until the next crawl; that host redirects to the new one.
   assert.equal(
-    transformResultUrl('https://hermes-agent.nousresearch.com/docs/user-guide/cli#setup'),
+    transformResultUrl('https://awsh.aitherium.com/docs/user-guide/cli#setup'),
     '/docs/user-guide/cli#setup',
   );
 });
@@ -67,8 +67,8 @@ test('search results reject foreign, malformed and non-docs destinations', () =>
   for (const url of [
     'https://example.com/path?a=1#b', 'not a url', 'javascript:alert(1)',
     'data:text/html,unsafe', '//example.com/path',
-    'https://hermesagent.com/docsite/page',
-    'https://hermesagent.com/private',
+    'https://aitheragent.com/docsite/page',
+    'https://aitheragent.com/private',
   ]) assert.equal(transformResultUrl(url), null, url);
 });
 
@@ -104,13 +104,13 @@ test('markup smuggled into a highlight stays inert text', () => {
 });
 
 const pageHit = {
-  url: 'https://hermesagent.com/docs/skills/',
+  url: 'https://aitheragent.com/docs/skills/',
   type: 'lvl1',
-  hierarchy: { lvl0: 'Documentation', lvl1: 'Skills Hub | Hermes Agent' },
+  hierarchy: { lvl0: 'Documentation', lvl1: 'Skills Hub | Aither' },
   _highlightResult: {
     hierarchy: {
       lvl0: { value: 'Documentation' },
-      lvl1: { value: '<mark>Skills</mark> Hub | Hermes Agent' },
+      lvl1: { value: '<mark>Skills</mark> Hub | Aither' },
     },
   },
 };
@@ -118,26 +118,26 @@ const pageHit = {
 test('result titles come from the deepest highlighted hierarchy level', () => {
   assert.deepEqual(resultTitle(pageHit), [
     { text: 'Skills', marked: true },
-    { text: ' Hub | Hermes Agent', marked: false },
+    { text: ' Hub | Aither', marked: false },
   ]);
   assert.deepEqual(resultBreadcrumb(pageHit), []);
 });
 
 test('anchor hits show their parent page as the breadcrumb', () => {
   const anchorHit = {
-    url: 'https://hermesagent.com/docs/user-guide/messaging/telegram#setup',
+    url: 'https://aitheragent.com/docs/user-guide/messaging/telegram#setup',
     type: 'lvl2',
-    hierarchy: { lvl0: 'Documentation', lvl1: 'Telegram | Hermes Agent', lvl2: 'Setup' },
+    hierarchy: { lvl0: 'Documentation', lvl1: 'Telegram | Aither', lvl2: 'Setup' },
     _highlightResult: {
       hierarchy: {
         lvl0: { value: 'Documentation' },
-        lvl1: { value: 'Telegram | Hermes Agent' },
+        lvl1: { value: 'Telegram | Aither' },
         lvl2: { value: '<mark>Setup</mark>' },
       },
     },
   };
   assert.deepEqual(resultTitle(anchorHit), [{ text: 'Setup', marked: true }]);
-  assert.deepEqual(resultBreadcrumb(anchorHit), ['Telegram | Hermes Agent']);
+  assert.deepEqual(resultBreadcrumb(anchorHit), ['Telegram | Aither']);
 });
 
 test('plain titles and breadcrumbs decode crawler HTML entities once', () => {
@@ -149,9 +149,9 @@ test('plain titles and breadcrumbs decode crawler HTML entities once', () => {
 
 test('hits without highlight payloads fall back to plain hierarchy values', () => {
   const plainHit = {
-    url: 'https://hermesagent.com/docs/skills/',
+    url: 'https://aitheragent.com/docs/skills/',
     type: 'lvl1',
-    hierarchy: { lvl0: 'Documentation', lvl1: 'Skills Hub | Hermes Agent' },
+    hierarchy: { lvl0: 'Documentation', lvl1: 'Skills Hub | Aither' },
   };
-  assert.deepEqual(resultTitle(plainHit), [{ text: 'Skills Hub | Hermes Agent', marked: false }]);
+  assert.deepEqual(resultTitle(plainHit), [{ text: 'Skills Hub | Aither', marked: false }]);
 });

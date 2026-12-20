@@ -4,7 +4,7 @@ import { runExternalSetup } from '../app/setupHandoff.js'
 import { getUiState, resetUiState } from '../app/uiStore.js'
 import { displayStatus } from '../components/appChrome.js'
 import { applyLocale, resetLocale } from '../i18n/runtime.js'
-import { resolveHermesBin } from '../lib/externalCli.js'
+import { resolveAitherBin } from '../lib/externalCli.js'
 
 afterEach(() => {
   vi.unstubAllEnvs()
@@ -12,18 +12,18 @@ afterEach(() => {
   resetUiState()
 })
 
-describe('resolveHermesBin', () => {
-  it('defaults to aither when HERMES_BIN is unset or blank', () => {
-    vi.stubEnv('HERMES_BIN', '')
-    expect(resolveHermesBin()).toBe('aither')
+describe('resolveAitherBin', () => {
+  it('defaults to aither when AITHER_BIN is unset or blank', () => {
+    vi.stubEnv('AITHER_BIN', '')
+    expect(resolveAitherBin()).toBe('aither')
 
-    vi.stubEnv('HERMES_BIN', '   ')
-    expect(resolveHermesBin()).toBe('aither')
+    vi.stubEnv('AITHER_BIN', '   ')
+    expect(resolveAitherBin()).toBe('aither')
   })
 
-  it('honors an explicit HERMES_BIN override', () => {
-    vi.stubEnv('HERMES_BIN', ' /opt/aither/bin/aither ')
-    expect(resolveHermesBin()).toBe('/opt/aither/bin/aither')
+  it('honors an explicit AITHER_BIN override', () => {
+    vi.stubEnv('AITHER_BIN', ' /opt/aither/bin/aither ')
+    expect(resolveAitherBin()).toBe('/opt/aither/bin/aither')
   })
 })
 

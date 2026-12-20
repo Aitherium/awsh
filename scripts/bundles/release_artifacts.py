@@ -246,7 +246,7 @@ def _packaged_windows_executable_version(
     if not executable_relpath:
         raise ValueError("MSIX application manifest has no Executable attribute")
     target = PureWindowsPath(executable_relpath).as_posix().lstrip("/")
-    # MakeAppx percent-encodes part names: "Hermes Agent.exe" is stored as Hermes%20Agent.exe.
+    # MakeAppx percent-encodes part names: "Aither.exe" is stored as Aither%20Agent.exe.
     entry = single(
         name for name in archive.namelist()
         if unquote(name.replace("\\", "/")).lstrip("/").casefold() == target.casefold()
@@ -1368,12 +1368,12 @@ def write_embedded_appinstaller(out: Path, *, tag: str, archive: str, bundle: st
 
 
 STABLE_DARWIN_DMG_CONTENT_TYPE = "application/x-apple-diskimage"
-STABLE_DARWIN_DMG_DISPOSITION = 'attachment; filename="HermesBundled-mac-arm64.dmg"'
+STABLE_DARWIN_DMG_DISPOSITION = 'attachment; filename="AitherBundled-mac-arm64.dmg"'
 WINDOWS_MSIXBUNDLE_CONTENT_TYPE = "application/msixbundle"
 
 
 def _windows_msixbundle_disposition(arch: str) -> str:
-    return f'attachment; filename="HermesBundled-win-{arch}.msixbundle"'
+    return f'attachment; filename="AitherBundled-win-{arch}.msixbundle"'
 
 
 @dataclass(frozen=True)
@@ -1836,7 +1836,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--out", type=Path)
     parser.add_argument("--tag", default=os.environ.get("RELEASE_TAG"))
-    parser.add_argument("--archive", default=os.environ.get("HERMES_ARCHIVE_TAG"),
+    parser.add_argument("--archive", default=os.environ.get("AITHER_ARCHIVE_TAG"),
                         help="Attempt ref the release archive is keyed under when the payload tag is plain vX.Y.Z")
     # A stable run dispatches from the default branch, so GITHUB_SHA is not the admitted claim commit.
     parser.add_argument("--commit", default=os.environ.get("RELEASE_COMMIT") or os.environ.get("GITHUB_SHA"))

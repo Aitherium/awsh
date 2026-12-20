@@ -1,4 +1,4 @@
-// The standalone desktop-plugin root (`<HERMES_HOME>/desktop-plugins`) and the
+// The standalone desktop-plugin root (`<AITHER_HOME>/desktop-plugins`) and the
 // one-time migrations that make it the ONLY place desktop code loads from.
 //
 // A desktop plugin extends THIS APP — panes, palette commands, themes — not an
@@ -13,7 +13,7 @@
 //   2. `plugins/<name>/desktop/plugin.js` (default home AND every profile) —
 //      the desktop half of a unified agent+desktop package. The agent half
 //      stays where it is (it runs in that profile's gateway); the desktop half
-//      is COPIED out as `<root>/<name>/` with a `.hermes-package.json` marker
+//      is COPIED out as `<root>/<name>/` with a `.aither-package.json` marker
 //      so the UI can pair it back to the agent row and re-copy on update.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -46,7 +46,7 @@ export interface DesktopHalfMarker {
  *  git remote. Undefined for a folder that was copied in by hand. */
 async function packageOrigin(packageDir: string): Promise<Pick<DesktopHalfMarker, 'catalogName' | 'repo' | 'sha'>> {
   try {
-    const sidecar = JSON.parse(await fs.promises.readFile(path.join(packageDir, '.hermes-catalog.json'), 'utf8')) as {
+    const sidecar = JSON.parse(await fs.promises.readFile(path.join(packageDir, '.aither-catalog.json'), 'utf8')) as {
       catalog_name?: string
       repo?: string
       sha?: string
@@ -113,7 +113,7 @@ async function listDirs(dir: string, followLinks = false): Promise<string[]> {
     const entries = await fs.promises.readdir(dir, { withFileTypes: true })
 
     // `Dirent.isDirectory()` is false for a symlink. A package root follows
-    // links to directories: `ln -s ~/src/my-plugin ~/.hermes/plugins/` is how a
+    // links to directories: `ln -s ~/src/my-plugin ~/.aither/plugins/` is how a
     // plugin is developed in place, and the Python loader already follows it.
     const linkedDir = async (name: string) => {
       try {
@@ -144,17 +144,17 @@ export type LaunchedProfilePredicate = (profile: string) => boolean
 
 const NOT_LAUNCHED: LaunchedProfilePredicate = () => false
 
-/** Every hermes home the app knows about locally: the default plus each
+/** Every aither home the app knows about locally: the default plus each
  *  profile, minus the homes of launched profiles. */
 export async function localHomes(
-  hermesHome: string,
+  aitherHome: string,
   isLaunched: LaunchedProfilePredicate = NOT_LAUNCHED
 ): Promise<string[]> {
-  const profiles = (await listDirs(path.join(hermesHome, 'profiles'))).filter(name => !isLaunched(name.toLowerCase()))
+  const profiles = (await listDirs(path.join(aitherHome, 'profiles'))).filter(name => !isLaunched(name.toLowerCase()))
 
   return [
-    ...(isLaunched('default') ? [] : [hermesHome]),
-    ...profiles.map(name => path.join(hermesHome, 'profiles', name))
+    ...(isLaunched('default') ? [] : [aitherHome]),
+    ...profiles.map(name => path.join(aitherHome, 'profiles', name))
   ]
 }
 
@@ -164,27 +164,27 @@ export async function localHomes(
  *  left in place for the user to delete rather than destroyed. Emptied profile
  *  roots are removed so the migration is a no-op on the next launch. */
 export function migrateProfileScopedDesktopPlugins(
-  hermesHome: string,
+  aitherHome: string,
   appRoot: string,
   isLaunched: LaunchedProfilePredicate = NOT_LAUNCHED
 ): Promise<string[]> {
-  return withDesktopPluginsRoot(appRoot, () => migrateProfileScoped(hermesHome, appRoot, isLaunched))
+  return withDesktopPluginsRoot(appRoot, () => migrateProfileScoped(aitherHome, appRoot, isLaunched))
 }
 
 async function migrateProfileScoped(
-  hermesHome: string,
+  aitherHome: string,
   appRoot: string,
   isLaunched: LaunchedProfilePredicate
 ): Promise<string[]> {
   const moved: string[] = []
 
-  for (const profile of await listDirs(path.join(hermesHome, 'profiles'))) {
+  for (const profile of await listDirs(path.join(aitherHome, 'profiles'))) {
     // A sandbox can write its own profile folder; never lift code out of it.
     if (isLaunched(profile.toLowerCase())) {
       continue
     }
 
-    const scopedRoot = path.join(hermesHome, 'profiles', profile, DESKTOP_PLUGINS_DIR)
+    const scopedRoot = path.join(aitherHome, 'profiles', profile, DESKTOP_PLUGINS_DIR)
 
     for (const entry of await listDirs(scopedRoot)) {
       const from = path.join(scopedRoot, entry)
@@ -575,11 +575,11 @@ async function sourceGone(name: string, entry: string): Promise<boolean> {
  *  Launched profiles' homes are skipped: a sandbox could otherwise write a
  *  `plugin.js` there and have it copied into this app's renderer. */
 export async function reconcileUnifiedDesktopHalves(
-  hermesHome: string,
+  aitherHome: string,
   appRoot: string,
   isLaunched: LaunchedProfilePredicate = NOT_LAUNCHED
 ): Promise<string[]> {
-  return (await reconcileDesktopHalvesReport(hermesHome, appRoot, isLaunched)).published
+  return (await reconcileDesktopHalvesReport(aitherHome, appRoot, isLaunched)).published
 }
 
 /** A package whose desktop half this pass did not publish, and why (the plain-tree check, an unreadable folder). */
@@ -597,15 +597,15 @@ export interface DesktopReconcileReport {
 /** `reconcileUnifiedDesktopHalves`, also naming each package it refused, so an install that just put one
  *  down can report its desktop half as failed instead of done. */
 export function reconcileDesktopHalvesReport(
-  hermesHome: string,
+  aitherHome: string,
   appRoot: string,
   isLaunched: LaunchedProfilePredicate = NOT_LAUNCHED
 ): Promise<DesktopReconcileReport> {
-  return withDesktopPluginsRoot(appRoot, () => reconcilePass(hermesHome, appRoot, isLaunched))
+  return withDesktopPluginsRoot(appRoot, () => reconcilePass(aitherHome, appRoot, isLaunched))
 }
 
 async function reconcilePass(
-  hermesHome: string,
+  aitherHome: string,
   appRoot: string,
   isLaunched: LaunchedProfilePredicate
 ): Promise<DesktopReconcileReport> {
@@ -613,7 +613,7 @@ async function reconcilePass(
   const refused: RefusedDesktopHalf[] = []
   const seen = new Set<string>()
 
-  for (const home of await localHomes(hermesHome, isLaunched)) {
+  for (const home of await localHomes(aitherHome, isLaunched)) {
     const pluginsRoot = path.join(home, 'plugins')
 
     for (const name of await listDirs(pluginsRoot, true)) {

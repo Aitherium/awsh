@@ -8,9 +8,9 @@ export type ToolViewMode = 'product' | 'technical'
 
 type ToolDisclosureStates = Record<string, boolean>
 
-const TOOL_VIEW_TECHNICAL_STORAGE_KEY = 'hermes.desktop.toolView.technical'
-const HIDE_CODE_DIFFS_STORAGE_KEY = 'hermes.desktop.toolView.hideCodeDiffs'
-const TOOL_DISCLOSURE_STORAGE_KEY = 'hermes.desktop.toolDisclosure.v1'
+const TOOL_VIEW_TECHNICAL_STORAGE_KEY = 'aither.desktop.toolView.technical'
+const HIDE_CODE_DIFFS_STORAGE_KEY = 'aither.desktop.toolView.hideCodeDiffs'
+const TOOL_DISCLOSURE_STORAGE_KEY = 'aither.desktop.toolDisclosure.v1'
 const MAX_DISCLOSURE_STATES = 240
 
 /**

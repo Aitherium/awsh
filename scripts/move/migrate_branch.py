@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Carry the current branch across the module moves that landed on its target.
 
-A move chunk on the target is a set of commits carrying the trailer ``Hermes-Move: NN-<name> <role>``:
+A move chunk on the target is a set of commits carrying the trailer ``Aither-Move: NN-<name> <role>``:
 commit A (role ``move``) renames files with ``git mv`` and updates ``aither_agent/compat/moves.py``, commit B
 (role ``codemod``) is the import rewrite, and hand fixes (role ``fix``, or no trailer) follow. Trailers without a
 role are read as: the first commit is A, only its direct child carrying the trailer is B, and any later trailer
@@ -44,7 +44,7 @@ import tarfile
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-TRAILER = "Hermes-Move"
+TRAILER = "Aither-Move"
 ROLES = ("move", "codemod", "fix")
 CODEMOD = "scripts/move/rewrite_imports.py"
 GIT_TIMEOUT_S = 600
@@ -555,7 +555,7 @@ def start(onto_ref: str, push: bool, accept_flags: bool) -> dict:
         extract_codemod(onto)
     save_state(state)
     # `just migrate-branch --continue` and `--abort` run on this interpreter: once commit A is merged,
-    # scripts/hermes-python cannot set up in the tree, which lacks the moved packages until B's shims.
+    # scripts/aither-python cannot set up in the tree, which lacks the moved packages until B's shims.
     (state_dir() / "python").write_text(sys.executable, encoding="utf-8")
     return state
 

@@ -131,10 +131,10 @@ import { VoiceActivity, VoicePlaybackActivity } from './voice-activity'
 function composerSurfaceMode(
   redesigned: boolean,
   hudMode: boolean,
-  labels: { classic: string; hermes: string }
+  labels: { classic: string; aither: string }
 ): { label: string; portal: boolean; showClassicVoiceActivity: boolean } {
   if (redesigned && !hudMode) {
-    return { label: labels.hermes, portal: true, showClassicVoiceActivity: false }
+    return { label: labels.aither, portal: true, showClassicVoiceActivity: false }
   }
 
   return { label: labels.classic, portal: false, showClassicVoiceActivity: true }
@@ -410,7 +410,7 @@ export function ChatBar({
   const setupGuide = useStore($setupGuideOnboarding)
   const touchPointer = useStore($touchPointer)
   const tapFocus = useMemo(() => (touchPointer ? touchTapFocusHandlers() : undefined), [touchPointer])
-  const hudWindowing = window.hermesDesktop?.hud?.windowing
+  const hudWindowing = window.aitherDesktop?.hud?.windowing
   const hudNativeDrag = hudMode && hudWindowing?.nativeDrag === true
 
   const { grabbing: hudGrabbing, onPointerDown: onHudDragPointerDown } = useHudComposerDrag(hudMode && !hudNativeDrag, {
@@ -1419,7 +1419,7 @@ export function ChatBar({
 
   const surfaceMode = composerSurfaceMode(redesigned, hudMode, {
     classic: t.composer.message,
-    hermes: t.composer.messageHermes
+    aither: t.composer.messageAither
   })
   const inputWidthClass = composerInputWidthClassFor(redesigned, stacked)
   const blurCompositionHandlers = useEditorBlurComposition({

@@ -1,9 +1,9 @@
-import { backendScopeKey } from '@hermes/shared'
+import { backendScopeKey } from '@aither/shared'
 import { atom, computed } from 'nanostores'
 
 import { $apiRequestScope } from '@/api/client'
 import { listAllProfileSessions } from '@/api/sessions'
-import type { SessionInfo } from '@/types/hermes'
+import type { SessionInfo } from '@/types/aither'
 
 import { nextDeltaFenceTick, recordDeltaRefreshCommit } from './delta-refresh-watermarks'
 import { $sidebarShowArchived } from './layout'

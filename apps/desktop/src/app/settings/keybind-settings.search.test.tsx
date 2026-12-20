@@ -115,7 +115,7 @@ describe('Keyboard Shortcuts search and the folded disclosures', () => {
       onStatus: vi.fn(() => () => {})
     }
 
-    vi.stubGlobal('hermesDesktop', { hudModifier: hud, screenshot })
+    vi.stubGlobal('aitherDesktop', { hudModifier: hud, screenshot })
   }
 
   it('opens the folded All shortcuts list when a binding inside it matches', () => {

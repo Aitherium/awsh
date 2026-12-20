@@ -1,8 +1,8 @@
-import { GatewayReauthRequiredError, isGatewayReauthRequired } from '@hermes/shared'
+import { GatewayReauthRequiredError, isGatewayReauthRequired } from '@aither/shared'
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { HermesGateway } from '@/hermes'
+import { AitherGateway } from '@/aither'
 import { WEBAPP_LAUNCH_REQUIRED } from '@/lib/browser-launch-session'
 import { $desktopBoot, $webappSignedOut } from '@/store/boot'
 import { $gateway, closeSecondaryGateways, setPrimaryGateway } from '@/store/gateway'
@@ -57,7 +57,7 @@ async function flushAsync() {
 
 interface MountFixtureOptions {
   onMint?: (callNumber: number) => Promise<string>
-  refreshHermesConfig?: (force?: boolean, shouldPublish?: () => boolean) => Promise<void>
+  refreshAitherConfig?: (force?: boolean, shouldPublish?: () => boolean) => Promise<void>
   refreshSessions?: (shouldPublish?: () => boolean) => Promise<void>
 }
 
@@ -98,7 +98,7 @@ function mountBootWithRequesters(options: MountFixtureOptions = {}) {
     profile: { get: vi.fn(async () => ({ profile: 'default' })) }
   }
 
-  ;(window as { hermesDesktop?: unknown }).hermesDesktop = desktop
+  ;(window as { aitherDesktop?: unknown }).aitherDesktop = desktop
 
   let requestA!: ReturnType<typeof useGatewayRequest>['requestGateway']
   let requestB!: ReturnType<typeof useGatewayRequest>['requestGateway']
@@ -110,7 +110,7 @@ function mountBootWithRequesters(options: MountFixtureOptions = {}) {
       handleServerRequest: () => false,
       onConnectionReady: () => undefined,
       onGatewayReady: () => undefined,
-      refreshHermesConfig: options.refreshHermesConfig ?? (async () => undefined),
+      refreshAitherConfig: options.refreshAitherConfig ?? (async () => undefined),
       refreshSessions: options.refreshSessions ?? (async () => undefined)
     })
 
@@ -188,7 +188,7 @@ beforeEach(() => {
     timestamp: Date.now(),
     visible: true
   })
-  delete (window as { hermesDesktop?: unknown }).hermesDesktop
+  delete (window as { aitherDesktop?: unknown }).aitherDesktop
 })
 
 afterEach(() => {
@@ -202,7 +202,7 @@ afterEach(() => {
     delete (globalThis.document as { visibilityState?: string }).visibilityState
   }
 
-  delete (window as { hermesDesktop?: unknown }).hermesDesktop
+  delete (window as { aitherDesktop?: unknown }).aitherDesktop
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
@@ -216,7 +216,7 @@ describe('useGatewayBoot primary request recovery', () => {
 
     const fixture = mountBootWithRequesters({
       onMint: callNumber => (callNumber === 2 ? attempt1Mint.promise : Promise.resolve(oauthConn.wsUrl)),
-      refreshHermesConfig: async () => {
+      refreshAitherConfig: async () => {
         configCalls += 1
 
         if (configCalls === 2) {
@@ -232,12 +232,12 @@ describe('useGatewayBoot primary request recovery', () => {
     expect($gatewayState.get()).toBe('open')
     expect(fixture.getMintCalls()).toBe(1)
 
-    const originalRequest = HermesGateway.prototype.request
+    const originalRequest = AitherGateway.prototype.request
     const inFlightA = deferred<unknown>()
     const inFlightB = deferred<unknown>()
 
-    vi.spyOn(HermesGateway.prototype, 'request').mockImplementation(function (
-      this: HermesGateway,
+    vi.spyOn(AitherGateway.prototype, 'request').mockImplementation(function (
+      this: AitherGateway,
       method: string,
       params?: Record<string, unknown>,
       timeoutMs?: number
@@ -258,8 +258,8 @@ describe('useGatewayBoot primary request recovery', () => {
 
     act(() => {
       FakeWebSocket.instances[0].drop()
-      inFlightA.reject(new Error('Hermes gateway connection closed'))
-      inFlightB.reject(new Error('Hermes gateway connection closed'))
+      inFlightA.reject(new Error('Aither gateway connection closed'))
+      inFlightB.reject(new Error('Aither gateway connection closed'))
     })
     await flushAsync()
 
@@ -296,7 +296,7 @@ describe('useGatewayBoot primary request recovery', () => {
 
     const fixture = mountBootWithRequesters({
       onMint: callNumber => (callNumber === 2 ? attempt1Mint.promise : Promise.resolve(oauthConn.wsUrl)),
-      refreshHermesConfig: async () => {
+      refreshAitherConfig: async () => {
         configCalls += 1
 
         if (configCalls === 2) {
@@ -308,10 +308,10 @@ describe('useGatewayBoot primary request recovery', () => {
     await flushAsync()
     expect(fixture.getMintCalls()).toBe(1)
 
-    const originalRequest = HermesGateway.prototype.request
+    const originalRequest = AitherGateway.prototype.request
 
-    vi.spyOn(HermesGateway.prototype, 'request').mockImplementation(function (
-      this: HermesGateway,
+    vi.spyOn(AitherGateway.prototype, 'request').mockImplementation(function (
+      this: AitherGateway,
       method: string,
       params?: Record<string, unknown>,
       timeoutMs?: number
@@ -397,7 +397,7 @@ describe('useGatewayBoot primary request recovery', () => {
     const sessionPublishPredicates: Array<(() => boolean) | undefined> = []
 
     const fixture = mountBootWithRequesters({
-      refreshHermesConfig: async (_force, shouldPublish) => {
+      refreshAitherConfig: async (_force, shouldPublish) => {
         configCalls += 1
         configPublishPredicates.push(shouldPublish)
 
@@ -413,10 +413,10 @@ describe('useGatewayBoot primary request recovery', () => {
     await flushAsync()
     expect(fixture.getMintCalls()).toBe(1)
 
-    const originalRequest = HermesGateway.prototype.request
+    const originalRequest = AitherGateway.prototype.request
 
-    vi.spyOn(HermesGateway.prototype, 'request').mockImplementation(function (
-      this: HermesGateway,
+    vi.spyOn(AitherGateway.prototype, 'request').mockImplementation(function (
+      this: AitherGateway,
       method: string,
       params?: Record<string, unknown>,
       timeoutMs?: number
@@ -470,7 +470,7 @@ describe('useGatewayBoot primary request recovery', () => {
 
     const fixture = mountBootWithRequesters({
       onMint: callNumber => (callNumber === 1 ? initialBootMint.promise : Promise.resolve(oauthConn.wsUrl)),
-      refreshHermesConfig: async () => {
+      refreshAitherConfig: async () => {
         configCalls += 1
 
         if (configCalls === 1) {
@@ -487,10 +487,10 @@ describe('useGatewayBoot primary request recovery', () => {
     await expect(preConnectCall).resolves.toBeInstanceOf(Error)
     expect(fixture.getMintCalls()).toBe(1)
 
-    const originalRequest = HermesGateway.prototype.request
+    const originalRequest = AitherGateway.prototype.request
 
-    vi.spyOn(HermesGateway.prototype, 'request').mockImplementation(function (
-      this: HermesGateway,
+    vi.spyOn(AitherGateway.prototype, 'request').mockImplementation(function (
+      this: AitherGateway,
       method: string,
       params?: Record<string, unknown>,
       timeoutMs?: number
@@ -535,7 +535,7 @@ describe('useGatewayBoot primary request recovery', () => {
 
     const fixture = mountBootWithRequesters({
       onMint: callNumber => (callNumber === 1 ? Promise.resolve(oauthConn.wsUrl) : Promise.reject(reauthErr)),
-      refreshHermesConfig: async () => {
+      refreshAitherConfig: async () => {
         configCalls += 1
 
         if (configCalls === 1) {
@@ -591,7 +591,7 @@ describe('useGatewayBoot primary request recovery', () => {
 
         return Promise.resolve(callNumber === 3 ? gatewayBWsUrl : oauthConn.wsUrl)
       },
-      refreshHermesConfig: async () => {
+      refreshAitherConfig: async () => {
         configCalls += 1
 
         if (configCalls === 2) {

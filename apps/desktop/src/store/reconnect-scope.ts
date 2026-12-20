@@ -1,4 +1,4 @@
-import { backendScopePrefix } from '@hermes/shared'
+import { backendScopePrefix } from '@aither/shared'
 
 export type ReconcileBusyReconnectScope =
   | string

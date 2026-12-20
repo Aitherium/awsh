@@ -16,9 +16,9 @@ const gatewayMocks = vi.hoisted(() => ({
   setGatewayState: vi.fn()
 }))
 
-vi.mock('@/hermes', () => ({
+vi.mock('@/aither', () => ({
   setApiRequestConnection: vi.fn(),
-  HermesGateway: class {
+  AitherGateway: class {
     connectionState = 'closed'
     connect = async (wsUrl: string): Promise<void> => {
       await gatewayMocks.connect(wsUrl)
@@ -55,7 +55,7 @@ interface DesktopStub {
 }
 
 function installDesktop(stub: DesktopStub): void {
-  ;(window as unknown as { hermesDesktop: unknown }).hermesDesktop = stub
+  ;(window as unknown as { aitherDesktop: unknown }).aitherDesktop = stub
 }
 
 function makePrimary(): { connectionState: string } {
@@ -89,7 +89,7 @@ beforeEach(() => {
 afterEach(() => {
   closeSecondaryGateways()
   vi.clearAllMocks()
-  delete (window as unknown as { hermesDesktop?: unknown }).hermesDesktop
+  delete (window as unknown as { aitherDesktop?: unknown }).aitherDesktop
 })
 
 describe('registry-agent scope eviction (activeGateway must never silently hit the primary)', () => {

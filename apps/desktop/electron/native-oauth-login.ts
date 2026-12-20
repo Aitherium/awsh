@@ -5,7 +5,7 @@
  * loopback HTTP listener that catches the authorization server's browser
  * redirect, opens the system browser, redeems the one-time code for tokens,
  * and hands them back. The same loopback core drives both a gateway's
- * `/auth/native/*` broker (runNativeLogin) and the portal's `hermes-desktop`
+ * `/auth/native/*` broker (runNativeLogin) and the portal's `aither-desktop`
  * client (portal-session.ts). The PURE logic (PKCE, URL building, callback parsing, token-response
  * normalization) lives in native-oauth.ts and is unit-tested separately; this
  * module is the thin I/O shell around it.
@@ -55,13 +55,13 @@ const CALLBACK_PATH = '/callback'
 // The minimal page the browser lands on after the redirect. No tokens, no
 // secrets — just a close affordance.
 const closePage = (heading: string) =>
-  '<!doctype html><meta charset="utf-8"><title>Hermes</title>' +
+  '<!doctype html><meta charset="utf-8"><title>Aither</title>' +
   '<body style="font:15px system-ui;margin:3rem;text-align:center">' +
   `<h2>${heading}</h2>` +
   '<p>You can close this window and return to the app.</p>' +
   '<script>setTimeout(()=>window.close(),800)</script>'
 
-const DONE_HTML = closePage('&#10003; Signed in to Hermes')
+const DONE_HTML = closePage('&#10003; Signed in to Aither')
 const CANCELLED_HTML = closePage('Sign-in cancelled')
 const INCOMPLETE_HTML = closePage('Sign-in did not complete')
 

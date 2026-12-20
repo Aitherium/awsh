@@ -21,14 +21,14 @@ it("records a Cloud row's real failure from any dial, never a cold start or a no
     ],
     primary: 'local'
   } as never)
-  const stopped = new Error('This Hermes Cloud machine is stopped. Start it in Hermes Cloud, then try again.')
+  const stopped = new Error('This Aither Cloud machine is stopped. Start it in Aither Cloud, then try again.')
 
   expect(noteCloudRowDialOutcome('night-owl', stopped)).toBe(true)
   expect($cloudDialFailures.get()['night-owl']).toMatch(/is stopped/)
   expect(noteCloudRowDialOutcome('box', stopped)).toBe(false)
   expect($cloudDialFailures.get().box).toBeUndefined()
 
-  expect(noteCloudRowDialOutcome('night-owl', new Error('Timed out connecting to Hermes backend after 8000ms'))).toBe(
+  expect(noteCloudRowDialOutcome('night-owl', new Error('Timed out connecting to Aither backend after 8000ms'))).toBe(
     false
   )
   expect($cloudDialFailures.get()['night-owl']).toBeUndefined()

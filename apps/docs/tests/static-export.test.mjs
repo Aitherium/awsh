@@ -16,7 +16,7 @@ const englishPages = ['/', ...new Set(Object.values(LEGACY_REDIRECTS))];
 const bilingualPages = [...englishPages, ...englishPages.map((route) => '/zh-Hans' + (route === '/' ? '' : route))];
 
 function exportFixture(t, routes = bilingualPages) {
-  const appDir = mkdtempSync(path.join(tmpdir(), 'hermes-docs-export-'));
+  const appDir = mkdtempSync(path.join(tmpdir(), 'aither-docs-export-'));
   t.after(() => rmSync(appDir, { recursive: true, force: true }));
   mkdirSync(path.join(appDir, '.next'));
   for (const route of [...routes, '/_not-found']) {
@@ -40,7 +40,7 @@ function runPostbuild(appDir) {
 test('the sitemap leaves out the search page, which robots.txt disallows', () => {
   const xml = sitemapXml(['/', '/search', '/zh-Hans', '/zh-Hans/search']);
   const locations = [...xml.matchAll(/<loc>(.*?)<\/loc>/g)].map((match) => match[1]);
-  assert.deepEqual(locations, ['https://hermesagent.com/docs', 'https://hermesagent.com/docs/zh-Hans']);
+  assert.deepEqual(locations, ['https://aitheragent.com/docs', 'https://aitheragent.com/docs/zh-Hans']);
 });
 
 test('postbuild publishes the exported route set as a public bilingual sitemap', (t) => {
@@ -49,14 +49,14 @@ test('postbuild publishes the exported route set as a public bilingual sitemap',
   assert.equal(result.status, 0, result.stderr);
   const xml = readFileSync(path.join(appDir, 'out/sitemap.xml'), 'utf8');
   const locations = [...xml.matchAll(/<loc>(.*?)<\/loc>/g)].map((match) => match[1]);
-  assert.deepEqual(locations.sort(), bilingualPages.map((route) => 'https://hermesagent.com/docs' + (route === '/' ? '' : route)).sort());
+  assert.deepEqual(locations.sort(), bilingualPages.map((route) => 'https://aitheragent.com/docs' + (route === '/' ? '' : route)).sort());
   assert.ok(!xml.includes('_not-found'));
   // Production served a sitemap at the zh-Hans root too; keep that URL working.
   assert.equal(readFileSync(path.join(appDir, 'out/zh-Hans/sitemap.xml'), 'utf8'), xml);
   // Next's internal not-found route is not a page: 404.html serves misses.
   assert.ok(!existsSync(path.join(appDir, 'out/_not-found')));
-  assert.ok(xml.includes('hreflang="zh-Hans" href="https://hermesagent.com/docs/zh-Hans/getting-started/quickstart"'));
-  assert.ok(xml.includes('hreflang="x-default" href="https://hermesagent.com/docs/getting-started/quickstart"'));
+  assert.ok(xml.includes('hreflang="zh-Hans" href="https://aitheragent.com/docs/zh-Hans/getting-started/quickstart"'));
+  assert.ok(xml.includes('hreflang="x-default" href="https://aitheragent.com/docs/getting-started/quickstart"'));
 });
 
 test('postbuild serves slashless pages from x/index.html and leaves RSC payloads at x.txt', (t) => {
@@ -100,7 +100,7 @@ test('legacy aliases preserve language, preview origin, query and fragment', (t)
   assert.equal(result.status, 0, result.stderr);
   const aliases = {
     '/guides/automation-templates': '/guides/automation-blueprints',
-    '/guides/build-a-hermes-plugin': '/developer-guide/plugins',
+    '/guides/build-a-aither-plugin': '/developer-guide/plugins',
     '/quickstart': '/getting-started/quickstart',
     '/installation': '/getting-started/installation',
     '/user-guide/skills/bundled/media/media-songsee': '/user-guide/skills/optional/media/media-songsee',
@@ -111,7 +111,7 @@ test('legacy aliases preserve language, preview origin, query and fragment', (t)
       const aliasFile = path.join(appDir, 'out', prefix + from, 'index.html');
       assert.ok(existsSync(aliasFile), `Missing legacy alias: ${prefix + from}`);
       const html = readFileSync(aliasFile, 'utf8');
-      assert.ok(html.includes(`href="https://hermesagent.com${target}"`));
+      assert.ok(html.includes(`href="https://aitheragent.com${target}"`));
       assert.ok(html.includes(`content="0;url=${target}"`));
       assert.ok(html.includes(`data-redirect="${target}"`));
       const asset = html.match(/<script[^>]+src="([^"]+)"/)[1];

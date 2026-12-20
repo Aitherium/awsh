@@ -1,4 +1,4 @@
-import type { ModelOptionsResult } from '@hermes/shared'
+import type { ModelOptionsResult } from '@aither/shared'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { invalidateProfileScopedQueries, keepWarmNousRow, queryClient } from './query-client'
@@ -14,8 +14,8 @@ describe('invalidateProfileScopedQueries', () => {
 
   it('invalidates profile-scoped caches and leaves account/global caches intact', () => {
     const profileScoped = [
-      ['hermes-config-record'],
-      ['hermes-config-schema'],
+      ['aither-config-record'],
+      ['aither-config-schema'],
       ['skills-list'],
       ['toolsets-list'],
       ['model-options', 'global'],

@@ -20,7 +20,7 @@ import {
   type ProfileScope,
   profileScopeKey,
   type TelegramOnboardingApplyResponse
-} from '@/hermes'
+} from '@/aither'
 import { useI18n } from '@/i18n'
 import { openExternalLink } from '@/lib/external-link'
 import { ExternalLink, Trash2 } from '@/lib/icons'

@@ -46,7 +46,7 @@ import { $archivedSessions } from '@/store/sidebar-archive'
 import { clearSessionSubagents } from '@/store/subagents'
 import { clearSessionTodos } from '@/store/todos'
 import { dropTranscriptTail, dropTranscriptTailEverywhere } from '@/store/transcript-tail-cache'
-import type { SessionInfo } from '@/types/hermes'
+import type { SessionInfo } from '@/types/aither'
 
 import { resumeRouteStillCurrent } from '../session-context-drift'
 

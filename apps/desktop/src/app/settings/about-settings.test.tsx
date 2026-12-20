@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setApiRequestConnection, setApiRequestProfile } from '@/api/client'
-import type { DesktopUpdatePrestagePreference, DesktopUpdateStatus, DesktopVersionInfo, HermesConnection } from '@/global'
+import type { DesktopUpdatePrestagePreference, DesktopUpdateStatus, DesktopVersionInfo, AitherConnection } from '@/global'
 import { I18nProvider } from '@/i18n'
 import { en } from '@/i18n/en'
 import { $confirmRequest, settleConfirm } from '@/store/confirm'
@@ -38,7 +38,7 @@ vi.mock('@/store/session', async (importOriginal): Promise<Record<string, unknow
   const actual = await importOriginal<typeof SessionStore>()
   const { atom } = await import('nanostores')
 
-  return { ...actual, $connection: atom<HermesConnection | null>(null) }
+  return { ...actual, $connection: atom<AitherConnection | null>(null) }
 })
 
 vi.mock('@/store/updates', async (): Promise<Record<string, unknown>> => {
@@ -76,7 +76,7 @@ vi.mock('@/store/updates', async (): Promise<Record<string, unknown>> => {
   }
 })
 
-function connection(mode: 'local' | 'remote'): HermesConnection {
+function connection(mode: 'local' | 'remote'): AitherConnection {
   return {
     baseUrl: 'http://gateway:9119',
     isFullscreen: false,
@@ -100,7 +100,7 @@ describe('AboutSettings', (): void => {
       electronVersion: '40',
       nodeVersion: '26',
       platform: 'linux',
-      hermesRoot: '/test/hermes',
+      aitherRoot: '/test/aither',
       installId: 'test-install'
     })
     $updateStatus.set({ supported: true, behind: 0 })
@@ -136,7 +136,7 @@ describe('AboutSettings', (): void => {
     expect(checkBackendUpdates).toHaveBeenCalledTimes(2)
   })
 
-  it('hides the Hermes Cloud backend update card and never checks it', (): void => {
+  it('hides the Aither Cloud backend update card and never checks it', (): void => {
     $connection.set({ ...connection('remote'), baseUrl: 'https://lab.agents.nousresearch.com', remoteKind: 'cloud' })
     render(<AboutSettings />)
 
@@ -226,14 +226,14 @@ describe('AboutSettings', (): void => {
     expect(screen.queryByRole('button', { name: about.stable })).toBeNull()
     expect(screen.queryByRole('button', { name: about.main })).toBeNull()
     expect(screen.getByRole('link', { name: about.downloadCanary }).getAttribute('href')).toBe(
-      'https://hermes-assets.nousresearch.com/releases/canary/index.html'
+      'https://aither-assets.nousresearch.com/releases/canary/index.html'
     )
   })
 
   it('shows read-only packaged channel and side-by-side links across standalone Stable, Store, Canary, and custom builds', (): void => {
     const about = en.settings.about.channel
     const openExternal = vi.fn<(url: string) => Promise<void>>().mockResolvedValue(undefined)
-    vi.stubGlobal('hermesDesktop', { openExternal })
+    vi.stubGlobal('aitherDesktop', { openExternal })
 
     try {
       $desktopVersion.set({
@@ -249,9 +249,9 @@ describe('AboutSettings', (): void => {
       expect(screen.getByText(en.updates.channels.stable)).toBeTruthy()
       expect(screen.getByText(about.packagedStableDescription)).toBeTruthy()
       const canaryLink = screen.getByRole('link', { name: about.downloadCanary })
-      expect(canaryLink.getAttribute('href')).toBe('https://hermes-assets.nousresearch.com/releases/canary/index.html')
+      expect(canaryLink.getAttribute('href')).toBe('https://aither-assets.nousresearch.com/releases/canary/index.html')
       fireEvent.click(canaryLink)
-      expect(openExternal).toHaveBeenCalledWith('https://hermes-assets.nousresearch.com/releases/canary/index.html')
+      expect(openExternal).toHaveBeenCalledWith('https://aither-assets.nousresearch.com/releases/canary/index.html')
 
       $desktopVersion.set({
         ...$desktopVersion.get()!,
@@ -267,11 +267,11 @@ describe('AboutSettings', (): void => {
       expect(screen.queryByRole('link', { name: about.downloadCanary })).toBeNull()
       const storeCanaryLink = screen.getByRole('link', { name: about.aboutCanary })
       expect(storeCanaryLink.getAttribute('href')).toBe(
-        'https://hermesagent.com/docs/getting-started/updating#canary-nightly-builds'
+        'https://aitheragent.com/docs/getting-started/updating#canary-nightly-builds'
       )
       fireEvent.click(storeCanaryLink)
       expect(openExternal).toHaveBeenCalledWith(
-        'https://hermesagent.com/docs/getting-started/updating#canary-nightly-builds'
+        'https://aitheragent.com/docs/getting-started/updating#canary-nightly-builds'
       )
 
       $desktopVersion.set({
@@ -286,9 +286,9 @@ describe('AboutSettings', (): void => {
       expect(screen.getByText(en.updates.channels.canary)).toBeTruthy()
       expect(screen.getByText(about.packagedCanaryDescription)).toBeTruthy()
       const stableLink = screen.getByRole('link', { name: about.downloadStable })
-      expect(stableLink.getAttribute('href')).toBe('https://hermesagent.com/')
+      expect(stableLink.getAttribute('href')).toBe('https://aitheragent.com/')
       fireEvent.click(stableLink)
-      expect(openExternal).toHaveBeenCalledWith('https://hermesagent.com/')
+      expect(openExternal).toHaveBeenCalledWith('https://aitheragent.com/')
 
       $desktopVersion.set({
         ...$desktopVersion.get()!,
@@ -302,9 +302,9 @@ describe('AboutSettings', (): void => {
       expect(screen.getByText('beta')).toBeTruthy()
       expect(screen.getByText(about.packagedChannelDescription('beta'))).toBeTruthy()
       const customStableLink = screen.getByRole('link', { name: about.downloadStable })
-      expect(customStableLink.getAttribute('href')).toBe('https://hermesagent.com/')
+      expect(customStableLink.getAttribute('href')).toBe('https://aitheragent.com/')
       fireEvent.click(customStableLink)
-      expect(openExternal).toHaveBeenLastCalledWith('https://hermesagent.com/')
+      expect(openExternal).toHaveBeenLastCalledWith('https://aitheragent.com/')
       expect(setUpdateChannel).not.toHaveBeenCalled()
     } finally {
       vi.unstubAllGlobals()
@@ -457,7 +457,7 @@ describe('AboutSettings', (): void => {
       expect(within(details).queryByText(en.updates.versionDetailsBackend)).toBeNull()
     })
 
-    it('names this computer’s Hermes agent when it runs a different build from the app', (): void => {
+    it('names this computer’s Aither agent when it runs a different build from the app', (): void => {
       $desktopVersion.set({ ...$desktopVersion.get()!, appVersion: '0.22.0', backendVersion: '0.25.0' })
       render(<AboutSettings />)
 
@@ -502,7 +502,7 @@ describe('AboutSettings', (): void => {
         electronVersion: '40',
         nodeVersion: '26',
         platform: 'linux',
-        hermesRoot: '/test/hermes'
+        aitherRoot: '/test/aither'
       }
       $desktopVersion.set(bare)
       const { rerender } = render(<AboutSettings />)
@@ -618,7 +618,7 @@ describe('AboutSettings', (): void => {
       expect(screen.getByText(en.updates.channels.stable)).toBeTruthy()
       expect(screen.getByText(about.packagedStableDescription)).toBeTruthy()
       expect(screen.getByRole('link', { name: about.downloadCanary }).getAttribute('href')).toBe(
-        'https://hermes-assets.nousresearch.com/releases/canary/index.html'
+        'https://aither-assets.nousresearch.com/releases/canary/index.html'
       )
 
       $desktopVersion.set({
@@ -633,7 +633,7 @@ describe('AboutSettings', (): void => {
       expect(screen.getByText(about.packagedStoreDescription)).toBeTruthy()
       expect(screen.queryByRole('link', { name: about.downloadCanary })).toBeNull()
       expect(screen.getByRole('link', { name: about.aboutCanary }).getAttribute('href')).toBe(
-        'https://hermesagent.com/docs/getting-started/updating#canary-nightly-builds'
+        'https://aitheragent.com/docs/getting-started/updating#canary-nightly-builds'
       )
 
       $desktopVersion.set({
@@ -648,7 +648,7 @@ describe('AboutSettings', (): void => {
       expect(screen.getByText(en.updates.channels.canary)).toBeTruthy()
       expect(screen.getByText(about.packagedCanaryDescription)).toBeTruthy()
       expect(screen.getByRole('link', { name: about.downloadStable }).getAttribute('href')).toBe(
-        'https://hermesagent.com/'
+        'https://aitheragent.com/'
       )
 
       $desktopVersion.set({
@@ -663,7 +663,7 @@ describe('AboutSettings', (): void => {
       expect(screen.getByText('beta')).toBeTruthy()
       expect(screen.getByText(about.packagedChannelDescription('beta'))).toBeTruthy()
       expect(screen.getByRole('link', { name: about.downloadStable }).getAttribute('href')).toBe(
-        'https://hermesagent.com/'
+        'https://aitheragent.com/'
       )
 
       $desktopVersion.set({

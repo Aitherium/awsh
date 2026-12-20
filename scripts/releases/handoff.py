@@ -403,8 +403,8 @@ def _fetch_receipts(receipts: list[dict], root: Path,
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["stage", "fetch"])
-    parser.add_argument("--tag", default=os.environ.get("HERMES_PAYLOAD_TAG") or os.environ.get("RELEASE_TAG"), required=False)
-    # Explicit only: a commit claim's legs export HERMES_BUILD_COMMIT (its Commit<sha7> identity)
+    parser.add_argument("--tag", default=os.environ.get("AITHER_PAYLOAD_TAG") or os.environ.get("RELEASE_TAG"), required=False)
+    # Explicit only: a commit claim's legs export AITHER_BUILD_COMMIT (its Commit<sha7> identity)
     # beside the claim tag, and stage under the claim archive like every candidate.
     parser.add_argument("--commit-build", default=None,
                         help="Commit-only mode: stage/fetch under releases/commit/<sha>/ "
@@ -421,7 +421,7 @@ def main(argv: list[str] | None = None) -> None:
         parser.error('--public-base is only supported for fetch')
     if args.channel_request:
         request = json.loads(args.channel_request.read_text(encoding="utf-8-sig"))
-        # One-dispatch runs export HERMES_PAYLOAD_TAG/HERMES_BUILD_COMMIT to
+        # One-dispatch runs export AITHER_PAYLOAD_TAG/AITHER_BUILD_COMMIT to
         # every leg, and argparse defaults pick them up even when the leg's
         # explicit args name only --channel-request. A commit equal to the
         # request's own is provenance, not selection; only a genuinely

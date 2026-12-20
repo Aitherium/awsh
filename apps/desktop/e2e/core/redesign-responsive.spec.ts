@@ -10,17 +10,17 @@ test('redesigned web app stays usable on touch screens and restores the classic 
   const provider = await startScriptedProvider()
   provider.script('U1-agent', [{ text: ['The agent chat is ready.'] }])
   const sandbox = createCoreSandbox('redesign-responsive')
-  writeProviderHome(sandbox.hermesHome, provider.url)
-  appendFileSync(sandbox.hermesHome + '/config.yaml', `\nwebapp:\n  enabled: true\n  port: ${await freePort()}\n`)
-  const browser = await chromium.launch({ executablePath: process.env.HERMES_E2E_CHROMIUM })
+  writeProviderHome(sandbox.aitherHome, provider.url)
+  appendFileSync(sandbox.aitherHome + '/config.yaml', `\nwebapp:\n  enabled: true\n  port: ${await freePort()}\n`)
+  const browser = await chromium.launch({ executablePath: process.env.AITHER_E2E_CHROMIUM })
 
   try {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
     // An unrelated release notification must not cover the touch-sized rail; opt into background
     // artwork explicitly since fresh installs default to no artwork (artwork.ts).
     await context.addInitScript(() => {
-      localStorage.setItem('hermes:update-toast-snooze-until', String(Date.now() + 86_400_000))
-      localStorage.setItem('hermes.desktop.portalArtwork.v1', 'wing')
+      localStorage.setItem('aither:update-toast-snooze-until', String(Date.now() + 86_400_000))
+      localStorage.setItem('aither.desktop.portalArtwork.v1', 'wing')
     })
     const page = await context.newPage()
     page.setDefaultTimeout(12_000)
@@ -55,9 +55,9 @@ test('redesigned web app stays usable on touch screens and restores the classic 
       }
 
       await ensureNavVisible()
-      await nav.getByRole('button', { name: 'Hermes Market', exact: true }).tap()
+      await nav.getByRole('button', { name: 'Aither Market', exact: true }).tap()
       await expect(page).toHaveURL(/#\/capabilities/)
-      await expect(page.getByRole('heading', { name: 'Hermes Market', exact: true }).first()).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Aither Market', exact: true }).first()).toBeVisible()
       await ensureNavVisible()
       await nav.getByRole('button', { name: 'Chats', exact: true }).tap()
       await expect(composer(page)).toBeVisible()
@@ -386,7 +386,7 @@ async function exerciseAgentOverview(page: Page) {
   const rail = page.locator('[data-slot="global-nav"]')
   await rail.getByRole('button', { name: 'Agents', exact: true }).tap()
   await page
-    .getByRole('button', { name: /^(hermes|default) · /i })
+    .getByRole('button', { name: /^(aither|default) · /i })
     .first()
     .tap()
   const askBeforeActing = page.getByRole('button', { name: /^Ask before acting\b/ })

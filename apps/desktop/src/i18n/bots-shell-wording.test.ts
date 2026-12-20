@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { BOTS_LOCALES } from '@/plugins/hermes-bots/i18n'
-import { BOTS_REDESIGN_WORDING } from '@/plugins/hermes-bots/redesign-wording'
-import { ID } from '@/plugins/hermes-bots/shared'
+import { BOTS_LOCALES } from '@/plugins/aither-bots/i18n'
+import { BOTS_REDESIGN_WORDING } from '@/plugins/aither-bots/redesign-wording'
+import { ID } from '@/plugins/aither-bots/shared'
 
 import { registerPluginLocales, translatePlugin } from './plugin-i18n'
 

@@ -1,14 +1,14 @@
-import { host } from '@hermes/plugin-sdk'
+import { host } from '@aither/plugin-sdk'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { RootTooltipProvider } from '@/components/ui/tooltip'
 import { TOUCH_POINTER_QUERY } from '@/lib/touch-interaction'
-import { $botMeta, botMetaKey } from '@/plugins/hermes-bots/data'
-import { botsText } from '@/plugins/hermes-bots/i18n'
-import type * as ScreenOpen from '@/plugins/hermes-bots/screen-open'
-import type { RosterRow } from '@/plugins/hermes-bots/types'
-import { $botSections } from '@/plugins/hermes-bots/user-sections'
+import { $botMeta, botMetaKey } from '@/plugins/aither-bots/data'
+import { botsText } from '@/plugins/aither-bots/i18n'
+import type * as ScreenOpen from '@/plugins/aither-bots/screen-open'
+import type { RosterRow } from '@/plugins/aither-bots/types'
+import { $botSections } from '@/plugins/aither-bots/user-sections'
 import * as profileStore from '@/store/profile'
 import { stubMenuDomApis } from '@/test/jsdom'
 
@@ -19,16 +19,16 @@ import { PortalAgentMenu } from './portal-agent-menu'
 const plugin = vi.hoisted(() => ({ bots: [] as unknown[], loaded: true, open: vi.fn(), toggle: vi.fn() }))
 
 vi.mock('../simplified-bot-chat-row', () => ({ useBotModeLoaded: () => plugin.loaded }))
-vi.mock('@/plugins/hermes-bots/i18n', async original => (await import('@/test/bots-screen-mocks')).botsI18nMock(original))
-vi.mock('@/plugins/hermes-bots/screen-portal', async original =>
+vi.mock('@/plugins/aither-bots/i18n', async original => (await import('@/test/bots-screen-mocks')).botsI18nMock(original))
+vi.mock('@/plugins/aither-bots/screen-portal', async original =>
   (await import('@/test/bots-screen-mocks')).screenPortalMock(original, plugin)
 )
-vi.mock('@/plugins/hermes-bots/screen-open', async original => ({
+vi.mock('@/plugins/aither-bots/screen-open', async original => ({
   ...(await original<typeof ScreenOpen>()),
   openBotScreen: plugin.open,
   toggleBotScreenAutoOpen: plugin.toggle
 }))
-vi.mock('@/plugins/hermes-bots/screen-hero', () => ({ ScreenHero: () => null }))
+vi.mock('@/plugins/aither-bots/screen-hero', () => ({ ScreenHero: () => null }))
 
 const copy = botsText().screen
 const LAB_OPS = { connectionId: 'lab', connectionKind: 'remote', name: 'ops', sourceScoped: true } as RosterRow

@@ -30,16 +30,16 @@ function seedMobileSidebarData(sandbox: Parameters<typeof coreAppEnv>[0], repoDi
   const script = `
 import os, sqlite3
 from pathlib import Path
-from hermes_constants import reset_hermes_home_override, set_hermes_home_override
-from hermes_cli import projects_db as pdb
+from aither_constants import reset_aither_home_override, set_aither_home_override
+from aither_cli import projects_db as pdb
 from persistence.conversation.messages import NewMessage
 from persistence.conversation.sessions import NewSession
 from persistence.core.identity import SessionId
 from persistence_assembly import open_persistence, profile_scope
 
-home = Path(os.environ["HERMES_HOME"])
+home = Path(os.environ["AITHER_HOME"])
 repo = os.environ["SEED_REPO"]
-token = set_hermes_home_override(home)
+token = set_aither_home_override(home)
 try:
     with pdb.connect_closing() as conn:
         proj = pdb.create_project(conn, name="Alpha Workspace", folders=[repo])
@@ -69,9 +69,9 @@ try:
     finally:
         conn.close()
 finally:
-    reset_hermes_home_override(token)
+    reset_aither_home_override(token)
 `
-  execFileSync(process.env.HERMES_E2E_PYTHON || 'python3', ['-c', script], {
+  execFileSync(process.env.AITHER_E2E_PYTHON || 'python3', ['-c', script], {
     cwd: REPO_ROOT,
     encoding: 'utf8',
     env: { ...coreAppEnv(sandbox), SEED_REPO: repoDir },
@@ -99,10 +99,10 @@ async function openChatsSheet(page: Page): Promise<void> {
 async function setUiScale(page: Page, percent: number): Promise<void> {
   const expected = percent / 100
   const applied = await page.evaluate(async value => {
-    const zoom = (window as unknown as { hermesDesktop?: { zoom?: { setPercent?: (p: number) => void } } }).hermesDesktop?.zoom
+    const zoom = (window as unknown as { aitherDesktop?: { zoom?: { setPercent?: (p: number) => void } } }).aitherDesktop?.zoom
 
     if (typeof zoom?.setPercent !== 'function') {
-      throw new Error('window.hermesDesktop.zoom.setPercent is unavailable')
+      throw new Error('window.aitherDesktop.zoom.setPercent is unavailable')
     }
 
     zoom.setPercent(value)
@@ -125,8 +125,8 @@ test('compact & touch Portal Chats sheet fits under UI scale, avoids collisions,
 
   await withWebapp('webapp-mobile-compact-chats-sidebar', async (sandbox, _provider, browser) => {
     seedMobileSidebarData(sandbox, path.join(sandbox.root, 'alpha-workspace'))
-    seedUiPreferences(sandbox.hermesHome, {
-      'hermes.desktop.guidance.v1': JSON.stringify(GUIDANCE_SEEN)
+    seedUiPreferences(sandbox.aitherHome, {
+      'aither.desktop.guidance.v1': JSON.stringify(GUIDANCE_SEEN)
     })
 
     const context = await browser.newContext({
@@ -138,8 +138,8 @@ test('compact & touch Portal Chats sheet fits under UI scale, avoids collisions,
     })
 
     await context.addInitScript(() => {
-      localStorage.setItem('hermes:update-toast-snooze-until', String(Date.now() + 86_400_000))
-      localStorage.setItem('hermes.desktop.unreadFinishedSessions', JSON.stringify({ default: ['mobile-chat-002'] }))
+      localStorage.setItem('aither:update-toast-snooze-until', String(Date.now() + 86_400_000))
+      localStorage.setItem('aither.desktop.unreadFinishedSessions', JSON.stringify({ default: ['mobile-chat-002'] }))
     })
 
     const page = await context.newPage()
@@ -329,7 +329,7 @@ test('compact & touch Portal Chats sheet fits under UI scale, avoids collisions,
     })
 
     await desktopContext.addInitScript(() => {
-      localStorage.setItem('hermes:update-toast-snooze-until', String(Date.now() + 86_400_000))
+      localStorage.setItem('aither:update-toast-snooze-until', String(Date.now() + 86_400_000))
     })
 
     const desktopPage = await desktopContext.newPage()

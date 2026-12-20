@@ -1,4 +1,4 @@
-import { contrastRatio } from '@hermes/shared/color'
+import { contrastRatio } from '@aither/shared/color'
 import { describe, expect, it } from 'vitest'
 
 import { BUILTIN_THEMES, noirTheme } from './presets'

@@ -40,7 +40,7 @@ const pluginsOutputFile = join(docsDir, "public", "api", "plugins.json");
 const pluginsMetaOutputFile = join(docsDir, "public", "api", "plugins-meta.json");
 const unifiedIndexFile = join(docsDir, "public", "api", "skills-index.json");
 const UNIFIED_INDEX_URL =
-  "https://hermes-agent.nousresearch.com/docs/api/skills-index.json";
+  "https://awsh.aitherium.com/docs/api/skills-index.json";
 const UNIFIED_INDEX_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24h
 
 function writeEmptyFallback(reason) {

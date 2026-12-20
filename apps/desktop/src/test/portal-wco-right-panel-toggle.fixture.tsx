@@ -22,7 +22,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { RootTooltipProvider } from '@/components/ui/tooltip'
 import { registry } from '@/contrib/registry'
-import type { HermesConnection } from '@/global'
+import type { AitherConnection } from '@/global'
 import { I18nProvider } from '@/i18n/context'
 import { type InterfaceMode, setInterfaceMode } from '@/store/interface-mode'
 import { OVERVIEW_PANE_ID } from '@/store/overview-pane'
@@ -51,7 +51,7 @@ const $fixtureModal = atom<'dialog' | 'sheet' | null>(null)
 const controlClicks: string[] = []
 const modalDismissals: string[] = []
 
-window.hermesDesktop = {
+window.aitherDesktop = {
   windowControls: {
     custom: true,
     isMaximized: () => false,
@@ -59,7 +59,7 @@ window.hermesDesktop = {
     toggleMaximize: () => controlClicks.push('toggleMaximize'),
     close: () => controlClicks.push('close')
   }
-} as unknown as Window['hermesDesktop']
+} as unknown as Window['aitherDesktop']
 
 Object.assign(window, { __controlClicks: controlClicks, __modalDismissals: modalDismissals })
 
@@ -263,14 +263,14 @@ function FixtureShell() {
             >
               <div className="flex min-h-0 flex-1">
                 <nav
-                  aria-label="Hermes"
+                  aria-label="Aither"
                   className="portal-rail shrink-0"
                   data-collapsed="false"
                   data-slot="global-nav"
                   style={{ width: '200px' }}
                 >
                   <div className="portal-nav-header">
-                    <span className="portal-nav-brand">Hermes</span>
+                    <span className="portal-nav-brand">Aither</span>
                   </div>
                 </nav>
                 <div className="flex min-h-0 min-w-0 flex-1" data-slot="layout-cover">
@@ -324,7 +324,7 @@ function setFixtureState(options: FixtureOptions) {
       : { end: wcoWidth, start: macStart, top: wcoWidth > 0 || macStart > 0 ? nativeTop : 0 },
     nativeOverlayWidth: fullscreen ? 0 : wcoWidth,
     windowButtonPosition: macStart > 0 ? { x: 11, y: 23 } : null
-  } as HermesConnection)
+  } as AitherConnection)
 
   // Toggle side-panel visibility cleanly through the layout store. Simple mode shows the
   // headerless Overview-only panel so the floating "+" path is exercised.

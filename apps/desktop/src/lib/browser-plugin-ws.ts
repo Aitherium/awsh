@@ -1,10 +1,10 @@
-import { isGatewayReauthRequired, LOCAL_CONNECTION_ID, pluginWsPath } from '@hermes/shared'
+import { isGatewayReauthRequired, LOCAL_CONNECTION_ID, pluginWsPath } from '@aither/shared'
 
-import type { HermesApiRequest } from '@/global'
+import type { AitherApiRequest } from '@/global'
 import { BrowserApiError, browserBootstrap, endpointUrl } from '@/lib/browser-transport'
 
-export const PLUGIN_WS_PROTOCOL = 'hermes-plugin-v1'
-export const PLUGIN_WS_TICKET_PREFIX = 'hermes-plugin-ticket.'
+export const PLUGIN_WS_PROTOCOL = 'aither-plugin-v1'
+export const PLUGIN_WS_TICKET_PREFIX = 'aither-plugin-ticket.'
 
 export interface BrowserPluginWsDial {
   protocols: string[]
@@ -42,7 +42,7 @@ function buildCredentialFreePluginWsUrl(basePath: string, targetPath: string, pr
 }
 
 function isWebappSurface(): boolean {
-  return (window as Window & { __HERMES_UI_SURFACE__?: string }).__HERMES_UI_SURFACE__ === 'webapp'
+  return (window as Window & { __AITHER_UI_SURFACE__?: string }).__AITHER_UI_SURFACE__ === 'webapp'
 }
 
 interface MintedPluginTicketResponse {
@@ -54,7 +54,7 @@ interface MintedPluginTicketResponse {
 type TicketMintResult = null | { refused: 'permission' } | { ticket: string }
 
 async function mintPluginWsTicket(
-  api: <T>(request: HermesApiRequest) => Promise<T>,
+  api: <T>(request: AitherApiRequest) => Promise<T>,
   params: { connectionId: null | string; isRelayed: boolean; pluginId: string; profile: null | string }
 ): Promise<TicketMintResult> {
   const mintParams = new URLSearchParams({
@@ -116,7 +116,7 @@ async function mintPluginWsTicket(
 export function createBrowserPluginWsUrl({
   api
 }: {
-  api: <T>(request: HermesApiRequest) => Promise<T>
+  api: <T>(request: AitherApiRequest) => Promise<T>
 }): (payload: BrowserPluginWsRequest) => Promise<BrowserPluginWsReply> {
   return async payload => {
     const validatedPath = pluginWsPath(payload.pluginId, payload.path)

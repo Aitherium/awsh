@@ -868,7 +868,7 @@ describe('expired OAuth grant recovery', () => {
         <Harness
           assistant={failedMessage(
             { code: 'auth_permanent', layer: 'auth', retryable: false },
-            '⚠️ Hermes is not logged into Nous Portal.'
+            '⚠️ Aither is not logged into Nous Portal.'
           )}
         />
       </MemoryRouter>

@@ -1,4 +1,4 @@
-import { hermesApi } from '@/api/client'
+import { aitherApi } from '@/api/client'
 import type { ComposerAttachment } from '@/store/composer'
 import { $activeGatewayProfile } from '@/store/profile'
 import { $connection } from '@/store/session'
@@ -23,7 +23,7 @@ export async function uploadServerOwnedImage(
   const mode = ownerObj?.mode ?? destination.connectionMode
   const connectionId = rawConnectionId || (mode === 'remote' ? undefined : 'local')
 
-  // Unnamed remote primaries have no registry connectionId to pin on hermesApi;
+  // Unnamed remote primaries have no registry connectionId to pin on aitherApi;
   // validate against the submission-start authority before reading bytes and
   // before POSTing so a primary switch mid-submission never sends an image to a
   // different backend.
@@ -40,7 +40,7 @@ export async function uploadServerOwnedImage(
 
   const dataUrl = attachment.previewUrl?.includes(';base64,')
     ? attachment.previewUrl
-    : await window.hermesDesktop?.readFileDataUrl(path)
+    : await window.aitherDesktop?.readFileDataUrl(path)
 
   if (!dataUrl) {
     throw new Error(`Could not read ${label}`)
@@ -48,7 +48,7 @@ export async function uploadServerOwnedImage(
 
   assertUnnamedPrimaryUnchanged()
 
-  const result = await hermesApi<{ path: string; mime_type: string }>({
+  const result = await aitherApi<{ path: string; mime_type: string }>({
     method: 'POST',
     path: '/api/chat/image-upload',
     connectionId,

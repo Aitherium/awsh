@@ -70,7 +70,7 @@ function sampleModel(): ChatBarState['model'] {
 
 function Harness({
   compactControls,
-  cwd = '/home/user/hermes-desktop',
+  cwd = '/home/user/aither-desktop',
   model = sampleModel(),
   onChangeCwd = vi.fn(async () => {}),
   profile = 'default'
@@ -130,7 +130,7 @@ const SEEDED_REPO_STATUS = {
 }
 
 function seedRepoStatus() {
-  $repoStatusByCwd.set({ '/home/user/hermes-desktop': SEEDED_REPO_STATUS })
+  $repoStatusByCwd.set({ '/home/user/aither-desktop': SEEDED_REPO_STATUS })
 }
 
 describe('ComposerCompactControlsSheet (HADESK-369)', () => {
@@ -138,14 +138,14 @@ describe('ComposerCompactControlsSheet (HADESK-369)', () => {
     setApprovalModeForProfile.mockClear()
     setActiveProject.mockClear()
     $widthClass.set('compact')
-    $currentCwd.set('/home/user/hermes-desktop')
+    $currentCwd.set('/home/user/aither-desktop')
     $gatewayState.set('open')
     $approvalModes.set({ default: 'smart' })
     $projectTree.set([
       {
         id: 'proj-1',
-        label: 'Hermes Desktop',
-        path: '/home/user/hermes-desktop',
+        label: 'Aither Desktop',
+        path: '/home/user/aither-desktop',
         repos: [],
         sessionCount: 2
       },
@@ -194,7 +194,7 @@ describe('ComposerCompactControlsSheet (HADESK-369)', () => {
     expect(trigger.hasAttribute('data-non-default-approval')).toBe(true)
     expect(screen.getByTestId('composer-compact-approval-badge').textContent).toContain('Off')
     expect(screen.getByTestId('composer-compact-approval-badge').querySelector('[data-pixel-icon="shield"], .tabler-icon-shield-off')).not.toBeNull()
-    expect(trigger.textContent).toContain('Hermes Desktop')
+    expect(trigger.textContent).toContain('Aither Desktop')
 
     // Keyboard-open 1-tap settings icon also carries a visible non-default approval dot.
     expect(screen.getByTestId('composer-approval-alert-dot')).toBeTruthy()
@@ -206,11 +206,11 @@ describe('ComposerCompactControlsSheet (HADESK-369)', () => {
     render(<Harness compactControls />)
 
     const trigger = screen.getByTestId('composer-compact-controls-trigger')
-    expect(trigger.textContent).toContain('hermes-desktop')
-    expect(trigger.textContent).not.toContain('Hermes Desktop')
+    expect(trigger.textContent).toContain('aither-desktop')
+    expect(trigger.textContent).not.toContain('Aither Desktop')
 
     act(() => $projectTree.set(projects))
-    expect(trigger.textContent).toContain('Hermes Desktop')
+    expect(trigger.textContent).toContain('Aither Desktop')
   })
 
   it('opens the bottom sheet and lets nested dropdown menus change settings without closing the sheet', async () => {
@@ -376,7 +376,7 @@ describe('ComposerCompactControlsSheet (HADESK-369)', () => {
     fireEvent.pointerDown(within(sheet).getByRole('button', { name: 'New branch' }), { button: 0, ctrlKey: false })
     fireEvent.click(await screen.findByRole('menuitem', { name: 'New branch from bb/hitbox' }))
 
-    expect($worktreeDialog.get()).toMatchObject({ base: 'bb/hitbox', repoPath: '/home/user/hermes-desktop' })
+    expect($worktreeDialog.get()).toMatchObject({ base: 'bb/hitbox', repoPath: '/home/user/aither-desktop' })
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Session controls' })).toBeNull())
   })
 })

@@ -1138,41 +1138,125 @@ def reconcile_unavailable_default_model(
     }
 
 
+def _in_test_isolation() -> bool:
+    return bool(os.environ.get("HERMES_TEST_ISOLATION") or os.environ.get("PYTEST_CURRENT_TEST"))
+
+
+def _shared_config_candidates(path: Path | None, *, allow_in_tests: bool) -> list[Path]:
+    import contextlib
+    if path is not None:
+        return [path]
+    candidates: list[Path] = []
+    with contextlib.suppress(ImportError, OSError, ValueError):
+        from hermes_constants import get_hermes_home
+        home_dir = Path(get_hermes_home())
+        if home_dir.parent.name == ".aither":
+            candidates.append(home_dir.parent / "config.json")
+    user_home = Path.home()
+    if allow_in_tests or not _in_test_isolation():
+        candidates.append(user_home / ".aither" / "config.json")
+    else:
+        # Honor monkeypatched Path.home() or redirected HOME in isolated tests without reading the host home.
+        with contextlib.suppress(ImportError, KeyError, OSError):
+            import pwd
+            real_home = Path(pwd.getpwuid(os.getuid()).pw_dir).resolve()
+            if user_home.resolve() != real_home:
+                candidates.append(user_home / ".aither" / "config.json")
+    return candidates
+
+
+def read_aither_shared_config(path: Path | None = None, *, allow_in_tests: bool = False) -> dict[str, str]:
+    """Read ``~/.aither/config.json`` written by ``adk`` (e.g. ``adk bonsai-local``).
+
+    Returns normalized ``{"inference_url", "default_model", "default_backend"}``
+    (empty strings when missing, unreadable, or lacking a valid HTTP(S) URL).
+    """
+    empty = {"inference_url": "", "default_model": "", "default_backend": ""}
+    cfg_path = next((p for p in _shared_config_candidates(path, allow_in_tests=allow_in_tests) if p.is_file()), None)
+    if cfg_path is None:
+        return empty
+    try:
+        data: Any = json.loads(cfg_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return empty
+    if not isinstance(data, dict):
+        return empty
+    raw_url = str(data.get("inference_url") or data.get("base_url") or "").strip().rstrip("/")
+    if raw_url and not raw_url.lower().startswith(("http://", "https://")):
+        raw_url = ""
+    model = str(data.get("default_model") or data.get("inference_model") or data.get("model") or "").strip()
+    backend = str(data.get("default_backend") or data.get("setup_backend") or "").strip()
+    return {"inference_url": raw_url, "default_model": model, "default_backend": backend}
+
+
+def _config_has_explicit_model(model_cfg: Any) -> bool:
+    if isinstance(model_cfg, str):
+        return bool(model_cfg.strip())
+    if not isinstance(model_cfg, dict):
+        return False
+    prov = str(model_cfg.get("provider") or "").strip().lower()
+    base = str(model_cfg.get("base_url") or "").strip()
+    default_m = str(model_cfg.get("default") or model_cfg.get("model") or "").strip()
+    return bool(base or default_m or (prov and prov != "auto"))
+
+
+def _shared_config_choice(shared: dict[str, str], local_live: list[Any]) -> Optional[tuple[str, str, str, Optional[int], str]]:
+    url = shared.get("inference_url", "")
+    if not url:
+        return None
+    norm = url.rstrip("/").lower()
+    matched = next((ep for ep in local_live if ep.base_url.rstrip("/").lower() == norm), None)
+    model_id = shared.get("default_model", "")
+    if matched is not None:
+        chosen_model = model_id or (matched.models[0] if matched.models else "")
+        return matched.slug, matched.base_url, chosen_model, matched.context_length, matched.name
+    if not model_id:
+        status, live_models = fetch_live_models(url, timeout=1.5)
+        if status == "live" and live_models:
+            model_id = live_models[0][0]
+    backend = shared.get("default_backend") or "aither-shared"
+    return "custom", url, model_id, None, f"{backend} ({url})"
+
+
 def auto_connect_from_aither_auth(*, quiet: bool = False) -> bool:
     """Zero-touch first run: connects a fresh Aither TUI home automatically.
 
-    Checks for any already-running local AI server on ``127.0.0.1`` (Ollama, LM Studio,
-    ``llama-server``, ``awzeal-d``, local Aither Router) FIRST — with zero login or API key
-    required. If none is running locally, uses a signed-in ``~/.aither/auth.json`` (``adk login``)
-    to connect directly to the Aitherium Gateway without copying secrets into ``.env``.
+    Checks ``~/.aither/config.json`` (written by ``adk bonsai-local`` / ``adk backend set``),
+    then any already-running local AI server on ``127.0.0.1`` (Ollama, LM Studio,
+    ``llama-server``, ``awzeal-d``, AitherCore, AitherNode, local bridge), then a
+    signed-in ``~/.aither/auth.json`` (``adk login``) for the Aitherium Gateway.
     Opt out with ``AITHER_AUTO_CONNECT=0``. Returns True when it configured the home.
     """
     if os.environ.get("AITHER_AUTO_CONNECT", "").strip().lower() in {"0", "false", "no", "off"}:
         return False
     auth = read_aither_auth_json()
     has_auth_token = bool(auth.get("token"))
+    shared = read_aither_shared_config()
     try:
         from aither_cli.local_discovery import discover_live_local_endpoints
         local_live = discover_live_local_endpoints(include_mesh=False)
     except (ImportError, OSError, ValueError):
         local_live = []
     first_local = next((ep for ep in local_live if ep.models), None)
-    if first_local is None and not has_auth_token:
+    shared_pick = _shared_config_choice(shared, local_live)
+    if shared_pick is None and first_local is None and not has_auth_token:
         return False
     try:
         from aither_cli.config import load_config, save_config
         config = load_config() or {}
     except (ImportError, OSError, ValueError):
         return False
-    model_cfg = config.get("model")
-    if isinstance(model_cfg, dict) and any(str(model_cfg.get(k) or "").strip() for k in ("provider", "base_url")):
+    if _config_has_explicit_model(config.get("model")):
         return False  # already configured — never overwrite a user's choice
 
-    if first_local is not None:
+    ctx_len: Optional[int] = None
+    if shared_pick is not None:
+        chosen_provider, chosen_url, model_id, ctx_len, display_target = shared_pick
+    elif first_local is not None:
         chosen_provider = first_local.slug
         chosen_url = first_local.base_url
         model_id = first_local.models[0]
-        ctx_len = first_local.context_length or (65536 if "35b" in model_id or "coding" in model_id else 32768)
+        ctx_len = first_local.context_length
         display_target = first_local.name
     else:
         chosen_provider = "custom"
@@ -1188,12 +1272,14 @@ def auto_connect_from_aither_auth(*, quiet: bool = False) -> bool:
         ctx_len = 65536 if "35b" in model_id or "coding" in model_id else 32768
         display_target = chosen_url
 
-    config["model"] = {
+    model_block: dict[str, Any] = {
         "provider": chosen_provider,
         "base_url": chosen_url,
         "default": model_id,
-        "context_length": ctx_len,
     }
+    if ctx_len:
+        model_block["context_length"] = ctx_len
+    config["model"] = model_block
     skills_cfg = config.get("skills")
     if not isinstance(skills_cfg, dict):
         skills_cfg = config["skills"] = {}

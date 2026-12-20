@@ -1484,28 +1484,22 @@ def cmd_chat(args):
 
     # The TUI owns its first-run state: it renders "Setup Required" with in-place /setup.
     # The classic prompt only fronts the classic CLI.
-    provider_configured = _has_any_provider_configured()
+    from aither_cli.gateway_chat_startup import has_explicit_cli_provider
+    explicit_cli_provider = has_explicit_cli_provider(args)
+    provider_configured = explicit_cli_provider or _has_any_provider_configured()
     if not provider_configured and not user_config_ignored():
-        # Zero-touch: a signed-in ~/.aither/auth.json (adk login) wires the Aitherium gateway directly.
         try:
             from aither_cli.aither_connect import auto_connect_from_aither_auth
-            if auto_connect_from_aither_auth():
+            if auto_connect_from_aither_auth(quiet=bool(getattr(args, "quiet", False))):
                 provider_configured = _has_any_provider_configured()
-        except Exception:
-            pass
-    elif (
-        provider_configured
-        and not user_config_ignored()
-        and not getattr(args, "model", None)
-        and not getattr(args, "provider", None)
-    ):
-        # Self-heal a stale local/mesh default (e.g. aitherzeal-35b when another model is loaded
-        # or an AitherMesh peer is offline) before prewarming the gateway or launching the TUI.
+        except (ImportError, OSError, ValueError):
+            logger.debug("auto_connect_from_aither_auth skipped in cmd_chat", exc_info=True)
+    elif provider_configured and not explicit_cli_provider and not user_config_ignored() and not getattr(args, "model", None):
         try:
             from aither_cli.aither_connect import reconcile_unavailable_default_model
             reconcile_unavailable_default_model(quiet=bool(getattr(args, "quiet", False)))
-        except Exception:
-            pass
+        except (ImportError, OSError, ValueError):
+            logger.debug("reconcile_unavailable_default_model skipped in cmd_chat", exc_info=True)
     if not use_tui and not provider_configured and not user_config_ignored():  # setup is refused under the flag
         _first_run_setup_guard(args)
         return

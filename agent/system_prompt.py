@@ -782,6 +782,10 @@ def build_system_prompt_parts(agent: Any, system_message: Optional[str] = None) 
     # Model context window scales the context-file caps; stable per conversation.
     _cc_len = getattr(getattr(agent, "context_compressor", None), "context_length", None)
     _ctx_len = _cc_len if isinstance(_cc_len, int) and _cc_len > 0 else None
+    if _ctx_len is not None:
+        from agent.small_context import COMPACT_PROMPT_CONTEXT_THRESHOLD, build_compact_system_prompt_parts
+        if _ctx_len < COMPACT_PROMPT_CONTEXT_THRESHOLD:
+            return build_compact_system_prompt_parts(agent, system_message, _ctx_len)
     # ── Stable tier ────────────────────────────────────────────────
     stable_parts, _soul_loaded = _identity_parts(agent, _ctx_len)
     # The skill_view() pointer dangles without skill tools OR without the

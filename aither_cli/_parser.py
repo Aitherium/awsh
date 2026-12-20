@@ -42,7 +42,7 @@ PRE_ARGPARSE_INHERITED_FLAGS: list[tuple[str, bool]] = [("--profile", True), ("-
 # test_top_level_value_flags_parity.py fails CI if the parser grows a value-taking flag this
 # snapshot lacks AND derivation regresses.
 _VALUE_FLAGS_FALLBACK: frozenset[str] = frozenset({
-    "-z", "--oneshot", "-m", "--model", "--provider", "--reasoning", "-t", "--toolsets",
+    "-z", "--oneshot", "-m", "--model", "--provider", "--base-url", "--api-key", "--reasoning", "-t", "--toolsets",
     "-r", "--resume", "-s", "--skills", "--usage-file", "--in", "--cpu-profile",
 })
 _OPTIONAL_VALUE_FLAGS_FALLBACK: frozenset[str] = frozenset({"-c", "--continue"})
@@ -198,6 +198,11 @@ def _add_top_level_flags(parser: argparse.ArgumentParser) -> None:
         "Provider override for this invocation (e.g. openrouter, anthropic). "
         "Applies to -z/--oneshot and --tui. The persistent provider lives in config.yaml "
         "under model.provider — use `aither setup` or edit the file to change it."))
+    inherited(parser, "--base-url", dest="base_url", default=None, metavar="URL", help=(
+        "OpenAI-compatible endpoint override for --provider custom "
+        "(e.g. http://127.0.0.1:8000/v1). Applies to -z/--oneshot and chat."))
+    inherited(parser, "--api-key", dest="api_key", default=None, metavar="KEY", help=(
+        "API key override for this invocation only; not persisted."))
     inherited(parser, "--reasoning", default=None, metavar="LEVEL", help=(
         "Reasoning effort for this invocation: none, minimal, low, medium, "
         "high, xhigh, max, or ultra. Overrides agent.reasoning_effort in "

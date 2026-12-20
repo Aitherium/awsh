@@ -1051,10 +1051,13 @@ _CONTEXT_FILE_DYNAMIC_CEILING = 500_000
 
 
 def _dynamic_context_file_max_chars(context_length: Optional[int]) -> int:
-    """Char cap from the model's window, clamped to [20K floor, 500K ceiling]; flat default when unknown."""
+    """Char cap from the model's window, clamped to [20K floor, 500K ceiling] for >=32K models
+    (proportionally tighter below 32K so 16K models keep room for conversation); flat default when unknown."""
     if not isinstance(context_length, int) or context_length <= 0:
         return CONTEXT_FILE_MAX_CHARS
     budget = int(context_length * CHARS_PER_TOKEN * _CONTEXT_FILE_WINDOW_FRACTION)
+    if context_length < 32_768:
+        return max(1024, min(budget, CONTEXT_FILE_MAX_CHARS))
     return max(CONTEXT_FILE_MAX_CHARS, min(budget, _CONTEXT_FILE_DYNAMIC_CEILING))
 
 

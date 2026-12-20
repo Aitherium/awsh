@@ -1,7 +1,18 @@
 """Frontend startup checks shared by classic chat and top-level one-shot."""
 from __future__ import annotations
 
+import logging
 import os
+
+logger = logging.getLogger(__name__)
+
+
+def has_explicit_cli_provider(args) -> bool:
+    """True when explicit CLI flags already supply an endpoint, key, or non-auto provider."""
+    if getattr(args, "base_url", None) or getattr(args, "api_key", None):
+        return True
+    prov = str(getattr(args, "provider", None) or "").strip().lower()
+    return bool(prov and prov != "auto")
 
 
 def ensure_launch_provider(args) -> bool:
@@ -12,15 +23,21 @@ def ensure_launch_provider(args) -> bool:
         return True
     from aither_cli.main import _first_run_setup_guard, _has_any_provider_configured
 
-    # A resumed/remote session owns its provider policy. Explicit endpoint/key
-    # launches can also be usable without a configured local profile.
+    # A resumed/remote session owns its provider policy. Explicit endpoint/key/provider
+    # launches are usable without a configured local profile.
     if (
         getattr(args, "resume", None)
         or os.environ.get("HERMES_TUI_GATEWAY_URL", "").strip()
-        or getattr(args, "base_url", None)
-        or getattr(args, "api_key", None)
+        or has_explicit_cli_provider(args)
     ):
         return True
+    if not _has_any_provider_configured():
+        try:
+            from aither_cli.aither_connect import auto_connect_from_aither_auth
+            if auto_connect_from_aither_auth(quiet=bool(getattr(args, "quiet", False) or getattr(args, "oneshot", None))):
+                return True
+        except (ImportError, OSError, ValueError):
+            logger.debug("auto_connect_from_aither_auth skipped during launch", exc_info=True)
     from aither_cli.free_tier_bootstrap import run_bootstrap
 
     run_bootstrap(announce=False)

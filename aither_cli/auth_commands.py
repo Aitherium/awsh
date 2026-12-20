@@ -462,8 +462,17 @@ def _unsuppress_provider_sources(provider: str) -> None:
 def _add_api_key_credential(args, provider: str, pool) -> PooledCredential:
     # Through ``_ask``: a closed stdin or Ctrl-C/Ctrl-D at either prompt is "no answer", which
     # ends on a clean exit with nothing saved, not a traceback.
-    token = ((getattr(args, "api_key", None) or "").strip()
-             or _ask("Paste your API key: ", masked_secret_prompt) or "")
+    raw_arg = (getattr(args, "api_key", None) or "").strip()
+    if raw_arg:
+        token = raw_arg
+    else:
+        from aither_cli.secret_prompt import masked_secret_prompt as _real_prompt
+        if not sys.stdin.isatty() and masked_secret_prompt is _real_prompt:
+            raise SystemExit(
+                f"No API key provided. In non-interactive shells, pass --api-key <KEY> "
+                f"(e.g. `aither auth add {provider} --api-key <KEY>`)."
+            )
+        token = _ask("Paste your API key: ", masked_secret_prompt) or ""
     if not token:
         raise SystemExit("No API key provided.")
     default_label = f"api-key-{len(pool.entries()) + 1}"
@@ -486,6 +495,19 @@ def auth_add_command(args) -> None:
     if dispatch_plugin_auth("add", args, provider):
         return
     configured_provider = _configured_provider_entry(provider)
+    if configured_provider is None:
+        from aither_cli.auth_status_summary import (
+            AITHERIUM_ALIASES,
+            GOOGLE_ALL_ALIASES,
+            handle_aitherium_auth_add,
+            handle_google_auth_add,
+        )
+        if provider in AITHERIUM_ALIASES:
+            handle_aitherium_auth_add(args)
+            return
+        if provider in GOOGLE_ALL_ALIASES:
+            handle_google_auth_add(args, provider)
+            return
     if not _is_known_provider(provider, configured_provider):
         raise _unknown_provider_exit(provider)
     if (error := plugin_missing_auth_handler_error(provider, "add")) is not None:
@@ -803,8 +825,28 @@ def _moved_auth_hint(action: str, provider: str) -> str:
 def auth_status_command(args) -> None:
     provider = _typed_provider(getattr(args, "provider", "") or "")
     if not provider:
-        raise SystemExit("Provider is required. Example: `aither auth status nous`.")
+        from aither_cli.auth_status_summary import print_all_auth_status
+        print_all_auth_status()
+        return
     if dispatch_plugin_auth("status", args, provider):
+        return
+    from aither_cli.auth_status_summary import (
+        AITHERIUM_ALIASES,
+        GOOGLE_GEMINI_ALIASES,
+        GOOGLE_ULTRA_ALIASES,
+        get_aitherium_auth_status,
+        get_gemini_auth_status,
+        get_google_ai_ultra_status,
+        print_provider_status_dict,
+    )
+    if provider in AITHERIUM_ALIASES:
+        print_provider_status_dict("aitherium", get_aitherium_auth_status())
+        return
+    if provider in GOOGLE_ULTRA_ALIASES:
+        print_provider_status_dict("google-ai-ultra", get_google_ai_ultra_status())
+        return
+    if provider in GOOGLE_GEMINI_ALIASES:
+        print_provider_status_dict("gemini", get_gemini_auth_status())
         return
     if moved := _moved_auth_hint("status", provider):
         raise SystemExit(moved)

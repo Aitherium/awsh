@@ -563,8 +563,27 @@ def _check_config_backend(backend, home, f: Finding) -> bool:
     return True
 
 
+def _unversioned_config_needs_migration() -> bool:
+    """True only when an unversioned config.yaml carries legacy keys that a migration step transforms."""
+    from aither_cli.config import read_raw_config_readonly
+    from aither_cli.config_migrations import run_migrations
+    raw = read_raw_config_readonly()
+    if not isinstance(raw, dict) or not raw:
+        return False
+    migrated = run_migrations(
+        0, {"env_added": [], "config_added": [], "warnings": []}, True,
+        config=raw, effects=[], unversioned=True, config_only=True,
+    )
+    return migrated != raw
+
+
 def _drift_config_version(f: Finding, should_fix: bool, config_path) -> None:
     from aither_cli.config import check_config_version, migrate_config, newer_stamp_message
+    from aither_cli.config_version_stamp import read_config_version_stamp
+    stamp, latest_ver = read_config_version_stamp()
+    if stamp is None and not _unversioned_config_needs_migration():
+        check_ok(f"Config schema valid (unversioned minimal config; defaults applied for v{latest_ver})")
+        return
     current_ver, latest_ver = check_config_version()
     if current_ver > latest_ver:
         check_warn(f"Config version v{current_ver} is newer than this build (v{latest_ver})", "(read as is)")

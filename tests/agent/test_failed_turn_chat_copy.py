@@ -92,7 +92,7 @@ def test_oauth_rejection_chat_text_names_the_provider_slug_and_the_failing_profi
         provider="openai-codex", model="gpt-5.6-sol", agent=_Recorder(),
     )
     text = result["final_response"]
-    assert "`hermes -p codex auth add openai-codex --type oauth`" in text
+    assert "`aither -p codex auth add openai-codex --type oauth`" in text
     assert "<provider>" not in text
     assert "token_revoked" in text  # the raw error survives for the judge to quote
     # The CLI 💡 hint names the same command; it no longer sends the user to a bare `hermes auth`.
@@ -255,7 +255,7 @@ def test_anthropic_401_on_a_sign_in_gets_relogin_copy_not_api_key_copy(token, si
     text = result["final_response"]
     surface = build_error_surface_from_result(result, provider="anthropic")
     if signed_in:
-        assert "rejected your sign-in" in text and "`hermes auth add anthropic --type oauth`" in text
+        assert "rejected your sign-in" in text and "`aither auth add anthropic --type oauth`" in text
         assert "hermes setup" not in text and "API key" not in text
         assert surface["auth_kind"] == "oauth" and "api_key_env" not in surface
     else:
@@ -270,8 +270,8 @@ def test_relogin_hint_follows_the_turn_agents_credential_only_for_its_own_provid
 
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     signed_in = _anthropic_agent("sk-ant-oat01-" + "x" * 40)
-    assert relogin_command_hint("anthropic", signed_in) == "hermes auth add anthropic --type oauth"
-    assert relogin_command_hint("anthropic") == "hermes auth add anthropic"
+    assert relogin_command_hint("anthropic", signed_in) == "aither auth add anthropic --type oauth"
+    assert relogin_command_hint("anthropic") == "aither auth add anthropic"
     fallback = SimpleNamespace(provider="openrouter", _is_anthropic_oauth=True,
                                _credential_pool=SimpleNamespace(current=lambda: SimpleNamespace(auth_type="oauth")))
-    assert relogin_command_hint("anthropic", fallback) == "hermes auth add anthropic"
+    assert relogin_command_hint("anthropic", fallback) == "aither auth add anthropic"

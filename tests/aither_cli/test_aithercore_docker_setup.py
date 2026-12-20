@@ -1,13 +1,20 @@
-"""Tests for turnkey `awsh setup aithercore` Docker/Podman auto-setup."""
+"""Tests for turnkey `awsh setup aithercore` / `awsh model` Aither Local browser."""
 from __future__ import annotations
 
 from aither_cli import aithercore_docker_setup as ads
 
 
-def test_recommended_tier_index_by_vram() -> None:
-    assert ads.AITHERCORE_TIERS[ads.recommended_tier_index(12.0)]["preset"] == "14b"
-    assert ads.AITHERCORE_TIERS[ads.recommended_tier_index(8.0)]["preset"] == "8b"
-    assert ads.AITHERCORE_TIERS[ads.recommended_tier_index(0.0)]["preset"] == "3b"
+def test_recommended_tier_index_and_clean_names() -> None:
+    assert ads.AITHERCORE_TIERS[ads.recommended_tier_index(12.0)]["name"] == "Aither Pro"
+    assert ads.AITHERCORE_TIERS[ads.recommended_tier_index(8.0)]["name"] == "Aither"
+    assert ads.AITHERCORE_TIERS[ads.recommended_tier_index(0.0)]["name"] == "Aither Mini"
+
+
+def test_parse_model_selection_single_multi_all_and_default() -> None:
+    assert ads.parse_model_selection("", 3, 1) == [1]
+    assert ads.parse_model_selection("1,3", 3, 1) == [0, 2]
+    assert ads.parse_model_selection("all", 3, 1) == [0, 1, 2]
+    assert ads.parse_model_selection("2 1 2", 3, 0) == [1, 0]
 
 
 def test_build_container_run_cmd_docker_podman_and_cpu() -> None:
@@ -26,8 +33,9 @@ def test_build_container_run_cmd_docker_podman_and_cpu() -> None:
     assert cmd_cpu[-1] == ads.GHCR_IMAGE_CPU
 
 
-def test_setup_subcommand_accepts_aithercore_section() -> None:
+def test_setup_subcommand_and_quick_picker_expose_aither_local() -> None:
     import argparse
+    from aither_cli.main_provider_setup import _build_quick_provider_picker_rows
     from aither_cli.subcommands.setup import build_setup_parser
 
     ap = argparse.ArgumentParser()
@@ -36,3 +44,6 @@ def test_setup_subcommand_accepts_aithercore_section() -> None:
     ns = ap.parse_args(["setup", "aithercore", "--non-interactive"])
     assert ns.section == "aithercore"
     assert ns.non_interactive is True
+
+    keys = [k for k, _ in _build_quick_provider_picker_rows()]
+    assert keys[0] == "aithercore-local"

@@ -206,7 +206,7 @@ def _setup_aither_fleet(config: dict) -> None:
 _POWER_ROWS: tuple[tuple[str, str], ...] = (
     ("imported", "Keep my imported model ({label})"),
     ("local_detected", "Use {local_label} — already running on this computer, free"),
-    ("aithercore_docker", "Run AitherCore locally (3B / 8B / 14B via Docker — zero PyTorch, free)"),
+    ("aithercore_docker", "Run Aither locally — auto-sized or browse models (free, zero API key)"),
     ("local_download", "Run free on this computer — download & start a local AI automatically"),
     ("aither", "Sign in with Aitherium — cloud models & your devices (opens browser)"),
     ("own", "Use another AI account or API key (Google, OpenAI, Anthropic, …)"),

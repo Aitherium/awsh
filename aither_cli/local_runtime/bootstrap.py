@@ -134,9 +134,129 @@ def adopt_legacy_models() -> list[Path]:
     return moved
 
 
+def _is_companion_gguf(path: Path) -> bool:
+    """True for non-LLM companion GGUFs (mmproj, audioproj, LoRA/MoLoRA routers, deltas, whisper, symlinks)."""
+    low = path.name.lower()
+    if low in ("current.gguf", "current-mmproj.gguf"):
+        return True
+    if low.startswith(("mmproj-", "audioproj-", "visionproj-", "whisper-")) or "-mmproj" in low or "-audioproj" in low:
+        return True
+    if (
+        ".audioproj." in low
+        or "-lora" in low
+        or "molora" in low
+        or "-router" in low
+        or "-delta" in low
+        or "-rank64-" in low
+        or ".mtp." in low
+        or "embed" in low
+    ):
+        return True
+    return False
+
+
+def _in_unisolated_home_test() -> bool:
+    """True under pytest when ``HOME`` was NOT redirected away from the real OS user's home."""
+    in_test = bool(
+        os.environ.get("PYTEST_CURRENT_TEST")
+        or os.environ.get("AITHER_TEST_ISOLATION") == "1"
+        or os.environ.get("HERMES_TEST_ISOLATION") == "1"
+    )
+    if not in_test:
+        return False
+    try:
+        import pwd
+
+        real_home = Path(pwd.getpwuid(os.getuid()).pw_dir).resolve()
+        return Path.home().resolve() == real_home
+    except Exception:
+        return True
+
+
+def extra_model_dirs() -> list[Path]:
+    """Additional local GGUF roots beyond ``models_dir()``:
+    ``~/.local/share/awnix/models``, ``~/.aither/models``, ``~/.cache/aither-audit-models``,
+    ``/models``, plus ``AITHER_MODELS_DIR`` if configured."""
+    out: list[Path] = []
+    seen: set[Path] = set()
+    primary = models_dir().resolve()
+    seen.add(primary)
+
+    def _add(p: Path) -> None:
+        try:
+            rp = p.resolve()
+        except OSError:
+            rp = p
+        if rp not in seen:
+            seen.add(rp)
+            out.append(p)
+
+    env_dir = (os.environ.get("AITHER_MODELS_DIR") or "").strip()
+    if env_dir:
+        _add(Path(env_dir).expanduser())
+
+    force_extra = os.environ.get("AITHER_SCAN_EXTRA_MODEL_DIRS", "").strip().lower() in {"1", "true", "yes"}
+    if force_extra or not _in_unisolated_home_test():
+        home = Path.home()
+        _add(home / ".local" / "share" / "awnix" / "models")
+        _add(home / ".aither" / "models")
+        _add(home / ".cache" / "aither-audit-models")
+
+    force_sys = os.environ.get("AITHER_SCAN_SYSTEM_MODELS_DIR", "").strip().lower() in {"1", "true", "yes"}
+    in_test = bool(
+        os.environ.get("PYTEST_CURRENT_TEST")
+        or os.environ.get("AITHER_TEST_ISOLATION") == "1"
+        or os.environ.get("HERMES_TEST_ISOLATION") == "1"
+    )
+    if force_sys or not in_test:
+        _add(Path("/models"))
+    return out
+
+
+def all_model_dirs() -> list[Path]:
+    """Return ``models_dir()`` followed by any additional GGUF directories."""
+    return [models_dir(), *extra_model_dirs()]
+
+
 def staged_models() -> list[Path]:
-    """Servable staged models (continuation parts, incomplete splits and assets/ never count)."""
-    return staged_in(models_dir())
+    """Servable staged models across ``~/.aither/tui/models``, ``~/.local/share/awnix/models``,
+    ``~/.aither/models``, ``~/.cache/aither-audit-models``, and ``/models`` (continuation parts,
+    incomplete splits, assets/, ``*-src`` dirs, and companion ``mmproj``/``audioproj``/LoRA/router
+    files never count)."""
+    found: list[Path] = []
+    seen_ids: set[str] = set()
+
+    def _add_from_dir(d: Path, *, allow_subdirs: bool) -> None:
+        if not d.is_dir():
+            return
+        for p in staged_in(d):
+            if _is_companion_gguf(p):
+                continue
+            mid = model_id_from_stem(p.stem).lower()
+            if mid not in seen_ids:
+                seen_ids.add(mid)
+                found.append(p)
+        if allow_subdirs:
+            for sub in sorted(d.iterdir()):
+                if (
+                    not sub.is_dir()
+                    or sub.name.startswith(".")
+                    or sub.name.endswith("-src")
+                    or sub.name in ("assets", "backup", "tmp")
+                ):
+                    continue
+                for p in staged_in(sub):
+                    if _is_companion_gguf(p):
+                        continue
+                    mid = model_id_from_stem(p.stem).lower()
+                    if mid not in seen_ids:
+                        seen_ids.add(mid)
+                        found.append(p)
+
+    _add_from_dir(models_dir(), allow_subdirs=False)
+    for extra in extra_model_dirs():
+        _add_from_dir(extra, allow_subdirs=True)
+    return found
 
 
 def staged_model_ids() -> list[str]:

@@ -95,6 +95,9 @@ class DiscoveredEndpoint:
     ssl_verify: bool = True
     context_length: Optional[int] = None
     scope: Literal["local", "mesh"] = "local"
+    kv_quant: Optional[str] = None
+    kv_tokens_capacity: Optional[int] = None
+    aitherkvcache: bool = False
 
 
 @dataclass(frozen=True)
@@ -320,34 +323,100 @@ def _parse_ollama_tags(payload: Any) -> list[str]:
     return out
 
 
-def _enrich_awzeal_endpoint(
-    cand: _ProbeCandidate, models: list[str], health_timeout: float
-) -> tuple[str, list[str], Optional[int]]:
-    """Query ``/health`` on ``rust-awzeal-d`` to report the actual loaded model(s), GPU, and ``max_ctx``."""
+def _extract_kv_and_ctx_from_dict(data: Any) -> tuple[Optional[int], Optional[str], Optional[int], bool]:
+    """Extract ``(ctx_len, kv_quant, kv_tokens_capacity, aitherkvcache)`` from ``/health``, ``/props``, or ``/models`` item."""
+    if not isinstance(data, dict):
+        return None, None, None, False
+    from aither_cli.aither_model_roster import extract_health_ctx_and_kv
+
+    return extract_health_ctx_and_kv(data)
+
+
+def _probe_awzeal_details(
+    cand: _ProbeCandidate,
+    models: list[str],
+    payload: Any,
+    health_timeout: float,
+) -> tuple[str, list[str], Optional[int], Optional[str], Optional[int], bool]:
+    """Query ``/health`` (and ``/props`` when needed) on ``awzeal``/``llamacpp`` to deduplicate aliases
+    and report the loaded model, GPU label, true ``max_ctx``/``n_ctx``, and ``aitherkvcache`` / ``kv_quant``."""
+    from aither_cli.aither_model_roster import deduplicate_awzeal_model_ids
+
     label = cand.label
     ctx_len: Optional[int] = None
+    kv_quant: Optional[str] = None
+    kv_cap: Optional[int] = None
+    akv = False
+
+    if isinstance(payload, dict):
+        for item in payload.get("data") or []:
+            if not isinstance(item, dict):
+                continue
+            ic, iq, icap, iakv = _extract_kv_and_ctx_from_dict(item)
+            if ctx_len is None and ic:
+                ctx_len = ic
+            if not kv_quant and iq:
+                kv_quant = iq
+            if kv_cap is None and icap:
+                kv_cap = icap
+            if iakv:
+                akv = True
+
     try:
         health = _http_get_json(f"{cand.root_url}/health", timeout=health_timeout)
     except _PROBE_ERRORS:
-        return label, models, ctx_len
-    if not isinstance(health, dict):
-        return label, models, ctx_len
-    raw_ctx = health.get("max_ctx")
-    if isinstance(raw_ctx, int) and raw_ctx > 0:
-        ctx_len = raw_ctx
-    if str(health.get("runtime") or "").strip().lower() == "rust-awzeal-d":
-        primary = str(health.get("model") or "").strip()
-        if primary:
-            # A single-GGUF awzeal-d daemon exposes one primary model plus optional :lora variants
-            # and legacy --extra-aliases. Collapse bare compatibility aliases so /model reflects
-            # what is actually loaded on the GPU.
-            lora_variants = [m for m in models if ":" in m and m.lower() != primary.lower()]
-            models = [primary, *lora_variants]
-        if cand.scope == "local":
-            gpu = health.get("gpu")
-            gpu_short = _short_gpu_name(gpu.get("gpu_name") if isinstance(gpu, dict) else "")
-            if gpu_short:
-                label = f"Local · {gpu_short} (:{cand.port})"
+        health = None
+
+    if isinstance(health, dict):
+        hc, hq, hcap, hakv = _extract_kv_and_ctx_from_dict(health)
+        if hc and (ctx_len is None or (ctx_len <= 8192 < hc)):
+            ctx_len = hc
+        if hq:
+            kv_quant = kv_quant or hq
+        if hcap:
+            kv_cap = kv_cap or hcap
+        if hakv:
+            akv = True
+        is_rust_awzeal = str(health.get("runtime") or "").strip().lower() == "rust-awzeal-d"
+        is_awzeal_engine = "awzeal" in str(health.get("engine") or "").strip().lower() or bool(
+            str(health.get("gguf") or "").strip()
+        )
+        if is_rust_awzeal or is_awzeal_engine:
+            models = deduplicate_awzeal_model_ids(models, health=health, single_model_server=True)
+            if cand.scope == "local":
+                gpu = health.get("gpu")
+                gpu_short = _short_gpu_name(gpu.get("gpu_name") if isinstance(gpu, dict) else "")
+                if gpu_short:
+                    label = f"Local · {gpu_short} (:{cand.port})"
+    else:
+        models = deduplicate_awzeal_model_ids(models, health=None, single_model_server=False)
+
+    if ctx_len is None or ctx_len <= 0 or not kv_quant:
+        try:
+            props = _http_get_json(f"{cand.root_url}/props", timeout=health_timeout)
+        except _PROBE_ERRORS:
+            props = None
+        if isinstance(props, dict):
+            pc, pq, pcap, pakv = _extract_kv_and_ctx_from_dict(props)
+            if pc and (ctx_len is None or ctx_len <= 0):
+                ctx_len = pc
+            if pq and not kv_quant:
+                kv_quant = pq
+            if pcap and kv_cap is None:
+                kv_cap = pcap
+            if pakv:
+                akv = True
+
+    return label, models, ctx_len, kv_quant, kv_cap, akv
+
+
+def _enrich_awzeal_endpoint(
+    cand: _ProbeCandidate, models: list[str], health_timeout: float
+) -> tuple[str, list[str], Optional[int]]:
+    """Query ``/health`` on ``awzeal`` to report the actual loaded model(s), GPU, and ``max_ctx``."""
+    label, models, ctx_len, _kv_quant, _kv_cap, _akv = _probe_awzeal_details(
+        cand, models, None, health_timeout
+    )
     return label, models, ctx_len
 
 
@@ -358,6 +427,7 @@ def _probe_candidate(cand: _ProbeCandidate) -> Optional[DiscoveredEndpoint]:
     http_timeout = _LOCAL_HTTP_TIMEOUT_S if cand.scope == "local" else _MESH_HTTP_TIMEOUT_S
     models: list[str] = []
     owners: set[str] = set()
+    payload: Any = None
     if cand.kind == "ollama":
         try:
             tags = _http_get_json(f"{cand.root_url}/api/tags", timeout=http_timeout)
@@ -394,13 +464,35 @@ def _probe_candidate(cand: _ProbeCandidate) -> Optional[DiscoveredEndpoint]:
         return None
     label = cand.label
     ctx_len: Optional[int] = None
+    kv_quant: Optional[str] = None
+    kv_cap: Optional[int] = None
+    akv = False
     if cand.kind == "awzeal" or "aitherium-awzeal" in owners:
         health_timeout = _LOCAL_HEALTH_TIMEOUT_S if cand.scope == "local" else _MESH_HEALTH_TIMEOUT_S
-        label, models, ctx_len = _enrich_awzeal_endpoint(cand, models, health_timeout)
-    elif cand.kind == "openai" and len(owners) == 1:
-        sole_owner = next(iter(owners))
-        if sole_owner.lower() not in _GENERIC_OWNED_BY:
-            label = f"Local · {sole_owner} (:{cand.port})"
+        label, models, ctx_len, kv_quant, kv_cap, akv = _probe_awzeal_details(
+            cand, models, payload, health_timeout
+        )
+    elif cand.kind == "router" or "aitherium-standby" in owners:
+        from aither_cli.aither_model_roster import _CRYPTIC_STANDBY_VIRTUAL_IDS, deduplicate_awzeal_model_ids
+
+        filtered = [m for m in models if m.lower() not in _CRYPTIC_STANDBY_VIRTUAL_IDS]
+        models = deduplicate_awzeal_model_ids(filtered or models, health=None, single_model_server=False)
+    elif cand.kind == "openai":
+        if isinstance(payload, dict):
+            for item in payload.get("data") or []:
+                ic, iq, icap, iakv = _extract_kv_and_ctx_from_dict(item)
+                if ctx_len is None and ic:
+                    ctx_len = ic
+                if not kv_quant and iq:
+                    kv_quant = iq
+                if kv_cap is None and icap:
+                    kv_cap = icap
+                if iakv:
+                    akv = True
+        if len(owners) == 1:
+            sole_owner = next(iter(owners))
+            if sole_owner.lower() not in _GENERIC_OWNED_BY:
+                label = f"Local · {sole_owner} (:{cand.port})"
     return DiscoveredEndpoint(
         slug=cand.slug,
         provider_key=cand.provider_key,
@@ -411,6 +503,9 @@ def _probe_candidate(cand: _ProbeCandidate) -> Optional[DiscoveredEndpoint]:
         ssl_verify=cand.ssl_verify,
         context_length=ctx_len,
         scope=cand.scope,
+        kv_quant=kv_quant,
+        kv_tokens_capacity=kv_cap,
+        aitherkvcache=akv,
     )
 
 

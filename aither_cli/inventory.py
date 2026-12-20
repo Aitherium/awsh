@@ -105,6 +105,13 @@ def build_models_payload(
     rows, local_row = inject_local_runtime_row(rows, ctx)
     rows, live_local_rows = inject_live_local_rows(rows, ctx, refresh=refresh)
 
+    try:
+        from aither_cli.aither_model_roster import enrich_picker_rows
+
+        enrich_picker_rows(rows)
+    except Exception:
+        logging.getLogger(__name__).debug("Aither picker row enrichment skipped", exc_info=True)
+
     moa_row = _moa_provider_row(ctx.current_provider)
     if moa_row is not None:
         rows = [moa_row] + _without_slug(rows, "moa")
@@ -152,7 +159,9 @@ def build_models_payload(
     _apply_row_aliases(rows)
     from aither_cli.models_validate import drop_unofferable_model_ids
 
-    drop_unofferable_model_ids(rows)
+    drop_unofferable_model_ids(
+        [r for r in rows if not (r.get("aither_roster_enriched") or r.get("fusion_presets"))]
+    )
 
     return {"providers": rows, "model": ctx.current_model, "provider": ctx.current_provider}
 
@@ -556,34 +565,55 @@ def _apply_capabilities(rows: list[dict], *, metadata_config: dict | None = None
     for row in rows:
         slug = row.get("slug") or ""
         caps: dict[str, dict[str, Any]] = {}
+        row_meta = row.get("model_metadata") if isinstance(row.get("model_metadata"), dict) else {}
         read_reasoning_catalog = _reasoning_catalog_reader(slug.lower())
         for model in row.get("models") or []:
+            meta_entry = row_meta.get(model) if isinstance(row_meta.get(model), dict) else None
+            if meta_entry and meta_entry.get("is_action"):
+                caps[model] = {"fast": False, "reasoning": False}
+                continue
+
+            lookup_model = str(meta_entry.get("id") or model) if meta_entry else model
             reasoning = True
-            if get_model_capabilities is not None and slug:
+            if meta_entry and meta_entry.get("reasoning") is not None:
+                reasoning = bool(meta_entry["reasoning"])
+            elif get_model_capabilities is not None and slug:
                 try:
-                    meta = get_model_capabilities(slug, model, config=metadata_config)
+                    meta = get_model_capabilities(slug, lookup_model, config=metadata_config)
                     if meta is not None and meta.supports_reasoning is not None:
                         reasoning = meta.supports_reasoning
                 except Exception:
                     reasoning = True
 
             fast = resolve_fast_mode_overrides(
-                model, provider=slug, base_url=row.get("api_url")) is not None
+                lookup_model, provider=slug, base_url=row.get("api_url")) is not None
             entry: dict[str, Any] = {"fast": fast, "reasoning": reasoning}
-            if fast and model_supports_ultrafast(model) and ultrafast_offered(
-                    model, provider=slug, base_url=row.get("api_url")):
+            if fast and model_supports_ultrafast(lookup_model) and ultrafast_offered(
+                    lookup_model, provider=slug, base_url=row.get("api_url")):
                 entry["ultrafast"] = True
-            if not _app_server and daybreak_offered(model, provider=slug, base_url=row.get("api_url")):
+            if not _app_server and daybreak_offered(lookup_model, provider=slug, base_url=row.get("api_url")):
                 entry["daybreak"] = True
-            if (window := extended_context_window(model, provider=slug, base_url=row.get("api_url"))):
+            if (window := extended_context_window(lookup_model, provider=slug, base_url=row.get("api_url"))):
                 entry["context_window"] = window  # the Desktop 900K toggle labels this account's real budget
-            if reasoning and (levels := _explicit_efforts(slug, model, row.get("api_url"))):
+            elif meta_entry and isinstance(meta_entry.get("context_length"), int) and meta_entry["context_length"] > 0:
+                entry["context_window"] = meta_entry["context_length"]
+            elif isinstance(row.get("context_length"), int) and row["context_length"] > 0:
+                entry["context_window"] = row["context_length"]
+            if (meta_entry and meta_entry.get("aitherkvcache")) or row.get("aitherkvcache"):
+                entry["aitherkvcache"] = True
+            eff_kv = (meta_entry.get("kv_quant") if meta_entry else None) or row.get("kv_quant")
+            if eff_kv:
+                entry["kv_quant"] = eff_kv
+            eff_kv_cap = (meta_entry.get("kv_tokens_capacity") if meta_entry else None) or row.get("kv_tokens_capacity")
+            if eff_kv_cap:
+                entry["kv_tokens_capacity"] = eff_kv_cap
+            if reasoning and (levels := _explicit_efforts(slug, lookup_model, row.get("api_url"))):
                 # The model's own declared levels (#164122): the same answer the entry clamp uses.
                 entry["reasoning_efforts"] = list(levels)
 
             if reasoning and read_reasoning_catalog is not None:
                 try:
-                    detail = read_reasoning_catalog(model)
+                    detail = read_reasoning_catalog(lookup_model)
                 except Exception:
                     detail = None
                 if detail and not detail.get("supports_reasoning"):
@@ -594,6 +624,8 @@ def _apply_capabilities(rows: list[dict], *, metadata_config: dict | None = None
                     entry["can_disable_reasoning"] = not detail.get("mandatory")
 
             caps[model] = entry
+            if lookup_model != model and lookup_model not in caps:
+                caps[lookup_model] = dict(entry)
 
         row["capabilities"] = caps
 
@@ -1108,6 +1140,14 @@ def inject_live_local_rows(
             warning=None, api_url=ep.base_url,
         )
         row["is_user_defined"] = True
+        if getattr(ep, "context_length", None):
+            row["context_length"] = ep.context_length
+        if getattr(ep, "kv_quant", None):
+            row["kv_quant"] = ep.kv_quant
+        if getattr(ep, "kv_tokens_capacity", None):
+            row["kv_tokens_capacity"] = ep.kv_tokens_capacity
+        if getattr(ep, "aitherkvcache", False):
+            row["aitherkvcache"] = True
         added.append(row)
 
     if not added:

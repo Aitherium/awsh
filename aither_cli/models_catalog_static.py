@@ -32,9 +32,9 @@ OPENROUTER_MODELS: list[tuple[str, str]] = [
         "openai/gpt-6.2-sol-pro", "openai/gpt-6.1-terra", "openai/gpt-6-luna", "openai/gpt-6-luna-pro",
         "openai/gpt-5.5", "openai/gpt-5.5-pro", "openai/gpt-5.4-mini", "google/gemini-4-neon",
         "google/gemini-4-hydrogen", "google/gemini-4-carbon", "google/gemini-4-argon",
-        "google/gemini-3.1-pro-preview", "google/gemini-3.8-flash", "x-ai/grok-4.7",
-        "deepseek/deepseek-v4-pro", "deepseek/deepseek-v4-pro-0813", "deepseek/deepseek-v4.1-flash",
-        "deepseek/deepseek-v4.1-flash-1017", "qwen/qwen3.8-max-0902", "qwen/qwen3.8-flash",
+        "google/gemini-3.1-pro-preview", "google/gemini-3.8-flash", "google/gemini-2.5-pro", "x-ai/grok-4.7",
+        "deepseek/deepseek-v4-pro", "deepseek/deepseek-v4-pro-0813", "deepseek/deepseek-v4-flash",
+        "deepseek/deepseek-v4.1-flash", "deepseek/deepseek-v4.1-flash-1017", "qwen/qwen3.8-max-0902", "qwen/qwen3.8-flash",
         "moonshotai/kimi-k3", "minimax/minimax-m3", "z-ai/glm-5.3", "z-ai/glm-5.3-flash",
         "z-ai/glm-5.3-flashx", "xiaomi/mimo-v2.6-pro", "xiaomi/mimo-v2.6-flash",
         "xiaomi/mimo-v2.6-pro-ultraspeed", "tencent/hy4-preview", "stepfun/step-3.7-flash",
@@ -244,7 +244,17 @@ _PROVIDER_MODELS: dict[str, list[str]] = _CuratedCatalog({
         "claude-sonnet-4-6", "claude-opus-4-5-20251101", "claude-sonnet-4-5-20250929",
         "claude-opus-4-20250514", "claude-sonnet-4-20250514", "claude-haiku-4-5-20251001",
     ],
-    "deepseek": ["deepseek-flash", "deepseek-v4-pro"],
+    "deepseek": ["deepseek-v4-flash", "deepseek-flash", "deepseek-v4-pro", "deepseek-chat", "deepseek-reasoner"],
+    "gemini": [
+        "gemini-3.8-flash",
+        "gemini-4-neon", "gemini-4-hydrogen", "gemini-4-carbon", "gemini-4-argon",
+        "gemini-2.5-pro", "gemini-3.1-pro-preview", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash",
+    ],
+    "google": [
+        "gemini-3.8-flash",
+        "gemini-4-neon", "gemini-4-hydrogen", "gemini-4-carbon", "gemini-4-argon",
+        "gemini-2.5-pro", "gemini-3.1-pro-preview", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash",
+    ],
     "xiaomi": [
         "mimo-v2.6-pro", "mimo-v2.6-flash", "mimo-v2.6-pro-ultraspeed",
         "mimo-v2.5-pro", "mimo-v2.5", "mimo-v2-pro", "mimo-v2-omni", "mimo-v2-flash",
@@ -320,7 +330,7 @@ _PROVIDER_MODELS: dict[str, list[str]] = _CuratedCatalog({
     "vertex": [
         "google/gemini-3.8-flash",  # [0] = silent default; Gemini 4 after it, in the direct gemini list's order
         "google/gemini-4-neon", "google/gemini-4-hydrogen", "google/gemini-4-carbon", "google/gemini-4-argon",
-        "google/gemini-3.7-flash",
+        "google/gemini-2.5-pro", "google/gemini-3.7-flash",
         "google/gemini-3.1-pro-preview", "google/gemini-3-pro-preview", "google/gemini-3.6-flash",
         "google/gemini-3.5-flash", "google/gemini-3.5-flash-lite", "google/gemini-3-flash-preview",
         "google/gemini-3.1-flash-lite-preview", "google/gemini-3.1-flash-lite",
@@ -714,3 +724,70 @@ _MODELS_DEV_PREFERRED: frozenset[str] = frozenset({
 # gpt-4o on the same endpoint worked). Broad enough for vendor-renamed deployments (gpt-5.x-codex,
 # o1-preview), tight enough to leave GPT-4 / 3.5 / Llama / Mistral / Grok on chat completions.
 _AZURE_FOUNDRY_RESPONSES_PREFIXES = ("codex", "gpt-5", "o1", "o3", "o4")
+
+# Complete 5-family Aither model lineup surfaced by local/router/catalog pickers.
+AITHER_MODEL_FAMILIES: tuple[dict[str, Any], ...] = (
+    {
+        "family": "AitherBits",
+        "models": ("aitherbits-4b-v3-omni", "aitherbits-4b-v2"),
+        "context_length": 262144,
+        "summary": "4B compact Hadamard omni edge family (CPU or GPU, audio+vision)",
+    },
+    {
+        "family": "AitherCore",
+        "models": (
+            "aithercore-3b-mixed",
+            "aithercore-3b-ptq2",
+            "aithercore-8b-mixed",
+            "aithercore-8b-ptq2",
+            "aithercore-14b-mixed",
+            "aithercore-14b-ptq2",
+        ),
+        "context_length": 262144,
+        "summary": "Dense Hadamard coding and chat family (3B/8B/14B Mixed & PTQ2)",
+    },
+    {
+        "family": "AitherZeal",
+        "models": (
+            "aitherzeal-35b-lb2",
+            "aitherzeal-35b-128e",
+            "aitherzeal-35b-v2.1",
+            "aitherzeal-35b-orchestrator",
+            "aitherzeal-35b-engineer",
+        ),
+        "context_length": 262144,
+        "summary": "35B Qwen4 MoTE family (3B active, PLE CUDA, vision)",
+    },
+    {
+        "family": "AitherGale",
+        "models": ("aithergale-95b-mixedv3", "aithergale-95b-ptq1"),
+        "context_length": 262144,
+        "summary": "Mistral-5 Nano 95B-A7B MoE workstation family (MixedV3 & PTQ1)",
+    },
+    {
+        "family": "AitherApex",
+        "models": ("aitherapex-284b", "aitherapex-552b"),
+        "context_length": 262144,
+        "summary": "DeepSeek-V4.1 MoE flagship family (284B/552B for DGX Spark / high-RAM)",
+    },
+)
+
+COPILOT_FUSION_PRESETS: tuple[str, ...] = (
+    "aither-fusion-sovereign",
+    "aither-fusion-balanced",
+    "aither-fusion-hybrid-deepseek-neon",
+    "aither-fusion-local-cpu",
+    "aither-fusion-cloud-byok",
+)
+
+FUSION_CLOUD_MODELS: tuple[str, ...] = (
+    "deepseek-v4-flash",
+    "deepseek-chat",
+    "deepseek-reasoner",
+    "gemini-4-neon",
+    "gemini-4-hydrogen",
+    "gemini-2.5-pro",
+    "claude-sonnet-4-6",
+    "claude-opus-4-7",
+    "gpt-5.3-codex",
+)

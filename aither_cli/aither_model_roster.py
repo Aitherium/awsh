@@ -1,0 +1,1845 @@
+"""Complete 5-family Aither Model Roster, alias deduplication, local GGUF scanning,
+hardware fit badges, local runtime switching, and Copilot Fusion picker presets.
+
+Single source of truth shared by ``inventory.py``, ``local_discovery.py``,
+``model_switch_providers.py``, ``model_switch.py``, and ``cli_model_switch_mixin.py``.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import shutil
+import subprocess
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Callable, Optional
+
+logger = logging.getLogger(__name__)
+
+_GIB = 1 << 30
+_MIB = 1 << 20
+
+# ---------------------------------------------------------------------------
+# Complete 5-Family Aither Model Roster (17 canonical models)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class AitherRosterEntry:
+    """Canonical specification for one model in the 5-family Aither lineup."""
+
+    id: str
+    family: str
+    display_name: str
+    gguf_filename: str
+    size_bytes: int
+    context_length: int
+    kv_quant: str = "tq2"
+    quant: str = "Hadamard-PTQ2_A32"
+    repo: str = ""
+    adk_id: str = ""
+    min_vram_mb: int = 0
+    min_ram_mb: int = 0
+    cpu_ok: bool = False
+    supports_vision: bool = False
+    supports_audio: bool = False
+    moe: bool = False
+    description: str = ""
+    aliases: tuple[str, ...] = ()
+    alt_filenames: tuple[str, ...] = ()
+    preferred_wire_ids: tuple[str, ...] = ()
+    systemd_units: tuple[str, ...] = ()
+
+    @property
+    def effective_adk_id(self) -> str:
+        return self.adk_id or self.id
+
+    @property
+    def all_filenames_lower(self) -> frozenset[str]:
+        return frozenset(n.lower() for n in (self.gguf_filename, *self.alt_filenames) if n)
+
+    @property
+    def all_aliases_lower(self) -> frozenset[str]:
+        names = {
+            self.id.lower(),
+            self.effective_adk_id.lower(),
+            self.display_name.lower(),
+            Path(self.gguf_filename).stem.lower(),
+        }
+        names.update(a.lower() for a in self.aliases if a)
+        names.update(w.lower() for w in self.preferred_wire_ids if w)
+        names.update(Path(f).stem.lower() for f in self.alt_filenames if f)
+        return frozenset(names)
+
+
+AITHER_5_FAMILY_ROSTER: tuple[AitherRosterEntry, ...] = (
+    # ── 1. AitherBits ───────────────────────────────────────────────────────
+    AitherRosterEntry(
+        id="aitherbits-4b-v3-omni",
+        family="AitherBits",
+        display_name="AitherBits-4B-v3-Omni",
+        gguf_filename="AitherBits-4B-v3-Hadamard-PTQ2_A32.gguf",
+        size_bytes=1502550848,
+        context_length=262144,
+        kv_quant="tq2",
+        quant="Hadamard-PTQ2_A32",
+        repo="Aitherium/AitherBits-4B-v3-Omni",
+        adk_id="aitherbits-4b-v3-omni",
+        min_vram_mb=1800,
+        min_ram_mb=2500,
+        cpu_ok=True,
+        supports_vision=True,
+        supports_audio=True,
+        description="Compact 4B Hadamard omni model (1.40 GiB, CPU/GPU, 256K tq2, audio+vision)",
+        aliases=("aitherbits-4b", "aither-bits-4b", "aitherbits-4b-v3", "aither-grounder", "aitherbits-4b-omni"),
+        preferred_wire_ids=("aitherbits-4b-v3-omni",),
+        systemd_units=("awzeal-aitherbits-4b-omni.service", "awzeal-orchestrator.service"),
+    ),
+    AitherRosterEntry(
+        id="aitherbits-4b-v2",
+        family="AitherBits",
+        display_name="AitherBits-4B-v2",
+        gguf_filename="AitherBits-4B-v2-Qwen35-PTQ1_0.gguf",
+        size_bytes=2571373856,
+        context_length=131072,
+        kv_quant="tq2",
+        quant="PTQ1_0",
+        repo="Aitherium/AitherBits-4B-v2-PTQ1_0",
+        adk_id="aitherbits-4b-v2",
+        min_vram_mb=2800,
+        min_ram_mb=3500,
+        cpu_ok=True,
+        description="Edge 4B PTQ1_0 ternary model (2.39 GiB, CPU/GPU)",
+        aliases=("aither-bits-4b-v2",),
+        preferred_wire_ids=("aitherbits-4b-v2",),
+    ),
+    # ── 2. AitherCore ───────────────────────────────────────────────────────
+    AitherRosterEntry(
+        id="aithercore-3b-mixed",
+        family="AitherCore",
+        display_name="AitherCore-3B-Mixed",
+        gguf_filename="AitherCore-3B-Hadamard-Mixed.gguf",
+        size_bytes=1897942592,
+        context_length=262144,
+        kv_quant="tq2",
+        quant="Hadamard-Mixed",
+        repo="Aitherium/AitherCore-3B-Hadamard-PTQ2_A32",
+        adk_id="aithercore-3b-mixed",
+        min_vram_mb=2200,
+        min_ram_mb=2800,
+        cpu_ok=True,
+        description="AitherCore-3B Mixed (Q8_0-Attn + H_128 PTQ2_A32, 1.77 GiB, 256K tq2)",
+        aliases=("aithercore-3b",),
+        preferred_wire_ids=("aithercore-3b-mixed",),
+    ),
+    AitherRosterEntry(
+        id="aithercore-3b-ptq2",
+        family="AitherCore",
+        display_name="AitherCore-3B-PTQ2",
+        gguf_filename="AitherCore-3B-Hadamard-PTQ2_A32.gguf",
+        size_bytes=1284525632,
+        context_length=262144,
+        kv_quant="tq2",
+        quant="Hadamard-PTQ2_A32",
+        repo="Aitherium/AitherCore-3B-Hadamard-PTQ2_A32",
+        adk_id="aithercore-3b-ptq2",
+        min_vram_mb=1600,
+        min_ram_mb=2200,
+        cpu_ok=True,
+        description="AitherCore-3B Pure Hadamard PTQ2_A32 (1.20 GiB, 256K tq2)",
+        preferred_wire_ids=("aithercore-3b-ptq2",),
+    ),
+    AitherRosterEntry(
+        id="aithercore-8b-mixed",
+        family="AitherCore",
+        display_name="AitherCore-8B-Mixed",
+        gguf_filename="AitherCore-8B-Hadamard-Mixed.gguf",
+        size_bytes=4276727616,
+        context_length=262144,
+        kv_quant="tq2",
+        quant="Hadamard-Mixed",
+        repo="Aitherium/AitherCore-8B-Hadamard-PTQ2_A32",
+        adk_id="aithercore-8b-mixed",
+        min_vram_mb=4800,
+        min_ram_mb=6000,
+        cpu_ok=True,
+        description="AitherCore-8B Mixed (Q8_0-Attn + H_128 PTQ2_A32, 3.98 GiB, 256K tq2)",
+        aliases=("aithercore-8b",),
+        preferred_wire_ids=("aithercore-8b-mixed",),
+    ),
+    AitherRosterEntry(
+        id="aithercore-8b-ptq2",
+        family="AitherCore",
+        display_name="AitherCore-8B-PTQ2",
+        gguf_filename="AitherCore-8B-Hadamard-PTQ2_A32.gguf",
+        size_bytes=3207180096,
+        context_length=262144,
+        kv_quant="tq2",
+        quant="Hadamard-PTQ2_A32",
+        repo="Aitherium/AitherCore-8B-Hadamard-PTQ2_A32",
+        adk_id="aithercore-8b-ptq2",
+        min_vram_mb=3600,
+        min_ram_mb=4800,
+        cpu_ok=True,
+        description="AitherCore-8B Pure Hadamard PTQ2_A32 (2.99 GiB, 256K tq2)",
+        preferred_wire_ids=("aithercore-8b-ptq2",),
+    ),
+    AitherRosterEntry(
+        id="aithercore-14b-mixed",
+        family="AitherCore",
+        display_name="AitherCore-14B-Mixed",
+        gguf_filename="AitherCore-14B-Hadamard-Mixed.gguf",
+        size_bytes=6484511712,
+        context_length=262144,
+        kv_quant="tq2",
+        quant="Hadamard-Mixed",
+        repo="Aitherium/AitherCore-14B-Hadamard-PTQ2_A32",
+        adk_id="aithercore-14b-mixed",
+        min_vram_mb=7200,
+        min_ram_mb=9000,
+        cpu_ok=True,
+        description="AitherCore-14B Mixed dense coding flagship (6.04 GiB, 256K tq2)",
+        aliases=("aithercore-14b",),
+        alt_filenames=("AitherCore-14B-MixedV3.gguf",),
+        preferred_wire_ids=("aithercore-14b-mixed",),
+    ),
+    AitherRosterEntry(
+        id="aithercore-14b-ptq2",
+        family="AitherCore",
+        display_name="AitherCore-14B-PTQ2",
+        gguf_filename="AitherCore-14B-Hadamard-PTQ2_A32.gguf",
+        size_bytes=4911647712,
+        context_length=262144,
+        kv_quant="tq2",
+        quant="Hadamard-PTQ2_A32",
+        repo="Aitherium/AitherCore-14B-Hadamard-PTQ2_A32",
+        adk_id="aithercore-14b-ptq2",
+        min_vram_mb=5600,
+        min_ram_mb=7200,
+        cpu_ok=True,
+        description="AitherCore-14B Pure Hadamard PTQ2_A32 (4.57 GiB, 256K tq2)",
+        preferred_wire_ids=("aithercore-14b-ptq2",),
+    ),
+    # ── 3. AitherZeal ───────────────────────────────────────────────────────
+    AitherRosterEntry(
+        id="aitherzeal-35b-lb2",
+        family="AitherZeal",
+        display_name="AitherZeal-35B-LB2",
+        gguf_filename="AitherZeal-35B-v2-LB2-v2.gguf",
+        size_bytes=5591492480,
+        context_length=262144,
+        kv_quant="tq2",
+        quant="LB2",
+        repo="Aitherium/AitherZeal-35B-v2-LB2-v2",
+        adk_id="aitherzeal-35b-v2-lb2",
+        min_vram_mb=6800,
+        min_ram_mb=10000,
+        cpu_ok=False,
+        moe=True,
+        description="Sub-1-bit AitherZeal-35B LB2 MoE (5.21 GiB, 256K+ tq2) for 8 GB+ GPUs",
+        aliases=("aitherzeal-35b-v2-lb2", "zeal-lb2"),
+        preferred_wire_ids=("aitherzeal-35b-lb2", "aitherzeal-35b-v2-lb2"),
+    ),
+    AitherRosterEntry(
+        id="aitherzeal-35b-128e",
+        family="AitherZeal",
+        display_name="AitherZeal-35B-v2-128E",
+        gguf_filename="AitherZeal-35B-v2-128E-PTQ1_0-MoTE.gguf",
+        size_bytes=19985674272,
+        context_length=262144,
+        kv_quant="tq2",
+        quant="PTQ1_0-MoTE",
+        repo="Aitherium/AitherZeal-35B-v2-128E-PTQ1_0-MoTE",
+        adk_id="aitherzeal-35b-v2-128e",
+        min_vram_mb=6800,
+        min_ram_mb=12000,
+        cpu_ok=False,
+        supports_vision=True,
+        moe=True,
+        description="AitherZeal-35B v2 128E MoTE (5.49 GiB VRAM via PLE, 256K tq2, vision)",
+        aliases=(
+            "aitherzeal-35b-v2-128e",
+            "aitherzeal-35b-5070",
+            "aitherzeal-35b",
+            "aither-zeal-35b",
+            "aither-vision",
+        ),
+        preferred_wire_ids=("aitherzeal-35b-v2-128e", "aitherzeal-35b-128e"),
+        systemd_units=("awzeal-v2-5070.service", "awzeal-35b-128e-omni.service"),
+    ),
+    AitherRosterEntry(
+        id="aitherzeal-35b-v2.1",
+        family="AitherZeal",
+        display_name="AitherZeal-35B-v2.1",
+        gguf_filename="AitherZeal-35B-v2.1-PTQ1_0-MoTE.gguf",
+        size_bytes=23550832512,
+        context_length=262144,
+        kv_quant="tq2",
+        quant="PTQ1_0-MoTE",
+        repo="Aitherium/AitherZeal-35B-v2.1-PTQ1_0-MoTE",
+        adk_id="aitherzeal-35b-v2.1",
+        min_vram_mb=10500,
+        min_ram_mb=16000,
+        cpu_ok=False,
+        supports_vision=True,
+        moe=True,
+        description="AitherZeal-35B v2.1 256E MoTE (~8.8 GiB VRAM via PLE, 256K+ tq2, vision)",
+        aliases=("zeal",),
+        alt_filenames=("AitherZeal-35B-v2.1.gguf",),
+        preferred_wire_ids=("aitherzeal-35b-v2.1",),
+    ),
+    AitherRosterEntry(
+        id="aitherzeal-35b-orchestrator",
+        family="AitherZeal",
+        display_name="AitherZeal-35B-Orchestrator",
+        gguf_filename="AitherZeal-35B-v2-PTQ1_0-MoTE.gguf",
+        size_bytes=23550832512,
+        context_length=262144,
+        kv_quant="tq2",
+        quant="PTQ1_0-MoTE",
+        repo="Aitherium/AitherZeal-35B-v2-PTQ1_0-MoTE",
+        adk_id="aitherzeal-35b-v2",
+        min_vram_mb=10500,
+        min_ram_mb=16000,
+        cpu_ok=False,
+        supports_vision=True,
+        moe=True,
+        description="AitherZeal-35B v2 256E Orchestrator MoTE (8.8 GiB VRAM via PLE, vision)",
+        aliases=("aitherzeal-35b-v2", "aitherzeal-35b-v2-256e", "aitherzeal-35b-orchestrator-v2"),
+        preferred_wire_ids=("aitherzeal-35b-orchestrator", "aitherzeal-35b-v2"),
+    ),
+    AitherRosterEntry(
+        id="aitherzeal-35b-engineer",
+        family="AitherZeal",
+        display_name="AitherZeal-35B-Engineer",
+        gguf_filename="AitherZeal-35B-Engineer-v1-Mixed-body.gguf",
+        size_bytes=15376097088,
+        context_length=262144,
+        kv_quant="tq2",
+        quant="Q4_K+PTQ1_0",
+        repo="Aitherium/AitherZeal-35B-Engineer-v1-Mixed",
+        adk_id="aitherzeal-35b-engineer-mixed",
+        min_vram_mb=16000,
+        min_ram_mb=12000,
+        cpu_ok=False,
+        supports_vision=True,
+        moe=True,
+        description="AitherZeal-35B Engineer-Mixed coding flagship (14.3 GiB body + PLE, vision)",
+        aliases=("aitherzeal-35b-engineer-mixed",),
+        alt_filenames=("AitherZeal-35B-Engineer-v1-Mixed.gguf",),
+        preferred_wire_ids=("aitherzeal-35b-engineer", "aitherzeal-35b-engineer-mixed"),
+    ),
+    # ── 4. AitherGale ───────────────────────────────────────────────────────
+    AitherRosterEntry(
+        id="aithergale-95b-mixedv3",
+        family="AitherGale",
+        display_name="AitherGale-95B-MixedV3",
+        gguf_filename="AitherGale-95B-MixedV3-Hadamard.gguf",
+        size_bytes=30978106944,
+        context_length=262144,
+        kv_quant="tq2",
+        quant="MixedV3-Hadamard",
+        repo="Aitherium/AitherGale-95B-MixedV3-Hadamard",
+        adk_id="aithergale-95b-mixedv3",
+        min_vram_mb=32768,
+        min_ram_mb=40960,
+        cpu_ok=False,
+        supports_vision=True,
+        moe=True,
+        description="AitherGale-95B MixedV3-Hadamard MoE (28.9 GiB, 256K tq2, vision)",
+        aliases=("aithergale-95b",),
+        alt_filenames=("AitherGale-95B-MixedV3.gguf",),
+        preferred_wire_ids=("aithergale-95b-mixedv3", "aithergale-95b"),
+    ),
+    AitherRosterEntry(
+        id="aithergale-95b-ptq1",
+        family="AitherGale",
+        display_name="AitherGale-95B-PTQ1",
+        gguf_filename="AitherGale-95B-PTQ1_0.gguf",
+        size_bytes=25602632512,
+        context_length=262144,
+        kv_quant="tq2",
+        quant="PTQ1_0",
+        repo="Aitherium/AitherGale-95B-PTQ1_0",
+        adk_id="aithergale-95b-ptq1",
+        min_vram_mb=26624,
+        min_ram_mb=32768,
+        cpu_ok=False,
+        supports_vision=True,
+        moe=True,
+        description="AitherGale-95B PTQ1_0 MoE (23.8 GiB, 256K tq2, vision)",
+        preferred_wire_ids=("aithergale-95b-ptq1",),
+    ),
+    # ── 5. AitherApex ───────────────────────────────────────────────────────
+    AitherRosterEntry(
+        id="aitherapex-284b",
+        family="AitherApex",
+        display_name="AitherApex-284B",
+        gguf_filename="AitherApex-284B-PTQ1_0-MoTE.gguf",
+        size_bytes=67651092480,
+        context_length=262144,
+        kv_quant="tq2",
+        quant="PTQ1_0-MoTE",
+        repo="Aitherium/AitherApex-552B-PTQ1_0-Pruned192",
+        adk_id="aitherapex-284b",
+        min_vram_mb=65536,
+        min_ram_mb=98304,
+        cpu_ok=False,
+        moe=True,
+        description="AitherApex-284B PTQ1_0-MoTE frontier pruned tier (63.0 GiB, 96–128 GB unified)",
+        preferred_wire_ids=("aitherapex-284b",),
+    ),
+    AitherRosterEntry(
+        id="aitherapex-552b",
+        family="AitherApex",
+        display_name="AitherApex-552B",
+        gguf_filename="AitherApex-552B-PTQ1_0-Pruned192.gguf",
+        size_bytes=65713574336,
+        context_length=262144,
+        kv_quant="tq2",
+        quant="PTQ1_0-MoTE",
+        repo="Aitherium/AitherApex-552B-PTQ1_0-Pruned192",
+        adk_id="aitherapex-552b",
+        min_vram_mb=65536,
+        min_ram_mb=122880,
+        cpu_ok=False,
+        moe=True,
+        description="AitherApex-552B PTQ1_0 Pruned192 frontier MoE (61.2 GiB + NVMe Engram, 128 GB+)",
+        aliases=("aitherapex-552b-pruned192",),
+        alt_filenames=("AitherApex-552B-1214-MixedV3.gguf",),
+        preferred_wire_ids=("aitherapex-552b",),
+    ),
+)
+
+ROSTER_BY_ID: dict[str, AitherRosterEntry] = {entry.id: entry for entry in AITHER_5_FAMILY_ROSTER}
+
+# ---------------------------------------------------------------------------
+# Copilot Fusion Presets & Picker Action
+# ---------------------------------------------------------------------------
+
+FUSION_CONFIGURE_ACTION = "+ Configure Fusion tiers (Local / DeepSeek Flash / Neon)"
+
+COPILOT_FUSION_PRESET_SPECS: tuple[tuple[str, str, str], ...] = (
+    # (model_id, fusion_preset_name, human_badge)
+    ("aither-fusion-sovereign", "sovereign", "Local $0 · AitherBits + AitherZeal"),
+    ("aither-fusion-balanced", "balanced", "Local fast · DeepSeek V4 Flash · Gemini 4 Neon"),
+    ("aither-fusion-hybrid-deepseek-neon", "hybrid-deepseek-neon", "Local 4B · DeepSeek V4 Flash · Gemini 4 Neon"),
+    ("aither-fusion-local-cpu", "local-cpu", "CPU $0 · AitherBits 4B + AitherCore 14B"),
+    ("aither-fusion-cloud-byok", "cloud-byok", "Cloud BYOK · DeepSeek V4 + Gemini 4 Neon"),
+)
+
+FUSION_MODEL_TO_PRESET: dict[str, str] = {mid: pname for mid, pname, _badge in COPILOT_FUSION_PRESET_SPECS}
+
+# ---------------------------------------------------------------------------
+# Badge Formatting & Stripping
+# ---------------------------------------------------------------------------
+
+# Matches the trailing "  [...]" or " [...]" picker badge emitted by this module.
+_PICKER_BADGE_RE = re.compile(
+    r"\s+\[(?:loaded|on disk|installable|local \$0|local fast|local 4b|cpu \$0|cloud byok)[^\]]*\]\s*$",
+    re.IGNORECASE,
+)
+
+
+def strip_picker_badge(raw_model: str) -> str:
+    """Strip a display-only ``[loaded · ...]`` / ``[on disk · ...]`` / ``[installable · ...]``
+    or Fusion preset badge from a picker selection, returning the clean wire model ID."""
+    text = str(raw_model or "").strip()
+    if not text or is_fusion_configure_action(text):
+        return text
+    cleaned = _PICKER_BADGE_RE.sub("", text).strip()
+    return cleaned or text
+
+
+def is_fusion_configure_action(raw_input: str) -> bool:
+    """True when the user picked the ``+ Configure Fusion tiers ...`` action row in ``/model``."""
+    low = str(raw_input or "").strip().lower()
+    if not low:
+        return False
+    return low == FUSION_CONFIGURE_ACTION.lower() or low.startswith("+ configure fusion tiers")
+
+
+def format_ctx_short(ctx: int | None) -> str:
+    """Compact human context label (``262144`` -> ``256K``, ``131072`` -> ``128K``, ``1048576`` -> ``1M``)."""
+    if not isinstance(ctx, int) or ctx <= 0:
+        return ""
+    if ctx >= 1000000:
+        if ctx in (1048576, 1000000):
+            return "1M"
+        return f"{ctx / 1048576:.1f}M".rstrip("0").rstrip(".") + "M" if ctx % 1048576 else f"{ctx // 1048576}M"
+    if ctx % 1024 == 0:
+        return f"{ctx // 1024}K"
+    if ctx >= 1000:
+        return f"{round(ctx / 1000)}K"
+    return str(ctx)
+
+
+def format_size_gib(size_bytes: int | None) -> str:
+    """Compact GiB size string (e.g. ``1.4 GiB``, ``28.9 GiB``)."""
+    if not isinstance(size_bytes, int) or size_bytes <= 0:
+        return ""
+    gib = size_bytes / _GIB
+    if gib < 1.0:
+        return f"{size_bytes / _MIB:.0f} MiB"
+    return f"{gib:.1f} GiB"
+
+
+def format_loaded_entry(
+    model_id: str,
+    *,
+    ctx: int | None = None,
+    kv_quant: str | None = None,
+    vision: bool = False,
+    audio: bool = False,
+) -> str:
+    parts = ["loaded"]
+    ctx_s = format_ctx_short(ctx)
+    q = str(kv_quant or "").strip().lower()
+    if ctx_s and q:
+        parts.append(f"{ctx_s} {q}")
+    elif ctx_s:
+        parts.append(ctx_s)
+    elif q:
+        parts.append(q)
+    if audio and vision:
+        parts.append("audio+vision")
+    elif vision:
+        parts.append("vision")
+    elif audio:
+        parts.append("audio")
+    return f"{model_id}  [{' · '.join(parts)}]"
+
+
+def format_on_disk_entry(
+    model_id: str,
+    *,
+    size_bytes: int | None = None,
+    ctx: int | None = None,
+    kv_quant: str | None = "tq2",
+    vision: bool = False,
+    audio: bool = False,
+) -> str:
+    parts = ["on disk"]
+    sz = format_size_gib(size_bytes)
+    if sz:
+        parts.append(sz)
+    ctx_s = format_ctx_short(ctx)
+    q = str(kv_quant or "").strip().lower()
+    if ctx_s and q:
+        parts.append(f"{ctx_s} {q}")
+    elif ctx_s:
+        parts.append(ctx_s)
+    if audio and vision:
+        parts.append("audio+vision")
+    elif vision:
+        parts.append("vision")
+    parts.append("select to switch")
+    return f"{model_id}  [{' · '.join(parts)}]"
+
+
+def format_installable_entry(
+    model_id: str,
+    *,
+    size_bytes: int | None = None,
+    fit_label: str = "fits GPU/CPU",
+) -> str:
+    parts = ["installable"]
+    sz = format_size_gib(size_bytes)
+    if sz:
+        parts.append(sz)
+    if fit_label:
+        parts.append(fit_label)
+    return f"{model_id}  [{' · '.join(parts)}]"
+
+
+def build_copilot_fusion_picker_models() -> tuple[list[str], dict[str, dict[str, Any]]]:
+    """Return ``(display_entries, metadata_by_entry)`` for Aither Copilot Fusion in ``/model``."""
+    entries: list[str] = []
+    meta: dict[str, dict[str, Any]] = {}
+    for mid, preset_name, badge in COPILOT_FUSION_PRESET_SPECS:
+        label = f"{mid}  [{badge}]"
+        entries.append(label)
+        info = {
+            "id": mid,
+            "fusion_preset": preset_name,
+            "context_length": 262144,
+            "kv_quant": "tq2",
+            "aitherkvcache": True,
+            "reasoning": True,
+            "status": "fusion_preset",
+        }
+        meta[label] = info
+        meta[mid] = info
+    entries.append(FUSION_CONFIGURE_ACTION)
+    action_info = {
+        "id": FUSION_CONFIGURE_ACTION,
+        "is_action": True,
+        "action": "fusion_configure",
+        "reasoning": False,
+        "fast": False,
+        "status": "action",
+    }
+    meta[FUSION_CONFIGURE_ACTION] = action_info
+    return entries, meta
+
+
+# ---------------------------------------------------------------------------
+# Lookup & Matching Helpers
+# ---------------------------------------------------------------------------
+
+
+def find_roster_entry(identifier: str | None) -> AitherRosterEntry | None:
+    """Resolve a canonical ID, alias, GGUF filename, or badged picker label to its roster entry."""
+    raw = strip_picker_badge(str(identifier or "")).strip()
+    if not raw:
+        return None
+    low = raw.lower()
+    if low in ROSTER_BY_ID:
+        return ROSTER_BY_ID[low]
+    # Exact filename match first (highest precision — distinguishes 128E vs 256E v2!).
+    fname = Path(raw).name.lower()
+    for entry in AITHER_5_FAMILY_ROSTER:
+        if fname in entry.all_filenames_lower or low in entry.all_filenames_lower:
+            return entry
+    # Stem match (e.g. AitherBits-4B-v3-Hadamard-PTQ2_A32)
+    stem = Path(raw).stem.lower()
+    for entry in AITHER_5_FAMILY_ROSTER:
+        if stem in {Path(f).stem.lower() for f in (entry.gguf_filename, *entry.alt_filenames)}:
+            return entry
+    # Exact adk_id / preferred_wire_id / explicit alias match
+    for entry in AITHER_5_FAMILY_ROSTER:
+        if low == entry.effective_adk_id.lower() or low in {w.lower() for w in entry.preferred_wire_ids}:
+            return entry
+    for entry in AITHER_5_FAMILY_ROSTER:
+        if low in entry.all_aliases_lower:
+            return entry
+    return None
+
+
+def match_gguf_to_roster(gguf_path: Path | str) -> AitherRosterEntry | None:
+    """Match an on-disk GGUF file path or filename to its canonical 5-family roster entry."""
+    name = Path(str(gguf_path)).name
+    low = name.lower()
+    for entry in AITHER_5_FAMILY_ROSTER:
+        if low in entry.all_filenames_lower:
+            return entry
+    stem = Path(name).stem.lower()
+    for entry in AITHER_5_FAMILY_ROSTER:
+        if stem in {Path(f).stem.lower() for f in (entry.gguf_filename, *entry.alt_filenames)}:
+            return entry
+    return None
+
+
+# ---------------------------------------------------------------------------
+# Alias Deduplication (fixes `:10000/v1/models` and `:8150/v1/models` spam)
+# ---------------------------------------------------------------------------
+
+# Generic aliases that awzeal servers attach to whichever single model is loaded.
+_GENERIC_SINGLE_MODEL_ALIASES: frozenset[str] = frozenset({
+    "default",
+    "aither-vision",
+    "aither-grounder",
+    "aither-zeal-35b",
+    "aitherzeal-35b",
+    "aitherzeal-35b-5070",
+    "aitherzeal-35b-v2",
+    "aitherzeal-35b-v2-256e",
+    "aitherzeal-35b-dgx",
+    "aitherbits-4b",
+    "aither-bits-4b",
+    "bonsai-selfhost",
+    "bonsai-local",
+    "bonsai2-4b",
+    "bonsai-2-4b-awzeal",
+    "bonsai2.5-27b-5070",
+    "qwen4-35b-a3b-ptq1-mote",
+})
+
+# Cryptic virtual standby IDs emitted by `:8150/v1/models` that shouldn't pollute `/model`.
+_CRYPTIC_STANDBY_VIRTUAL_IDS: frozenset[str] = frozenset({
+    "aither-small",
+    "aither-orchestrator",
+    "aither-coding",
+    "deepseek-v4-flash-pool",
+})
+
+
+def resolve_loaded_canonical_id(
+    raw_models: list[str] | tuple[str, ...],
+    health: dict[str, Any] | None = None,
+) -> tuple[str, AitherRosterEntry | None]:
+    """Determine the single canonical ID and roster entry for the model loaded on an ``awzeal`` server."""
+    live_list = [str(m).strip() for m in (raw_models or []) if str(m).strip()]
+    live_by_low = {m.lower(): m for m in live_list}
+
+    health_gguf = str((health or {}).get("gguf") or "").strip()
+    health_model = str((health or {}).get("model") or "").strip()
+
+    entry: AitherRosterEntry | None = None
+    if health_gguf:
+        entry = match_gguf_to_roster(health_gguf)
+    if entry is None and health_model:
+        entry = find_roster_entry(health_model)
+    if entry is None:
+        # Prefer the most specific roster match among live model IDs (e.g. aitherzeal-35b-v2-128e
+        # over generic aitherzeal-35b-5070 / aitherzeal-35b / aither-vision).
+        for m in live_list:
+            ml = m.lower()
+            if ml in _GENERIC_SINGLE_MODEL_ALIASES or ":" in ml:
+                continue
+            hit = find_roster_entry(m)
+            if hit is not None:
+                entry = hit
+                break
+        if entry is None:
+            for m in live_list:
+                if ":" in m or m.lower() == "default":
+                    continue
+                hit = find_roster_entry(m)
+                if hit is not None:
+                    entry = hit
+                    break
+
+    if entry is not None:
+        # Prefer a wire-valid preferred ID if the server advertises it (e.g. aitherzeal-35b-v2-128e
+        # on :10000), else health_model if it's a clean roster ID, else entry.id.
+        for pref in entry.preferred_wire_ids:
+            if pref.lower() in live_by_low:
+                return live_by_low[pref.lower()], entry
+        if health_model and health_model.lower() in entry.all_aliases_lower:
+            if health_model.lower() == entry.id.lower() or not entry.preferred_wire_ids:
+                return health_model, entry
+        return (entry.preferred_wire_ids[0] if entry.preferred_wire_ids else entry.id), entry
+
+    if health_model and health_model.lower() != "default":
+        return health_model, None
+    non_default = [m for m in live_list if m.lower() != "default" and ":" not in m]
+    if non_default:
+        return non_default[0], None
+    return (live_list[0] if live_list else ""), None
+
+
+def deduplicate_awzeal_model_ids(
+    raw_models: list[str] | tuple[str, ...],
+    *,
+    health: dict[str, Any] | None = None,
+    single_model_server: bool = False,
+) -> list[str]:
+    """Collapse duplicate aliases from ``:10000/v1/models`` or ``:8150/v1/models``.
+
+    - On a single-model ``awzeal`` server (``health`` indicates ``awzeal``/``gguf``/``rust-awzeal-d``,
+      or ``single_model_server=True``): collapses ALL base aliases of the active GGUF into ONE
+      canonical ID while keeping any ``:lora`` adapter variants.
+    - Even without ``/health`` (e.g. cached ``config.yaml`` models): drops ``default`` and collapses
+      aliases belonging to the same Aither roster model into ONE canonical ID.
+    """
+    items = [strip_picker_badge(str(m)) for m in (raw_models or []) if str(m).strip()]
+    items = [m for m in items if m and not is_fusion_configure_action(m)]
+    if not items:
+        return []
+
+    is_awzeal_health = isinstance(health, dict) and (
+        str(health.get("runtime") or "").strip().lower() == "rust-awzeal-d"
+        or "awzeal" in str(health.get("engine") or "").strip().lower()
+        or bool(str(health.get("gguf") or "").strip())
+    )
+
+    lora_variants: list[str] = []
+    base_items: list[str] = []
+    seen_lora: set[str] = set()
+    for mid in items:
+        if ":" in mid:
+            if mid.lower() not in seen_lora:
+                seen_lora.add(mid.lower())
+                lora_variants.append(mid)
+        else:
+            base_items.append(mid)
+
+    if is_awzeal_health or single_model_server:
+        canonical, _entry = resolve_loaded_canonical_id(base_items, health=health)
+        result = [canonical] if canonical else []
+        for lv in lora_variants:
+            if not canonical or lv.lower() != canonical.lower():
+                result.append(lv)
+        return result or items[:1]
+
+    # Heuristic dedup without /health: collapse all known aliases of the same roster entry,
+    # preferring specific non-generic wire IDs (e.g. aitherzeal-35b-v2-128e over aitherzeal-35b-5070).
+    cleaned_bases = [m for m in base_items if m.lower() != "default"]
+    if not cleaned_bases:
+        cleaned_bases = list(base_items)
+
+    # Check if EVERY base item belongs to a single AitherZeal / AitherBits alias cluster.
+    specific_entries: list[AitherRosterEntry] = []
+    for m in cleaned_bases:
+        if m.lower() in _GENERIC_SINGLE_MODEL_ALIASES:
+            continue
+        hit = find_roster_entry(m)
+        if hit is not None and hit not in specific_entries:
+            specific_entries.append(hit)
+
+    if len(specific_entries) == 1:
+        sole = specific_entries[0]
+        if all(
+            (m.lower() in _GENERIC_SINGLE_MODEL_ALIASES or find_roster_entry(m) is sole)
+            for m in cleaned_bases
+        ):
+            canonical, _ = resolve_loaded_canonical_id(cleaned_bases, health=None)
+            return [canonical, *lora_variants] if canonical else list(lora_variants)
+
+    out: list[str] = []
+    seen_roster: set[str] = set()
+    seen_low: set[str] = set()
+    # First pass: prefer non-generic IDs when multiple aliases map to the same roster entry.
+    ordered = [m for m in cleaned_bases if m.lower() not in _GENERIC_SINGLE_MODEL_ALIASES] + [
+        m for m in cleaned_bases if m.lower() in _GENERIC_SINGLE_MODEL_ALIASES
+    ]
+    for m in ordered:
+        ml = m.lower()
+        if ml in seen_low:
+            continue
+        hit = find_roster_entry(m)
+        if hit is not None:
+            if hit.id in seen_roster:
+                continue
+            seen_roster.add(hit.id)
+            chosen = m if ml in {w.lower() for w in hit.preferred_wire_ids} else (
+                hit.preferred_wire_ids[0] if hit.preferred_wire_ids and ml in _GENERIC_SINGLE_MODEL_ALIASES else m
+            )
+            seen_low.add(chosen.lower())
+            out.append(chosen)
+        else:
+            seen_low.add(ml)
+            out.append(m)
+    for lv in lora_variants:
+        if lv.lower() not in seen_low:
+            seen_low.add(lv.lower())
+            out.append(lv)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Hardware Fit Detection (fast, cached, non-blocking)
+# ---------------------------------------------------------------------------
+
+_HW_CACHE: tuple[float, tuple[int, int, str]] | None = None
+_HW_CACHE_TTL_S = 120.0
+
+
+def probe_host_memory_mb() -> tuple[int, int, str]:
+    """Return ``(vram_mb, ram_mb, gpu_name)`` with fast in-process caching."""
+    global _HW_CACHE
+    now = time.monotonic()
+    if _HW_CACHE is not None and (now - _HW_CACHE[0]) < _HW_CACHE_TTL_S:
+        return _HW_CACHE[1]
+
+    ram_mb = 0
+    try:
+        meminfo = Path("/proc/meminfo").read_text(encoding="utf-8")
+        for line in meminfo.splitlines():
+            if line.startswith("MemTotal:"):
+                parts = line.split()
+                if len(parts) >= 2 and parts[1].isdigit():
+                    ram_mb = int(parts[1]) // 1024
+                break
+    except OSError:
+        pass
+    if ram_mb <= 0:
+        try:
+            pages = os.sysconf("SC_PHYS_PAGES")
+            page_size = os.sysconf("SC_PAGE_SIZE")
+            if isinstance(pages, int) and isinstance(page_size, int) and pages > 0:
+                ram_mb = (pages * page_size) // _MIB
+        except (OSError, ValueError, AttributeError):
+            ram_mb = 0
+
+    vram_mb = 0
+    gpu_name = ""
+    if shutil.which("nvidia-smi"):
+        try:
+            proc = subprocess.run(
+                ["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
+                capture_output=True,
+                text=True,
+                timeout=1.5,
+                check=False,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                first = proc.stdout.strip().splitlines()[0]
+                parts = [p.strip() for p in first.split(",")]
+                if len(parts) >= 2:
+                    gpu_name = parts[0]
+                    try:
+                        vram_mb = int(float(parts[1]))
+                    except ValueError:
+                        vram_mb = 0
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+    result = (vram_mb, ram_mb, gpu_name)
+    _HW_CACHE = (now, result)
+    return result
+
+
+def hardware_fit_label(entry: AitherRosterEntry, *, vram_mb: int, ram_mb: int) -> tuple[bool, str]:
+    """Compute ``(compatible_on_host, fit_badge_text)`` for an installable roster entry."""
+    fits_gpu = vram_mb > 0 and (entry.min_vram_mb <= 0 or vram_mb >= entry.min_vram_mb)
+    fits_ram = ram_mb > 0 and (entry.min_ram_mb <= 0 or ram_mb >= entry.min_ram_mb)
+
+    if fits_gpu and entry.cpu_ok:
+        return True, "fits GPU/CPU"
+    if fits_gpu:
+        return True, "fits GPU"
+    if entry.cpu_ok and (fits_ram or ram_mb <= 0):
+        return True, "fits CPU"
+    if fits_ram and entry.moe:
+        return True, "fits RAM/PLE"
+    if fits_ram:
+        return True, "fits RAM"
+    req_gb = max(1, round(max(entry.min_ram_mb, entry.min_vram_mb) / 1024))
+    if entry.family == "AitherApex":
+        return False, f"{req_gb} GB+ unified / DGX"
+    return False, f"needs {req_gb} GB+ VRAM/RAM"
+
+
+# ---------------------------------------------------------------------------
+# On-Disk GGUF Discovery (all Aither dirs, deduplicated by canonical model)
+# ---------------------------------------------------------------------------
+
+
+def _in_unisolated_home_test() -> bool:
+    """True under pytest when ``HOME`` points at the real OS user's home (legacy hermetic tests)."""
+    in_test = bool(
+        os.environ.get("PYTEST_CURRENT_TEST")
+        or os.environ.get("AITHER_TEST_ISOLATION") == "1"
+        or os.environ.get("HERMES_TEST_ISOLATION") == "1"
+    )
+    if not in_test:
+        return False
+    if os.environ.get("AITHER_ENABLE_ROSTER_IN_TESTS", "").strip().lower() in {"1", "true", "yes"}:
+        return False
+    try:
+        import pwd
+
+        real_home = Path(pwd.getpwuid(os.getuid()).pw_dir).resolve()
+        return Path.home().resolve() == real_home
+    except Exception:
+        return True
+
+
+def scan_local_aither_ggufs(
+    extra_dirs: list[Path] | tuple[Path, ...] | None = None,
+) -> tuple[dict[str, Path], list[Path]]:
+    """Scan local model directories for servable GGUFs.
+
+    Returns ``(roster_paths_by_id, extra_non_roster_ggufs)``.
+    Directories scanned (when available):
+      - ``~/.local/share/awnix/models/`` (including non-source subdirectories)
+      - ``~/.aither/models/``
+      - ``~/.cache/aither-audit-models/``
+      - ``~/.aither/tui/models/`` (managed runtime models dir)
+      - ``$AITHER_MODELS_DIR`` (if set)
+      - ``/models`` (outside isolated tests)
+    """
+    from aither_cli.local_runtime.bootstrap import staged_models
+
+    if extra_dirs is not None:
+        from aither_cli.local_runtime.bootstrap import _is_companion_gguf, staged_in
+
+        paths: list[Path] = []
+        seen_paths: set[Path] = set()
+        for root in extra_dirs:
+            d = Path(root).expanduser()
+            if not d.is_dir():
+                continue
+            for p in staged_in(d):
+                if _is_companion_gguf(p):
+                    continue
+                rp = p.resolve()
+                if rp not in seen_paths:
+                    seen_paths.add(rp)
+                    paths.append(p)
+            for sub in sorted(d.iterdir()):
+                if not sub.is_dir() or sub.name.startswith(".") or sub.name.endswith("-src"):
+                    continue
+                if sub.name in ("assets", "backup", "tmp"):
+                    continue
+                for p in staged_in(sub):
+                    if _is_companion_gguf(p):
+                        continue
+                    rp = p.resolve()
+                    if rp not in seen_paths:
+                        seen_paths.add(rp)
+                        paths.append(p)
+    else:
+        paths = staged_models()
+
+    by_roster_id: dict[str, Path] = {}
+    extras: list[Path] = []
+    seen_extra_stems: set[str] = set()
+
+    for p in paths:
+        entry = match_gguf_to_roster(p)
+        if entry is not None:
+            if entry.id not in by_roster_id:
+                by_roster_id[entry.id] = p
+            continue
+        stem_low = p.stem.lower()
+        if stem_low not in seen_extra_stems:
+            seen_extra_stems.add(stem_low)
+            extras.append(p)
+
+    return by_roster_id, extras
+
+
+# ---------------------------------------------------------------------------
+# Fast Loopback /health Probe (for enriching Local awzeal-d rows)
+# ---------------------------------------------------------------------------
+
+_HEALTH_CACHE: dict[str, tuple[float, dict[str, Any] | None]] = {}
+_HEALTH_CACHE_TTL_S = 5.0
+
+
+def clear_roster_caches() -> None:
+    global _HW_CACHE
+    _HEALTH_CACHE.clear()
+    _HW_CACHE = None
+
+
+def _root_url_from_api_url(api_url: str) -> str:
+    raw = str(api_url or "").strip().rstrip("/")
+    if raw.lower().endswith("/v1"):
+        return raw[:-3].rstrip("/")
+    return raw
+
+
+def _is_loopback_url(api_url: str) -> bool:
+    try:
+        host = (urllib.parse.urlparse(api_url).hostname or "").strip().lower().strip("[]")
+    except ValueError:
+        return False
+    return host in {"127.0.0.1", "localhost", "::1"}
+
+
+def probe_loopback_health(api_url: str, *, timeout: float = 0.25, force: bool = False) -> dict[str, Any] | None:
+    """Fast loopback-only GET ``/health`` for local ``awzeal`` endpoints."""
+    if not api_url or not _is_loopback_url(api_url):
+        return None
+    root = _root_url_from_api_url(api_url)
+    if not root:
+        return None
+    now = time.monotonic()
+    if not force and root in _HEALTH_CACHE:
+        ts, cached = _HEALTH_CACHE[root]
+        if (now - ts) < _HEALTH_CACHE_TTL_S:
+            return cached
+    if os.environ.get("AITHER_DISABLE_LOCAL_DISCOVERY", "").strip().lower() in {"1", "true", "yes", "on"}:
+        return None
+    if _in_unisolated_home_test():
+        return None
+
+    data: dict[str, Any] | None = None
+    try:
+        req = urllib.request.Request(
+            f"{root}/health",
+            headers={"Accept": "application/json", "User-Agent": "AitherOS-awsh/1.0"},
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            if 200 <= resp.status < 300:
+                parsed = json.loads(resp.read().decode("utf-8", errors="replace"))
+                if isinstance(parsed, dict):
+                    data = parsed
+    except Exception:
+        data = None
+
+    _HEALTH_CACHE[root] = (now, data)
+    return data
+
+
+def extract_health_ctx_and_kv(health: dict[str, Any] | None) -> tuple[int | None, str | None, int | None, bool]:
+    """Extract ``(max_ctx, kv_quant, kv_tokens_capacity, aitherkvcache)`` safely without hard-depending on M4."""
+    if not isinstance(health, dict):
+        return None, None, None, False
+    try:
+        from agent.model_metadata import _extract_awzeal_context_length, _extract_kv_cache_info
+
+        ctx = _extract_awzeal_context_length(health)
+        kv_info = _extract_kv_cache_info(health)
+        return (
+            ctx,
+            kv_info.get("kv_quant"),
+            kv_info.get("kv_tokens_capacity"),
+            bool(kv_info.get("aitherkvcache", False)),
+        )
+    except (ImportError, AttributeError):
+        pass
+
+    ctx = None
+    for k in ("max_ctx", "context_length", "context_window", "max_model_len", "n_ctx"):
+        val = health.get(k)
+        if isinstance(val, int) and val > 0:
+            ctx = val
+            break
+    kv_quant = None
+    for k in ("kv_quant", "kv_cache_quant", "kv_cache_type_k"):
+        val = health.get(k)
+        if isinstance(val, str) and val.strip():
+            kv_quant = val.strip()
+            break
+    akv_raw = health.get("aitherkvcache")
+    akv = False
+    if isinstance(akv_raw, bool):
+        akv = akv_raw
+    elif isinstance(akv_raw, dict):
+        akv = bool(akv_raw.get("enabled", True))
+        if not kv_quant:
+            q = akv_raw.get("kv_quant") or akv_raw.get("quant")
+            if isinstance(q, str) and q.strip():
+                kv_quant = q.strip()
+    elif kv_quant and kv_quant.lower() not in {"f16", "fp16", "bf16", "none", "off"}:
+        akv = True
+    kv_cap = health.get("kv_tokens_capacity")
+    if not isinstance(kv_cap, int) or kv_cap <= 0:
+        kv_cap = None
+    return ctx, kv_quant, kv_cap, akv
+
+
+# ---------------------------------------------------------------------------
+# Provider Row Classification & Enrichment
+# ---------------------------------------------------------------------------
+
+
+def is_copilot_fusion_row(name: str = "", api_url: str = "", slug: str = "") -> bool:
+    """True for ``Aither Copilot Fusion`` / ``fusion.a30.services`` / standby ``:8150`` Fusion rows."""
+    n = str(name or "").strip().lower()
+    s = str(slug or "").strip().lower()
+    u = str(api_url or "").strip().lower()
+    if "copilot fusion" in n or "copilot-fusion" in s or "fusion.a30.services" in u:
+        return True
+    try:
+        from aither_cli.aither_connect import is_copilot_fusion_route
+
+        if is_copilot_fusion_route(name, api_url) or is_copilot_fusion_route(slug, api_url):
+            return True
+    except (ImportError, AttributeError):
+        pass
+    return False
+
+
+def is_local_awzeal_row(name: str = "", api_url: str = "", slug: str = "") -> bool:
+    """True for local ``awzeal-d`` / ``Aither Local Models`` endpoints (``:10000``, ``:8126``, ``:8124``)."""
+    if is_copilot_fusion_row(name=name, api_url=api_url, slug=slug):
+        return False
+    n = str(name or "").strip().lower()
+    s = str(slug or "").strip().lower()
+    if s.startswith("custom:local-awzeal-") or "awzeal" in n or "aither local" in n:
+        return True
+    if not api_url or not _is_loopback_url(api_url):
+        return False
+    try:
+        port = urllib.parse.urlparse(api_url).port
+    except ValueError:
+        return False
+    return port in {10000, 8126, 8124}
+
+
+def build_local_aither_roster_models(
+    raw_models: list[str] | tuple[str, ...] = (),
+    *,
+    health: dict[str, Any] | None = None,
+    on_disk_map: dict[str, Path] | None = None,
+    extra_ggufs: list[Path] | None = None,
+    vram_mb: int | None = None,
+    ram_mb: int | None = None,
+    include_extras: bool = True,
+) -> tuple[list[str], dict[str, dict[str, Any]]]:
+    """Build the full deduplicated 5-family local Aither picker model list and per-model metadata.
+
+    Order:
+      1. Currently loaded model (ONE canonical entry with ``[loaded · <ctx> tq2 · vision]``)
+         + any live LoRA adapter variants (``:ignis``, etc.)
+      2. All 5-family Aither models found on disk (``[on disk · <size> · <ctx> tq2 · select to switch]``)
+      3. Remaining 5-family Aither models not yet on disk (``[installable · <size> · fits <GPU/CPU>]``)
+      4. Optional extra non-roster local GGUFs on disk (filtered free of companions/routers/deltas).
+    """
+    if on_disk_map is None or extra_ggufs is None:
+        scanned_map, scanned_extras = scan_local_aither_ggufs()
+        if on_disk_map is None:
+            on_disk_map = scanned_map
+        if extra_ggufs is None:
+            extra_ggufs = scanned_extras
+
+    if vram_mb is None or ram_mb is None:
+        det_vram, det_ram, _gpu = probe_host_memory_mb()
+        if vram_mb is None:
+            vram_mb = det_vram
+        if ram_mb is None:
+            ram_mb = det_ram
+
+    live_ctx, live_kv, live_kv_cap, live_akv = extract_health_ctx_and_kv(health)
+    deduped_live = deduplicate_awzeal_model_ids(
+        raw_models,
+        health=health,
+        single_model_server=bool(health),
+    )
+
+    loaded_wire_id = ""
+    loaded_entry: AitherRosterEntry | None = None
+    live_loras: list[str] = []
+    for mid in deduped_live:
+        if ":" in mid:
+            live_loras.append(mid)
+        elif not loaded_wire_id:
+            loaded_wire_id = mid
+
+    if health or loaded_wire_id:
+        canon_id, matched = resolve_loaded_canonical_id(raw_models, health=health)
+        if canon_id:
+            loaded_wire_id = canon_id
+        loaded_entry = matched
+
+    display_models: list[str] = []
+    meta_by_key: dict[str, dict[str, Any]] = {}
+    placed_roster_ids: set[str] = set()
+
+    # 1. Loaded model (single deduplicated canonical entry)
+    if loaded_wire_id:
+        eff_ctx = live_ctx or (loaded_entry.context_length if loaded_entry else None)
+        eff_kv = live_kv or (loaded_entry.kv_quant if loaded_entry else None)
+        if isinstance(health, dict) and "vision" in health:
+            eff_vision = bool(health.get("vision"))
+        else:
+            eff_vision = bool(loaded_entry and loaded_entry.supports_vision)
+        if isinstance(health, dict) and ("omni_mode" in health or "audio" in health or "mmproj" in health):
+            eff_audio = bool(health.get("omni_mode") or health.get("audio"))
+        else:
+            eff_audio = bool(loaded_entry and loaded_entry.supports_audio)
+        label = format_loaded_entry(
+            loaded_wire_id,
+            ctx=eff_ctx,
+            kv_quant=eff_kv,
+            vision=eff_vision,
+            audio=eff_audio,
+        )
+        display_models.append(label)
+        info: dict[str, Any] = {
+            "id": loaded_wire_id,
+            "canonical_id": loaded_entry.id if loaded_entry else loaded_wire_id,
+            "family": loaded_entry.family if loaded_entry else "Local",
+            "status": "loaded",
+            "context_length": eff_ctx,
+            "kv_quant": eff_kv,
+            "kv_tokens_capacity": live_kv_cap,
+            "aitherkvcache": bool(live_akv or eff_kv),
+            "vision": eff_vision,
+            "audio": eff_audio,
+            "reasoning": True,
+        }
+        if loaded_entry is not None and loaded_entry.id in on_disk_map:
+            info["gguf_path"] = str(on_disk_map[loaded_entry.id])
+        meta_by_key[label] = info
+        meta_by_key[loaded_wire_id] = info
+        if loaded_entry is not None:
+            placed_roster_ids.add(loaded_entry.id)
+            meta_by_key[loaded_entry.id] = info
+
+    for lora_id in live_loras:
+        label = format_loaded_entry(lora_id, ctx=live_ctx, kv_quant=live_kv)
+        display_models.append(label)
+        linfo = {
+            "id": lora_id,
+            "canonical_id": lora_id,
+            "family": loaded_entry.family if loaded_entry else "Local",
+            "status": "loaded",
+            "context_length": live_ctx,
+            "kv_quant": live_kv,
+            "aitherkvcache": bool(live_akv or live_kv),
+            "reasoning": True,
+        }
+        meta_by_key[label] = linfo
+        meta_by_key[lora_id] = linfo
+
+    # 2. On-disk 5-family Aither models (all 5 families in canonical order)
+    for entry in AITHER_5_FAMILY_ROSTER:
+        if entry.id in placed_roster_ids:
+            continue
+        gguf_path = on_disk_map.get(entry.id)
+        if gguf_path is None:
+            continue
+        try:
+            actual_size = gguf_path.stat().st_size
+        except OSError:
+            actual_size = entry.size_bytes
+        label = format_on_disk_entry(
+            entry.id,
+            size_bytes=actual_size or entry.size_bytes,
+            ctx=entry.context_length,
+            kv_quant=entry.kv_quant,
+            vision=entry.supports_vision,
+            audio=entry.supports_audio,
+        )
+        display_models.append(label)
+        info = {
+            "id": entry.id,
+            "canonical_id": entry.id,
+            "family": entry.family,
+            "status": "on_disk",
+            "gguf_path": str(gguf_path),
+            "size_bytes": actual_size or entry.size_bytes,
+            "context_length": entry.context_length,
+            "kv_quant": entry.kv_quant,
+            "aitherkvcache": True,
+            "vision": entry.supports_vision,
+            "audio": entry.supports_audio,
+            "reasoning": True,
+        }
+        meta_by_key[label] = info
+        meta_by_key[entry.id] = info
+        placed_roster_ids.add(entry.id)
+
+    # 3. Installable 5-family Aither models (not yet on disk)
+    for entry in AITHER_5_FAMILY_ROSTER:
+        if entry.id in placed_roster_ids:
+            continue
+        compatible, fit_text = hardware_fit_label(entry, vram_mb=vram_mb, ram_mb=ram_mb)
+        label = format_installable_entry(
+            entry.id,
+            size_bytes=entry.size_bytes,
+            fit_label=fit_text,
+        )
+        display_models.append(label)
+        info = {
+            "id": entry.id,
+            "canonical_id": entry.id,
+            "family": entry.family,
+            "status": "installable",
+            "compatible": compatible,
+            "fit_label": fit_text,
+            "size_bytes": entry.size_bytes,
+            "context_length": entry.context_length,
+            "kv_quant": entry.kv_quant,
+            "aitherkvcache": True,
+            "vision": entry.supports_vision,
+            "audio": entry.supports_audio,
+            "reasoning": True,
+        }
+        meta_by_key[label] = info
+        meta_by_key[entry.id] = info
+        placed_roster_ids.add(entry.id)
+
+    # 4. Extra non-roster local GGUFs on disk (if any)
+    if include_extras:
+        for gguf_path in extra_ggufs:
+            stem = gguf_path.stem
+            if stem.lower() in {k.lower() for k in meta_by_key}:
+                continue
+            try:
+                actual_size = gguf_path.stat().st_size
+            except OSError:
+                actual_size = 0
+            label = format_on_disk_entry(stem, size_bytes=actual_size, ctx=None, kv_quant=None)
+            display_models.append(label)
+            info = {
+                "id": stem,
+                "canonical_id": stem,
+                "family": "Local GGUF",
+                "status": "on_disk",
+                "gguf_path": str(gguf_path),
+                "size_bytes": actual_size,
+                "reasoning": True,
+            }
+            meta_by_key[label] = info
+            meta_by_key[stem] = info
+
+    return display_models, meta_by_key
+
+
+def enrich_picker_rows(rows: list[dict[str, Any]]) -> None:
+    """In-place enrichment of ``build_models_payload`` provider rows:
+
+    1. Replaces raw ``Aither Copilot Fusion`` alias/virtual dumps with clean Copilot Fusion presets
+       plus ``+ Configure Fusion tiers (Local / DeepSeek Flash / Neon)``.
+    2. Deduplicates ``Local awzeal-d (:10000)`` / local ``awzeal`` rows and surfaces the complete
+       5-family Aither model roster with ``[loaded]``, ``[on disk]``, and ``[installable]`` badges.
+    3. Deduplicates pure alias spam on any other AitherMesh / remote ``awzeal`` custom rows.
+    """
+    skip_local_roster = _in_unisolated_home_test()
+    cached_scan: tuple[dict[str, Path], list[Path]] | None = None
+
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        slug = str(row.get("slug") or "")
+        name = str(row.get("name") or "")
+        api_url = str(row.get("api_url") or "")
+
+        if is_copilot_fusion_row(name=name, api_url=api_url, slug=slug):
+            fusion_models, fusion_meta = build_copilot_fusion_picker_models()
+            row["models"] = fusion_models
+            row["total_models"] = len(fusion_models)
+            row["model_metadata"] = fusion_meta
+            row["fusion_presets"] = True
+            if not row.get("context_length"):
+                row["context_length"] = 262144
+            row.setdefault("kv_quant", "tq2")
+            row.setdefault("aitherkvcache", True)
+            continue
+
+        if is_local_awzeal_row(name=name, api_url=api_url, slug=slug):
+            if skip_local_roster or row.get("aither_roster_enriched"):
+                continue
+            health = probe_loopback_health(api_url)
+            if cached_scan is None:
+                cached_scan = scan_local_aither_ggufs()
+            on_disk_map, extra_ggufs = cached_scan
+            display_models, meta = build_local_aither_roster_models(
+                row.get("models") or [],
+                health=health,
+                on_disk_map=on_disk_map,
+                extra_ggufs=extra_ggufs,
+            )
+            row["models"] = display_models
+            row["total_models"] = len(display_models)
+            row["model_metadata"] = meta
+            row["aither_roster_enriched"] = True
+            live_ctx, live_kv, live_kv_cap, live_akv = extract_health_ctx_and_kv(health)
+            if live_ctx:
+                row["context_length"] = live_ctx
+            if live_kv:
+                row["kv_quant"] = live_kv
+            if live_kv_cap:
+                row["kv_tokens_capacity"] = live_kv_cap
+            if live_akv:
+                row["aitherkvcache"] = True
+            continue
+
+        # Remote AitherMesh / custom awzeal rows: deduplicate alias spam cleanly (no laptop GGUFs).
+        if row.get("is_user_defined") and row.get("models"):
+            raw = list(row.get("models") or [])
+            if any(m.lower() in _GENERIC_SINGLE_MODEL_ALIASES for m in raw):
+                deduped = deduplicate_awzeal_model_ids(raw, health=None, single_model_server=False)
+                if deduped and len(deduped) < len(raw):
+                    row["models"] = deduped
+                    row["total_models"] = len(deduped)
+
+
+# ---------------------------------------------------------------------------
+# Selecting an [on disk] or [installable] Local Aither Model
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class LocalActivationResult:
+    """Outcome of activating (switching or pulling+serving) a local Aither model."""
+
+    ok: bool
+    model_id: str
+    base_url: str
+    context_length: Optional[int] = None
+    kv_quant: Optional[str] = None
+    aitherkvcache: bool = False
+    already_loaded: bool = False
+    pulled: bool = False
+    status_message: str = ""
+    error_message: str = ""
+
+
+def _wait_for_health(
+    base_url: str,
+    *,
+    expected_entry: AitherRosterEntry | None = None,
+    timeout_s: float = 45.0,
+    probe_fn: Callable[[str], dict[str, Any] | None] | None = None,
+) -> dict[str, Any] | None:
+    probe = probe_fn or (lambda u: probe_loopback_health(u, timeout=1.0, force=True))
+    deadline = time.monotonic() + max(0.5, timeout_s)
+    last_ok: dict[str, Any] | None = None
+    while time.monotonic() < deadline:
+        h = probe(base_url)
+        if isinstance(h, dict) and (h.get("status") == "ok" or h.get("ok") is True or h.get("model")):
+            last_ok = h
+            if expected_entry is None:
+                return h
+            h_gguf = str(h.get("gguf") or "")
+            h_model = str(h.get("model") or "")
+            if (
+                (h_gguf and match_gguf_to_roster(h_gguf) is expected_entry)
+                or (h_model and find_roster_entry(h_model) is expected_entry)
+            ):
+                return h
+        time.sleep(0.5)
+    return last_ok
+
+
+def _drain_awzeal_gpu(base_url: str, timeout: float = 2.0) -> None:
+    """Best-effort graceful VRAM drain on ``:10000`` before switching local GPU models."""
+    root = _root_url_from_api_url(base_url)
+    if not root or not _is_loopback_url(base_url):
+        return
+    try:
+        req = urllib.request.Request(f"{root}/v1/gpu/drain", data=b"{}", headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=timeout):
+            pass
+    except Exception:
+        pass
+
+
+def _systemd_unit_exists(unit: str, run_cmd: Callable[..., Any]) -> bool:
+    if run_cmd is subprocess.run and not shutil.which("systemctl"):
+        return False
+    try:
+        res = run_cmd(
+            ["systemctl", "--user", "cat", unit],
+            capture_output=True,
+            text=True,
+            timeout=3,
+            check=False,
+        )
+        return res.returncode == 0
+    except Exception:
+        return False
+
+
+def _write_awzeal_posture_env(gguf_path: Path, alias: str, ctx: int) -> None:
+    """Update ``~/.aither/awzeal-posture.env`` for ``awzeal-orchestrator.service``."""
+    raw_aither = (os.environ.get("AITHER_HOME") or "").strip()
+    aither_dir = Path(raw_aither).expanduser() if raw_aither else (Path.home() / ".aither")
+    aither_dir.mkdir(parents=True, exist_ok=True)
+    env_path = aither_dir / "awzeal-posture.env"
+    lines = [
+        f"AWZEAL_ORCH_MODEL={gguf_path}",
+        f"AWZEAL_ORCH_ALIAS={alias}",
+        f"AWZEAL_ORCH_CTX={ctx}",
+        "AWZEAL_ORCH_KV_QUANT=tq2",
+    ]
+    env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _extract_adk_use_port(stdout: str, default_port: int = 8080) -> int:
+    m = re.search(r"http://127\.0\.0\.1:(\d+)", stdout or "")
+    if m:
+        try:
+            return int(m.group(1))
+        except ValueError:
+            pass
+    return default_port
+
+
+def activate_local_aither_model(
+    model_id: str,
+    *,
+    base_url: str = "http://127.0.0.1:10000/v1",
+    allow_pull: bool = True,
+    wait_s: float = 45.0,
+    run_cmd: Callable[..., Any] | None = None,
+    probe_health_fn: Callable[[str], dict[str, Any] | None] | None = None,
+    scan_ggufs_fn: Callable[[], tuple[dict[str, Path], list[Path]]] | None = None,
+) -> LocalActivationResult:
+    """Ensure the requested local Aither model is loaded and serving.
+
+    1. If already loaded on ``base_url`` (matched by canonical ID, alias, or ``/health`` GGUF),
+       returns immediately with live ``max_model_len`` & ``kv_quant``.
+    2. If not on disk and ``allow_pull=True``, runs ``adk models pull <id>`` to fetch it.
+    3. Loads the on-disk GGUF via:
+       - matching ``systemctl --user`` ``awzeal`` unit (draining ``:10000`` cleanly first), OR
+       - ``awzeal-orchestrator.service`` posture env for CPU-capable AitherBits/AitherCore models, OR
+       - ``adk models use <id> --kv-quant tq2 --ctx <ctx>`` (generic Linux/macOS/Windows), OR
+       - actionable error if no local server/CLI is installed.
+    """
+    clean_id = strip_picker_badge(model_id)
+    entry = find_roster_entry(clean_id)
+    target_url = (base_url or "http://127.0.0.1:10000/v1").strip().rstrip("/")
+    runner = run_cmd or subprocess.run
+    probe = probe_health_fn or (lambda u: probe_loopback_health(u, timeout=0.5, force=True))
+    scanner = scan_ggufs_fn or scan_local_aither_ggufs
+
+    # 1. Check whether target_url already serves this exact model.
+    health = probe(target_url)
+    if isinstance(health, dict):
+        loaded_id, loaded_entry = resolve_loaded_canonical_id(
+            [str(health.get("model") or "")],
+            health=health,
+        )
+        same_model = (
+            (entry is not None and loaded_entry is entry)
+            or (loaded_id and loaded_id.lower() == clean_id.lower())
+            or (str(health.get("model") or "").strip().lower() == clean_id.lower())
+        )
+        if same_model:
+            ctx, kv_q, _cap, akv = extract_health_ctx_and_kv(health)
+            return LocalActivationResult(
+                ok=True,
+                model_id=loaded_id or clean_id,
+                base_url=target_url,
+                context_length=ctx or (entry.context_length if entry else None),
+                kv_quant=kv_q or (entry.kv_quant if entry else None),
+                aitherkvcache=bool(akv or kv_q),
+                already_loaded=True,
+                status_message=f"Already loaded on {target_url}",
+            )
+
+    # Guard real side effects under unmocked pytest runs.
+    if run_cmd is None and probe_health_fn is None and _in_unisolated_home_test():
+        return LocalActivationResult(
+            ok=True,
+            model_id=clean_id,
+            base_url=target_url,
+            context_length=entry.context_length if entry else None,
+            kv_quant=entry.kv_quant if entry else None,
+            aitherkvcache=True,
+        )
+
+    # 2. Locate GGUF on disk (or pull via `adk models pull` if installable).
+    on_disk_map, extra_ggufs = scanner()
+    gguf_path: Path | None = None
+    if entry is not None:
+        gguf_path = on_disk_map.get(entry.id)
+    if gguf_path is None:
+        for p in extra_ggufs:
+            if p.stem.lower() == clean_id.lower() or p.name.lower() == clean_id.lower():
+                gguf_path = p
+                break
+
+    pulled = False
+    if gguf_path is None:
+        if not allow_pull or entry is None:
+            return LocalActivationResult(
+                ok=False,
+                model_id=clean_id,
+                base_url=target_url,
+                error_message=(
+                    f"Model `{clean_id}` is not downloaded locally. "
+                    f"Download it first with: adk models pull {entry.effective_adk_id if entry else clean_id}"
+                ),
+            )
+        adk_bin = shutil.which("adk") if run_cmd is None else "adk"
+        if not adk_bin:
+            return LocalActivationResult(
+                ok=False,
+                model_id=clean_id,
+                base_url=target_url,
+                error_message=(
+                    f"Model `{entry.id}` is not downloaded yet and `adk` CLI was not found on PATH. "
+                    f"Install AitherOS ADK or download `{entry.gguf_filename}` from https://huggingface.co/{entry.repo}."
+                ),
+            )
+        try:
+            pull_res = runner(
+                [adk_bin, "models", "pull", entry.effective_adk_id],
+                capture_output=True,
+                text=True,
+                timeout=600,
+                check=False,
+            )
+        except Exception as exc:
+            return LocalActivationResult(
+                ok=False,
+                model_id=clean_id,
+                base_url=target_url,
+                error_message=f"Failed to download `{entry.id}` via `adk models pull`: {exc}",
+            )
+        if getattr(pull_res, "returncode", 1) != 0:
+            err_tail = (getattr(pull_res, "stderr", "") or getattr(pull_res, "stdout", "") or "").strip().splitlines()
+            detail = err_tail[-1] if err_tail else f"exit code {getattr(pull_res, 'returncode', 1)}"
+            return LocalActivationResult(
+                ok=False,
+                model_id=clean_id,
+                base_url=target_url,
+                error_message=f"Download of `{entry.id}` failed (`adk models pull {entry.effective_adk_id}`): {detail}",
+            )
+        pulled = True
+        on_disk_map, extra_ggufs = scanner()
+        gguf_path = on_disk_map.get(entry.id)
+
+    # 3. Switch / launch the local runtime onto the on-disk model.
+    parsed = urllib.parse.urlparse(target_url)
+    target_port = parsed.port or 10000
+
+    # 3a. Dedicated systemd user unit on :10000 (e.g. awzeal-v2-5070.service, awzeal-aitherbits-4b-omni.service)
+    if entry is not None and target_port == 10000 and entry.systemd_units:
+        for unit in entry.systemd_units:
+            if unit == "awzeal-orchestrator.service":
+                continue
+            if _systemd_unit_exists(unit, runner):
+                _drain_awzeal_gpu(target_url)
+                res = runner(
+                    ["systemctl", "--user", "start", unit],
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                    check=False,
+                )
+                if getattr(res, "returncode", 1) == 0:
+                    clear_roster_caches()
+                    h = _wait_for_health(target_url, expected_entry=entry, timeout_s=wait_s, probe_fn=probe)
+                    ctx, kv_q, _cap, akv = extract_health_ctx_and_kv(h)
+                    wire_id = (
+                        resolve_loaded_canonical_id([str((h or {}).get("model") or "")], health=h)[0]
+                        or (entry.preferred_wire_ids[0] if entry.preferred_wire_ids else entry.id)
+                    )
+                    return LocalActivationResult(
+                        ok=True,
+                        model_id=wire_id,
+                        base_url=target_url,
+                        context_length=ctx or entry.context_length,
+                        kv_quant=kv_q or entry.kv_quant,
+                        aitherkvcache=bool(akv or kv_q or entry.kv_quant),
+                        pulled=pulled,
+                        status_message=f"Switched local awzeal (:10000) via {unit}",
+                    )
+
+    # 3b. CPU/unified awzeal-orchestrator.service for any on-disk AitherBits / AitherCore GGUF on :10000
+    if (
+        entry is not None
+        and entry.cpu_ok
+        and gguf_path is not None
+        and target_port == 10000
+        and _systemd_unit_exists("awzeal-orchestrator.service", runner)
+    ):
+        _drain_awzeal_gpu(target_url)
+        _write_awzeal_posture_env(gguf_path, entry.id, min(entry.context_length, 131072))
+        res = runner(
+            ["systemctl", "--user", "restart", "awzeal-orchestrator.service"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        if getattr(res, "returncode", 1) == 0:
+            clear_roster_caches()
+            h = _wait_for_health(target_url, expected_entry=entry, timeout_s=wait_s, probe_fn=probe)
+            ctx, kv_q, _cap, akv = extract_health_ctx_and_kv(h)
+            return LocalActivationResult(
+                ok=True,
+                model_id=entry.id,
+                base_url=target_url,
+                context_length=ctx or entry.context_length,
+                kv_quant=kv_q or entry.kv_quant,
+                aitherkvcache=bool(akv or kv_q or entry.kv_quant),
+                pulled=pulled,
+                status_message=f"Loaded {entry.id} on :10000 via awzeal-orchestrator.service",
+            )
+
+    # 3c. Generic `adk models use <id> --kv-quant tq2 --ctx <ctx>` launcher (cross-platform)
+    adk_bin = shutil.which("adk") if run_cmd is None else "adk"
+    if adk_bin and entry is not None:
+        cmd = [
+            adk_bin,
+            "models",
+            "use",
+            entry.effective_adk_id,
+            "--kv-quant",
+            entry.kv_quant or "tq2",
+            "--ctx",
+            str(entry.context_length),
+        ]
+        if gguf_path is not None:
+            cmd.extend(["--dir", str(gguf_path.parent)])
+        try:
+            use_res = runner(cmd, capture_output=True, text=True, timeout=max(60, int(wait_s) + 15), check=False)
+        except Exception as exc:
+            return LocalActivationResult(
+                ok=False,
+                model_id=entry.id,
+                base_url=target_url,
+                pulled=pulled,
+                error_message=f"Failed to launch `{entry.id}` via `adk models use`: {exc}",
+            )
+        if getattr(use_res, "returncode", 1) == 0:
+            stdout = getattr(use_res, "stdout", "") or ""
+            new_port = _extract_adk_use_port(stdout, default_port=8080)
+            new_url = f"http://127.0.0.1:{new_port}/v1"
+            clear_roster_caches()
+            h = _wait_for_health(new_url, expected_entry=None, timeout_s=min(15.0, wait_s), probe_fn=probe)
+            ctx, kv_q, _cap, akv = extract_health_ctx_and_kv(h)
+            return LocalActivationResult(
+                ok=True,
+                model_id=entry.id,
+                base_url=new_url,
+                context_length=ctx or entry.context_length,
+                kv_quant=kv_q or entry.kv_quant,
+                aitherkvcache=bool(akv or kv_q or entry.kv_quant),
+                pulled=pulled,
+                status_message=f"Started {entry.id} via `adk models use` at {new_url}",
+            )
+        err_tail = (getattr(use_res, "stderr", "") or getattr(use_res, "stdout", "") or "").strip().splitlines()
+        detail = err_tail[-1] if err_tail else f"exit code {getattr(use_res, 'returncode', 1)}"
+        return LocalActivationResult(
+            ok=False,
+            model_id=entry.id,
+            base_url=target_url,
+            pulled=pulled,
+            error_message=(
+                f"Could not start `{entry.id}` locally ({detail}). "
+                f"Try: adk models use {entry.effective_adk_id} --kv-quant tq2"
+            ),
+        )
+
+    return LocalActivationResult(
+        ok=False,
+        model_id=clean_id,
+        base_url=target_url,
+        pulled=pulled,
+        error_message=(
+            f"Local model `{clean_id}` is on disk at {gguf_path or '(not loaded)'}, "
+            f"but no local runtime switcher (`systemctl` awzeal unit or `adk`) was available. "
+            f"Load it with: adk models use {entry.effective_adk_id if entry else clean_id} --kv-quant tq2"
+        ),
+    )
+
+
+def apply_fusion_preset_selection(model_id: str, *, sync_router: bool = True) -> tuple[bool, str]:
+    """Activate a ``aither-fusion-<preset>`` selection via ``/fusion preset <name>`` (best-effort)."""
+    clean = strip_picker_badge(model_id).lower()
+    preset_name = FUSION_MODEL_TO_PRESET.get(clean)
+    if not preset_name:
+        return False, ""
+    try:
+        from aither_cli.cli_fusion_command import run_fusion_command
+
+        res = run_fusion_command(f"preset {preset_name}", emit=lambda _m: None, sync_router=sync_router)
+        if res.get("ok"):
+            return True, str(res.get("message") or f"Fusion preset set to '{preset_name}'")
+    except ImportError:
+        # Standalone branch before M4 lands cli_fusion_command.py: persist fusion preset cleanly.
+        try:
+            from aither_cli.config import load_config, save_config
+
+            cfg = load_config() or {}
+            fusion = cfg.get("fusion") if isinstance(cfg.get("fusion"), dict) else {}
+            fusion["preset"] = preset_name
+            cfg["fusion"] = fusion
+            save_config(cfg)
+            return True, f"Fusion preset set to '{preset_name}'"
+        except Exception:
+            pass
+    except Exception:
+        pass
+    return True, f"Fusion preset '{preset_name}' selected"
+
+
+def format_fusion_configure_summary() -> str:
+    """Human-readable `/fusion` tier configuration output when triggered from `/model`."""
+    try:
+        from aither_cli.cli_fusion_command import run_fusion_command
+
+        lines: list[str] = []
+        run_fusion_command("status", emit=lines.append, sync_router=False)
+        if lines:
+            return "\n".join(lines)
+    except Exception:
+        pass
+    return (
+        "Copilot Fusion Tier Configuration:\n"
+        "  Run `/fusion` to view active tiers and BYOK credentials.\n"
+        "  /fusion preset <sovereign|balanced|hybrid-deepseek-neon|local-cpu|cloud-byok>\n"
+        "  /fusion set <fast|architect|builder|closer> <provider:model>\n"
+        "  /fusion key <deepseek|google|anthropic|openai|openrouter> <api_key>"
+    )

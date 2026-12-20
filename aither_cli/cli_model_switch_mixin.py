@@ -207,9 +207,30 @@ def _print_switch_summary(cli, result, old_model, *, one_turn: bool, strict_cont
         ctx = None
     if ctx:
         from agent.context_pin import context_window_suffix
+
+        eff_url = result.base_url or cli.base_url or ""
+        eff_key = switch_probe_key(result, cli.api_key, cli.base_url) if probe_key is None else (probe_key or "")
+        kv_tag = ""
+        try:
+            from agent.model_metadata import get_endpoint_kv_cache_info
+
+            kv_info = get_endpoint_kv_cache_info(eff_url, result.new_model, api_key=eff_key)
+            if kv_info.get("aitherkvcache"):
+                q = str(kv_info.get("kv_quant") or "").strip()
+                kv_tag = f" (aitherkvcache {q})" if q else " (aitherkvcache)"
+            elif kv_info.get("kv_quant"):
+                kv_tag = f" (kv_quant={kv_info['kv_quant']})"
+        except Exception:
+            kv_tag = ""
+        if not kv_tag and getattr(result, "kv_quant", ""):
+            kv_tag = f" (aitherkvcache {result.kv_quant})"
         _cprint(f"    {t('gateway.model.context_label', tokens=f'{ctx:,}')}" + context_window_suffix(
             ctx, getattr(agent, '_config_context_length', None) if agent else None, model=result.new_model,
-            provider=result.target_provider, base_url=result.base_url or cli.base_url or ""))
+            provider=result.target_provider, base_url=eff_url) + kv_tag)
+    elif getattr(result, "context_length", None):
+        kv_q = getattr(result, "kv_quant", "")
+        kv_tag = f" (aitherkvcache {kv_q})" if kv_q else ""
+        _cprint(f"    {t('gateway.model.context_label', tokens=f'{int(result.context_length):,}')}{kv_tag}")
     if mi:
         if mi.max_output:
             _cprint(f"    {t('gateway.model.max_output_label', tokens=f'{mi.max_output:,}')}")
@@ -219,6 +240,8 @@ def _print_switch_summary(cli, result, old_model, *, one_turn: bool, strict_cont
         or result.api_mode == "anthropic_messages")
     if cache_enabled:
         _cprint(f"    {t('gateway.model.prompt_caching_enabled')}")
+    if getattr(result, "status_message", ""):
+        _cprint(f"    {result.status_message}")
     if result.warning_message:
         _cprint(f"    ⚠ {result.warning_message}")
 
@@ -325,8 +348,40 @@ def _picker_offers_reasoning(provider_data: dict, model: str) -> bool:
     """False only when the inventory's capability map says the picked model has no reasoning
     control; unknown capabilities keep the step (a no-op dial beats hiding a real one)."""
     caps = (provider_data or {}).get("capabilities")
-    entry = caps.get(model) if isinstance(caps, dict) else None
+    if not isinstance(caps, dict):
+        return True
+    entry = caps.get(model)
+    if entry is None:
+        try:
+            from aither_cli.aither_model_roster import strip_picker_badge
+
+            entry = caps.get(strip_picker_badge(model))
+        except Exception:
+            entry = None
     return not (isinstance(entry, dict) and entry.get("reasoning") is False)
+
+
+def _launch_fusion_configure(cli) -> None:
+    """Launch ``/fusion`` tier configuration from ``/model`` picker or slash command."""
+    cmd_fusion = getattr(cli, "_cmd_fusion", None)
+    if callable(cmd_fusion):
+        cmd_fusion("/fusion")
+        return
+    from cli import _cprint
+    try:
+        from aither_cli.cli_fusion_command import run_fusion_command
+
+        run_fusion_command("status", emit=_cprint, sync_router=False)
+        return
+    except Exception:
+        pass
+    try:
+        from aither_cli.aither_model_roster import format_fusion_configure_summary
+
+        for line in format_fusion_configure_summary().splitlines():
+            _cprint(f"  {line}")
+    except Exception:
+        _cprint("  Run `/fusion` to configure Copilot Fusion tiers (Local / DeepSeek Flash / Neon).")
 
 
 def _apply_reasoning_after_switch(cli, effort: str, *, persist_global: bool, one_turn: bool = False) -> None:
@@ -958,9 +1013,10 @@ class CLIModelSwitchMixin:
                     model_list = cached_provider_model_ids(provider_data["slug"]) or model_list
                 except Exception:
                     pass
-            from aither_cli.models_validate import offered_model_ids
-            model_list = offered_model_ids(
-                model_list, provider_data.get("slug"), provider_data.get("api_url"))
+            if not (provider_data.get("aither_roster_enriched") or provider_data.get("fusion_presets")):
+                from aither_cli.models_validate import offered_model_ids
+                model_list = offered_model_ids(
+                    model_list, provider_data.get("slug"), provider_data.get("api_url"))
             state.update(
                 stage="model", provider_data=provider_data, model_list=model_list,
                 selected=0, filter="", _filtered_pairs=None)
@@ -986,8 +1042,17 @@ class CLIModelSwitchMixin:
                 self._close_model_picker()
                 return
             if 0 <= selected < back_idx:
+                picked = visible_labels[selected]
+                try:
+                    from aither_cli.aither_model_roster import is_fusion_configure_action
+                except Exception:
+                    is_fusion_configure_action = lambda _s: False
+                if is_fusion_configure_action(picked):
+                    self._close_model_picker()
+                    _launch_fusion_configure(self)
+                    return
                 result = _switch_model_from(
-                    self, visible_labels[selected], is_global=persist_global,
+                    self, picked, is_global=persist_global,
                     explicit_provider=provider_data.get("slug"),
                     user_providers=state.get("user_provs"),
                     custom_providers=state.get("custom_provs"))
@@ -1092,6 +1157,14 @@ class CLIModelSwitchMixin:
 
         if not request.target and not request.explicit_provider:
             return _show_model_picker(self, ctx, request.force_refresh)
+
+        try:
+            from aither_cli.aither_model_roster import is_fusion_configure_action
+        except Exception:
+            is_fusion_configure_action = lambda _s: False
+        if is_fusion_configure_action(target):
+            _launch_fusion_configure(self)
+            return
 
         result = _switch_model_from(
             self, target, is_global=persist_global, explicit_provider=explicit_provider,

@@ -27,8 +27,9 @@ _is_tls_mismatch = _is_tls_scheme_mismatch
 
 def _which_cmd(name: str) -> str | None:
     from aither_platform.resolver import locate_command
+    from aither_platform.resolver.known_dirs import user_local_bin
 
-    res = locate_command(name)
+    res = locate_command(name, known_dirs=user_local_bin())
     return res.command[0] if res.found and res.command else None
 
 
@@ -94,22 +95,66 @@ def _http_json_once(
         return 0, {"ok": False, "error": f"{type(exc).__name__}: {exc}", "url": url}, exc
 
 
+def _aither_cfg_dir() -> str:
+    override = os.environ.get("AITHER_HOME_OVERRIDE", "").strip()
+    if override:
+        return os.path.join(os.path.expanduser(override), ".aither")
+    return os.path.expanduser("~/.aither")
+
+
+def _read_aither_config_dict() -> dict[str, Any]:
+    p = os.path.join(_aither_cfg_dir(), "config.json")
+    if not os.path.isfile(p):
+        return {}
+    try:
+        data = json.loads(open(p, encoding="utf-8").read())
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _strip_router_suffix(url: Any) -> str:
+    cleaned = str(url or "").strip().rstrip("/")
+    while cleaned.lower().endswith("/mcp") or cleaned.lower().endswith("/v1"):
+        if cleaned.lower().endswith("/mcp"):
+            cleaned = cleaned[:-4].rstrip("/")
+        elif cleaned.lower().endswith("/v1"):
+            cleaned = cleaned[:-3].rstrip("/")
+    return cleaned
+
+
+def _is_local_agent_daemon_url(url: str) -> bool:
+    try:
+        return urllib.parse.urlparse(url).port == 10001
+    except ValueError:
+        return False
+
+
 def _resolve_router_root(explicit_url: str = "") -> str:
     raw = (explicit_url or os.environ.get("AITHER_ROUTER_URL") or os.environ.get("AWROUTER_URL") or "").strip()
     if raw:
-        return raw.rstrip("/").removesuffix("/v1")
-    try:
-        from opencopilot.client import probe_router_8150
+        return _strip_router_suffix(raw)
+    if not os.environ.get("AITHER_HOME_OVERRIDE", "").strip():
+        try:
+            from opencopilot.client import probe_router_8150
 
-        res = probe_router_8150("127.0.0.1", 8150, timeout=0.8)
-        if res.get("ok") and res.get("base_url"):
-            return str(res["base_url"]).rstrip("/").removesuffix("/v1")
-    except Exception:
-        pass
+            res = probe_router_8150("127.0.0.1", 8150, timeout=0.8)
+            if res.get("ok") and res.get("base_url"):
+                return _strip_router_suffix(res["base_url"])
+        except Exception:
+            pass
+    cfg = _read_aither_config_dict()
+    for key in ("gateway_inference_url", "mcp_url", "gateway_api_url", "inference_url", "api_url"):
+        cand = _strip_router_suffix(cfg.get(key))
+        if not cand or not cand.startswith(("http://", "https://")):
+            continue
+        if key == "api_url" and _is_local_agent_daemon_url(cand):
+            continue
+        return cand
     try:
         from plugins.aitheros import _resolve_router_url
 
-        return _resolve_router_url().rstrip("/").removesuffix("/v1")
+        return _strip_router_suffix(_resolve_router_url())
     except Exception:
         return "http://127.0.0.1:8150"
 
@@ -253,11 +298,17 @@ def _print_bricks_status(report: dict[str, Any]) -> None:
     for bid, info in bricks.items():
         if not isinstance(info, dict):
             continue
+        is_pypi = bool(info.get("pypi_published"))
         mark = "OK  " if info.get("ready") else "MISS"
-        origin = "PYPI" if info.get("pypi_published") else "MONO"
+        origin = "PYPI" if is_pypi else "MONO"
         ver = f" v{info['version']}" if info.get("version") else ""
-        cli = f" ({info['cli']})" if info.get("cli") else ""
+        cli = f" ({info['cli']})" if info.get("cli") else (" (monorepo/source-only)" if not is_pypi and not info.get("ready") else "")
         print(f"  [{mark}] [{origin}] {bid:11s}{ver}{cli}")
+    pypi_ready = int(report.get("pypi_ready_count") or 0)
+    pypi_total = int(report.get("pypi_total_count") or 0)
+    install_cmd = str(report.get("install_cmd") or "").strip()
+    if pypi_ready < pypi_total and install_cmd:
+        print(f"PyPI install: {install_cmd}")
     planes = report.get("planes") if isinstance(report.get("planes"), dict) else {}
     if planes:
         print("Planes:")
@@ -585,6 +636,59 @@ def cmd_router(args: Any) -> int:
     return 0 if ok else 1
 
 
+def _resolve_fusion_bearer() -> str:
+    try:
+        from plugins.aitheros import _resolve_aither_bearer
+
+        tok = _resolve_aither_bearer(
+            ("AITHER_AUTH_TOKEN", "AITHER_ACCESS_TOKEN", "AITHER_GATEWAY_TOKEN", "AITHER_API_KEY"),
+            include_gateway_token_file=False,
+        )
+        if tok:
+            return tok
+    except Exception:
+        pass
+    for env_k in ("AITHER_AUTH_TOKEN", "AITHER_ACCESS_TOKEN", "AITHER_GATEWAY_TOKEN", "AITHER_API_KEY"):
+        val = os.environ.get(env_k, "").strip()
+        if val and not val.startswith("aither_root_local"):
+            return val
+    aither_dir = _aither_cfg_dir()
+    sb_path = os.path.join(aither_dir, "session-bearer")
+    if os.path.isfile(sb_path):
+        try:
+            tok = open(sb_path, encoding="utf-8").read().strip()
+            if tok and not tok.startswith("aither_root_local"):
+                return tok
+        except Exception:
+            pass
+    auth_path = os.path.join(aither_dir, "auth.json")
+    if os.path.isfile(auth_path):
+        try:
+            raw = json.loads(open(auth_path, encoding="utf-8").read())
+            if isinstance(raw, dict):
+                for k in ("access_token", "token", "gateway_token", "api_key", "bearer"):
+                    v = str(raw.get(k) or "").strip()
+                    if v and not v.startswith("aither_root_local"):
+                        return v
+                profs = raw.get("profiles") if isinstance(raw.get("profiles"), dict) else {}
+                order = [raw.get("active_profile"), "idp.aitherium.com", "api.aitherium.com", "gateway.aitherium.com"] + list(profs.keys())
+                for pname in order:
+                    pobj = profs.get(pname) if isinstance(pname, str) and pname != "local" else None
+                    if isinstance(pobj, dict):
+                        for k in ("access_token", "token", "gateway_token", "api_key", "bearer"):
+                            v = str(pobj.get(k) or "").strip()
+                            if v and not v.startswith("aither_root_local"):
+                                return v
+        except Exception:
+            pass
+    cfg = _read_aither_config_dict()
+    for k in ("api_key", "access_token", "token"):
+        v = str(cfg.get(k) or "").strip()
+        if v and not v.startswith("aither_root_local"):
+            return v
+    return ""
+
+
 def _fusion_headers(args: Any) -> dict[str, str]:
     hdrs: dict[str, str] = {}
     tenant = str(getattr(args, "tenant", "") or "").strip()
@@ -593,12 +697,7 @@ def _fusion_headers(args: Any) -> dict[str, str]:
         hdrs["X-Tenant-Id"] = tenant
     if workspace:
         hdrs["X-Workspace-Id"] = workspace
-    tok = (
-        os.environ.get("AITHER_AUTH_TOKEN")
-        or os.environ.get("AITHER_ACCESS_TOKEN")
-        or os.environ.get("AITHER_GATEWAY_TOKEN")
-        or ""
-    ).strip()
+    tok = _resolve_fusion_bearer()
     if tok:
         hdrs["Authorization"] = f"Bearer {tok}"
     return hdrs

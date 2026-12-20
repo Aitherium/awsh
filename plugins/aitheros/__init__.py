@@ -43,6 +43,120 @@ _PROBE_CACHE: dict[str, tuple[float, str]] = {}
 _PROBE_TTL_S = 60.0
 
 
+def _aither_home_dir() -> str:
+    override = os.environ.get("AITHER_HOME_OVERRIDE", "").strip()
+    if override:
+        return os.path.join(os.path.expanduser(override), ".aither")
+    return os.path.expanduser("~/.aither")
+
+
+def _read_aither_json_cfg() -> dict[str, Any]:
+    """Read ``~/.aither/config.json`` safely (stdlib-only)."""
+    p = os.path.join(_aither_home_dir(), "config.json")
+    if not os.path.isfile(p):
+        return {}
+    try:
+        data = json.loads(open(p, encoding="utf-8").read())
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _read_shell_yaml_cfg() -> dict[str, str]:
+    """Read ``~/.aither/shell.yaml`` key/value entries safely (stdlib-only)."""
+    p = os.path.join(_aither_home_dir(), "shell.yaml")
+    if not os.path.isfile(p):
+        return {}
+    out: dict[str, str] = {}
+    try:
+        for raw in open(p, encoding="utf-8", errors="ignore"):
+            stripped = raw.strip()
+            if not stripped or stripped.startswith("#") or ":" not in stripped:
+                continue
+            k, v = stripped.split(":", 1)
+            out[k.strip()] = v.strip().strip("'\"")
+    except Exception:
+        return {}
+    return out
+
+
+def _valid_bearer_token(val: Any) -> str:
+    tok = str(val or "").strip()
+    if not tok or tok.startswith("aither_root_local"):
+        return ""
+    return tok
+
+
+def _resolve_aither_bearer(
+    env_keys: tuple[str, ...] = (
+        "AITHER_AUTH_TOKEN",
+        "AITHER_ACCESS_TOKEN",
+        "AITHER_GATEWAY_TOKEN",
+        "AITHER_API_KEY",
+        "AITHER_LOCAL_TOKEN",
+    ),
+    *,
+    include_gateway_token_file: bool = False,
+) -> str:
+    for k in env_keys:
+        tok = _valid_bearer_token(os.environ.get(k, ""))
+        if tok:
+            return tok
+
+    aither_dir = _aither_home_dir()
+    sb_path = os.path.join(aither_dir, "session-bearer")
+    if os.path.isfile(sb_path):
+        try:
+            tok = _valid_bearer_token(open(sb_path, encoding="utf-8").read())
+            if tok:
+                return tok
+        except Exception:
+            pass
+
+    auth_path = os.path.join(aither_dir, "auth.json")
+    if os.path.isfile(auth_path):
+        try:
+            d = json.loads(open(auth_path, encoding="utf-8").read())
+            if isinstance(d, dict):
+                profs = d.get("profiles") if isinstance(d.get("profiles"), dict) else {}
+                active = d.get("active_profile")
+                order: list[Any] = []
+                if isinstance(active, str) and active != "local":
+                    order.append(active)
+                for k in ("access_token", "token", "gateway_token", "api_key", "bearer"):
+                    tok = _valid_bearer_token(d.get(k))
+                    if tok:
+                        return tok
+                order.extend(["api.aitherium.com", "idp.aitherium.com", "gateway.aitherium.com", "local", "cloud"])
+                order.extend(list(profs.keys()))
+                for pname in order:
+                    pobj = profs.get(pname) if isinstance(pname, str) else None
+                    if isinstance(pobj, dict):
+                        for k in ("access_token", "token", "gateway_token", "api_key", "bearer"):
+                            tok = _valid_bearer_token(pobj.get(k))
+                            if tok:
+                                return tok
+        except Exception:
+            pass
+
+    cfg = _read_aither_json_cfg()
+    for k in ("api_key", "access_token", "token"):
+        tok = _valid_bearer_token(cfg.get(k))
+        if tok:
+            return tok
+
+    if include_gateway_token_file:
+        gw_tok_path = os.path.join(aither_dir, "gateway_token")
+        if os.path.isfile(gw_tok_path):
+            try:
+                tok = _valid_bearer_token(open(gw_tok_path, encoding="utf-8").read())
+                if tok:
+                    return tok
+            except Exception:
+                pass
+    return ""
+
+
 def _read_tui_plugin_cfg() -> dict[str, Any]:
     """Read plugins.aitheros.{gateway_url,mcp_url} from active awsh-tui config.yaml (stdlib-only)."""
     homes = []
@@ -82,29 +196,10 @@ def _read_tui_plugin_cfg() -> dict[str, Any]:
 
 
 def _cloud_auth_bearer() -> str:
-    for k in ("AITHER_AUTH_TOKEN", "AITHER_ACCESS_TOKEN", "AITHER_GATEWAY_TOKEN"):
-        v = os.environ.get(k, "").strip()
-        if v:
-            return v
-    try:
-        p = os.path.expanduser("~/.aither/auth.json")
-        if os.path.isfile(p):
-            raw = json.loads(open(p, encoding="utf-8").read())
-            if isinstance(raw, dict):
-                for k in ("access_token", "token", "bearer", "api_key"):
-                    if raw.get(k):
-                        return str(raw[k]).strip()
-                profs = raw.get("profiles") if isinstance(raw.get("profiles"), dict) else {}
-                order = [raw.get("active_profile"), "api.aitherium.com", "local", "cloud"] + list(profs.keys())
-                for pname in order:
-                    pobj = profs.get(pname) if isinstance(pname, str) else None
-                    if isinstance(pobj, dict):
-                        for k in ("access_token", "token", "bearer", "api_key"):
-                            if pobj.get(k):
-                                return str(pobj[k]).strip()
-    except Exception:
-        pass
-    return ""
+    return _resolve_aither_bearer(
+        ("AITHER_AUTH_TOKEN", "AITHER_ACCESS_TOKEN", "AITHER_GATEWAY_TOKEN", "AITHER_API_KEY", "AITHER_LOCAL_TOKEN"),
+        include_gateway_token_file=False,
+    )
 
 
 def _probe_ok(url: str, timeout: float = 0.8) -> bool:
@@ -141,6 +236,29 @@ def _fleet_peer_hosts() -> list[tuple[str, str]]:
         return []
 
 
+def _is_local_agent_daemon_url(url: str) -> bool:
+    try:
+        return urllib.parse.urlparse(url).port == 10001
+    except ValueError:
+        return False
+
+
+def _gateway_root(url: str) -> str:
+    """Normalize a gateway URL to its root origin (no trailing ``/mcp`` or ``/v1``)."""
+    cleaned = str(url or "").strip().rstrip("/")
+    while cleaned.lower().endswith("/mcp") or cleaned.lower().endswith("/v1"):
+        if cleaned.lower().endswith("/mcp"):
+            cleaned = cleaned[:-4].rstrip("/")
+        elif cleaned.lower().endswith("/v1"):
+            cleaned = cleaned[:-3].rstrip("/")
+    return cleaned
+
+
+def _gateway_mcp_endpoint(url: str) -> str:
+    root = _gateway_root(url)
+    return f"{root}/mcp" if root else ""
+
+
 def _resolve_awzeal_url() -> str:
     env_u = os.environ.get("AITHER_AWZEAL_URL", "").strip()
     if env_u:
@@ -150,10 +268,16 @@ def _resolve_awzeal_url() -> str:
     if cached and (now - cached[0]) < _PROBE_TTL_S:
         return cached[1]
     cfg = _read_tui_plugin_cfg()
+    cfg_json = _read_aither_json_cfg()
     cands: list[str] = ["http://127.0.0.1:10000", "http://127.0.0.1:8126"]
-    cfg_awzeal = str(cfg.get("awzeal_url") or "").strip().rstrip("/")
-    if cfg_awzeal and cfg_awzeal not in cands:
-        cands.append(cfg_awzeal)
+    for raw_u in (
+        cfg.get("awzeal_url"),
+        _strip_router_v1(cfg_json.get("local_inference_url") or ""),
+        _strip_router_v1(cfg_json.get("inference_url") or ""),
+    ):
+        u = str(raw_u or "").strip().rstrip("/")
+        if u and u not in cands:
+            cands.append(u)
     mesh_host = os.environ.get("AITHER_MESH_ROUTER_HOST", "").strip()
     if mesh_host:
         u = f"http://{mesh_host}:8126"
@@ -164,8 +288,8 @@ def _resolve_awzeal_url() -> str:
         u = f"http://{host}:{port}"
         if u not in cands:
             cands.append(u)
-    cfg_gw = str(cfg.get("gateway_url") or "").strip().rstrip("/")
-    for cloud_fb in (cfg_gw, "https://gateway.aitherium.com"):
+    cfg_gw = _gateway_root(cfg.get("gateway_url") or cfg_json.get("gateway_api_url") or cfg_json.get("mcp_url") or "")
+    for cloud_fb in (cfg_gw, "https://mcp.aitherium.com", "https://gateway.aitherium.com"):
         if cloud_fb and cloud_fb not in cands:
             cands.append(cloud_fb)
     for cand in cands:
@@ -173,7 +297,7 @@ def _resolve_awzeal_url() -> str:
         if _probe_ok(f"{cand}/health", timeout=timeout):
             _PROBE_CACHE["awzeal"] = (now, cand)
             return cand
-    return cfg_gw or "https://gateway.aitherium.com"
+    return cfg_gw or "https://mcp.aitherium.com"
 
 
 def _probe_router_host_8150(host: str, port: int = 8150, timeout: float = 0.6) -> str | None:
@@ -200,6 +324,8 @@ def _resolve_router_url() -> str:
     if cached and (now - cached[0]) < _PROBE_TTL_S:
         return cached[1]
     cfg = _read_tui_plugin_cfg()
+    cfg_json = _read_aither_json_cfg()
+    shell_cfg = _read_shell_yaml_cfg()
 
     local_root = _probe_router_host_8150("127.0.0.1", 8150, timeout=0.6)
     if local_root:
@@ -239,16 +365,27 @@ def _resolve_router_url() -> str:
             _PROBE_CACHE["router"] = (now, peer_root)
             return peer_root
 
-    cfg_gw = str(cfg.get("gateway_url") or "").strip().rstrip("/")
+    cfg_gw = _gateway_root(
+        cfg.get("gateway_url")
+        or cfg_json.get("gateway_inference_url")
+        or cfg_json.get("mcp_url")
+        or cfg_json.get("gateway_api_url")
+        or shell_cfg.get("mcp_url")
+        or ""
+    )
+    if not cfg_gw:
+        api_cand = _gateway_root(cfg_json.get("api_url") or shell_cfg.get("api_url") or "")
+        if api_cand and not _is_local_agent_daemon_url(api_cand):
+            cfg_gw = api_cand
     cands: list[str] = []
-    for cloud_fb in (cfg_gw, "https://gateway.aitherium.com", "https://fusion.a30.services"):
+    for cloud_fb in (cfg_gw, "https://mcp.aitherium.com", "https://gateway.aitherium.com"):
         if cloud_fb and cloud_fb not in cands:
             cands.append(cloud_fb)
     for cand in cands:
         if _probe_ok(f"{cand}/health", timeout=2.0):
             _PROBE_CACHE["router"] = (now, cand)
             return cand
-    return cfg_gw or "https://gateway.aitherium.com"
+    return cfg_gw or "https://mcp.aitherium.com"
 
 
 def _is_mesh_host(url: str) -> bool:
@@ -261,28 +398,47 @@ def _is_mesh_host(url: str) -> bool:
 
 def _resolve_gateway_url() -> str:
     """Resolve AitherMCPGateway URL: env override -> local :8182 -> config mcp_url -> mcp.aitherium.com -> local awnix-hub :10003."""
-    env_u = os.environ.get("AITHER_GATEWAY_URL", "").strip()
+    env_u = (os.environ.get("AITHER_GATEWAY_URL") or os.environ.get("AITHER_MCP_GATEWAY_URL") or "").strip()
     if env_u:
-        return env_u.rstrip("/")
+        return _gateway_mcp_endpoint(env_u)
     now = time.monotonic()
     cached = _PROBE_CACHE.get("gateway")
     if cached and (now - cached[0]) < _PROBE_TTL_S:
         return cached[1]
     cfg = _read_tui_plugin_cfg()
-    cfg_mcp = str(cfg.get("mcp_url") or "").strip().rstrip("/")
-    cands: list[str] = ["http://127.0.0.1:8182/mcp"]
-    if cfg_mcp:
-        cands.append(cfg_mcp)
+    cfg_json = _read_aither_json_cfg()
+    shell_cfg = _read_shell_yaml_cfg()
+
+    configured_cands: list[str] = []
+    for raw_u in (
+        cfg.get("mcp_url"),
+        cfg_json.get("mcp_url"),
+        shell_cfg.get("mcp_url"),
+        cfg_json.get("gateway_api_url"),
+        cfg.get("gateway_url"),
+        shell_cfg.get("api_url"),
+        cfg_json.get("api_url"),
+    ):
+        ep = _gateway_mcp_endpoint(str(raw_u or ""))
+        if ep and not _is_local_agent_daemon_url(ep) and ep not in configured_cands:
+            configured_cands.append(ep)
+
+    cands: list[str] = []
+    if not os.environ.get("AITHER_HOME_OVERRIDE", "").strip():
+        cands.append("http://127.0.0.1:8182/mcp")
+    for ep in configured_cands:
+        if ep not in cands:
+            cands.append(ep)
     for fallback in ("https://mcp.aitherium.com/mcp", "http://127.0.0.1:10003/mcp"):
         if fallback not in cands:
             cands.append(fallback)
     for cand in cands:
-        health_u = cand[:-4] + "/health" if cand.endswith("/mcp") else f"{cand}/health"
+        health_u = f"{_gateway_root(cand)}/health"
         timeout = 2.0 if cand.startswith("https://") else 0.6
         if _probe_ok(health_u, timeout=timeout):
             _PROBE_CACHE["gateway"] = (now, cand)
             return cand
-    return cfg_mcp or "https://mcp.aitherium.com/mcp"
+    return (configured_cands[0] if configured_cands else "") or "https://mcp.aitherium.com/mcp"
 
 
 def _resolve_awsh_url() -> str:
@@ -837,35 +993,10 @@ def _handle_awsh(args: dict[str, Any], **_kwargs: Any) -> str:
 
 
 def _gateway_bearer() -> str:
-    for env_k in ("AITHER_GATEWAY_TOKEN", "AITHER_API_KEY", "AITHER_LOCAL_TOKEN"):
-        val = os.environ.get(env_k, "").strip()
-        if val:
-            return val
-    for p in (os.path.expanduser("~/.aither/auth.json"), os.path.expanduser("~/.aither/gateway_token")):
-        try:
-            if not os.path.isfile(p):
-                continue
-            raw = open(p, encoding="utf-8").read().strip()
-            if p.endswith(".json"):
-                d = json.loads(raw)
-                # Direct top-level token fields
-                for k in ("access_token", "token", "gateway_token", "api_key", "bearer"):
-                    if d.get(k):
-                        return str(d[k]).strip()
-                # Profile-scoped auth.json (version 2: profiles.{active,local,api.aitherium.com,...})
-                profs = d.get("profiles") if isinstance(d.get("profiles"), dict) else {}
-                order = [d.get("active_profile"), "local", "api.aitherium.com", "cloud"] + list(profs.keys())
-                for pname in order:
-                    pobj = profs.get(pname) if isinstance(pname, str) else None
-                    if isinstance(pobj, dict):
-                        for k in ("access_token", "token", "gateway_token", "api_key", "bearer"):
-                            if pobj.get(k):
-                                return str(pobj[k]).strip()
-            elif raw:
-                return raw
-        except Exception:
-            continue
-    return ""
+    return _resolve_aither_bearer(
+        ("AITHER_GATEWAY_TOKEN", "AITHER_API_KEY", "AITHER_AUTH_TOKEN", "AITHER_ACCESS_TOKEN", "AITHER_LOCAL_TOKEN"),
+        include_gateway_token_file=True,
+    )
 
 
 def _mcp_rpc(url: str, method: str, params: dict[str, Any], headers: dict[str, str] | None = None, timeout: float = 30.0) -> dict[str, Any]:
@@ -923,12 +1054,36 @@ def _gateway_headers(url: str) -> dict[str, str]:
     return hdrs
 
 
+def _with_auth_hint(res: dict[str, Any]) -> dict[str, Any]:
+    if isinstance(res, dict) and res.get("http_status") in (401, 403):
+        out = dict(res)
+        out.setdefault("hint", "Authentication required or expired. Run 'awsh login' or 'adk login'.")
+        return out
+    return res
+
+
+def _discover_local_toolpacks() -> list[dict[str, Any]]:
+    try:
+        from adk.tool_pack_loader import ToolPackLoader
+
+        loader = ToolPackLoader(enforce_entitlements=False)
+        manifests = loader.discover()
+        return [
+            {"id": m.id, "name": m.name, "description": (m.description or "")[:140]}
+            for m in manifests.values()
+            if not getattr(m, "deprecated", False)
+        ]
+    except Exception:
+        return []
+
+
 def _handle_gateway(args: dict[str, Any], **_kwargs: Any) -> str:
     action = str(args.get("action") or "find").strip().lower()
-    url = _GATEWAY_URL()
+    url = _gateway_mcp_endpoint(_GATEWAY_URL())
+    gw_root = _gateway_root(url)
     hdrs = _gateway_headers(url)
     if action == "health":
-        health_url = url[:-4] + "/health" if url.endswith("/mcp") else f"{url}/health"
+        health_url = f"{gw_root}/health"
         res = _http_json("GET", health_url, headers=hdrs, timeout=8.0)
         if isinstance(res, dict):
             res.setdefault("resolved_url", url)
@@ -938,8 +1093,29 @@ def _handle_gateway(args: dict[str, Any], **_kwargs: Any) -> str:
         limit = max(1, min(25, int(args.get("limit") or 12)))
         rpc = _mcp_rpc(url, "tools/list", {}, headers=hdrs, timeout=15.0)
         tools = ((rpc.get("result") or {}).get("tools") or []) if isinstance(rpc, dict) else []
-        if not tools and rpc.get("ok") is False:
-            return _dumps(rpc)
+        if not tools and isinstance(rpc, dict) and rpc.get("http_status") in (401, 403):
+            return _dumps(_with_auth_hint(rpc))
+        if not tools and query:
+            q_enc = urllib.parse.quote(query)
+            sr = _http_json("GET", f"{gw_root}/v1/tools/search?query={q_enc}&top_k={limit}", headers=hdrs, timeout=10.0)
+            if isinstance(sr, dict) and sr.get("http_status") in (401, 403):
+                return _dumps(_with_auth_hint(sr))
+            rows = sr.get("results") if isinstance(sr, dict) and isinstance(sr.get("results"), list) else None
+            if rows is not None:
+                matches = [
+                    {
+                        "name": str(r.get("name") or ""),
+                        "description": str(r.get("description") or "")[:140],
+                        **({"score": r["score"]} if "score" in r else {}),
+                    }
+                    for r in rows[:limit]
+                    if isinstance(r, dict) and r.get("name")
+                ]
+                return _dumps({"ok": True, "query": query, "total_tools": sr.get("count", len(matches)), "matches": matches, "via": "v1/tools/search"})
+            if isinstance(rpc, dict) and rpc.get("ok") is False:
+                return _dumps(_with_auth_hint(rpc))
+        if not tools and isinstance(rpc, dict) and rpc.get("ok") is False:
+            return _dumps(_with_auth_hint(rpc))
         tokens = [tok for tok in query.replace("_", " ").replace("-", " ").split() if tok]
         scored: list[tuple[int, dict[str, Any]]] = []
         for t in tools:
@@ -972,13 +1148,71 @@ def _handle_gateway(args: dict[str, Any], **_kwargs: Any) -> str:
         scored.sort(key=lambda item: (-item[0], item[1]["name"]))
         matched = [item[1] for item in scored[:limit]]
         return _dumps({"ok": True, "query": query, "total_tools": len(tools), "matches": matched})
+    if action == "agents":
+        res = _http_json("GET", f"{gw_root}/v1/agents", headers=hdrs, timeout=10.0)
+        if isinstance(res, dict) and res.get("ok") is False:
+            return _dumps(_with_auth_hint(res))
+        agents = res.get("agents") if isinstance(res, dict) and isinstance(res.get("agents"), list) else []
+        return _dumps({"ok": True, "gateway_url": gw_root, "count": len(agents), "agents": agents})
+    if action == "skills":
+        res = _http_json("GET", f"{gw_root}/v1/skills", headers=hdrs, timeout=10.0)
+        if isinstance(res, dict) and res.get("ok") is False:
+            return _dumps(_with_auth_hint(res))
+        skills = res.get("skills") if isinstance(res, dict) and isinstance(res.get("skills"), list) else []
+        q = str(args.get("query") or "").strip().lower()
+        if q:
+            skills = [
+                s for s in skills
+                if isinstance(s, dict) and (
+                    q in str(s.get("name") or "").lower()
+                    or q in str(s.get("category") or "").lower()
+                    or any(q in str(t).lower() for t in (s.get("tags") or []))
+                )
+            ]
+        return _dumps({"ok": True, "gateway_url": gw_root, "count": len(skills), "skills": skills})
+    if action == "discover":
+        mcp_info = _http_json("GET", f"{gw_root}/.well-known/mcp.json", headers=hdrs, timeout=8.0)
+        if isinstance(mcp_info, dict) and mcp_info.get("ok") is False:
+            reg_info = _http_json("GET", f"{gw_root}/.well-known/mcp-registry.json", headers=hdrs, timeout=8.0)
+            if isinstance(reg_info, dict) and reg_info.get("ok") is not False:
+                mcp_info = reg_info
+        agents_res = _http_json("GET", f"{gw_root}/v1/agents", headers=hdrs, timeout=8.0)
+        skills_res = _http_json("GET", f"{gw_root}/v1/skills", headers=hdrs, timeout=8.0)
+        toolpacks = _discover_local_toolpacks()
+        auth_blocked = any(
+            isinstance(r, dict) and r.get("http_status") in (401, 403)
+            for r in (mcp_info, agents_res, skills_res)
+        )
+        agents = agents_res.get("agents") if isinstance(agents_res, dict) and isinstance(agents_res.get("agents"), list) else []
+        skills = skills_res.get("skills") if isinstance(skills_res, dict) and isinstance(skills_res.get("skills"), list) else []
+        out: dict[str, Any] = {
+            "ok": not auth_blocked and (
+                (isinstance(mcp_info, dict) and mcp_info.get("ok") is not False)
+                or bool(agents)
+                or bool(skills)
+                or bool(toolpacks)
+            ),
+            "gateway_url": gw_root,
+            "mcp_url": url,
+            "mcp_info": mcp_info,
+            "agents": agents,
+            "agent_count": len(agents),
+            "skills": skills,
+            "skill_count": len(skills),
+            "toolpacks": toolpacks,
+            "toolpack_count": len(toolpacks),
+        }
+        if auth_blocked:
+            out["auth_required"] = True
+            out["hint"] = "Authentication required or expired. Run 'awsh login' or 'adk login'."
+        return _dumps(out)
     if action == "call":
         tool_name = str(args.get("tool") or "").strip()
         if not tool_name:
             return _dumps({"ok": False, "error": "Missing required 'tool' for gateway call"})
         tool_args = args.get("arguments") if isinstance(args.get("arguments"), dict) else {}
         rpc = _mcp_rpc(url, "tools/call", {"name": tool_name, "arguments": tool_args}, headers=hdrs, timeout=60.0)
-        return _dumps(rpc)
+        return _dumps(_with_auth_hint(rpc) if isinstance(rpc, dict) else rpc)
     return _dumps({"ok": False, "error": f"Unknown gateway action: {action}"})
 
 
@@ -1060,6 +1294,39 @@ def _handle_ask(args: dict[str, Any], **_kwargs: Any) -> str:
     return _dumps(res)
 
 
+def _locate_aw_binary(binary: str) -> str | None:
+    exe = shutil.which(binary)
+    if exe:
+        return exe
+    local_bin = os.path.normpath(os.path.join(_aither_home_dir(), "..", ".local", "bin"))
+    if os.path.isdir(local_bin):
+        try:
+            hit = shutil.which(binary, path=local_bin)
+            if hit:
+                return hit
+        except TypeError:
+            pass
+    return None
+
+
+def _resolve_world_model_url(explicit: Any = "") -> str:
+    raw = str(explicit or os.environ.get("AITHER_WM_FAST_URL") or "").strip().rstrip("/")
+    if raw:
+        return raw
+    wm_json = os.path.join(_aither_home_dir(), "world-model.json")
+    if os.path.isfile(wm_json):
+        try:
+            data = json.loads(open(wm_json, encoding="utf-8").read())
+            if isinstance(data, dict) and data.get("fast_url"):
+                return str(data["fast_url"]).strip().rstrip("/")
+        except Exception:
+            pass
+    cfg_json = _read_aither_json_cfg()
+    if cfg_json.get("world_model_url"):
+        return str(cfg_json["world_model_url"]).strip().rstrip("/")
+    return "http://127.0.0.1:8129"
+
+
 def _aw_cli_exec(
     binary: str,
     argv: list[str],
@@ -1069,7 +1336,7 @@ def _aw_cli_exec(
     module_fallback: str | None = None,
 ) -> dict[str, Any]:
     """Execute a native ``aw*`` CLI (no shell) and return structured JSON output."""
-    exe = shutil.which(binary)
+    exe = _locate_aw_binary(binary)
     cmd: list[str]
     if exe:
         cmd = [exe, *argv]
@@ -1560,11 +1827,7 @@ def _handle_aw(args: dict[str, Any], **_kwargs: Any) -> str:
 
     if tool == "awpredict":
         act = (action or "status").strip().lower()
-        wm_url = str(
-            extra.get("fast_url")
-            or os.environ.get("AITHER_WM_FAST_URL")
-            or "http://127.0.0.1:8129"
-        ).strip().rstrip("/")
+        wm_url = _resolve_world_model_url(extra.get("fast_url"))
         if act in ("status", "health"):
             return _dumps(_http_json("GET", f"{wm_url}/health", timeout=3.0))
         if act in ("rollout", "imagine"):
@@ -1729,11 +1992,7 @@ def _handle_aw(args: dict[str, Any], **_kwargs: Any) -> str:
                 argv.extend(["--limit", str(int(extra["limit"]))])
             return _dumps(_aw_cli_exec("awmodel", argv, cwd=cwd, timeout=timeout, module_fallback="awmodel.cli"))
         if act == "dream":
-            wm_url = str(
-                extra.get("fast_url")
-                or os.environ.get("AITHER_WM_FAST_URL")
-                or "http://127.0.0.1:8129"
-            ).strip().rstrip("/")
+            wm_url = _resolve_world_model_url(extra.get("fast_url"))
             dream_payload: dict[str, Any] = {}
             if extra.get("epochs") is not None:
                 dream_payload["epochs"] = int(extra["epochs"])
@@ -1748,11 +2007,7 @@ def _handle_aw(args: dict[str, Any], **_kwargs: Any) -> str:
                 )
             )
         if act == "federate":
-            wm_url = str(
-                extra.get("fast_url")
-                or os.environ.get("AITHER_WM_FAST_URL")
-                or "http://127.0.0.1:8129"
-            ).strip().rstrip("/")
+            wm_url = _resolve_world_model_url(extra.get("fast_url"))
             fed_payload: dict[str, Any] = {}
             raw_peers = extra.get("peer_urls")
             if isinstance(raw_peers, str) and raw_peers.strip():
@@ -1854,11 +2109,7 @@ def _handle_aw(args: dict[str, Any], **_kwargs: Any) -> str:
                 res["pruning_tree"] = render_future_pruning_tree(res["data"])
             return _dumps(res)
         if act == "observatory":
-            wm_url = str(
-                extra.get("fast_url")
-                or os.environ.get("AITHER_WM_FAST_URL")
-                or "http://127.0.0.1:8129"
-            ).strip().rstrip("/")
+            wm_url = _resolve_world_model_url(extra.get("fast_url"))
             cal_url = f"{wm_url}/v1/worldmodel/calibration"
             cal = _http_json("GET", cal_url, timeout=min(max(timeout, 2.0), 10.0))
             cal_ok = isinstance(cal, dict) and cal.get("ok") is not False and "error" not in cal
@@ -2058,7 +2309,7 @@ _TOOLS: list[tuple[str, str, dict[str, Any], Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "action": {"type": "string", "enum": ["health", "find", "call"], "default": "find"},
+                    "action": {"type": "string", "enum": ["health", "find", "call", "discover", "agents", "skills"], "default": "find"},
                     "query": {"type": "string", "description": "Space-separated keyword filter for action='find' (e.g. 'fleet logs', 'genesis', 'mail', 'deploy')."},
                     "tool": {"type": "string", "description": "Exact tool name for action='call' (e.g. 'fleet_runtime_status', 'fleet_unit_logs')."},
                     "arguments": {"type": "object", "description": "JSON arguments for action='call'."},

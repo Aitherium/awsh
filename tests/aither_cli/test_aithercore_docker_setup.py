@@ -40,14 +40,20 @@ def test_parse_model_selection_single_multi_all_and_default() -> None:
 
 
 def test_build_container_run_cmd_cuda_and_cpu() -> None:
+    default_cmd = ads.build_container_run_cmd("docker", "aitherzeal-35b", use_gpu=True)
+    assert "CTX=131072" in default_cmd
+    assert "KV_QUANT=tq2" in default_cmd
+
     cuda_cmd = ads.build_container_run_cmd("docker", "aitherzeal-35b-lb2", use_gpu=True, port=8000, ctx=4096)
     assert "--gpus" in cuda_cmd
     assert "MODEL=aitherzeal-35b-lb2" in cuda_cmd
+    assert "KV_QUANT=tq2" in cuda_cmd
     assert cuda_cmd[-1] == ads.GHCR_IMAGE_CUDA
 
-    podman_cmd = ads.build_container_run_cmd("podman", "aitherbits-4b-omni", use_gpu=False, port=8123, ctx=2048)
+    podman_cmd = ads.build_container_run_cmd("podman", "aitherbits-4b-omni", use_gpu=False, port=8123, ctx=2048, kv_quant="tq3")
     assert "--device" not in podman_cmd
     assert "FORCE_CPU=1" in podman_cmd
+    assert "KV_QUANT=tq3" in podman_cmd
     assert "127.0.0.1:8123:8000" in podman_cmd
     assert podman_cmd[-1] == ads.GHCR_IMAGE_CPU
 
@@ -55,3 +61,40 @@ def test_build_container_run_cmd_cuda_and_cpu() -> None:
 def test_setup_aithercore_docker_missing_runtime(monkeypatch) -> None:
     monkeypatch.setattr(ads, "detect_container_runtime", lambda: None)
     assert ads.setup_aithercore_docker({}, non_interactive=True) is False
+
+
+def test_setup_aithercore_docker_persists_tq2_and_131072_context(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    captured_cmds: list[list[str]] = []
+    saved_cfgs: list[dict] = []
+    custom_providers: list[dict] = []
+
+    monkeypatch.setattr(ads, "detect_container_runtime", lambda: "docker")
+    monkeypatch.setattr(ads, "detect_nvidia_vram_gib", lambda: 0.0)
+    monkeypatch.setattr(ads, "_probe_health", lambda port: {"ok": True})
+    monkeypatch.setattr(ads, "_smoke_test", lambda port, alias: True)
+
+    def fake_run(cmd, **_kwargs):
+        captured_cmds.append(list(cmd))
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(ads.subprocess, "run", fake_run)
+    monkeypatch.setattr("aither_cli.config.save_config", lambda cfg: saved_cfgs.append(dict(cfg)))
+    monkeypatch.setattr(
+        "aither_cli.main_provider_setup._save_custom_provider",
+        lambda **kw: custom_providers.append(dict(kw)),
+    )
+
+    cfg: dict = {}
+    ok = ads.setup_aithercore_docker(cfg, non_interactive=True, model_preset="3b")
+    assert ok is True
+
+    run_cmd = next(c for c in captured_cmds if c[:2] == ["docker", "run"])
+    assert "CTX=131072" in run_cmd
+    assert "KV_QUANT=tq2" in run_cmd
+    assert cfg["model"]["context_length"] == 131072
+    assert cfg["model"]["kv_quant"] == "tq2"
+    assert cfg["model"]["default"] == "aithercore-3b-mixed"
+    assert custom_providers and custom_providers[0]["context_length"] == 131072
+    assert saved_cfgs and saved_cfgs[0]["model"]["kv_quant"] == "tq2"

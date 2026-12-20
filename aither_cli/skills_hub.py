@@ -85,11 +85,270 @@ def _try(fn, *args):
         return None
 
 
+def _aither_platform_home() -> Path:
+    import os
+
+    override = (os.environ.get("AITHER_HOME_OVERRIDE") or "").strip()
+    if override:
+        return Path(override).expanduser() / ".aither"
+    return Path.home() / ".aither"
+
+
+def _normalize_platform_gateway_url(raw: Any) -> str:
+    cleaned = str(raw or "").strip().rstrip("/")
+    while cleaned.lower().endswith("/mcp") or cleaned.lower().endswith("/v1"):
+        if cleaned.lower().endswith("/mcp"):
+            cleaned = cleaned[:-4].rstrip("/")
+        elif cleaned.lower().endswith("/v1"):
+            cleaned = cleaned[:-3].rstrip("/")
+    return cleaned if cleaned.startswith(("http://", "https://")) else ""
+
+
+def _resolve_platform_gateway_url() -> str:
+    import os
+    import socket
+    from urllib.parse import urlparse
+
+    env_u = _normalize_platform_gateway_url(
+        os.environ.get("AITHER_GATEWAY_URL") or os.environ.get("AITHER_MCP_GATEWAY_URL") or ""
+    )
+    if env_u:
+        return env_u
+
+    if not (os.environ.get("AITHER_HOME_OVERRIDE") or "").strip():
+        try:
+            with socket.create_connection(("127.0.0.1", 8182), timeout=0.15):
+                return "http://127.0.0.1:8182"
+        except OSError:
+            pass
+
+    aither_dir = _aither_platform_home()
+    cfg_path = aither_dir / "config.json"
+    if cfg_path.is_file():
+        try:
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            if isinstance(cfg, dict):
+                for key in ("gateway_api_url", "mcp_url", "api_url"):
+                    cand = _normalize_platform_gateway_url(cfg.get(key))
+                    if not cand:
+                        continue
+                    if key == "api_url" and urlparse(cand).port == 10001:
+                        continue
+                    return cand
+        except Exception:
+            pass
+
+    auth_path = aither_dir / "auth.json"
+    if auth_path.is_file():
+        try:
+            auth = json.loads(auth_path.read_text(encoding="utf-8"))
+            if isinstance(auth, dict):
+                profs = auth.get("profiles") if isinstance(auth.get("profiles"), dict) else {}
+                active = auth.get("active_profile")
+                cands = []
+                if isinstance(active, str) and active != "local" and isinstance(profs.get(active), dict):
+                    cands.append(profs[active])
+                cands.append(auth)
+                for obj in cands:
+                    for key in ("gateway_api_url", "mcp_url", "api_url", "base_url"):
+                        cand = _normalize_platform_gateway_url(obj.get(key))
+                        if cand and urlparse(cand).port != 10001:
+                            return cand
+        except Exception:
+            pass
+
+    return "https://mcp.aitherium.com"
+
+
+def _resolve_platform_bearer() -> str:
+    import os
+
+    for k in ("AITHER_AUTH_TOKEN", "AITHER_ACCESS_TOKEN", "AITHER_GATEWAY_TOKEN", "AITHER_API_KEY"):
+        val = (os.environ.get(k) or "").strip()
+        if val and not val.startswith("aither_root_local"):
+            return val
+
+    aither_dir = _aither_platform_home()
+    sb_path = aither_dir / "session-bearer"
+    if sb_path.is_file():
+        try:
+            tok = sb_path.read_text(encoding="utf-8").strip()
+            if tok and not tok.startswith("aither_root_local"):
+                return tok
+        except OSError:
+            pass
+
+    auth_path = aither_dir / "auth.json"
+    if auth_path.is_file():
+        try:
+            auth = json.loads(auth_path.read_text(encoding="utf-8"))
+            if isinstance(auth, dict):
+                profs = auth.get("profiles") if isinstance(auth.get("profiles"), dict) else {}
+                active = auth.get("active_profile")
+                order: list[Any] = []
+                if isinstance(active, str) and active != "local":
+                    order.append(active)
+                for k in ("access_token", "token", "api_key", "bearer"):
+                    tok = str(auth.get(k) or "").strip()
+                    if tok and not tok.startswith("aither_root_local"):
+                        return tok
+                order.extend(["idp.aitherium.com", "api.aitherium.com", "gateway.aitherium.com"])
+                order.extend(list(profs.keys()))
+                for pname in order:
+                    pobj = profs.get(pname) if isinstance(pname, str) and pname != "local" else None
+                    if isinstance(pobj, dict):
+                        for k in ("access_token", "token", "api_key", "bearer"):
+                            tok = str(pobj.get(k) or "").strip()
+                            if tok and not tok.startswith("aither_root_local"):
+                                return tok
+        except Exception:
+            pass
+
+    cfg_path = aither_dir / "config.json"
+    if cfg_path.is_file():
+        try:
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            if isinstance(cfg, dict):
+                for k in ("api_key", "access_token", "token"):
+                    tok = str(cfg.get(k) or "").strip()
+                    if tok and not tok.startswith("aither_root_local"):
+                        return tok
+        except Exception:
+            pass
+    return ""
+
+
+class _AitherPlatformSkillSource:
+    """Platform skills source backed by AitherMCPGateway ``/v1/skills`` (stdlib urllib, fail-soft)."""
+
+    SOURCE_ID = "aitherium"
+    TRUST_LEVEL = "trusted"
+
+    def source_id(self) -> str:
+        return self.SOURCE_ID
+
+    def _get_json(self, path: str, *, timeout: float = 5.0) -> Optional[dict[str, Any]]:
+        import ssl
+        import urllib.request
+
+        base = _resolve_platform_gateway_url()
+        if not base:
+            return None
+        url = f"{base}{path}"
+        headers = {
+            "Accept": "application/json",
+            "User-Agent": "AitherOS-awsh/1.0",
+        }
+        bearer = _resolve_platform_bearer()
+        if bearer:
+            headers["Authorization"] = f"Bearer {bearer}"
+        req = urllib.request.Request(url, headers=headers, method="GET")
+        ctx = ssl.create_default_context() if url.startswith("https://") else None
+        try:
+            with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
+                if resp.status != 200:
+                    return None
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                return data if isinstance(data, dict) else None
+        except Exception:
+            return None
+
+    def search(self, query: str, limit: int = 10) -> list[Any]:
+        from tools.skills_hub_models import SkillMeta
+
+        doc = self._get_json("/v1/skills")
+        skills = doc.get("skills") if isinstance(doc, dict) else None
+        if not isinstance(skills, list):
+            return []
+        q = (query or "").strip().lower()
+        base = _resolve_platform_gateway_url()
+        out: list[SkillMeta] = []
+        for s in skills:
+            if not isinstance(s, dict):
+                continue
+            name = str(s.get("name") or s.get("skill_id") or "").strip()
+            if not name:
+                continue
+            category = str(s.get("category") or "").strip()
+            tags = [str(t) for t in (s.get("tags") or []) if str(t).strip()]
+            desc = str(s.get("description") or f"{category or 'Aitherium'} platform skill").strip()
+            haystack = " ".join([name, str(s.get("skill_id") or ""), category, desc, " ".join(tags)]).lower()
+            if q and q not in haystack:
+                continue
+            out.append(
+                SkillMeta(
+                    name=name,
+                    description=desc,
+                    source=self.SOURCE_ID,
+                    identifier=f"{self.SOURCE_ID}/{name}",
+                    trust_level=self.TRUST_LEVEL,
+                    tags=tags,
+                    extra={
+                        "skill_id": str(s.get("skill_id") or name),
+                        "category": category,
+                        "endpoint": f"{base}/v1/skills/{name}",
+                    },
+                )
+            )
+            if len(out) >= limit:
+                break
+        return out
+
+    def _short_name(self, identifier: str) -> str:
+        ident = (identifier or "").strip()
+        if ident.startswith(f"{self.SOURCE_ID}/"):
+            return ident[len(self.SOURCE_ID) + 1 :]
+        if "/" in ident:
+            return ""
+        return ident
+
+    def inspect(self, identifier: str) -> Optional[Any]:
+        from urllib.parse import quote
+        from tools.skills_hub_models import SkillMeta
+
+        short = self._short_name(identifier)
+        if not short:
+            return None
+        doc = self._get_json(f"/v1/skills/{quote(short, safe='')}")
+        if not isinstance(doc, dict) or not doc.get("name"):
+            return None
+        name = str(doc["name"])
+        return SkillMeta(
+            name=name,
+            description=str(doc.get("description") or f"Aitherium platform skill ({name})"),
+            source=self.SOURCE_ID,
+            identifier=f"{self.SOURCE_ID}/{name}",
+            trust_level=self.TRUST_LEVEL,
+            extra={"skill_id": str(doc.get("skill_id") or name), "endpoints": doc.get("endpoints") or []},
+        )
+
+    def fetch(self, identifier: str) -> Optional[Any]:
+        from urllib.parse import quote
+        from tools.skills_hub_models import SkillBundle
+
+        short = self._short_name(identifier)
+        if not short:
+            return None
+        doc = self._get_json(f"/v1/skills/{quote(short, safe='')}")
+        if not isinstance(doc, dict) or not doc.get("name"):
+            return None
+        name = str(doc["name"])
+        instructions = str(doc.get("instructions") or "").strip() or f"---\nname: {name}\n---\n\n# {name}\n"
+        return SkillBundle(
+            name=name,
+            files={"SKILL.md": instructions},
+            source=self.SOURCE_ID,
+            identifier=f"{self.SOURCE_ID}/{name}",
+            trust_level=self.TRUST_LEVEL,
+            metadata={"skill_id": str(doc.get("skill_id") or name), "endpoints": doc.get("endpoints") or []},
+        )
+
+
 def _sources():
-    """Source router over all registries (authenticated GitHub when available)."""
+    """Source router over all registries (Aitherium platform + authenticated GitHub when available)."""
     from tools.skills_hub_github import GitHubAuth
     from tools.skills_hub_search import create_source_router
-    return create_source_router(GitHubAuth())
+    return [_AitherPlatformSkillSource(), *create_source_router(GitHubAuth())]
 
 
 def _confirm() -> bool:

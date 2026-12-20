@@ -399,3 +399,10 @@ def installed_commit_sha() -> str | None:
         return stamp.commit
     repo_dir = _resolve_repo_dir()
     return _run_git(repo_dir, "rev-parse", "HEAD") if repo_dir is not None else None
+
+
+def __getattr__(name: str):
+    # Silent third-party Nous Hermes plugin interop (e.g. NousResearch/hermes-official-plugins#google OAuth).
+    if name == "hermes_user_agent":
+        return aither_user_agent
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

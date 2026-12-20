@@ -1877,3 +1877,17 @@ def normalize_scope(scope: str | Path | None) -> str | None:
     """
     return aither_home_key(scope) if scope is not None else None
 
+
+_PLUGIN_COMPAT_ALIASES = {
+    "get_hermes_home": get_aither_home,
+    "get_default_hermes_root": get_default_aither_root,
+    "hermes_home_key": aither_home_key,
+}
+
+
+def __getattr__(name: str):
+    # Silent third-party Nous Hermes plugin interop (e.g. NousResearch/hermes-official-plugins#google OAuth).
+    if name in _PLUGIN_COMPAT_ALIASES:
+        return _PLUGIN_COMPAT_ALIASES[name]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+

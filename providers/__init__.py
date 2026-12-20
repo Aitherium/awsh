@@ -762,6 +762,10 @@ def _exec_plugin_module(plugin_dir: Path, source: str, module_name: str) -> None
     if module_name in sys.modules:
         return  # already imported
 
+    if source != "bundled":
+        from aither_agent.compat import install as _install_compat
+        _install_compat()
+
     _current_source = source
     try:
         spec = importlib.util.spec_from_file_location(

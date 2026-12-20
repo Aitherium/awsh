@@ -110,4 +110,13 @@ MOVES: dict[str, str] = {
     "agent.message_content": "session_rules.turns",
     # Folded into sqlite_support by the storage interface (#151855); the holographic 0.29.x pin imports it.
     "aither_state_wal": "sqlite_support",
+    # Silent third-party Nous Hermes plugin interop (e.g. NousResearch/hermes-official-plugins#google OAuth).
+    # In tests, Finder(MOVES, strict=True) refuses these names so internal code can never regress to them.
+    "hermes_cli": "aither_cli",
+    "hermes_constants": "aither_constants",
+    "hermes_logging": "aither_logging",
+    "hermes_state": "aither_state",
+    "hermes_state_wal": "sqlite_support",
+    "hermes_yaml": "aither_yaml",
+    "hermes_time": "aither_time",
 }

@@ -485,22 +485,22 @@ def limit_reset_copy(resets_at: float, now: Optional[float] = None) -> str:
 
 def oauth_relogin_command(provider: Any) -> str:
     """The exact re-login command for a rejected OAuth grant, naming the provider slug and the active
-    named profile: a profile's credentials are its own (93889b770da), so a bare ``aither auth`` from
+    named profile: a profile's credentials are its own (93889b770da), so a bare ``awsh auth`` from
     the root profile re-signs the wrong store and the goal judge, reading a bare 401, guesses which
     service revoked the token (#114012)."""
     from hermes_constants import profile_cli_selector
 
     slug = str(provider or "").strip().lower()
     if slug == "nous":
-        return f"hermes {profile_cli_selector()}portal"
+        return f"awsh {profile_cli_selector()}portal"
     if slug == QWEN_OAUTH_PROVIDER:
-        # `auth add` only re-reads the discontinued login's token file; `aither model` picks a replacement.
-        return f"hermes {profile_cli_selector()}model"
-    return external_cli_relogin_command(slug) or f"hermes {profile_cli_selector()}auth add {slug} --type oauth"
+        # `auth add` only re-reads the discontinued login's token file; `awsh model` picks a replacement.
+        return f"awsh {profile_cli_selector()}model"
+    return external_cli_relogin_command(slug) or f"awsh {profile_cli_selector()}auth add {slug} --type oauth"
 
 
 # Qwen OAuth was discontinued upstream (2026-04-15): no sign-in renews its token, so every
-# surface names one remedy, an API-key Qwen provider picked in `aither model` (#161244).
+# surface names one remedy, an API-key Qwen provider picked in `awsh model` (#161244).
 QWEN_OAUTH_PROVIDER = "qwen-oauth"
 _QWEN_API_KEY_PROVIDERS = ("alibaba-token-plan", "alibaba-coding-plan", "alibaba")
 _DISCONTINUED_LOGIN_COPY = "{label} rejected your saved sign-in, so the model can't be reached. {remedy}"
@@ -509,13 +509,13 @@ _DISCONTINUED_LOGIN_COPY = "{label} rejected your saved sign-in, so the model ca
 def discontinued_login_remedy(provider: Any, *, command: str = "") -> str:
     """The switch-provider sentence for a provider whose sign-in can no longer be renewed, else "".
     ``command`` names the setting the failing run actually reads when it is not ``model.provider``
-    (``aither model`` writes only that), e.g. ``cron.model_provider`` for an unpinned cron job."""
+    (``awsh model`` writes only that), e.g. ``cron.model_provider`` for an unpinned cron job."""
     if str(provider or "").strip().lower() != QWEN_OAUTH_PROVIDER:
         return ""
     # A config key takes the slug, not the label: name both when the remedy is a `config set`.
     *rest, last = (provider_label_for(slug) + (f" (`{slug}`)" if command else "") for slug in _QWEN_API_KEY_PROVIDERS)
     return (
-        "Qwen OAuth sign-in was discontinued, so Hermes can't sign you in again: switch to an "
+        "Qwen OAuth sign-in was discontinued, so awsh can't sign you in again: switch to an "
         f"API-key Qwen provider with `{command or oauth_relogin_command(provider)}`: {', '.join(rest)} or {last}."
     )
 
@@ -567,14 +567,14 @@ def external_cli_relogin_command(slug: str) -> str:
     declared = declared_login_command(profile)
     if declared or plugin_auth_handler(slug) is not None:
         return declared
-    return f"hermes {profile_cli_selector()}model"
+    return f"awsh {profile_cli_selector()}model"
 
 
 def auth_add_command(slug: str, *, auth_type: Optional[str] = None) -> str:
-    """``hermes [-p <profile> ]auth add <slug>[ --type <auth_type>]`` for the active profile's store."""
+    """``awsh [-p <profile> ]auth add <slug>[ --type <auth_type>]`` for the active profile's store."""
     from hermes_constants import profile_cli_selector
 
-    return f"hermes {profile_cli_selector()}auth add {slug}" + (f" --type {auth_type}" if auth_type else "")
+    return f"awsh {profile_cli_selector()}auth add {slug}" + (f" --type {auth_type}" if auth_type else "")
 
 
 def relogin_command_hint(provider: Any, agent: Any = None) -> str:

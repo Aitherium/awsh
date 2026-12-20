@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 EXTERNAL_LOGINS_NOT_ADOPTED_NOTICE = (
     "External CLI logins (Codex CLI, Claude Code) are not adopted: auth.adopt_external_logins is false. "
-    "Hermes uses only its own logins; run `aither auth add <provider>` to add one."
+    "awsh uses only its own logins; run `awsh auth add <provider>` to add one."
 )
 _notice_logged = False
 

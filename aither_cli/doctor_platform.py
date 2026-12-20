@@ -32,8 +32,12 @@ def _python_repair_hint() -> str:
         return recommended_update_command_for_method(method)
     if method in ("docker", "apt"):
         command = recommended_update_command_for_method(method)
-        return f"Run `{command}`" + (", then recreate the Hermes container" if method == "docker" else "")
-    return "Run `aither pm repair`, then restart Hermes"
+        return f"Run `{command}`" + (", then recreate the awsh container" if method == "docker" else "")
+    if method == "uv":
+        return "Run `uv tool install --reinstall awsh-tui` (or reinstall from your awsh checkout)"
+    if method == "pip":
+        return "Run `pip install --force-reinstall awsh-tui`"
+    return "Run `awsh pm repair`, then restart awsh"
 
 
 def _system_package_install_cmd(pkg: str) -> str:
@@ -47,7 +51,7 @@ def _sqlite_upgrade_hint(install_method: str | None = None) -> str:
     method = install_method or detect_install_method(PROJECT_ROOT)
     cmd = recommended_update_command_for_method(method)
     action = cmd if is_nix_install_method(method) else {  # nix: prose guidance, not a shell command
-        "docker": f"run `{cmd}`, then recreate all Hermes containers", "apt": f"run `{cmd}`"}.get(method, "run `aither update`")
+        "docker": f"run `{cmd}`, then recreate all awsh containers", "apt": f"run `{cmd}`"}.get(method, "run `awsh update`")
     return f"({action}; fixed versions: 3.51.3+ / 3.50.7 / 3.44.6 — see https://sqlite.org/wal.html#walresetbug)"
 
 
@@ -143,7 +147,7 @@ def _report_database_journal_modes(hermes_home: Path | None = None, version_info
     try:
         databases = _hermes_database_paths(hermes_home if hermes_home is not None else HERMES_HOME)
     except Exception as exc:
-        check_warn(f"Could not list Hermes databases: {exc}")
+        check_warn(f"Could not list awsh databases: {exc}")
         return
     exposed = []
     for name, path in databases:
@@ -162,8 +166,8 @@ def _report_database_journal_modes(hermes_home: Path | None = None, version_info
             check_warn(f"{name} is in WAL mode ({size}) despite database.journal_mode=delete",
                        "(the setting never applied: an existing WAL database is never live-downgraded"
                        + ("; also exposed to the WAL-reset bug" if vulnerable else "")
-                       + ". Stop every Hermes process for this profile, then run "
-                       f"`aither sessions set-journal-mode delete{'' if name == 'state.db' else f' --db {path}'}`)")
+                       + ". Stop every awsh process for this profile, then run "
+                       f"`awsh sessions set-journal-mode delete{'' if name == 'state.db' else f' --db {path}'}`)")
             _report_database_holders(name, path)
         elif error is not None:
             if vulnerable:
@@ -177,15 +181,15 @@ def _report_database_journal_modes(hermes_home: Path | None = None, version_info
             if vulnerable:
                 exposed.append(name)
             check_warn(f"{name} is in WAL mode on a cross-VM filesystem (virtiofs/9p, {size})",
-                       "(WAL can silently corrupt across the VM boundary; stop every Hermes process and run "
-                       f"`aither sessions set-journal-mode delete{'' if name == 'state.db' else f' --db {path}'}`, then "
+                       "(WAL can silently corrupt across the VM boundary; stop every awsh process and run "
+                       f"`awsh sessions set-journal-mode delete{'' if name == 'state.db' else f' --db {path}'}`, then "
                        "set `database.journal_mode: delete` — or move the database onto a native/named volume)")
         elif mode == "wal" and _path_on_network_fs(str(path)):
             # #110848 remainder: an existing WAL file on a network mount keeps WAL (never live-downgraded); its
             # -shm locks are network round trips, and concurrent writers are one step from silent corruption.
             check_warn(f"{name} is in WAL mode on a network filesystem (nfs/cifs/smb/sshfs, {size})",
-                       "(WAL shared-memory locking is slow and unsafe across network filesystems; stop every Hermes "
-                       f"process and run `aither sessions set-journal-mode delete{'' if name == 'state.db' else f' --db {path}'}`, "
+                       "(WAL shared-memory locking is slow and unsafe across network filesystems; stop every awsh "
+                       f"process and run `awsh sessions set-journal-mode delete{'' if name == 'state.db' else f' --db {path}'}`, "
                        "then set `database.journal_mode: delete` — or move the database onto local disk)")
         elif mode == "wal" and vulnerable:
             exposed.append(name)
@@ -574,7 +578,7 @@ def _check_web_dashboard_import(should_fix: bool, f: Finding) -> None:
         _fail_and_issue(
             "Dashboard web surface",
             "(import probe timed out)",
-            "Repair the dashboard dependencies: `aither pm repair`, then restart Hermes",
+            "Repair the dashboard dependencies: `awsh pm repair`, then restart awsh",
             f.issues,
         )
         return
@@ -591,7 +595,7 @@ def _check_web_dashboard_import(should_fix: bool, f: Finding) -> None:
     _fail_and_issue(
         "Dashboard web surface",
         detail,
-        "Repair the dashboard dependencies: `aither pm repair`, then restart Hermes",
+        "Repair the dashboard dependencies: `awsh pm repair`, then restart awsh",
         f.issues,
     )
 
@@ -933,7 +937,7 @@ def _resolve_command_entry_point(project_root: Path, f: Finding) -> tuple[Path, 
             entry = _bundled_launcher_target(project_root)
         except (OSError, ValueError, RuntimeError) as exc:
             check_fail("Cannot resolve bundled launcher", str(exc))
-            f.manual_issues.append("Reinstall the Hermes desktop app bundle")
+            f.manual_issues.append("Reinstall the awsh desktop app bundle")
             return None
         return entry, entry.name, True, False
     from aither_cli._launchers import resolve_store_python
@@ -946,8 +950,13 @@ def _resolve_command_entry_point(project_root: Path, f: Finding) -> tuple[Path, 
         f.manual_issues.append(_python_repair_hint())
         return None
     pm_launcher = selected != base_venv(project_root) or resolve_store_python(project_root) is not None
-    entry = project_root / "hermes" if pm_launcher else selected / "bin" / "hermes"
-    return entry, "hermes", False, pm_launcher
+    if pm_launcher:
+        return project_root / "hermes", "hermes", False, True
+    for candidate in ("awsh", "aither", "hermes"):
+        candidate_path = selected / "bin" / candidate
+        if candidate_path.is_file():
+            return candidate_path, candidate, False, False
+    return selected / "bin" / "awsh", "awsh", False, False
 
 
 def _repair_command_link(
@@ -958,9 +967,9 @@ def _repair_command_link(
         from aither_cli._launchers import stage_launcher
 
         if stage_launcher(cmd_name, project_root, link_dir) is None:
-            check_fail("Could not publish Hermes launcher")
+            check_fail("Could not publish awsh launcher")
             f.manual_issues.append(
-                "Repair the PM store interpreter through the installation owner, then rerun 'aither doctor --fix'"
+                "Repair the PM store interpreter through the installation owner, then rerun 'awsh doctor --fix'"
             )
             return
         check_ok(f"{verb} PM launcher: {display}/{cmd_name}")
@@ -979,6 +988,15 @@ def _repair_command_link(
     f.fixed += 1
 
 
+def _find_managed_cli_command() -> tuple[str, str | None]:
+    """Return ``(label, path)`` for the first installed awsh/aither/hermes CLI on PATH."""
+    for candidate in ("awsh", "aither", "hermes"):
+        found = shutil.which(candidate)
+        if found:
+            return candidate, found
+    return "awsh", None
+
+
 @doctor_check()
 def _check_command_installation(should_fix: bool, f: Finding) -> None:
     """Check the install-owned launch contract without replacing custom commands."""
@@ -989,22 +1007,23 @@ def _check_command_installation(should_fix: bool, f: Finding) -> None:
     from aither_cli.config import detect_install_method
 
     method = detect_install_method(PROJECT_ROOT)
-    if is_nix_install_method(method) or method in ("docker", "apt"):
-        command = shutil.which("hermes")
+    if is_nix_install_method(method) or method in ("docker", "apt", "uv", "pip"):
+        cmd_label, command = _find_managed_cli_command()
         if command:
-            check_ok(f"Hermes command managed by {method} ({command})")
+            check_ok(f"{cmd_label} command managed by {method} ({command})")
         else:
-            check_warn(f"Hermes command not on PATH ({method}-managed)")
+            check_warn(f"awsh command not on PATH ({method}-managed)")
             f.manual_issues.append(_python_repair_hint())
         return
     resolved = _resolve_command_entry_point(PROJECT_ROOT, f)
     if resolved is None:
         return
     venv_bin, cmd_name, bundled, pm_launcher = resolved
+    display_name = "awsh" if cmd_name == "hermes" else cmd_name
     if not venv_bin.is_file():
-        check_warn("Hermes entry point not found", f"({venv_bin})")
-        return f.manual_issues.append("Repair or reinstall the Hermes launcher through the installation owner")
-    check_ok(f"Hermes entry point exists ({venv_bin})")
+        check_warn(f"{display_name} entry point not found", f"({venv_bin})")
+        return f.manual_issues.append(f"Repair or reinstall the {display_name} launcher through the installation owner")
+    check_ok(f"{display_name} entry point exists ({venv_bin})")
     prefix = os.environ.get("PREFIX", "")
     termux = bool(prefix and (os.environ.get("TERMUX_VERSION") or "com.termux/files/usr" in prefix))
     link_dir, display = (Path(prefix) / "bin", "$PREFIX/bin") if termux else (Path.home() / ".local" / "bin", "~/.local/bin")
@@ -1019,21 +1038,25 @@ def _check_command_installation(should_fix: bool, f: Finding) -> None:
             owned = (
                 _is_owned_bundle_link(link, expected)
                 if bundled
-                else target in {(PROJECT_ROOT / name / "bin" / "hermes").resolve() for name in ("venv", ".venv")}
+                else target in {
+                    (PROJECT_ROOT / env_name / "bin" / bin_name).resolve()
+                    for env_name in ("venv", ".venv")
+                    for bin_name in (cmd_name, "awsh", "aither", "hermes")
+                }
             )
             if not owned:
                 f.manual_issues.append(f"Review {display}/{cmd_name} manually; its target is user-managed and was not changed")
             elif not should_fix:
-                f.issues.append(f"Broken symlink at {display}/{cmd_name} — run '{cmd_name} doctor --fix'")
+                f.issues.append(f"Broken symlink at {display}/{cmd_name} — run '{display_name} doctor --fix'")
             else:
                 verb = "Fixed"
     elif link.exists():
         check_ok(f"{display}/{cmd_name} exists (non-symlink)")
     else:
-        detail = f"({cmd_name} command may not work in a terminal)" if bundled else "(hermes command may not work outside the venv)"
+        detail = f"({cmd_name} command may not work in a terminal)" if bundled else f"({display_name} command may not work outside the venv)"
         check_fail(f"{display}/{cmd_name} not found", detail)
         if not should_fix:
-            f.issues.append(f"Missing {display}/{cmd_name} symlink — run '{cmd_name} doctor --fix'")
+            f.issues.append(f"Missing {display}/{cmd_name} symlink — run '{display_name} doctor --fix'")
         else:
             link_dir.mkdir(parents=True, exist_ok=True)
             verb = "Created"

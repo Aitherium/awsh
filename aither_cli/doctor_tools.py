@@ -17,12 +17,53 @@ from aither_platform.resolver.git import inspect_git
 from terminal_backends.docker import docker_runtime_name, docker_runtime_start_hint, find_docker
 
 
-def _safe_which(cmd: str) -> str | None:
+_STANDARD_POSIX_BIN_DIRS: tuple[str, ...] = (
+    "/usr/local/bin",
+    "/usr/bin",
+    "/opt/homebrew/bin",
+    "/snap/bin",
+)
+_SYSTEM_CHROMIUM_BINARIES: tuple[str, ...] = (
+    "chromium-browser",
+    "chromium",
+    "google-chrome",
+    "google-chrome-stable",
+)
+
+
+def _safe_which(cmd: str, *, path: str | None = None) -> str | None:
     """shutil.which wrapper resilient to platform monkeypatching in tests."""
     try:
-        return shutil.which(cmd)
+        return shutil.which(cmd) if path is None else shutil.which(cmd, path=path)
     except Exception:
         return None
+
+
+def _find_binary_on_path_or_standard(names: tuple[str, ...]) -> str | None:
+    """Resolve the first executable in *names* via PATH, then standard POSIX bin dirs."""
+    for name in names:
+        found = _safe_which(name)
+        if found:
+            return found
+    # Respect an explicitly emptied PATH (e.g. isolated test environments).
+    if sys.platform != "win32" and os.environ.get("PATH") != "" and _STANDARD_POSIX_BIN_DIRS:
+        standard_path = os.pathsep.join(_STANDARD_POSIX_BIN_DIRS)
+        for name in names:
+            found = _safe_which(name, path=standard_path)
+            if found:
+                return found
+    return None
+
+
+def _find_node_binary() -> tuple[str | None, str]:
+    """Locate Node.js via PM store first, then PATH and standard POSIX bin dirs."""
+    staged = _pm_tool_path("node")
+    if staged:
+        return str(staged), "(pm store)"
+    found = _find_binary_on_path_or_standard(("node",))
+    if found:
+        return found, f"({found})"
+    return None, ""
 
 
 def _pm_tool_path(name: str) -> Path | None:
@@ -260,7 +301,7 @@ def _check_daytona_backend(issues: list[str]) -> None:
         from daytona import Daytona
         check_ok("daytona SDK", "(installed)")
     except ImportError:
-        _fail_and_issue("daytona SDK not installed", "(run aither setup terminal)", "Run aither setup terminal and select Daytona, then restart Hermes", issues)
+        _fail_and_issue("daytona SDK not installed", "(run awsh setup terminal)", "Run awsh setup terminal and select Daytona, then restart awsh", issues)
 
 
 def _check_vercel_backend(issues: list[str]) -> None:
@@ -273,8 +314,8 @@ def _check_vercel_backend(issues: list[str]) -> None:
              ("Vercel disk setting", "(uses platform default)"), ("Vercel custom disk unsupported", "(reset terminal.container_disk to 51200)"),
              "Vercel Sandbox does not support custom container_disk; use the shared default 51200", issues)
     _require(importlib.util.find_spec("vercel") is not None, ("vercel SDK", "(installed)"),
-             ("vercel SDK not installed", "(run aither setup terminal)"),
-             "Run aither setup terminal and select Vercel Sandbox, then restart Hermes", issues)
+             ("vercel SDK not installed", "(run awsh setup terminal)"),
+             "Run awsh setup terminal and select Vercel Sandbox, then restart awsh", issues)
     auth_status = describe_vercel_auth()
     if auth_status.ok:
         check_ok("Vercel auth", f"({auth_status.label})")
@@ -351,21 +392,25 @@ def _chromium_not_needed_reason() -> str:
 
 def _check_chromium(should_fix: bool) -> None:
     """The Chromium browser_exec launches for a local session (``chromium_executable()``: browser.executable_path,
-    pm, the Docker image's baked build, a Termux system build). Only --fix may acquire it through PM."""
+    pm, the Docker image's baked build, a Termux system build) plus system Chromium/Chrome detection
+    (``chromium-browser``, ``chromium``, ``google-chrome``). Only --fix may acquire it through PM."""
     import pm
     from aither_cli.browser_runtime import chromium_executable, chromium_missing_hint
 
     found = chromium_executable()
+    if not found:
+        if reason := _chromium_not_needed_reason():
+            check_info(f"Chromium not installed (not needed: {reason})")
+            return
+        found = _find_binary_on_path_or_standard(_SYSTEM_CHROMIUM_BINARIES)
     if not found and should_fix and not _is_termux():
         try:
             pm.ensure("chromium", explicit=True)
         except (RuntimeError, OSError) as exc:  # pm.InstallError, a download or worker failure
             check_warn("Chromium install failed", f"({exc})")
-        found = chromium_executable()
+        found = chromium_executable() or _find_binary_on_path_or_standard(_SYSTEM_CHROMIUM_BINARIES)
     if found:
         check_ok("Chromium", f"({found})")
-    elif reason := _chromium_not_needed_reason():
-        check_info(f"Chromium not installed (not needed: {reason})")
     else:
         check_warn("Chromium not installed", "(browser_exec cannot start a local browser)")
         check_info(chromium_missing_hint())
@@ -396,13 +441,13 @@ def _check_lightpanda() -> None:
 @doctor_check()
 def _check_node_and_browser(should_fix: bool, f: Finding) -> None:
     """Node.js, the Chromium browser_exec launches, Lightpanda engine."""
-    # Only PM's Node counts; Termux's APT distribution is the one that relies on `pkg install nodejs`.
-    if _pm_tool_path("node") or (_is_termux() and _safe_which("node")):
-        check_ok("Node.js")
+    node_bin, node_detail = _find_node_binary()
+    if node_bin:
+        check_ok("Node.js", node_detail)
     elif _is_termux():
         check_info("Node.js not found (optional; install on Termux with: pkg install nodejs)")
     else:
-        check_warn("Node.js not found", "(optional; run: aither pm install node)")
+        check_warn("Node.js not found", "(optional; run: awsh pm install node)")
     _check_chromium(should_fix)
     _check_lightpanda()
 

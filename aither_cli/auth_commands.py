@@ -200,8 +200,8 @@ def _unknown_provider_exit(provider: str) -> SystemExit:
     close = difflib.get_close_matches(provider, known, n=3, cutoff=0.5)
     hint = f" Did you mean {', '.join(close)}?" if close else ""
     return SystemExit(
-        f"Unknown provider '{provider}'.{hint} Run `aither auth` to see the provider list, or "
-        "`aither model` to pick one interactively.")
+        f"Unknown provider '{provider}'.{hint} Run `awsh auth` to see the provider list, or "
+        "`awsh model` to pick one interactively.")
 
 
 def _display_source(source: str) -> str:
@@ -443,7 +443,7 @@ def _add_nous_oauth_credential(args, provider: str) -> PooledCredential:
     except (SignInCopyError, OSError, httpx.HTTPError) as exc:
         # The device flow also ends in a code that ran out (DeviceCodeExpired, an OSError), one the
         # portal refused (SignInCopyError) or an unreachable portal: the copy `aither model` prints.
-        raise SystemExit("\n".join(sign_in_failure_lines(exc, retry_command="aither auth add nous"))) from exc
+        raise SystemExit("\n".join(sign_in_failure_lines(exc, retry_command="awsh auth add nous"))) from exc
     return _persist(creds, "Saved")
 
 
@@ -527,7 +527,7 @@ def _add_credential(args, provider: str, pool, requested_type: str) -> PooledCre
 
     spec = _OAUTH_ADD_SPECS.get(provider)
     if spec is None:
-        raise SystemExit(f"`aither auth add {provider}` is not implemented for auth type {requested_type} yet.")
+        raise SystemExit(f"`awsh auth add {provider}` is not implemented for auth type {requested_type} yet.")
 
     creds = spec.login(args)
     token = spec.token(creds)
@@ -567,14 +567,14 @@ def _warn_same_codex_account(token: str, existing: list[PooledCredential]) -> No
             print(f'warning: this login is the same OpenAI account as openai-codex credential #{position} '
                   f'("{sibling.label}"). Both logins share one token family, so OpenAI will revoke the older one '
                   "and you gain no extra quota. Log into a different account instead, or keep just one "
-                  f"(`aither auth remove openai-codex {position}`).", file=sys.stderr)
+                  f"(`awsh auth remove openai-codex {position}`).", file=sys.stderr)
             return
 
 
 def _report_priority(provider: str, pool, moved, requested: int, verb: str, prep: str) -> None:
     """Print the effective priority and say why it differs from the request, if it does."""
     print(f'{verb} {provider} credential "{moved.label}" {prep} priority {moved.priority} '
-          f"(#{moved.priority + 1} in `aither auth list {provider}`)")
+          f"(#{moved.priority + 1} in `awsh auth list {provider}`)")
     size = len(pool.entries())
     if moved.priority != requested:
         if requested < 0 or requested >= size:
@@ -650,7 +650,7 @@ def auth_list_command(args) -> None:
             for model, left in _active_model_cooldowns(entry):
                 print(f"        cooling down for {model} ({_format_wait(left)} left)")
         if any(_active_model_cooldowns(entry) for entry in entries):
-            print(f"  Model cooldowns expire on their own; `aither auth reset {provider}` clears them now.")
+            print(f"  Model cooldowns expire on their own; `awsh auth reset {provider}` clears them now.")
         print()
     if not provider_filter or provider_filter in EXTERNAL_LOGIN_PROVIDERS:
         _print_external_login_notice()
@@ -751,7 +751,7 @@ def auth_refresh_command(args) -> None:
         if len(entries) != 1:
             raise SystemExit(
                 f"{provider} has {len(entries)} credentials; pass an index, entry id, or exact "
-                f"label (see `aither auth list {provider}`).")
+                f"label (see `awsh auth list {provider}`).")
         index, matched = 1, entries[0]
     else:
         index, matched, error = pool.resolve_target(target)
@@ -764,7 +764,7 @@ def auth_refresh_command(args) -> None:
         raise SystemExit(
             f"{provider} credential #{index} ({matched.label}) is stored under the alias pool {provider!r}, "
             f"which only the {canonical} pool can refresh. Sign in again with "
-            f"`aither auth add {canonical} --type oauth`.")
+            f"`awsh auth add {canonical} --type oauth`.")
     if (not is_refreshable_oauth_provider(provider) or matched.auth_type != AUTH_TYPE_OAUTH
             or not matched.refresh_token):
         raise SystemExit(
@@ -775,7 +775,7 @@ def auth_refresh_command(args) -> None:
         raise SystemExit(
             f"nous credential #{index} ({matched.label}) is not a refreshable OAuth "
             "credential: only the device_code singleton supports refresh. "
-            "Reauthenticate with `aither auth add nous --type oauth`.")
+            "Reauthenticate with `awsh auth add nous --type oauth`.")
     refreshed = pool.try_refresh_matching(credential_id=matched.id)
     if refreshed is None:
         after = next((e for e in pool.entries() if e.id == matched.id), None)
@@ -784,7 +784,7 @@ def auth_refresh_command(args) -> None:
                  else "the saved session is no longer valid")
         raise SystemExit(
             f"Could not renew the {label} sign-in for credential #{index} ({matched.label}); {state}. "
-            f"Sign in again with `aither auth add {provider} --type oauth`.")
+            f"Sign in again with `awsh auth add {provider} --type oauth`.")
     status = refreshed.last_status or "ok"
     if status == "ok":
         print(f"Refreshed {provider} credential #{index} ({refreshed.label}); status: ok")
@@ -800,10 +800,121 @@ def _moved_auth_hint(action: str, provider: str) -> str:
     return moved_command_hint("aither auth", provider, action)
 
 
+def _auth_kind_label(pconfig: Any, status: dict[str, Any]) -> str:
+    raw = str(status.get("auth_type") or getattr(pconfig, "auth_type", "") or "").strip().lower()
+    if raw in ("oauth", "oauth_device_code", "oauth_external", "oauth_minimax"):
+        return "oauth"
+    if raw in ("api_key", "api-key"):
+        return "api-key"
+    if raw == "aws_sdk":
+        return "aws-sdk"
+    if raw == "external_process":
+        return "cli"
+    return raw or "api-key"
+
+
+def _provider_status_snapshot(provider: str) -> dict[str, Any]:
+    """Refresh-free status snapshot for *provider* (never triggers network OAuth refreshes)."""
+    if provider == "nous":
+        return auth_mod.get_nous_auth_status_local()
+    if provider in PROVIDER_REGISTRY or provider == "openrouter":
+        return auth_mod.get_auth_status(provider)
+    entries = load_pool(provider).entries()
+    if entries:
+        return {
+            "logged_in": True,
+            "auth_type": entries[0].auth_type,
+            "source": f"pool ({len(entries)})",
+        }
+    return {"logged_in": False}
+
+
+def _collect_status_providers() -> list[tuple[str, Any]]:
+    from providers import unlisted_provider_names
+
+    unlisted = unlisted_provider_names()
+    registry_map: dict[str, Any] = {}
+    for pid, pcfg in canonical_registry_rows():
+        if pid not in unlisted:
+            registry_map[pid] = pcfg
+    if "openrouter" not in registry_map:
+        registry_map["openrouter"] = PROVIDER_REGISTRY.get("openrouter")
+    for entry in _get_custom_provider_entries():
+        key = entry["provider_key"] or entry["pool_key"]
+        if key and key not in registry_map:
+            registry_map[key] = None
+    for key in _stored_pool_keys():
+        if key not in registry_map:
+            registry_map[key] = None
+    return sorted(registry_map.items(), key=lambda item: item[0])
+
+
+def _print_all_auth_status() -> None:
+    """Print a clean, refresh-free summary table for all auth providers."""
+    active_provider = str(auth_mod.get_active_provider() or "").strip().lower()
+    rows: list[tuple[int, str, str, str, str]] = []
+    configured_count = 0
+
+    for pid, pcfg in _collect_status_providers():
+        try:
+            status = _provider_status_snapshot(pid) or {}
+        except Exception as exc:
+            detail = (str(exc).splitlines()[0] if str(exc) else type(exc).__name__)[:60]
+            rows.append((2, pid, _auth_kind_label(pcfg, {}), "error", detail))
+            continue
+
+        auth_kind = _auth_kind_label(pcfg, status)
+        is_active = bool(active_provider and pid == active_provider)
+        if status.get("free_tier"):
+            configured_count += 1
+            label, _ = _free_tier_lines()
+            detail = f"{label} (active)" if is_active else label
+            rows.append((0, pid, auth_kind, "free tier", detail))
+        elif status.get("logged_in"):
+            configured_count += 1
+            source = (
+                status.get("source")
+                or status.get("key_source")
+                or status.get("auth_source")
+                or status.get("credential_source")
+                or status.get("auth_mode")
+                or "configured"
+            )
+            detail = f"{source} (active)" if is_active else str(source)
+            rows.append((0, pid, auth_kind, "logged in", detail))
+        else:
+            state = "logged out" if auth_kind == "oauth" else "not configured"
+            detail = "(active)" if is_active else "-"
+            rows.append((1, pid, auth_kind, state, detail))
+
+    rows.sort(key=lambda r: (r[0], r[1]))
+    total = len(rows)
+    print(f"Auth Provider Status ({configured_count} configured / {total} total)")
+    if active_provider:
+        print(f"Active provider: {active_provider}")
+    print()
+
+    if not rows:
+        print("No auth providers registered.")
+        return
+
+    p_w = max(len("PROVIDER"), *(len(r[1]) for r in rows))
+    a_w = max(len("AUTH"), *(len(r[2]) for r in rows))
+    s_w = max(len("STATUS"), *(len(r[3]) for r in rows))
+    header = f"{'PROVIDER':<{p_w}}  {'AUTH':<{a_w}}  {'STATUS':<{s_w}}  DETAILS"
+    print(header)
+    print("-" * min(max(len(header) + 8, 64), 92))
+    for _, pid, auth_kind, state, detail in rows:
+        print(f"{pid:<{p_w}}  {auth_kind:<{a_w}}  {state:<{s_w}}  {detail}")
+    print()
+    print("Run `awsh auth status <provider>` for provider details, or `awsh auth add <provider>` to authenticate.")
+
+
 def auth_status_command(args) -> None:
     provider = _typed_provider(getattr(args, "provider", "") or "")
     if not provider:
-        raise SystemExit("Provider is required. Example: `aither auth status nous`.")
+        _print_all_auth_status()
+        return
     if dispatch_plugin_auth("status", args, provider):
         return
     if moved := _moved_auth_hint("status", provider):
@@ -841,7 +952,7 @@ def auth_status_command(args) -> None:
         approved = status.get("grant_obtained_at")
         origin = f"device-code grant, approved {approved}" if approved else "reported by Nous Portal"
         print(f"  grant expires: {status.get('grant_expires_at')} ({origin}) — "
-              f"re-login soon with `aither auth add {provider} --type oauth`")
+              f"re-login soon with `awsh auth add {provider} --type oauth`")
 
 
 def auth_logout_command(args) -> None:
@@ -856,8 +967,8 @@ def auth_logout_command(args) -> None:
         # The built-in logout clears the provider's whole credential set; refuse before touching it.
         raise SystemExit(
             f"Provider '{provider}' does not support targeted logout with --sub {target_sub!r}; "
-            f"nothing was changed. Use `aither auth remove {provider} <target>` to remove one "
-            f"credential, or run `aither auth logout {provider}` without --sub to log out entirely."
+            f"nothing was changed. Use `awsh auth remove {provider} <target>` to remove one "
+            f"credential, or run `awsh auth logout {provider}` without --sub to log out entirely."
         )
     auth_mod.logout_command(SimpleNamespace(provider=provider))
 
@@ -900,7 +1011,7 @@ def auth_disconnect_command(args) -> None:
         raise SystemExit(moved)
     raise SystemExit(
         f"Provider '{provider or raw_provider}' does not support remote account disconnection via "
-        f"`aither auth disconnect`. Use `aither auth logout {provider or raw_provider}` instead."
+        f"`awsh auth disconnect`. Use `awsh auth logout {provider or raw_provider}` instead."
     )
 
 
@@ -946,9 +1057,9 @@ def _print_azure_entra_status() -> None:
         print(f"  Scope: {scope}")
         if not has_azure_identity_installed():
             print("  Status: ⚠ azure-identity not installed")
-            print("  From the Hermes environment, run: "
+            print("  From the awsh environment, run: "
                   f"{install_hint('azure-identity')}")
-            print("  Then restart Hermes.")
+            print("  Then restart awsh.")
         else:
             info = describe_active_credential(config=EntraIdentityConfig(scope=scope), timeout_seconds=10.0)
             env_sources = info.get("env_sources") or []

@@ -36,13 +36,13 @@ def _emit(payload, code) -> None:
 
 
 def cmd_gateway_ensure(args) -> None:
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
     from aither_cli.gateway_runtime import ensure_gateway_runtime
 
     try:
         # Legacy imported utilities can print; protocol stdout belongs only to us.
         with redirect_stdout(sys.stderr):
-            result = ensure_gateway_runtime(get_hermes_home(), timeout=float(args.timeout))
+            result = ensure_gateway_runtime(get_aither_home(), timeout=float(args.timeout))
         payload, code = _verdict_payload(result), ensure_exit_code(result)
     except (ValueError, TypeError):
         payload, code = INVALID_INVOCATION, 2
@@ -54,7 +54,7 @@ def cmd_gateway_attach(args) -> None:
     the dial ``protocols`` and one single-use ``ticket`` for this profile. A refusal adds the
     ``message`` Ink's bootstrap shows (``gateway <state>: <reason>`` lines) and exits like ensure.
     Every reply carries ``start_context.windows_service_session``."""
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
     from aither_cli.gateway_client import GATEWAY_WS_PROTOCOL, gateway_ws_target
     from aither_cli.gateway_runtime import GatewayDiscovery
     from aither_cli.gateway_runtime_attach import (SERVICE_SESSION_START_WARNING, GatewayAttach, TicketUnavailable,
@@ -75,7 +75,7 @@ def cmd_gateway_attach(args) -> None:
     scrub_client_launch_env()
     with redirect_stdout(sys.stderr):
         try:
-            attached = attach_gateway(get_hermes_home(), start=args.start, recover=args.recover, timeout=timeout)
+            attached = attach_gateway(get_aither_home(), start=args.start, recover=args.recover, timeout=timeout)
         except TicketUnavailable as exc:
             # Attachable at discovery, then no ticket (the owner went away or refused the grant).
             attached = GatewayAttach(GatewayDiscovery("inaccessible", reason_code="ticket_unavailable",
@@ -107,6 +107,6 @@ def cmd_gateway_service_status(args) -> None:
 
 def answer_service_status_early(argv: list[str]) -> None:
     """``aither gateway service-status [--json]`` answers from ``aither_cli.main`` right after profile
-    resolution, before startup logging and boot maintenance create anything under HERMES_HOME."""
+    resolution, before startup logging and boot maintenance create anything under AITHER_HOME."""
     if argv[:2] == ["gateway", "service-status"] and set(argv[2:]) <= {"--json"}:
         cmd_gateway_service_status(None)

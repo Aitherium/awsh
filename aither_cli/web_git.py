@@ -712,7 +712,7 @@ def _ensure_repo(cwd: str) -> None:
     else:
         needs_root = not _ref_exists(cwd, "HEAD", run=_git_write)
     if needs_root:
-        _git_ok(cwd, ["-c", "user.email=hermes@localhost", "-c", "user.name=Hermes",
+        _git_ok(cwd, ["-c", "user.email=aither@localhost", "-c", "user.name=Aither",
                       "commit", "--allow-empty", "-m", "Initial commit"])
 
 
@@ -797,7 +797,7 @@ def worktree_add(cwd: str, options: dict) -> dict:
         return result
 
     slug = _slugify(options.get("name") or f"work-{os.urandom(4).hex()}")
-    branch = _sanitize_branch(options.get("branch") or "") or f"hermes/{slug}"
+    branch = _sanitize_branch(options.get("branch") or "") or f"aither/{slug}"
     target = _unique_dir(os.path.join(root, ".worktrees", slug))
     args = ["worktree", "add", "-b", branch, target]
     if options.get("base"):

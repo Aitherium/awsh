@@ -8,7 +8,7 @@ therefore reaches the assignee's turns, and an overlay can replace a value but n
 scrub of the dispatcher's environment only catches the names it knows (provider keys, the
 dispatcher's ``terminal.env_passthrough``); a token systemd or ``op run`` injected under any other
 name went through. So the dispatcher's environment is reduced to host process plumbing and
-Hermes' own location before the dispatcher adds the claim.
+Aither' own location before the dispatcher adds the claim.
 """
 
 from __future__ import annotations
@@ -32,17 +32,17 @@ _HOST_NAMES = frozenset({
     "NUMBER_OF_PROCESSORS", "PUBLIC", "ALLUSERSPROFILE", "PROGRAMDATA", "PROGRAMFILES",
     "PROGRAMFILES(X86)", "PROGRAMW6432", "APPDATA", "LOCALAPPDATA", "USERPROFILE", "USERDOMAIN",
     "USERNAME", "HOMEDRIVE", "HOMEPATH", "COMPUTERNAME", "PROCESSOR_ARCHITEW6432",
-    # Hermes' own location, install and host policy, read before any profile config loads: the
+    # Aither' own location, install and host policy, read before any profile config loads: the
     # host-wide gateway lock directory (else a cold-started gateway takes a different "host" lock),
     # the no-install policy, the state folder a launcher named, and the shared board root and its
     # lock's busy timeout.
-    "HERMES_HOME", "HERMES_REAL_HOME", "HERMES_SCRATCH_DIR", "HERMES_RUNTIME_DIR", "HERMES_INSTALL_ROOT",
-    "HERMES_PYTHON_SRC_ROOT", "HERMES_DATA_DIR_SUFFIX", "HERMES_HOME_MODE", "HERMES_MANAGED",
-    "HERMES_CONTAINER", "HERMES_SKIP_CHMOD", "HERMES_GATEWAY_LOCK_DIR", "HERMES_DISABLE_LAZY_INSTALLS",
-    "HERMES_INSTALL_STATE_DIR", "HERMES_KANBAN_HOME", "HERMES_KANBAN_BUSY_TIMEOUT_MS",
+    "AITHER_HOME", "AITHER_REAL_HOME", "AITHER_SCRATCH_DIR", "AITHER_RUNTIME_DIR", "AITHER_INSTALL_ROOT",
+    "AITHER_PYTHON_SRC_ROOT", "AITHER_DATA_DIR_SUFFIX", "AITHER_HOME_MODE", "AITHER_MANAGED",
+    "AITHER_CONTAINER", "AITHER_SKIP_CHMOD", "AITHER_GATEWAY_LOCK_DIR", "AITHER_DISABLE_LAZY_INSTALLS",
+    "AITHER_INSTALL_STATE_DIR", "AITHER_KANBAN_HOME", "AITHER_KANBAN_BUSY_TIMEOUT_MS",
     # The administrator-managed scope directory (an IT bootstrap override, never in any profile's
     # ``.env``): without it a cold-started gateway loses the managed overlay stored elsewhere.
-    "HERMES_MANAGED_DIR",
+    "AITHER_MANAGED_DIR",
     # The XDG base directories by exact name (state: the host gateway lock; config: the package
     # index). Not the XDG_ prefix: XDG_ACTIVATION_TOKEN and any user-chosen XDG_* name can be a secret.
     "XDG_RUNTIME_DIR", "XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_CONFIG_DIRS", "XDG_DATA_HOME",

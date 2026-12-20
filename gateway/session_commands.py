@@ -125,13 +125,13 @@ _REFUSED_ARGUMENTS = {
 REFUSAL_HINTS = {
     'backup export': 'Run `aither profile export [name] -o <file>` in a terminal.',
     'backup import': 'Run `aither profile import <archive> [--name <name>]` in a terminal.',
-    'backup snapshot': 'Run `aither backup --quick` in a terminal (restore: `hermes --cli`, then /backup snapshot restore).',
+    'backup snapshot': 'Run `aither backup --quick` in a terminal (restore: `aither --cli`, then /backup snapshot restore).',
     'backup': 'Run `aither backup --quick` or `aither profile export|import` in a terminal.',
     'platforms pause': 'Send `/platforms pause <name>` from a messaging chat: it acts on the running gateway.',
     'platforms resume': 'Send `/platforms resume <name>` from a messaging chat: it acts on the running gateway.',
-    'handoff': 'Hand off from the classic CLI: `hermes --cli --resume <session>`, then /handoff <platform>.',
-    'pet hatch': 'Generate a pet from the classic CLI (`hermes --cli`, then /pet hatch), or use /pet to pick one.',
-    'worktree': 'Start in a fresh worktree with `aither -w`, or use the classic CLI (`hermes --cli`).',
+    'handoff': 'Hand off from the classic CLI: `aither --cli --resume <session>`, then /handoff <platform>.',
+    'pet hatch': 'Generate a pet from the classic CLI (`aither --cli`, then /pet hatch), or use /pet to pick one.',
+    'worktree': 'Start in a fresh worktree with `aither -w`, or use the classic CLI (`aither --cli`).',
     'palette': 'Type / to search commands (the composer completes and filters them).',
 }
 
@@ -242,7 +242,7 @@ async def _run_runner_command(runner, live, name, arg, kind, shell):
     if handler is None:
         raise AuthorityRefusal('unsupported_command')
     event = MessageEvent(text='/' + name + (' ' + arg if arg else ''), source=live.source)
-    # The session's own entry, so HERMES_SESSION_ID is bound as on its turns: a background job
+    # The session's own entry, so AITHER_SESSION_ID is bound as on its turns: a background job
     # the handler starts records this session as its parent.
     entry = await asyncio.to_thread(runner.session_store.lookup_by_session_key, live.route)
     try:
@@ -327,7 +327,7 @@ async def _on_own_thread(fn):
             except RuntimeError:  # the loop closed (gateway shutdown): nobody awaits it any more
                 pass
     try:
-        spawn_context_thread(run, name='hermes-pre-command').start()
+        spawn_context_thread(run, name='aither-pre-command').start()
     except RuntimeError as exc:  # no thread available: this delivery is skipped, as the dispatcher skips
         logger.warning('pre_command delivery skipped: %s', exc)
         return

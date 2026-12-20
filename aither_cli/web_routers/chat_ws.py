@@ -119,7 +119,7 @@ async def _close_unless_sidecar_allowed(ws: WebSocket, *, allow_internal: bool =
 # --- /api/console: the curated console engine, in-process, exchanging JSON
 # frames with the dashboard xterm overlay. Never spawns a PTY, shell or CLI.
 
-_CONSOLE_PROMPT = "hermes> "
+_CONSOLE_PROMPT = "aither> "
 _CONSOLE_COMMAND_TIMEOUT_SECONDS = 60.0
 # Cancel/timeout interrupt the worker cooperatively; this bounds how long the prompt waits for it to exit.
 _CONSOLE_UNWIND_TIMEOUT_SECONDS = 10.0
@@ -251,9 +251,9 @@ async def console_ws(ws: WebSocket) -> None:
     out = _ConsoleSender(ws)
 
     try:
-        from aither_cli.console_engine import HermesConsoleEngine
+        from aither_cli.console_engine import AitherConsoleEngine
 
-        engine = HermesConsoleEngine(output_limit=_CONSOLE_OUTPUT_LIMIT)
+        engine = AitherConsoleEngine(output_limit=_CONSOLE_OUTPUT_LIMIT)
         if profile and profile.lower() != "current":
             _resolve_profile_dir(profile)
     except HTTPException as exc:
@@ -280,7 +280,7 @@ async def console_ws(ws: WebSocket) -> None:
             return await run_admitted_command(line, confirmed=confirmed, command_id=command_id)
         if command_id == command_generation:
             active_task = None
-        await out.error_then_complete("Hermes is restarting; run the command again in a moment.", line, command_id,
+        await out.error_then_complete("Aither is restarting; run the command again in a moment.", line, command_id,
                                       "error")
 
     async def run_admitted_command(line: str, *, confirmed: bool, command_id: int) -> None:
@@ -306,7 +306,7 @@ async def console_ws(ws: WebSocket) -> None:
             if command_id == command_generation:
                 pending_confirmation = None
                 await out.error_then_complete(
-                    "Command timed out. Hermes Console returned to the prompt.", line, command_id, "timeout",
+                    "Command timed out. Aither Console returned to the prompt.", line, command_id, "timeout",
                 )
         except Exception as exc:  # health: allow BLE001 -- any command failure ends at its prompt; traceback logged
             if command_id == command_generation:
@@ -506,7 +506,7 @@ async def pty_ws(ws: WebSocket) -> None:
         await ws.send_text(
             "\r\n\x1b[31mChat unavailable: the embedded terminal requires a "
             "POSIX PTY, which native Windows Python doesn't provide.\x1b[0m\r\n"
-            "\x1b[33mInstall Hermes inside WSL2 to use the dashboard's /chat "
+            "\x1b[33mInstall Aither inside WSL2 to use the dashboard's /chat "
             "tab — the rest of the dashboard works here.\x1b[0m\r\n"
         )
         await ws.close(code=1011)
@@ -561,7 +561,7 @@ async def pty_ws(ws: WebSocket) -> None:
     attach_token = raw_attach_token
     registry_resume = raw_resume
     if raw_resume and env:
-        registry_resume = env.get("HERMES_TUI_RESUME") or raw_resume
+        registry_resume = env.get("AITHER_TUI_RESUME") or raw_resume
     if attach_token is not None and (registry_resume or profile):
         # Key explicit resumes on their canonical target, never the active-session fallback.
         attach_token = f"{attach_token}\0{profile or ''}\0{registry_resume or ''}"
@@ -599,7 +599,7 @@ async def pty_ws(ws: WebSocket) -> None:
     # Keep-alive path: the PTY outlives this socket; reattach by token.
     try:
         await PTY_REGISTRY.close_other_sessions(raw_attach_token, keep_key=attach_token)
-        holder_pid = _lease_holder_pid(registry_resume, registry_home=(env or {}).get("HERMES_HOME"))
+        holder_pid = _lease_holder_pid(registry_resume, registry_home=(env or {}).get("AITHER_HOME"))
         await PTY_REGISTRY.close_orphaned_sessions(registry_resume, keep_key=attach_token, holder_pid=holder_pid)
         session, _created = await PTY_REGISTRY.attach_or_spawn(
             attach_token,
@@ -677,7 +677,7 @@ async def gateway_ws(ws: WebSocket) -> None:
         # started from here: there this process stays the owner, as on main. Profile-bound Webapp
         # tickets are routed by the relay to the ticket's profile gateway (refusing cross-profile
         # ``?profile=`` mismatches with 4403, and allowing local fallback only for the launch home).
-        await relay.relay(ws, getattr(ws, "_hermes_auth_identity", None), getattr(ws, "_hermes_ws_subprotocol", None),
+        await relay.relay(ws, getattr(ws, "_aither_auth_identity", None), getattr(ws, "_aither_ws_subprotocol", None),
                           local=lambda: _gateway_ws_in_process(ws))
         return
     await _gateway_ws_in_process(ws)
@@ -695,7 +695,7 @@ async def _gateway_ws_in_process(ws: WebSocket) -> None:
     # The authenticated identity (ticket / internal credential) stamped by
     # _ws_auth_reason becomes the identity authority for session ownership and
     # relay authorship. None on the legacy token path.
-    identity = getattr(ws, "_hermes_auth_identity", None)
+    identity = getattr(ws, "_aither_auth_identity", None)
     authority = getattr(ws.app.state, "session_authority", None)
     if authority is not None and identity is None:
         # The upgrade gate above has already verified the legacy token. Do not
@@ -708,7 +708,7 @@ async def _gateway_ws_in_process(ws: WebSocket) -> None:
         # The dashboard gate authorizes the whole host (its REST routes take ``?profile=`` for
         # every profile), so its socket may select any served sibling too.
         identity = {**identity, 'profile_scope': 'host'}
-    ticket_home = getattr(ws, "_hermes_ticket_profile_home", None)
+    ticket_home = getattr(ws, "_aither_ticket_profile_home", None)
     served = authority
     if ticket_home and authority is None:
         # Only the gateway mints a profile-bound ticket, and it unbinds its authority while the
@@ -723,7 +723,7 @@ async def _gateway_ws_in_process(ws: WebSocket) -> None:
         if served is None:
             await ws.close(code=4403)
             return
-        ws.scope['hermes.session_authority'] = served
+        ws.scope['aither.session_authority'] = served
         identity = {**identity, 'profile_id': served.profile_id, 'instance_id': served.instance_id}
     # The socket runs in the served profile's scope, as a native ticket's does (``gateway/run_api.py``):
     # legacy handlers (billing, usage, subscription) read that profile's secrets with no scope of
@@ -737,12 +737,12 @@ async def _gateway_ws_in_process(ws: WebSocket) -> None:
             ws,
             auth_identity=identity,
             operator=True,  # The dashboard upgrade gate above has verified this operator.
-            subprotocol=getattr(ws, "_hermes_ws_subprotocol", None),
+            subprotocol=getattr(ws, "_aither_ws_subprotocol", None),
         )
 
 
 # --- /api/pub + /api/events: the PTY-side tui_gateway.entry opens /api/pub
-# (HERMES_TUI_SIDECAR_URL from /api/pty's env) and writes every dispatcher emit
+# (AITHER_TUI_SIDECAR_URL from /api/pty's env) and writes every dispatcher emit
 # through it; the dashboard fans frames out to /api/events subscribers on the
 # same channel — the React sidebar's tool-call feed without touching the PTY
 # child's stdio handshake with Ink.

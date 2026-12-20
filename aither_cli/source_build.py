@@ -31,7 +31,7 @@ def source_build_env(base_env: dict | None = None, *, explicit: bool = False, ve
     from pm import ensure
     from pm.environments import project_python, running_from_selected_environment
     from pm.packages import pnpm_env
-    from pm.index_config import hermes_npmrc, user_npmrc
+    from pm.index_config import aither_npmrc, user_npmrc
     from pm.paths import repo_root
 
     # The historical update runs on store Python with the selected environment
@@ -39,25 +39,25 @@ def source_build_env(base_env: dict | None = None, *, explicit: bool = False, ve
     # the selected venv executable rather than the store interpreter.
     root = repo_root()
     python = str(project_python(root)) if running_from_selected_environment(root) else sys.executable
-    env = {**os.environ, **(base_env or {}), "CI": "1", "HERMES_PYTHON": python,
+    env = {**os.environ, **(base_env or {}), "CI": "1", "AITHER_PYTHON": python,
            "PYTHON": python}
     # Electron's installer unpacks its binary with a native module that imports
     # VCRUNTIME140.dll, which a fresh Windows lacks. Our Python ships one, and
     # scripts/build/electron-runtime.mjs copies it beside that module.
     vc_runtime = Path(sys.base_prefix) / "vcruntime140.dll"
     if vc_runtime.is_file():
-        env["HERMES_VC_RUNTIME"] = str(vc_runtime)
+        env["AITHER_VC_RUNTIME"] = str(vc_runtime)
     env.pop("ESBUILD_BINARY_PATH", None)
     npmrc = user_npmrc(env)
     twins = [name for name in env if name.upper() == "NPM_CONFIG_USERCONFIG"]
-    if npmrc == hermes_npmrc() or twins:
+    if npmrc == aither_npmrc() or twins:
         # npm reads the last non-empty twin in environ order; pnpm reads the lowercase name when
         # set, even empty (as unset: ~/.npmrc), else the uppercase one, and never a mixed-case one.
-        # So twins split the installers and an empty one hides the Hermes file. One variable naming
+        # So twins split the installers and an empty one hides the Aither file. One variable naming
         # the file user_npmrc picked (a non-empty lowercase one first) replaces them.
         env = {name: value for name, value in env.items() if name.upper() != "NPM_CONFIG_USERCONFIG"}
         env["NPM_CONFIG_USERCONFIG"] = str(npmrc)
-    # pnpm reads the npmrc that user_npmrc selects (an explicit userconfig, else Hermes's, else
+    # pnpm reads the npmrc that user_npmrc selects (an explicit userconfig, else Aither's, else
     # ~/.npmrc) only for its registry and auth. npm also handed every other key to the processes it
     # spawned as npm_config_<key>; keep doing that, since it is how node-pre-gyp (run by
     # stage-native-deps.mjs) finds a binary mirror (node_get_windows_binary_host_mirror).

@@ -213,8 +213,8 @@ class PluginContext(PluginCapabilityCtxMixin, PluginIdleTaskCtxMixin):
 
     @property
     def profile_name(self) -> str:
-        """Active profile name (``"default"``, the ``~/.hermes/profiles/<name>`` id, or ``"custom"``),
-        derived from ``HERMES_HOME`` — not ``_cli_ref``, which is None outside the interactive CLI —
+        """Active profile name (``"default"``, the ``~/.aither/profiles/<name>`` id, or ``"custom"``),
+        derived from ``AITHER_HOME`` — not ``_cli_ref``, which is None outside the interactive CLI —
         so gateway and kanban workers get it too."""
         try:
             from aither_cli.profiles import get_active_profile_name
@@ -291,7 +291,7 @@ class PluginContext(PluginCapabilityCtxMixin, PluginIdleTaskCtxMixin):
             raise ValueError(f"approval transport {clean!r} is already registered by {owner!r}")
         entry = RegisteredApprovalTransport(
             name=clean, present=present_fn, plugin_id=self.plugin_id,
-            profile_home=str(_facade().get_hermes_home().resolve()),
+            profile_home=str(_facade().get_aither_home().resolve()),
         )
         _facade().logger.info("Plugin %s registered approval transport: %s", self.plugin_id, clean)
         # Duplicate names are rejected above, so there is never a displaced previous entry to restore;
@@ -456,7 +456,7 @@ class PluginContext(PluginCapabilityCtxMixin, PluginIdleTaskCtxMixin):
         return turn_client()
 
     def turn_origin(self) -> str | None:
-        """The Hermes producer of the running turn (``plugin_session.turn_origin``).
+        """The Aither producer of the running turn (``plugin_session.turn_origin``).
         Under ``plugins.isolation: host`` this runs in the gateway, in the calling hook's context."""
         from aither_cli.plugin_session import turn_origin
         return turn_origin()
@@ -530,7 +530,7 @@ class PluginContext(PluginCapabilityCtxMixin, PluginIdleTaskCtxMixin):
         self, name: str, help: str, setup_fn: Callable, handler_fn: Callable | None = None,
         description: str = "",
     ) -> PluginRegistration:
-        """Register a CLI subcommand (``hermes <name> ...``). *setup_fn* receives the argparse
+        """Register a CLI subcommand (``aither <name> ...``). *setup_fn* receives the argparse
         subparser; *handler_fn* becomes ``set_defaults(func=...)``."""
         entry = {
             "name": name, "help": help, "description": description, "setup_fn": setup_fn,
@@ -639,7 +639,7 @@ class PluginContext(PluginCapabilityCtxMixin, PluginIdleTaskCtxMixin):
         from aither_cli.dashboard_auth.registry import register_global_provider, unregister_global_provider
         if self._wrong_type(provider, DashboardAuthProvider, "dashboard-auth provider"):
             return
-        launch_scope = _facade().hermes_home_key(_facade().get_process_hermes_home())
+        launch_scope = _facade().aither_home_key(_facade().get_process_aither_home())
         if self._manager.scope_key != launch_scope:
             _facade().logger.warning(
                 "Plugin '%s' tried to register dashboard-auth provider %r "
@@ -786,7 +786,7 @@ class PluginContext(PluginCapabilityCtxMixin, PluginIdleTaskCtxMixin):
         return count
 
     def redact_text(self, text: str, *, force: bool = False) -> str:
-        """Return *text* with credentials replaced by Hermes's non-reusable sentinel (``«redacted:sk-…»``,
+        """Return *text* with credentials replaced by Aither's non-reusable sentinel (``«redacted:sk-…»``,
         no key characters), credential assignments masked, and URL credentials (userinfo and
         credential-named query params) removed, since a stored or uploaded link would otherwise still
         work. Honours ``security.redact_secrets`` unless ``force``; use ``force=True`` for text that
@@ -897,7 +897,7 @@ class PluginContext(PluginCapabilityCtxMixin, PluginIdleTaskCtxMixin):
 
     def emit(self, event: str, payload: Optional[dict] = None) -> int:
         """Publish bare *event* as ``<plugin_key>:<event>`` (namespace FORCED to this plugin); return
-        the subscriber count scheduled. Any ``':'`` in the name (``hermes:x`` is reserved for core,
+        the subscriber count scheduled. Any ``':'`` in the name (``aither:x`` is reserved for core,
         foreign namespaces forbidden) raises ``ValueError``. Delivery is fire-and-forget via a
         single-worker queue: order preserved, a blocking subscriber cannot stall the emitter."""
         plugin_key = self.plugin_id
@@ -908,9 +908,9 @@ class PluginContext(PluginCapabilityCtxMixin, PluginIdleTaskCtxMixin):
             _facade().logger.warning("Plugin '%s' tried to emit namespaced/reserved event '%s' — a plugin may only emit "
                                      "bare event names under its own '%s:' namespace (the '%s:' prefix is reserved "
                                      "for core, and foreign namespaces are forbidden)",
-                                     plugin_key, event, plugin_key, _facade().HERMES_EVENT_NAMESPACE)
+                                     plugin_key, event, plugin_key, _facade().AITHER_EVENT_NAMESPACE)
             raise ValueError(f"Plugin '{plugin_key}' may not emit '{event}': emit only the bare event name; "
-                             f"the namespace is forced to '{plugin_key}:' and the '{_facade().HERMES_EVENT_NAMESPACE}:' "
+                             f"the namespace is forced to '{plugin_key}:' and the '{_facade().AITHER_EVENT_NAMESPACE}:' "
                              f"prefix is reserved for core")
         if payload is not None and not isinstance(payload, dict):
             raise TypeError(f"Plugin '{plugin_key}' emit() payload must be a dict or None")

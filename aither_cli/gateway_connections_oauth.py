@@ -184,7 +184,7 @@ def start_sign_in(connection_id: str, *, bound_host: str, bound_port: int, provi
     if not status_supports_native_flow(_remote_status(base_url, headers)):
         raise OAuthSignInError(
             f"{base_url} does not offer native sign-in (no interactive sign-in provider, or an older "
-            "Hermes). Update that gateway or connect with a session token.")
+            "Aither). Update that gateway or connect with a session token.")
     verifier, challenge = generate_pkce_pair()
     state = _b64url(secrets.token_bytes(24))
     flight = _Flight(connection_id=connection_id, base_url=base_url, verifier=verifier,
@@ -263,7 +263,7 @@ def complete_from_url(callback_url: str, *, connection_id: str = "") -> dict:
     a flight that connection started."""
     parsed = urlparse(str(callback_url or "").strip())
     if parsed.path.rstrip("/") != CALLBACK_PATH:
-        raise OAuthSignInError("That address is not a Hermes gateway sign-in redirect.")
+        raise OAuthSignInError("That address is not a Aither gateway sign-in redirect.")
     query = {k: v[0] for k, v in parse_qs(parsed.query).items() if v}
     return complete_sign_in(code=query.get("code", ""), state=query.get("state", ""),
                             error=query.get("error", ""), error_description=query.get("error_description", ""),

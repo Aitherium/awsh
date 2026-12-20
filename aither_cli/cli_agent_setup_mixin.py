@@ -1,4 +1,4 @@
-"""Agent construction + session-resume display for ``HermesCLI``: credential resolution,
+"""Agent construction + session-resume display for ``AitherCLI``: credential resolution,
 per-turn agent config, first-use build, resume preload + recap. ``cli.py`` helpers are
 imported lazily inside each method (import cycle)."""
 
@@ -259,7 +259,7 @@ def _retire_agent(cli) -> None:
 
 
 class CLIAgentSetupMixin:
-    """Agent construction + session-resume display methods for ``HermesCLI``."""
+    """Agent construction + session-resume display methods for ``AitherCLI``."""
 
     def _ensure_runtime_credentials(self, *, allow_fallback: bool = True) -> bool:
         """Re-resolve provider credentials before agent use so key rotation / token
@@ -279,7 +279,7 @@ class CLIAgentSetupMixin:
             try:
                 # target_model: the ladder's model-keyed rungs (Zen/Go api_mode, per-model
                 # api_mode) must see the model this CLI will actually send, not config's `default`,
-                # or `hermes -m mimo-v2.5 --provider opencode-go` resolves an api_mode/base_url the
+                # or `aither -m mimo-v2.5 --provider opencode-go` resolves an api_mode/base_url the
                 # sent model cannot use (#112600).
                 runtime = resolve_runtime_provider(
                     requested=self.requested_provider, explicit_api_key=self._explicit_api_key,
@@ -800,7 +800,7 @@ class CLIAgentSetupMixin:
             console = ChatConsole()
             from aither_cli.cli_chat_error_copy import agent_init_failure_message
             console.print(f"[bold red]{_escape(agent_init_failure_message(e))}[/]")
-            from hermes_constants import partial_update_hint
+            from aither_constants import partial_update_hint
             for line in partial_update_hint(e):
                 console.print(line)
             return False

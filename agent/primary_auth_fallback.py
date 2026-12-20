@@ -147,9 +147,9 @@ def _discontinued_login_lead(failure: PrimaryAuthFailure, *, primary: str, why: 
 
     why = " ".join(why.replace(QWEN_OAUTH_DISCONTINUED, "").split())  # ``remedy`` already says it
     what = (f"{primary} rejected its saved sign-in" if failure.code in _REJECTED_GRANT_CODES
-            else f"Hermes couldn't use your saved {primary} sign-in")
+            else f"Aither couldn't use your saved {primary} sign-in")
     return (
-        f"⚠️ {what} ({why}), so Hermes switched to the backup provider ({backup or 'backup'}), and the "
+        f"⚠️ {what} ({why}), so Aither switched to the backup provider ({backup or 'backup'}), and the "
         f"backup {problem}. {remedy} Topping up the backup only keeps the fallback running."
     )
 
@@ -170,7 +170,7 @@ def primary_auth_lead(failure: PrimaryAuthFailure, *, backup: str, failure_reaso
                                         remedy=remedy)
     return (
         f"⚠️ {primary} needs you to sign in again: run `{failure.relogin}`. Its login failed "
-        f"({why}), so Hermes switched to the backup provider ({backup or 'backup'}), and the "
+        f"({why}), so Aither switched to the backup provider ({backup or 'backup'}), and the "
         f"backup {problem}. Re-authenticating {primary} fixes this; topping up the backup only "
         "keeps the fallback running."
     )

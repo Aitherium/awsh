@@ -17,7 +17,7 @@ import queue
 import sys
 import threading
 import time
-from hermes_dir_acl import make_user_dir
+from aither_dir_acl import make_user_dir
 
 logger = logging.getLogger(__name__)
 

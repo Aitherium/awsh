@@ -156,11 +156,11 @@ def _setup_mint_tokens(console: Console, args: argparse.Namespace):
             return None
         available_env_names = bw_names
     else:
-        # Operators commonly keep provider keys only in ~/.hermes/.env (loaded when the agent
+        # Operators commonly keep provider keys only in ~/.aither/.env (loaded when the agent
         # runs, NOT exported into an interactive shell); backfill so discovery sees them.
         loaded = _load_env_file_into_environ()
         if loaded:
-            console.print(f"  [dim]Loaded {loaded} provider key name(s) from ~/.hermes/.env for discovery.[/dim]")
+            console.print(f"  [dim]Loaded {loaded} provider key name(s) from ~/.aither/.env for discovery.[/dim]")
     discovered = ip.discover_provider_mappings(available_env_names=available_env_names or None)
     # Preserve existing tokens unless rotation was requested — re-running setup must not
     # invalidate tokens baked into already-running sandboxes.
@@ -172,7 +172,7 @@ def _setup_mint_tokens(console: Console, args: argparse.Namespace):
         if sys.stdin.isatty():
             console.print(
                 "[yellow]⚠[/yellow]  --rotate-tokens will invalidate proxy "
-                "tokens in every running Hermes sandbox.  They will start 401-ing against upstreams until restarted."
+                "tokens in every running Aither sandbox.  They will start 401-ing against upstreams until restarted."
             )
             if _prompt("Type 'rotate' to confirm: ") != "rotate":
                 console.print("[yellow]Cancelled.[/yellow]")
@@ -583,7 +583,7 @@ def _bitwarden_env_names(console: Console) -> Optional[list[str]]:
 
 
 def _load_env_file_into_environ() -> int:
-    """Backfill known provider keys from ``~/.hermes/.env`` into ``os.environ``; returns the count.
+    """Backfill known provider keys from ``~/.aither/.env`` into ``os.environ``; returns the count.
     Never overrides an exported value; only known provider names, so unrelated secrets stay out."""
     try:
         file_env = load_env()

@@ -23,11 +23,11 @@ _DEFAULT_INTERVAL_HOURS = 24
 
 def _marker_path() -> Path:
     """The last-run marker, resolved per call (tests monkeypatch
-    get_hermes_home). Derivation only — NO mkdir: a due-check or any
+    get_aither_home). Derivation only — NO mkdir: a due-check or any
     read path must not create user state."""
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
-    return get_hermes_home() / _MARKERS_DIR / "last-run"
+    return get_aither_home() / _MARKERS_DIR / "last-run"
 
 
 def _results_path() -> Path:
@@ -92,9 +92,9 @@ def cached_git_updates(install_metadata: dict) -> dict[str, str]:
 
 def _markers_dir() -> Path:
     """The markers dir, created on demand — WRITE paths only."""
-    from hermes_constants import mkdir_under_hermes_home
+    from aither_constants import mkdir_under_aither_home
 
-    return mkdir_under_hermes_home(_marker_path().parent)
+    return mkdir_under_aither_home(_marker_path().parent)
 
 
 def check_interval_hours(config_get: Callable | None = None) -> float:
@@ -272,7 +272,7 @@ def _run_check_locked(
 
     # Opt-in unattended apply: the classes `aither plugins update` can move (catalog re-pins to the
     # reviewed sha, tracked git pulls), scan-gated by the update path itself, which also refuses a
-    # widened catalog pin or a too-new requires_hermes without a terminal. Pinned/manual/drift/pip
+    # widened catalog pin or a too-new requires_aither without a terminal. Pinned/manual/drift/pip
     # are never auto-applied (their update_available is False/None or their class excludes it).
     if apply_updates_fn and updates and auto_apply_enabled(config_get):
         _auto_apply(updates, checked_installs, apply_updates_fn, log)

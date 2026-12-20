@@ -16,7 +16,7 @@ from aither_platform.host.facts import os_family
 # Written by the Docker image build with the pm Chromium binary it staged. The binary's path differs
 # per architecture, so the build resolves it
 # once; it also survives a volume over the runtime dir that hides pm's facts.
-BAKED_EXECUTABLE_FILE = Path("/etc/hermes/chromium-executable-path")
+BAKED_EXECUTABLE_FILE = Path("/etc/aither/chromium-executable-path")
 
 # Distribution command names for a system Chromium, used only where pm builds none for this target
 # (Termux: `pkg install chromium` from x11-repo).
@@ -47,7 +47,7 @@ def _baked_executable() -> str | None:
         return None
     try:
         value = BAKED_EXECUTABLE_FILE.read_text(encoding="utf-8-sig").strip()
-    except OSError:  # not a Hermes Docker image: nothing baked
+    except OSError:  # not a Aither Docker image: nothing baked
         return None
     return value if value and os.path.isfile(value) else None
 

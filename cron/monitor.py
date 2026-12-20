@@ -102,7 +102,7 @@ def _fetch_monitor_url(url: str) -> tuple[bool, str]:
         return False, f"monitor_url must be http(s): {url!r}"
     try:
         with create_ssrf_safe_client(timeout=URL_TIMEOUT_SECONDS, follow_redirects=False,
-                                     headers={"User-Agent": "hermes-cron-monitor",
+                                     headers={"User-Agent": "aither-cron-monitor",
                                               "Accept-Encoding": "identity"}) as client:
             for _ in range(MAX_URL_REDIRECTS + 1):
                 if not is_safe_url(current_url):
@@ -198,7 +198,7 @@ def check_monitor(job: dict) -> MonitorOutcome:
 
 
 def _persist_monitor_state(job_id: str, new_hash: str, output: str) -> None:
-    from cron.jobs import _hermes_now, update_job
+    from cron.jobs import _aither_now, update_job
 
     _write_last_output(job_id, output)
     try:
@@ -207,7 +207,7 @@ def _persist_monitor_state(job_id: str, new_hash: str, output: str) -> None:
             {
                 "monitor_state": {
                     "last_output_hash": new_hash,
-                    "last_changed_at": _hermes_now().isoformat(),
+                    "last_changed_at": _aither_now().isoformat(),
                 }
             },
         )

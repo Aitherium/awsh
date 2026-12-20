@@ -93,10 +93,10 @@ def _wait_or_kill(process: Any) -> None:
 
 class _EmbeddedCuaDaemon:
     """Private daemon for a non-standard permission mode. cua-driver's permission mode is immutable after daemon
-    startup, so reusing the machine-wide daemon would let one Hermes session's YOLO choice affect another. A
+    startup, so reusing the machine-wide daemon would let one Aither session's YOLO choice affect another. A
     private daemon gives the session its own socket, runtime and launch-time authorization; on macOS it is
     launched through CuaDriver.app so TCC stays attached to ``com.trycua.driver``. ``unrestricted`` = explicit
-    Hermes YOLO (``--dangerously-bypass-approvals``); ``bounded`` = a user-reviewed capability manifest approved
+    Aither YOLO (``--dangerously-bypass-approvals``); ``bounded`` = a user-reviewed capability manifest approved
     at launch is the authorization boundary, not a runtime prompt. The manifest is a ceiling, not a mode: it "can
     narrow a profile but never widen it", so a configured v3 manifest is forwarded even for ``unrestricted``
     (bounding an approval-bypassed run). Mandatory for ``bounded``, optional everywhere else."""
@@ -126,7 +126,7 @@ class _EmbeddedCuaDaemon:
         self._owns_runtime = self._running = False
         self._stderr_tail: deque[str] = deque(maxlen=20)
         token = uuid.uuid4().hex[:12]
-        self.socket_path = (rf"\\.\pipe\hermes-cua-{token}" if sys.platform == "win32"
+        self.socket_path = (rf"\\.\pipe\aither-cua-{token}" if sys.platform == "win32"
                             else os.path.join(tempfile.gettempdir(), f"hc-{token}.sock"))
 
     def child_env(self) -> dict[str, str]:
@@ -176,10 +176,10 @@ class _EmbeddedCuaDaemon:
             self._process = subprocess.Popen(command, **popen_kwargs)
         else:
             # Owned: the daemon dies with this process however it dies. It used to be stopped only by stop()
-            # (session release / atexit), so a SIGKILLed or OOM-killed Hermes left a YOLO-mode daemon running.
+            # (session release / atexit), so a SIGKILLed or OOM-killed Aither left a YOLO-mode daemon running.
             self._process = spawn_owned(command, purpose="cua-driver-embedded", **popen_kwargs)
         self._owns_runtime = True
-        threading.Thread(target=self._drain_stderr, args=(self._process,), name="hermes-cua-daemon-stderr", daemon=True).start()
+        threading.Thread(target=self._drain_stderr, args=(self._process,), name="aither-cua-daemon-stderr", daemon=True).start()
         deadline = time.monotonic() + self._START_TIMEOUT_SECONDS
         while time.monotonic() < deadline:
             return_code = self._process.poll()

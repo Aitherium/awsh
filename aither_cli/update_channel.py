@@ -5,11 +5,11 @@ Channel storage — per install, never home-global::
     update:
       installs:
         a4f3b2c1d0e9f8a7:                      # install id (sha16 of the
-          path: /home/u/.hermes/hermes-agent   #   canonical install root)
+          path: /home/u/.aither/aither-agent   #   canonical install root)
           channel: canary
 
 One config.yaml serves many installs (host + docker gateway + desktop all
-bind-mount one ``~/.hermes``), so a home-global ``update.channel`` key is
+bind-mount one ``~/.aither``), so a home-global ``update.channel`` key is
 UNSAFE and does not exist: setting canary for a dev checkout must not
 flip the desktop app's feed. The id is sha16 of the canonical
 install-root PATH — the same key that names the ``installs/<sha16>/``
@@ -26,7 +26,7 @@ same path, and the channel opt-in must survive that.
   Bundles derive their channel from their baked identity, never these records.
   ``external`` installs have no configurable channel; the steward owns updates.
 
-Pure-stdlib leaf module (plus hermes-internal imports done lazily): the
+Pure-stdlib leaf module (plus aither-internal imports done lazily): the
 installers and boot paths read it before the full config machinery loads.
 """
 
@@ -49,16 +49,16 @@ CHANNEL_STABLE = "stable"
 CHANNEL_CANARY = "canary"
 
 _DESKTOP_CANARY_DOWNLOADS_URL = "https://hermes-assets.nousresearch.com/releases/canary/index.html"
-_DESKTOP_STORE_CANARY_DOCS_URL = "https://hermesagent.com/docs/getting-started/updating#canary-nightly-builds"
-_DESKTOP_STABLE_DOWNLOADS_URL = "https://hermesagent.com/"
+_DESKTOP_STORE_CANARY_DOCS_URL = "https://aitherium.io/docs/awsh/getting-started/updating#canary-nightly-builds"
+_DESKTOP_STABLE_DOWNLOADS_URL = "https://aitherium.io/"
 # Tuple (not set) so malformed non-hashable JSON stamp fields return False instead of TypeError.
 _DESKTOP_PACKAGE_MECHANISMS = ("electron-updater", "app-installer", "microsoft-store")
 _STEWARD_DESKTOP = "desktop-app"
 # Native identity fields that collide with regular Stable (apps/desktop/product-identity.cjs).
 _STABLE_DESKTOP_IDENTITY_MARKERS = (
-    ("appId", "com.nousresearch.hermes-bundled"),
-    ("msixAppIdWithOrg", "NousResearch.HermesBundled"),
-    ("cliName", "hermes"),
+    ("appId", "com.aitherium.aither-bundled"),
+    ("msixAppIdWithOrg", "Aitherium.AitherBundled"),
+    ("cliName", "aither"),
 )
 
 
@@ -217,16 +217,16 @@ def install_id(project_root: Optional[Path] = None) -> str:
 
 
 def channel_config_path(home: Optional[Path] = None) -> Path:
-    """Root ``config.yaml`` owning ``update.installs`` records for *home*'s Hermes root.
+    """Root ``config.yaml`` owning ``update.installs`` records for *home*'s Aither root.
 
-    Always forwards an explicit *home* into ``get_default_hermes_root`` so task-local
-    ``_hermes_home_override`` scopes (multiplex gateway / REST) and isolated custom
+    Always forwards an explicit *home* into ``get_default_aither_root`` so task-local
+    ``_aither_home_override`` scopes (multiplex gateway / REST) and isolated custom
     ``<root>/profiles/<name>`` trees resolve to their own root instead of ``os.environ``.
     """
-    from hermes_constants import get_default_hermes_root, get_hermes_home
+    from aither_constants import get_default_aither_root, get_aither_home
 
-    effective = Path(home) if home is not None else get_hermes_home()
-    return get_default_hermes_root(home=effective) / "config.yaml"
+    effective = Path(home) if home is not None else get_aither_home()
+    return get_default_aither_root(home=effective) / "config.yaml"
 
 
 def read_channel_config(home: Optional[Path] = None) -> dict:
@@ -331,21 +331,21 @@ def _packaged_channel_refusal_hint(stamp: dict) -> str | None:
             return (
                 "Microsoft Store manages updates for this Stable build. "
                 "Canary (nightly preview builds) is a separate app "
-                "(Hermes Agent Canary / hermes-canary) you can install side by side.\n"
+                "(Aither Canary / aither-canary) you can install side by side.\n"
                 "Learn more:\n"
                 f"  {_DESKTOP_STORE_CANARY_DOCS_URL}"
             )
         return (
             "Packaged channels are separate side-by-side apps "
-            "(Hermes Agent vs Hermes Agent Canary / hermes-canary).\n"
+            "(Aither vs Aither Canary / aither-canary).\n"
             "To try Canary (nightly preview builds), install it side by side from:\n"
             f"  {_DESKTOP_CANARY_DOWNLOADS_URL}"
         )
     if packaged_channel == CHANNEL_CANARY:
         return (
             "This package follows Canary (nightly preview builds) as a separate side-by-side app "
-            "(Hermes Agent Canary / hermes-canary).\n"
-            "To also use Stable releases, install Hermes Agent side by side on macOS/Windows "
+            "(Aither Canary / aither-canary).\n"
+            "To also use Stable releases, install Aither side by side on macOS/Windows "
             "(or see Linux install options; Stable Linux AppImages are not always published):\n"
             f"  {_DESKTOP_STABLE_DOWNLOADS_URL}"
         )
@@ -353,21 +353,21 @@ def _packaged_channel_refusal_hint(stamp: dict) -> str | None:
     if branding == "separate":
         return (
             f"This package is built for the {packaged_channel} channel as a separate side-by-side app.\n"
-            "To also use Stable releases, install Hermes Agent side by side on macOS/Windows "
+            "To also use Stable releases, install Aither side by side on macOS/Windows "
             "(or see Linux install options; Stable Linux AppImages are not always published):\n"
             f"  {_DESKTOP_STABLE_DOWNLOADS_URL}"
         )
     if branding == "stable":
         return (
             f"This package is built for the {packaged_channel} channel and shares the Stable "
-            "Hermes Agent app identity.\n"
-            "To switch to regular Stable releases, install Hermes Agent on macOS/Windows "
+            "Aither app identity.\n"
+            "To switch to regular Stable releases, install Aither on macOS/Windows "
             "(or see Linux install options):\n"
             f"  {_DESKTOP_STABLE_DOWNLOADS_URL}"
         )
     return (
         f"This package is built for the {packaged_channel} channel.\n"
-        "To use regular Stable releases, install Hermes Agent on macOS/Windows "
+        "To use regular Stable releases, install Aither on macOS/Windows "
         "(or see Linux install options):\n"
         f"  {_DESKTOP_STABLE_DOWNLOADS_URL}"
     )

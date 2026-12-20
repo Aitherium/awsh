@@ -1,4 +1,4 @@
-"""Hermes Cloud machines: ``/api/cloud/machines`` and ``/api/cloud/agents*``.
+"""Aither Cloud machines: ``/api/cloud/machines`` and ``/api/cloud/agents*``.
 
 The gateway the app is attached to (the local gateway for Desktop, the serving gateway for the
 Webapp) holds this install's Nous login, its listing, the auto-saved Cloud rows and the machine

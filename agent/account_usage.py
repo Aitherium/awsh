@@ -11,7 +11,7 @@ from agent.anthropic_credentials import _is_oauth_token, resolve_anthropic_token
 from aither_cli.auth import AuthError, _read_codex_tokens, resolve_codex_runtime_credentials
 from aither_cli.auth_codex import _codex_pool_route_base_url
 from aither_cli.runtime_provider import resolve_runtime_provider
-from hermes_time import safe_strftime
+from aither_time import safe_strftime
 
 if TYPE_CHECKING:
     from typing import TypeGuard
@@ -50,7 +50,7 @@ class AccountUsageSnapshot:
     # fetcher cannot tell accounts apart, so the snapshot belongs to the provider's legacy slot.
     identity: Optional[str] = None
     # Exact decoded provider response body (no headers/credentials) for integrations that need
-    # fields Hermes does not normalize yet. Only populated by providers that fetch a JSON body.
+    # fields Aither does not normalize yet. Only populated by providers that fetch a JSON body.
     raw: Optional[dict] = None
     # Usage-window plans only: the stacked bar layout. Every other snapshot
     # renders exactly as before.
@@ -570,7 +570,7 @@ def _fetch_anthropic_account_usage(
         payload = _get_anthropic_usage_payload(token)
     except httpx.HTTPStatusError as exc:
         # The resolver is deliberately read-only, so a pool row whose access token expired while no
-        # inference ran (e.g. dashboards polling `hermes usage`) answers 401 here forever. Refresh
+        # inference ran (e.g. dashboards polling `aither usage`) answers 401 here forever. Refresh
         # exactly that row through the pool (locked, single-use-safe, persisted) and retry once.
         # An explicit credential belongs to its caller's refresh path and is never rotated here.
         if exc.response.status_code != 401 or explicit:
@@ -668,7 +668,7 @@ def _call_plugin_usage_hook(profile, base_url: Optional[str], api_key: Optional[
 def describe_fetch_error(exc: BaseException) -> str:
     """Short, non-secret cause of a failed usage fetch.
 
-    Only structured fields Hermes controls are spelled out: an HTTP status (with the standard
+    Only structured fields Aither controls are spelled out: an HTTP status (with the standard
     reason phrase) and the fixed text of ``UsageCredentialUnavailable``. Every other exception —
     a transport error (``ConnectError``, ``ReadTimeout``), a plugin hook's, an ``OSError`` —
     contributes only its class name: its message is free text a transport or plugin chose, and an

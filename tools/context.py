@@ -1,4 +1,4 @@
-"""What a running tool call can ask Hermes, read from the thread or context it runs on.
+"""What a running tool call can ask Aither, read from the thread or context it runs on.
 
 **Interruption.** Interrupt signaling is per thread, so interrupting one agent session does not
 kill tools in other sessions (the gateway runs many agents in one process). The agent passes its execution thread id to set_interrupt(); tools call
@@ -71,8 +71,8 @@ logger = logging.getLogger(__name__)
 
 # --- Interruption ---
 
-# Opt-in debug tracing — pairs with HERMES_DEBUG_INTERRUPT in terminal_backends/environment.py.
-_DEBUG_INTERRUPT = env_var_enabled("HERMES_DEBUG_INTERRUPT")
+# Opt-in debug tracing — pairs with AITHER_DEBUG_INTERRUPT in terminal_backends/environment.py.
+_DEBUG_INTERRUPT = env_var_enabled("AITHER_DEBUG_INTERRUPT")
 # The trace has its own logger, so forcing its level leaves the other sections of this file alone.
 _interrupt_trace = logger.getChild("interrupt")
 if _DEBUG_INTERRUPT:
@@ -91,7 +91,7 @@ _lock = threading.Lock()
 # ``contextvars.copy_context()``, so a guard chain moved onto that worker still honours
 # ``/stop`` aimed at the tool thread that spawned it (``is_interrupted`` checks both).
 acting_for_tid: contextvars.ContextVar[int | None] = contextvars.ContextVar(
-    "hermes_interrupt_acting_for_tid", default=None,
+    "aither_interrupt_acting_for_tid", default=None,
 )
 
 
@@ -257,8 +257,8 @@ def _home_elsewhere() -> bool:
     """Whether a plugin runs this process's profile elsewhere (the home a multi-profile host has
     bound for the caller). Kept per home, so asking at every hook event is cheap."""
     from aither_cli.profiles_run_elsewhere import home_runs_elsewhere
-    from hermes_constants import get_hermes_home
-    return home_runs_elsewhere(get_hermes_home())
+    from aither_constants import get_aither_home
+    return home_runs_elsewhere(get_aither_home())
 
 
 def host_feature_enabled(feature: str) -> bool:
@@ -277,8 +277,8 @@ def host_feature_refusal(feature: str, what: str) -> Optional[str]:
         return None
     if not _hosted():
         from aither_cli.profiles_run_elsewhere import run_elsewhere_for_home
-        from hermes_constants import get_hermes_home
-        if (elsewhere := run_elsewhere_for_home(get_hermes_home())) is not None:
+        from aither_constants import get_aither_home
+        if (elsewhere := run_elsewhere_for_home(get_aither_home())) is not None:
             return elsewhere.message()
     return _message(what, f"it uses this host's {feature.replace('_', ' ')}")
 
@@ -442,7 +442,7 @@ def run_async(coro):
                 worker_loop.close()
 
         pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
-        # Carry profile + approval/sudo context so get_hermes_home() resolves correctly.
+        # Carry profile + approval/sudo context so get_aither_home() resolves correctly.
         future = pool.submit(propagate_context_to_thread(_run_in_worker))
         try:
             return future.result(timeout=300)

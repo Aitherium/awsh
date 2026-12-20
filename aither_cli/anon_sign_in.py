@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, ClassVar, ContextManager, Iterator, Optional
 
 from aither_cli.auth_constants import httpx
-from hermes_constants import profile_cli_selector
+from aither_constants import profile_cli_selector
 
 
 UPGRADE_START = "Sign in with a Nous account to unlock more models and tools."
@@ -31,9 +31,9 @@ UPGRADE_WAITING_UP_TO = "Waiting for sign-in, up to {minutes}."
 UPGRADE_CANCELLED = "\nSign-in cancelled."
 LOGIN_COMMAND = "/login"
 LOGIN_STARTING = "Starting sign-in..."
-LOGIN_DM_ONLY = "Sign in from a direct message with Hermes."
-LOGIN_BUSY_ELSEWHERE = "Another sign-in is already running on this Hermes. Try again in a few minutes."
-LOGIN_NOT_ALLOWED = "Only an operator of this Hermes can sign it in."
+LOGIN_DM_ONLY = "Sign in from a direct message with Aither."
+LOGIN_BUSY_ELSEWHERE = "Another sign-in is already running on this Aither. Try again in a few minutes."
+LOGIN_NOT_ALLOWED = "Only an operator of this Aither can sign it in."
 # The card form (a surface with its own buttons) and the chat form (names `aither model` and /login).
 # No refresh time: the allowance is several limits at once, so the soonest reset does not mean
 # the next message gets through.
@@ -45,7 +45,7 @@ FREE_TIER_RATE_LIMIT_CARD = (
 def free_tier_provider_door() -> str:
     """`/model` only switches between providers already connected; `aither model` connects a new
     one, pinned to the failing profile so setup in another terminal unblocks THIS chat."""
-    return f"To use a different provider: run `hermes {profile_cli_selector()}model`."
+    return f"To use a different provider: run `aither {profile_cli_selector()}model`."
 
 
 def free_tier_rate_limit_chat() -> str:
@@ -62,7 +62,7 @@ def format_wait_line(expires_in: int) -> str:
 #
 # One sign-in composition (:func:`run_sign_in`) yields these; every surface is a renderer over them.
 # Each state carries its own user copy, so no renderer ever maps a reason to a string: ``.copy`` is
-# the in-chat form (never a raw exception, a URL or a ``hermes`` verb) and ``.copy_terminal`` the
+# the in-chat form (never a raw exception, a URL or a ``aither`` verb) and ``.copy_terminal`` the
 # form a top-level terminal command prints.
 
 

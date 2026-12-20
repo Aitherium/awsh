@@ -1,6 +1,6 @@
 """Read-only binding checks; unknown supervisor syntax is not profile absence.
 
-These checks recognize the installed Hermes launch formats, not arbitrary shell
+These checks recognize the installed Aither launch formats, not arbitrary shell
 programs. Manager-loaded values take precedence over filenames and disk copies.
 """
 from __future__ import annotations
@@ -47,13 +47,13 @@ class ForeignRoot(ValueError):
 
     def __init__(self, theirs: Path):
         super().__init__("foreign_root")
-        self.check = f"the service runs another Hermes home: {theirs}"
+        self.check = f"the service runs another Aither home: {theirs}"
 
 
 def _install_root(home: Path) -> Path:
-    # <root>/.hermes or <root>/.hermes/profiles/<name>: the root is the HOME that anchors it.
+    # <root>/.aither or <root>/.aither/profiles/<name>: the root is the HOME that anchors it.
     parts = home.parts
-    if len(parts) >= 3 and parts[-3] == ".hermes" and parts[-2] == "profiles":
+    if len(parts) >= 3 and parts[-3] == ".aither" and parts[-2] == "profiles":
         return home.parents[2]
     return home.parent
 
@@ -73,12 +73,12 @@ _PYTHON_EXECUTABLE = re.compile(r"python(?:w|\d+(?:\.\d+)*)?(?:\.exe)?")
 
 def _own_store_launcher(executable: str) -> bool:
     """Whether ``executable`` is a launcher ``installation_command`` writes for THIS install root
-    (root = gateway.PROJECT_ROOT), never another checkout's: the store's ``<root>/.hermes/bin/hermes``,
-    or a macOS bundle's own ``bin/hermes`` (``_launchers.sealed_service_launcher``)."""
+    (root = gateway.PROJECT_ROOT), never another checkout's: the store's ``<root>/.aither/bin/aither``,
+    or a macOS bundle's own ``bin/aither`` (``_launchers.sealed_service_launcher``)."""
     from aither_cli import gateway
     from aither_cli._launchers import sealed_service_launcher
     root = Path(gateway.PROJECT_ROOT).resolve()
-    ours = (root / ".hermes" / "bin" / "hermes", sealed_service_launcher(root))
+    ours = (root / ".aither" / "bin" / "aither", sealed_service_launcher(root))
     actual = os.path.normcase(str(Path(executable).resolve()))
     return any(actual == os.path.normcase(str(launcher)) for launcher in ours if launcher is not None)
 
@@ -107,9 +107,9 @@ def _launch_module(argv: list[str], *, legacy: bool = True) -> tuple[str, list[s
 
 def verify_gateway_argv(argv: list[str], home: Path, *, wrapped: bool = False) -> None:
     """``wrapped``: a launcher wrapper (the osascript Local Network wrapper) was already stripped, so
-    only this root's installer forms count: no legacy ``python -m``, and a ``hermes`` launcher must be
+    only this root's installer forms count: no legacy ``python -m``, and a ``aither`` launcher must be
     one this root's installer writes (``_own_store_launcher``). The stderr-timestamp wrapper holds its inner
-    ``hermes`` to the same rule. A bare unwrapped ``hermes`` keeps verifying by name, as older
+    ``aither`` to the same rule. A bare unwrapped ``aither`` keeps verifying by name, as older
     systemd/schtasks/launchd definitions persisted it (binding those is a separate change)."""
     from gateway.status import looks_like_gateway_command_line
     from aither_cli.gateway_windows_store import is_own_alias
@@ -123,18 +123,18 @@ def verify_gateway_argv(argv: list[str], home: Path, *, wrapped: bool = False) -
             _unverified("the stderr-timestamp wrapper's arguments are not the installer's")
         argv, own_launcher_only = args[3:], True
     if not argv or not looks_like_gateway_command_line(subprocess_command(argv)):
-        _unverified("the command is not a Hermes gateway command")
+        _unverified("the command is not a Aither gateway command")
     executable = Path(argv[0]).name.lower()
     if _PYTHON_EXECUTABLE.fullmatch(executable):
         entry = _launch_module(argv, legacy=not wrapped)
         if entry is None or entry[0] != "aither_cli.main":
             _unverified("the Python command is not this install's -m aither_cli.main")
         args = entry[1]
-    elif (executable in {"hermes", "hermes.exe"} and (not own_launcher_only or _own_store_launcher(argv[0]))
+    elif (executable in {"aither", "aither.exe"} and (not own_launcher_only or _own_store_launcher(argv[0]))
           or not own_launcher_only and is_own_alias(argv[0])):  # a Store install's sign-in launcher (#154335)
         args = argv[1:]
     else:
-        _unverified(f"{Path(argv[0]).name} is not this install's Python or hermes launcher")
+        _unverified(f"{Path(argv[0]).name} is not this install's Python or aither launcher")
     profiles = []
     filtered = []
     index = 0
@@ -155,7 +155,7 @@ def verify_gateway_argv(argv: list[str], home: Path, *, wrapped: bool = False) -
     if profiles:
         # An explicit selector must agree with the pinned environment. This
         # preserves custom-root profiles without borrowing the caller's root.
-        from hermes_constants import profile_name_for_home
+        from aither_constants import profile_name_for_home
         expected = profile_name_for_home(home) or (home.name if home.parent.name == "profiles" else "default")
         if profiles[0] != expected:
             raise ValueError("profile_mismatch")
@@ -225,9 +225,9 @@ def verify_systemd(props: dict[str, str], manager_env: str, home: Path, *, syste
     env = inherited if not system else {k: v for k, v in inherited.items() if k in props["PassEnvironment"].split()}
     env.update(environment_pairs(props["Environment"]))
     apply_unset_environment(env, props["UnsetEnvironment"])
-    configured = env.get("HERMES_HOME", "").strip()
+    configured = env.get("AITHER_HOME", "").strip()
     if not configured:
-        configured = str(_absolute(env.get("HOME") or pwd.getpwuid(uid).pw_dir) / ".hermes")
+        configured = str(_absolute(env.get("HOME") or pwd.getpwuid(uid).pw_dir) / ".aither")
     verify_home(home, configured)
     match = re.fullmatch(r"\{ path=(.*?) ; argv\[\]=(.*?) ; ignore_errors=(?:yes|no) ;(?:.*?)\}", props["ExecStart"])
     if not match or any(char in match[2] for char in ("$", "\\", "{", "}")):
@@ -287,9 +287,9 @@ def verify_launchd_loaded(output: str, home: Path, *, uid: int, username: str) -
         if not sep or key in env:
             _unverified("the job environment has a malformed or repeated entry")
         env[key] = value
-    verify_home(home, env.get("HERMES_HOME", ""))
-    if home.parent.name != "profiles" and not env.get("HERMES_SUPERVISED_CHILD"):
-        _unverified("the job does not set HERMES_SUPERVISED_CHILD")
+    verify_home(home, env.get("AITHER_HOME", ""))
+    if home.parent.name != "profiles" and not env.get("AITHER_SUPERVISED_CHILD"):
+        _unverified("the job does not set AITHER_SUPERVISED_CHILD")
     argv = [line.strip() for line in block("arguments")]
     programs = re.findall(r"^\tprogram = (.+)$", output, re.MULTILINE)
     if len(programs) != 1 or not argv or programs[0] != argv[0]:
@@ -307,15 +307,15 @@ def verify_launchd_plist(definition: dict, label: str, home: Path) -> None:
     env = definition.get("EnvironmentVariables", {})
     if not isinstance(env, dict):
         _unverified("the plist EnvironmentVariables is not a dictionary")
-    verify_home(home, env.get("HERMES_HOME", ""))
+    verify_home(home, env.get("AITHER_HOME", ""))
     argv = definition.get("ProgramArguments")
     if not isinstance(argv, list) or not all(isinstance(arg, str) for arg in argv):
         _unverified("the plist ProgramArguments is not a list of strings")
     if definition.get("Program", argv[0] if argv else None) != (argv[0] if argv else None):
         _unverified("the plist Program differs from ProgramArguments[0]")
     _verify_launchd_argv(argv, home)
-    if home.parent.name != "profiles" and not env.get("HERMES_SUPERVISED_CHILD"):
-        _unverified("the job does not set HERMES_SUPERVISED_CHILD")
+    if home.parent.name != "profiles" and not env.get("AITHER_SUPERVISED_CHILD"):
+        _unverified("the job does not set AITHER_SUPERVISED_CHILD")
 
 
 def read_definition(path: Path) -> bytes:
@@ -370,10 +370,10 @@ _LAUNCHER_TAIL = ('existing_pp = env.Item("PYTHONPATH")', 'If Len(existing_pp) >
 _WAITING_LAUNCHER_TAIL = (*_LAUNCHER_TAIL, "If code = 78 Then code = 0", None, "WScript.Quit code")
 
 
-def launcher_pid_file(hermes_home: str) -> str:
+def launcher_pid_file(aither_home: str) -> str:
     """The ``gateway.pid`` the waiting launcher checks for an owned exit 1: ``gateway.status._get_pid_path``
     of the home it sets (a Windows path; joined as text so both hosts render the same line)."""
-    return hermes_home.rstrip("\\/") + "\\gateway.pid"
+    return aither_home.rstrip("\\/") + "\\gateway.pid"
 
 
 def launcher_alias_guard(program: str) -> str:
@@ -397,7 +397,7 @@ def _tail_mismatch(tail: list[str], waits: bool = False) -> int | None:
 
 
 def _vbs_identity(script: str) -> tuple[str, list[str]]:
-    # Recognize the vendor's complete template, not a HERMES_HOME substring
+    # Recognize the vendor's complete template, not a AITHER_HOME substring
     # inside an arbitrary executable script. Doubled quotes are VB literals.
     literal = r'"(?:[^"\r\n]|"")*"'
     lines = script.splitlines()
@@ -416,7 +416,7 @@ def _vbs_identity(script: str) -> tuple[str, list[str]]:
         match = re.fullmatch(r'env.Item\("([A-Z_]+)"\) = (' + literal + ')', lines[index])
         if not match:
             break
-        if match[1] not in {"HERMES_HOME", "HERMES_SUPERVISED_CHILD", "HERMES_GATEWAY_DETACHED", "PYTHONIOENCODING", "VIRTUAL_ENV"} or match[1] in env:
+        if match[1] not in {"AITHER_HOME", "AITHER_SUPERVISED_CHILD", "AITHER_GATEWAY_DETACHED", "PYTHONIOENCODING", "VIRTUAL_ENV"} or match[1] in env:
             _unverified(f"the launcher sets {match[1]} twice or sets an unexpected variable")
         env[match[1]] = match[2][1:-1].replace('""', '"')
         index += 1
@@ -437,17 +437,17 @@ def _vbs_identity(script: str) -> tuple[str, list[str]]:
         _unverified("the launcher's working-directory line is not the installer's")
     run = re.fullmatch(r'code = sh\.Run\((' + literal + r'), 0, True\)' if waits else r'sh.Run (' + literal + r'), 0, False',
                        tail[7])
-    if not run or not env.get("HERMES_SUPERVISED_CHILD"):
-        _unverified("the launcher has no Run line or does not set HERMES_SUPERVISED_CHILD")
+    if not run or not env.get("AITHER_SUPERVISED_CHILD"):
+        _unverified("the launcher has no Run line or does not set AITHER_SUPERVISED_CHILD")
     if waits:
         owned = re.fullmatch(r'If code = 1 And CreateObject\("Scripting\.FileSystemObject"\)\.FileExists\(('
                              + literal + r')\) Then code = 0', tail[9])
         pid_file = owned[1][1:-1].replace('""', '"') if owned else None
-        if pid_file is None or pid_file != launcher_pid_file(env.get("HERMES_HOME", "")):
+        if pid_file is None or pid_file != launcher_pid_file(env.get("AITHER_HOME", "")):
             _unverified("the launcher's exit mapping is not the installer's")
     command = run[1][1:-1].replace('""', '"')
-    if "%" in command or "%" in env.get("HERMES_HOME", ""):
-        _unverified("the launcher command or HERMES_HOME contains %")
+    if "%" in command or "%" in env.get("AITHER_HOME", ""):
+        _unverified("the launcher command or AITHER_HOME contains %")
     # The template uses list2cmdline, with no embedded executable quote escapes.
     argv = [part.strip('"') for part in shlex.split(command, posix=False)]
     if guard and guard[1][1:-1].replace('""', '"') != argv[0]:
@@ -457,7 +457,7 @@ def _vbs_identity(script: str) -> tuple[str, list[str]]:
 
         if not is_own_alias(argv[0]):  # only a Store install's launcher carries the line, naming its alias
             _unverified("the launcher checks for a program that is not this install's app execution alias")
-    return env.get("HERMES_HOME", ""), argv
+    return env.get("AITHER_HOME", ""), argv
 
 
 class LogonOnlyTask(Exception):

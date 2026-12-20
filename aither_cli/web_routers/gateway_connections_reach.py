@@ -119,7 +119,7 @@ async def oauth_callback(code: str = "", state: str = "", error: str = "", error
         return HTMLResponse(page, status_code=400, headers=CALLBACK_SECURITY_HEADERS)
     page = render_oauth_callback_page(
         heading="Signed in.",
-        subtitle="You can close this tab and return to Hermes Agent.",
+        subtitle="You can close this tab and return to Aither.",
         status="success",
         pill="Gateway connection",
     )

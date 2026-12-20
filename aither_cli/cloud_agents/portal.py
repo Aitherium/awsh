@@ -22,10 +22,10 @@ from typing import Any, Optional
 import httpx
 
 _TIMEOUT_S = 15.0
-CLIENT_ID = "hermes-cli"
+CLIENT_ID = "aither-cli"
 _AGENT_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
 _PASSTHROUGH_STATUSES = frozenset({400, 402, 403, 404, 409, 422, 429, 503})
-# Exchange refusals by OAuth ``error``: (status, code). A portal without the hermes-cli exchange
+# Exchange refusals by OAuth ``error``: (status, code). A portal without the aither-cli exchange
 # answers ``unauthorized_client``; Desktop then offers its own sign-in to connect.
 _EXCHANGE_REFUSALS = {"unauthorized_client": (409, "exchange_unsupported"),
                       "invalid_target": (404, "invalid_target"),
@@ -67,7 +67,7 @@ def signin_required(message: str) -> CloudAgentsError:
 def checked_agent_id(agent_id: str) -> str:
     """The id, or a 400 before any URL is built from it."""
     if not _AGENT_ID.fullmatch(agent_id):
-        raise CloudAgentsError("Not a Hermes Cloud agent id.", 400, "invalid_agent_id")
+        raise CloudAgentsError("Not a Aither Cloud agent id.", 400, "invalid_agent_id")
     return agent_id
 
 

@@ -250,8 +250,8 @@ def persist_agent_tool_names(agent) -> None:
 
 
 def _pinned_snapshot_key(session_id) -> tuple:
-    from hermes_constants import hermes_home_key
-    return hermes_home_key(), str(session_id)
+    from aither_constants import aither_home_key
+    return aither_home_key(), str(session_id)
 
 
 def _record_pinned_snapshot(agent, session_id) -> None:

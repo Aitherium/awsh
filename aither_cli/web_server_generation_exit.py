@@ -5,7 +5,7 @@ container. Every dependency rebuild after that (a plugin install, a lazy extra) 
 generation, but the dashboard keeps its boot-time lease on the old one, so the collector can never
 reclaim it and each superseded 1.5-2 GB generation stays on the volume (#137116).
 
-Armed only with ``--external-supervisor`` (the s6 run script passes it; a foreground ``hermes
+Armed only with ``--external-supervisor`` (the s6 run script passes it; a foreground ``aither
 dashboard`` never does), this watchdog polls :func:`pm.generation_retirement.superseded_reason`.
 Once this process pins a generation the install no longer selects, and nothing a user is in the
 middle of lives in it, it retires through the same admission fence as the SSH code-skew watchdog

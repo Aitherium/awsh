@@ -71,7 +71,7 @@ def _catalog_item_supports_vision(item: Any) -> Optional[bool]:
 # ── Disk mirror ────────────────────────────────────────────────────────
 #
 # In-process caches are always cold in a short-lived process, and every consumer is on a hot path
-# that must never block on HTTP — so without a disk copy, `hermes -p`, a cron job, or a freshly
+# that must never block on HTTP — so without a disk copy, `aither -p`, a cron job, or a freshly
 # booted gateway answers "capability unknown" for its whole first turn. One file holds every
 # catalog keyed by URL: OpenRouter and the Portal list different models, and a staging Portal must
 # not answer for production.
@@ -79,8 +79,8 @@ _REASONING_CAPS_DISK_TTL_SECONDS = 24 * 3600
 
 
 def _reasoning_caps_disk_path() -> Path:
-    from hermes_constants import get_hermes_home
-    return get_hermes_home() / "cache" / "reasoning_caps.json"
+    from aither_constants import get_aither_home
+    return get_aither_home() / "cache" / "reasoning_caps.json"
 
 
 def _read_reasoning_caps_disk() -> dict[str, Any]:
@@ -159,10 +159,10 @@ def _seed_reasoning_caps(url: str, items: Any) -> Optional[Caps]:
 def _fetch_reasoning_caps_catalog(url: str, timeout: float) -> Optional[Caps]:
     """Fetch one OpenRouter-shaped ``/v1/models`` catalog → per-model caps; None when unreachable or
     empty so callers remember the failure. Sends a User-Agent: the Portal 403s anonymous reads."""
-    from aither_cli.version_info import hermes_user_agent
+    from aither_cli.version_info import aither_user_agent
     m = _origin()
     try:
-        req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": hermes_user_agent()})
+        req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": aither_user_agent()})
         with m._urlopen_model_catalog_request(req, timeout=timeout) as resp:
             payload = json.loads(resp.read().decode())
     except Exception:
@@ -356,9 +356,9 @@ _VISION_READ_LOCKS_GUARD = threading.Lock()
 def _vision_read_lock() -> threading.Lock:
     """One lock per profile home: the catalog slots are per profile, so a slow Portal read for one
     profile must not hold up another profile's first image."""
-    from hermes_constants import hermes_home_key
+    from aither_constants import aither_home_key
 
-    key = hermes_home_key()
+    key = aither_home_key()
     with _VISION_READ_LOCKS_GUARD:
         return _VISION_READ_LOCKS.setdefault(key, threading.Lock())
 
@@ -367,9 +367,9 @@ def _drop_caps_from_other_endpoint(src: _CapsSource) -> None:
     """Forget the cached catalog once the profile's Portal URL changes (re-login to staging,
     ``NOUS_INFERENCE_BASE_URL`` edited under a running gateway): the cache slots are per profile,
     not per URL, and the old endpoint's modalities must not decide what the new one is sent."""
-    from hermes_constants import hermes_home_key
+    from aither_constants import aither_home_key
 
-    url, home = src.url(), hermes_home_key()
+    url, home = src.url(), aither_home_key()
     previous = _CATALOG_URL_BY_HOME.setdefault(home, url)
     if previous == url:
         return

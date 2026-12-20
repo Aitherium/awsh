@@ -9,7 +9,7 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Dict, Mapping, Optional
 
-from hermes_constants import display_hermes_home
+from aither_constants import display_aither_home
 from agent.prompt_cache_boundary import register_stable_prefix
 from agent.skill_preprocessing import load_skills_config as _load_skills_config, preprocess_skill_content
 from agent.skill_utils import AMBIGUOUS_SKILL_PREFIX
@@ -139,24 +139,24 @@ def _resolve_skill_commands_platform() -> Optional[str]:
     """
     try:
         from gateway.session_context import get_session_env
-        resolved_platform = os.getenv("HERMES_PLATFORM") or get_session_env("HERMES_SESSION_PLATFORM")
+        resolved_platform = os.getenv("AITHER_PLATFORM") or get_session_env("AITHER_SESSION_PLATFORM")
     except Exception:
-        resolved_platform = os.getenv("HERMES_PLATFORM")
+        resolved_platform = os.getenv("AITHER_PLATFORM")
     return resolved_platform or None
 
 
 def _resolve_skill_commands_home() -> str:
-    """Effective Hermes home the scan is scoped to (profiles carry their own
+    """Effective Aither home the scan is scoped to (profiles carry their own
     ``skills.external_dirs``, so a profile switch must invalidate the cache).
 
     A gateway session can switch between profiles that each carry their own ``skills.external_dirs`` (via
-    ``set_hermes_home_override``), but the module-level scan only tracked
+    ``set_aither_home_override``), but the module-level scan only tracked
     ``_resolve_skill_commands_platform()``. Switching profiles without a platform change left the previous
     profile's skill list cached, so ``get_skill_commands()`` reported a cache miss for skills that only
     exist under the new profile (#88023).
     """
-    from hermes_constants import get_hermes_home
-    return str(get_hermes_home())
+    from aither_constants import get_aither_home
+    return str(get_aither_home())
 
 
 def _resolve_skill_commands_project() -> Optional[str]:
@@ -225,7 +225,7 @@ def format_missing_skills(missing: list[str]) -> str:
 
 
 def _inject_skill_config(loaded_skill: dict[str, Any], parts: list[str]) -> None:
-    """Append a ``[Skill config: ...]`` block with resolved ``metadata.hermes.config``
+    """Append a ``[Skill config: ...]`` block with resolved ``metadata.aither.config``
     values so the agent needn't read config.yaml. Any failure leaves the message without it."""
     try:
         from agent.skill_utils import extract_skill_config_vars, parse_frontmatter, resolve_skill_config_values
@@ -235,7 +235,7 @@ def _inject_skill_config(loaded_skill: dict[str, Any], parts: list[str]) -> None
         if not resolved:
             return
         parts.append("")
-        parts.append(f"[Skill config (from {display_hermes_home()}/config.yaml):")
+        parts.append(f"[Skill config (from {display_aither_home()}/config.yaml):")
         parts.extend(f"  {key} = {str(value) if value else '(not set)'}" for key, value in resolved.items())
         parts.append("]")
     except Exception:
@@ -427,7 +427,7 @@ def _register_skill_command(
     # A collision with a core command (name or alias) skips auto-registration; the skill stays
     # loadable via /skill <name>. The same predicate feeds the /skills + palette notes.
     if skill_command_collision_note(name) is not None:
-        logger.warning("Skill %r generates slash command '/%s' which collides with a core Hermes command; "
+        logger.warning("Skill %r generates slash command '/%s' which collides with a core Aither command; "
                        "skipping auto-registration. Use '/skill %s' instead.", name, cmd_name, name)
         return
     # Dedup on the slug too: "git_helper" and "git-helper" normalize the same.
@@ -615,7 +615,7 @@ def published_scopes_signature() -> tuple:
     Only command maps/catalogs refetch; a conversation's stored system prompt is never rebuilt.
     """
     from agent.runtime_cwd import reset_session_cwd, set_session_cwd
-    from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+    from aither_constants import reset_aither_home_override, set_aither_home_override
     from tools.skills_tool import root_signature_memo
     scopes = _recent_watched_scopes()
 
@@ -624,14 +624,14 @@ def published_scopes_signature() -> tuple:
     with root_signature_memo():
         rows = [("", None, _skill_dirs_signature())]
         for home, project in scopes:
-            home_token = set_hermes_home_override(home)
+            home_token = set_aither_home_override(home)
             # No project: an empty session cwd would fall back to the process cwd; "/" resolves no repo.
             cwd_token = set_session_cwd(project or os.path.sep)
             try:
                 rows.append((home, project, _skill_dirs_signature()))
             finally:
                 reset_session_cwd(cwd_token)
-                reset_hermes_home_override(home_token)
+                reset_aither_home_override(home_token)
     return tuple(rows)
 
 
@@ -679,7 +679,7 @@ def get_skill_commands() -> dict[str, dict[str, Any]]:
 
 # Plugin projection cache. The projection re-parses every plugin SKILL.md and sits on the
 # per-keystroke completion path (94 ms per Tab measured with 60 plugin skills), so it is reused
-# per profile home while its tag holds: the resolved Hermes home (plugin managers are home-keyed,
+# per profile home while its tag holds: the resolved Aither home (plugin managers are home-keyed,
 # so profiles never share a registry) plus the registered qualified names (a plugin enable/disable/
 # install changes them). Bounded by ``_MAX_CACHED_SCOPES`` (LRU) so switching profiles A->B->A
 # stays warm instead of thrashing a single slot. ``reload_skills()`` drops it explicitly.
@@ -716,12 +716,12 @@ def get_plugin_skill_commands() -> dict[str, dict[str, Any]]:
     from aither_cli.plugins import discover_plugins, get_plugin_manager
     from aither_cli.plugins_content import plugin_skill_owners
     from aither_cli.plugins_discovery import _get_disabled_plugins
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
     discover_plugins()  # no-op once this home is discovered
     manager = get_plugin_manager()
     metadata = manager.list_plugin_skill_metadata()
-    home_key = str(get_hermes_home())
+    home_key = str(get_aither_home())
     tag = (home_key, tuple(str(m.get("name") or "") for m in metadata))
     with _publish_lock:
         slot = _plugin_skill_commands_by_home.get(home_key)
@@ -1001,7 +1001,7 @@ def build_preloaded_skills_prompt(
 ) -> tuple[str, list[str], list[str]]:
     """Load skills for session-wide CLI/TUI preloading; returns (prompt_text,
     loaded_skill_names, missing_identifiers). Disabled skills count as missing:
-    this path bypasses the scan-time filter, and ``hermes -s <skill>`` must not
+    this path bypasses the scan-time filter, and ``aither -s <skill>`` must not
     force-load an operator-disabled skill. *excluded_loaded_names* are canonical
     names the session already carries (skills.auto_load): they resolve as loaded
     but are not rendered again.
@@ -1050,12 +1050,12 @@ def build_auto_load_prompt(
 
     *home_override* makes home resolution EXPLICIT (same seam as ``build_skills_system_prompt``): the config,
     the disabled list and the ``<home>/skills`` lookup all resolve under that home, so a gateway build thread
-    that lost the HERMES_HOME ContextVar cannot pin the launch profile's skills into another profile's prompt.
+    that lost the AITHER_HOME ContextVar cannot pin the launch profile's skills into another profile's prompt.
     """
-    from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+    from aither_constants import reset_aither_home_override, set_aither_home_override
     if _skills_off():
         return "", [], []
-    home_token = set_hermes_home_override(str(home_override)) if home_override is not None else None
+    home_token = set_aither_home_override(str(home_override)) if home_override is not None else None
     try:
         auto_skills = resolve_auto_load_skills(user_config)
         if not auto_skills:
@@ -1071,4 +1071,4 @@ def build_auto_load_prompt(
         return "\n\n".join(prompt_parts), loaded_names, missing
     finally:
         if home_token is not None:
-            reset_hermes_home_override(home_token)
+            reset_aither_home_override(home_token)

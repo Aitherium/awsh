@@ -7,7 +7,7 @@ chat_completions reasoning translations (GLM-5.2, Kimi K2, DeepSeek, Ox Alpha).
 from typing import Any
 
 from agent import reasoning_effort as re_
-from aither_cli.version_info import hermes_user_agent
+from aither_cli.version_info import aither_user_agent
 from providers import register_provider
 from providers.base import LazyHeaders, ProviderProfile
 from datetime import UTC
@@ -16,8 +16,8 @@ from datetime import UTC
 # default_headers so they survive model switches and credential rotation.
 _ATTRIBUTION_HEADERS = {
     "HTTP-Referer": "https://awsh.aitherium.com",
-    "X-Title": "Hermes Agent",
-    "User-Agent": lambda: hermes_user_agent("HermesAgent"),
+    "X-Title": "Aither",
+    "User-Agent": lambda: aither_user_agent("AitherAgent"),
 }
 
 

@@ -48,7 +48,7 @@ EXIT_SESSION = object()
 def _handoff(cli, connection, cmd):
     """``/handoff <platform>`` on the owner: ``handoff.request`` writes the pending row in the owner's
     store, where its watcher claims it (this process's own store write would never be seen), and
-    main's two-phase wait (``HermesCLI._handoff_wait``) polls it through the owner."""
+    main's two-phase wait (``AitherCLI._handoff_wait``) polls it through the owner."""
     from aither_cli.cli_commands_session_tools import _command_arg, _cp, _t
     platform_name = _command_arg(cmd, lower=True)
     if not platform_name:

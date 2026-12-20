@@ -1,14 +1,14 @@
 """Where third-party Python plugin code is allowed to run (``plugins.isolation``).
 
-``in_process`` (default) imports every plugin into the Hermes process, as always. ``host`` keeps
+``in_process`` (default) imports every plugin into the Aither process, as always. ``host`` keeps
 third-party plugin code OUT of it: general plugins load in one plugin-host process per profile
-(:mod:`aither_cli.plugin_host`) and talk to Hermes only through ``ctx``; every other path that would
+(:mod:`aither_cli.plugin_host`) and talk to Aither only through ``ctx``; every other path that would
 import a user-supplied module in-process (category providers, model-provider profiles, dashboard
-plugin APIs) refuses with a stated reason. Bundled plugins ship with Hermes and stay in-process.
+plugin APIs) refuses with a stated reason. Bundled plugins ship with Aither and stay in-process.
 A model-provider plugin's profiles run in the host too; a profile that cannot (it builds its own SDK
 client) is refused like any other in-process import, while its sibling profiles stay hosted.
 
-That second half is the property a pooled deployment needs: one Hermes process serving many
+That second half is the property a pooled deployment needs: one Aither process serving many
 profiles must never share an interpreter with a profile's plugin code. The same boundary gives a
 single-user install crash isolation (a plugin that segfaults or hangs takes down its host, not the
 gateway), which is why it is a plain config value and not a cloud-only switch.
@@ -42,7 +42,7 @@ _ISOLATION_MODES = frozenset({ISOLATION_IN_PROCESS, ISOLATION_HOST})
 # launch-scope dashboard auth registry. A plugin calling one of these runs only in-process.
 HOST_UNSUPPORTED_CTX_METHODS: dict[str, str] = {
     "register_login_backend": "browser-vault fills hold a server-local context manager",
-    "register_browser_page_backend": "browser-vault fill scripts carry credentials that stay in the Hermes process",
+    "register_browser_page_backend": "browser-vault fill scripts carry credentials that stay in the Aither process",
     "register_platform": "platform adapters run on the gateway's event loop with native SDK clients",
     "register_platform_handler": "the handler factory receives the platform's native SDK client",
     "register_telegram_handler": "the handler factory receives the native Telegram Application",
@@ -51,7 +51,7 @@ HOST_UNSUPPORTED_CTX_METHODS: dict[str, str] = {
     "register_approval_transport": "approval transports hold the live approval request/response channel",
     "post_message": "the returned handle is bound to the gateway's event loop and live adapter",
     "apost_message": "the returned handle is bound to the gateway's event loop and live adapter",
-    "fork_session": "the returned handle tracks a fork thread of the live session agent in the Hermes process",
+    "fork_session": "the returned handle tracks a fork thread of the live session agent in the Aither process",
     "post_card": "the card is admitted on the gateway's event loop into a session it owns",
     "apost_card": "the card is admitted on the gateway's event loop into a session it owns",
 }
@@ -59,7 +59,7 @@ HOST_UNSUPPORTED_CTX_METHODS: dict[str, str] = {
 # Registered in-process only; skipped (with a warning, the plugin still loads) inside the host
 # because the surface they extend does not exist in a server process.
 HOST_SKIPPED_CTX_METHODS: dict[str, str] = {
-    "register_cli_command": "`hermes <command>` subcommands are wired into the local CLI parser",
+    "register_cli_command": "`aither <command>` subcommands are wired into the local CLI parser",
 }
 
 # Live ctx facades the host reaches by method call; each call returns plain data.
@@ -99,9 +99,9 @@ def _plugins_config(config: Optional[Mapping[str, Any]] = None) -> Mapping[str, 
     return section if isinstance(section, Mapping) else {}
 
 
-# Set in the plugin host's environment: inside the host, plugin code is already out of Hermes, so
+# Set in the plugin host's environment: inside the host, plugin code is already out of Aither, so
 # every loader there imports directly (a host must never spawn a host of its own).
-HOST_PROCESS_ENV = "HERMES_PLUGIN_HOST_PROCESS"
+HOST_PROCESS_ENV = "AITHER_PLUGIN_HOST_PROCESS"
 
 
 def isolation_mode(config: Optional[Mapping[str, Any]] = None) -> str:
@@ -155,18 +155,18 @@ def is_launch_home(home: Path) -> bool:
     by the key the process remembered for its own path, as ``serves_routed_profile`` asks, not by where that
     path leads now. After that link is renamed *home* is the new name and the old one leads to no files; after
     it is repointed at another profile's directory, that profile is still another's."""
-    from hermes_constants import get_routing_process_hermes_home, hermes_home_key
-    return hermes_home_key(home) == hermes_home_key(get_routing_process_hermes_home())
+    from aither_constants import get_routing_process_aither_home, aither_home_key
+    return aither_home_key(home) == aither_home_key(get_routing_process_aither_home())
 
 
 def home_moved_refusal(home: Path) -> Optional[str]:
     """Why plugin code must not start for *home* now, or None: its name leads to another directory than the one
-    this process remembered it by (``hermes_home_key``), so ``is_launch_home`` and the launcher it picks would
+    this process remembered it by (``aither_home_key``), so ``is_launch_home`` and the launcher it picks would
     apply that directory's settings, and the remembered profile's values, to another directory's files."""
-    from hermes_constants import hermes_home_key
-    if os.path.normcase(os.path.realpath(home)) == hermes_home_key(home):
+    from aither_constants import aither_home_key
+    if os.path.normcase(os.path.realpath(home)) == aither_home_key(home):
         return None
-    return f"{home} leads to another directory than the one this process opened it as: restart Hermes"
+    return f"{home} leads to another directory than the one this process opened it as: restart Aither"
 
 
 def launcher_for(home: Path, own: bool) -> tuple[list, Optional[dict[str, str]]]:
@@ -194,10 +194,10 @@ def launcher_for(home: Path, own: bool) -> tuple[list, Optional[dict[str, str]]]
     is only read here."""
     from agent.secret_scope import (current_secret_scope, current_secret_scope_home, is_multiplex_active,
                                     set_multiplex_context)
-    from hermes_constants import get_routing_process_hermes_home, hermes_home_key
-    launch_key = hermes_home_key(get_routing_process_hermes_home())
+    from aither_constants import get_routing_process_aither_home, aither_home_key
+    launch_key = aither_home_key(get_routing_process_aither_home())
     stamp = current_secret_scope_home()
-    launch_body = current_secret_scope() is not None and (stamp is None or hermes_home_key(stamp) == launch_key)
+    launch_body = current_secret_scope() is not None and (stamp is None or aither_home_key(stamp) == launch_key)
     multiplexed = is_multiplex_active()
 
     def choose() -> tuple[list, Optional[dict[str, str]]]:
@@ -250,13 +250,13 @@ def in_process_import_refusal(what: str, *, source: str = "user",
                               config: Optional[Mapping[str, Any]] = None) -> Optional[str]:
     """Reason an in-process import of third-party code must not happen, or ``None`` when allowed.
 
-    Every loader that imports a user-supplied module into the Hermes process asks this first;
+    Every loader that imports a user-supplied module into the Aither process asks this first;
     bundled code always passes.
     """
     if source == "bundled" or isolation_mode(config) != ISOLATION_HOST:
         return None
     return (f"{what} runs only in-process, and plugins.isolation is 'host' (third-party plugin code "
-            f"never runs inside the Hermes process); set plugins.isolation: in_process to load it")
+            f"never runs inside the Aither process); set plugins.isolation: in_process to load it")
 
 
 def in_process_provider_refusal(plugin: str, profiles: Mapping[str, str], *,
@@ -310,8 +310,8 @@ def requested_plugin_host() -> Any:
     """The active profile's shared plugin host, for a caller that hands it plugin paths read through the active
     home's name (:func:`refuse_moved_home`)."""
     from aither_cli.plugins import get_plugin_manager
-    from hermes_constants import get_hermes_home
-    refuse_moved_home(get_hermes_home())
+    from aither_constants import get_aither_home
+    refuse_moved_home(get_aither_home())
     return get_plugin_manager()._plugin_host()
 
 
@@ -328,7 +328,7 @@ def refuse_moved_home(home: Path) -> None:
 def refuse_moved_plugin_dir(dashboard_dir: str | Path) -> None:
     """``PluginHomeMoved`` when the home name a dashboard plugin's directory was read through has moved
     (:func:`refuse_moved_home`). Discovery builds that directory as ``<home>/plugins/<plugin>/dashboard`` from the
-    name it scanned, so a plugin found in the Hermes root or the bundled tree is judged by that tree, not by a
+    name it scanned, so a plugin found in the Aither root or the bundled tree is judged by that tree, not by a
     profile name its path never went through."""
     refuse_moved_home(Path(dashboard_dir).parents[2])
 
@@ -342,8 +342,8 @@ def transient_plugin_host() -> Iterator[Any]:
     if isolation_mode() != ISOLATION_HOST:
         yield None
         return
-    from hermes_constants import get_hermes_home
-    refuse_moved_home(get_hermes_home())  # its manager keys the remembered directory too
+    from aither_constants import get_aither_home
+    refuse_moved_home(get_aither_home())  # its manager keys the remembered directory too
     import uuid
 
     from aither_cli.plugins import PluginManager

@@ -4,7 +4,7 @@ Unknown users receive a one-time pairing code that the bot owner approves via th
 CLI, instead of static user-ID allowlists. Security properties (OWASP + NIST SP
 800-63-4): 8-char codes from a 32-char unambiguous alphabet via ``secrets``, 1-hour
 expiry, max 3 pending per platform, 1 request per user per 10 min, lockout after 5
-failed approvals, chmod 0600 data files, codes never logged. Storage: ~/.hermes/pairing/
+failed approvals, chmod 0600 data files, codes never logged. Storage: ~/.aither/pairing/
 """
 
 import contextlib
@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Optional
 
 from gateway.whatsapp_identity import expand_whatsapp_aliases, normalize_whatsapp_identifier
-from hermes_constants import get_hermes_dir, get_hermes_home
+from aither_constants import get_aither_dir, get_aither_home
 from utils import atomic_json_write, file_cache_version
 
 logger = logging.getLogger(__name__)
@@ -37,7 +37,7 @@ MAX_FAILED_ATTEMPTS = 5             # Failed approvals before lockout
 DECLINE_DEDUPE_SECONDS = 24 * 3600  # One polite decline per (platform, sender) per window (#88028)
 
 # Default pairing directory override. Deliberately ``None``: an eagerly computed
-# path would freeze the HERMES_HOME/profile context at gateway boot, ignoring later
+# path would freeze the AITHER_HOME/profile context at gateway boot, ignoring later
 # context-local overrides, so the gateway and ``aither pairing`` CLI wrote different
 # directories. ``_default_pairing_dir()`` resolves fresh per call; tests patch this.
 PAIRING_DIR = None
@@ -45,9 +45,9 @@ PAIRING_DIR = None
 
 # Default (non-profile-scoped) pairing directory. Left unresolved (``None``) here rather than computed
 # eagerly: this module is imported once by the long-lived gateway process at container/process boot, and
-# computing the path eagerly freezes it to whatever HERMES_HOME/profile context existed at that exact import
+# computing the path eagerly freezes it to whatever AITHER_HOME/profile context existed at that exact import
 # moment for the rest of the process's lifetime -- even if a context-local override (see
-# hermes_constants.set_hermes_home_override) is established afterward. A freshly-started, short-lived
+# aither_constants.set_aither_home_override) is established afterward. A freshly-started, short-lived
 # process (e.g. the ``aither pairing`` CLI) re-imports this module later with the final environment already
 # in place, so it never observes the stale value -- the resulting asymmetry is what made pending pairing
 # codes issued by the gateway unrecoverable while CLI-side writes to the same directory kept working
@@ -56,7 +56,7 @@ PAIRING_DIR = None
 # ``patch("gateway.pairing.PAIRING_DIR", tmp_path)``); that continues to work unchanged, since a patched
 # (non-``None``) value takes precedence over recomputing.
 def _default_pairing_dir() -> Path:
-    return PAIRING_DIR if PAIRING_DIR is not None else get_hermes_dir("platforms/pairing", "pairing")
+    return PAIRING_DIR if PAIRING_DIR is not None else get_aither_dir("platforms/pairing", "pairing")
 
 
 def _allowlist_env_for_platform(platform: str) -> Optional[str]:
@@ -254,7 +254,7 @@ def _load_json_file(path: Path) -> dict:
     except PermissionError as e:
         try:
             # Surface this loudly: a 0600 file owned by a different user (classic Docker symptom: `docker
-            # exec` runs as root and writes the file, then the gateway process — running as `hermes` after
+            # exec` runs as root and writes the file, then the gateway process — running as `aither` after
             # gosu drop — can't read it) would otherwise be swallowed by the generic OSError branch below,
             # silently leaving the user marked unauthorized. See issue #10270.
             st = path.stat()
@@ -265,8 +265,8 @@ def _load_json_file(path: Path) -> dict:
         logger.warning(
             "Pairing file %s exists but is not readable as uid=%s (%s; %s). "
             "If you ran `docker exec <container> aither pairing approve ...` as root, "
-            "re-run with `docker exec -u hermes <container> ...` and "
-            "chown the existing file to the hermes user, or restart the "
+            "re-run with `docker exec -u aither <container> ...` and "
+            "chown the existing file to the aither user, or restart the "
             "container so the entrypoint can fix ownership.",
             path, euid, owner_info, e,
         )
@@ -296,7 +296,7 @@ def _migrate_split_pairing_dirs(*, home: Optional[Path] = None, active: Optional
     If both exist, approved users in the inactive location must not be silently
     ignored (they would be asked for a fresh code). Active data wins on key conflict.
     """
-    home = home or get_hermes_home()
+    home = home or get_aither_home()
     old_dir = home / "pairing"
     active = active if active is not None else _default_pairing_dir()
     alternate = home / "platforms" / "pairing" if active.resolve() == old_dir.resolve() else old_dir
@@ -338,7 +338,7 @@ class PairingStore:
 
     Files per platform: ``{platform}-pending.json``, ``{platform}-approved.json``, plus
     shared ``_rate_limits.json``. With ``profile="<name>"`` storage resolves from that
-    profile's HERMES_HOME exactly as ``aither -p <name> pairing ...`` does, so multiplex
+    profile's AITHER_HOME exactly as ``aither -p <name> pairing ...`` does, so multiplex
     gateways and profile-scoped CLI approvals share one whitelist.
     """
 
@@ -348,7 +348,7 @@ class PairingStore:
             # The name becomes a path component: resolve it through the validating helper.
             from aither_cli.profiles import get_profile_dir
             profile_home = get_profile_dir(profile)
-        self._dir = get_hermes_dir("platforms/pairing", "pairing", home=profile_home) if profile else _default_pairing_dir()
+        self._dir = get_aither_dir("platforms/pairing", "pairing", home=profile_home) if profile else _default_pairing_dir()
         self._dir.mkdir(parents=True, exist_ok=True)
         # Merge the alternate old/new layout so upgrades cannot split approvals.
         _migrate_split_pairing_dirs(home=profile_home, active=self._dir)

@@ -202,9 +202,9 @@ def set_paused(path: Path, paused: bool) -> dict[str, Any]:
 
 def iter_state_files(plugin_id: Optional[str] = None) -> Iterator[tuple[Path, dict[str, Any]]]:
     """Every idle task state of the active profile (optionally one plugin's), sorted."""
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
-    for path in sorted((get_hermes_home() / "plugin-data").glob(f"*/{_STATE_DIR}/*.json")):
+    for path in sorted((get_aither_home() / "plugin-data").glob(f"*/{_STATE_DIR}/*.json")):
         state = load_state(path)
         if plugin_id is None or state.get("plugin") == plugin_id:
             yield path, state
@@ -318,13 +318,13 @@ def run_plugin_idle_tasks(
     """Poll the active profile's registered idle tasks and return at once; ``{"<plugin>:<task>":
     worker}`` for the runs it started, each on its own thread. A manager polled outside its own
     profile runs nothing; a host that stops passes its ``fence``. Never raises."""
-    from hermes_constants import hermes_home_key
+    from aither_constants import aither_home_key
     from aither_cli.plugins import get_plugin_manager
 
     started: dict[str, threading.Thread] = {}
     try:
         manager = manager if manager is not None else get_plugin_manager()
-        if manager.scope_key != hermes_home_key():
+        if manager.scope_key != aither_home_key():
             return started
         now = now or datetime.now(UTC)
         for key, spec in list(registered_idle_tasks(manager).items()):
@@ -378,7 +378,7 @@ class PluginIdleTaskCtxMixin:
         self, name: str, fn: Callable[[IdleTaskRun], Optional[str]], *, interval_hours: float,
         min_idle_hours: float = 2.0, first_run: str = "defer",
     ):
-        """Run ``fn`` in the background when Hermes is idle, at most once per ``interval_hours``
+        """Run ``fn`` in the background when Aither is idle, at most once per ``interval_hours``
         (floored to 1) and only after ``min_idle_hours`` without activity. ``fn`` runs on its own
         thread and the host does not wait for it, so keep a run short and safe to repeat; it
         receives an :class:`IdleTaskRun` (``name``, ``idle_for_seconds``, ``last_run_at``,

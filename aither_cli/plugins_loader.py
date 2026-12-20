@@ -22,7 +22,7 @@ from functools import wraps
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Union
 
-from hermes_constants import get_hermes_home, reset_hermes_home_override, set_hermes_home_override
+from aither_constants import get_aither_home, reset_aither_home_override, set_aither_home_override
 from registration_lifecycle import replacement_coordinator
 from aither_cli.plugins_discovery import ENTRY_POINTS_GROUP, _select_entry_point_group
 from aither_cli.plugins_manifest import PluginManifest, manifest_key, portable_mcp_server_name, validate_config_schema
@@ -33,7 +33,7 @@ if TYPE_CHECKING:  # pragma: no cover
 
 logger = logging.getLogger("aither_cli.plugins")
 
-_NS_PARENT = "hermes_plugins"
+_NS_PARENT = "aither_plugins"
 _MODULE_NAMESPACE_LOCK = threading.RLock()
 _BARE_MODULE_SCOPE: dict[str, str] = {}  # bare module name -> owning scope_key
 
@@ -51,7 +51,7 @@ _ABANDONED_LOADERS_LOCK = threading.Lock()
 _PLUGIN_HOST_CREATE_LOCK = threading.Lock()
 # PluginContexts of the outermost deadline-bounded load; set only inside its worker.
 _IN_PLUGIN_LOAD: contextvars.ContextVar[Optional[list[PluginContext]]] = contextvars.ContextVar(
-    "hermes_plugin_load_scope", default=None,
+    "aither_plugin_load_scope", default=None,
 )
 
 
@@ -99,14 +99,14 @@ def _reserve_abandoned_loader_slot() -> None:
             return
     raise PluginLoadTimeout(
         f"not loaded: {_MAX_ABANDONED_LOADERS} abandoned plugin loader thread(s) are still running "
-        f"(plugins.load_timeout_seconds); restart Hermes to retry"
+        f"(plugins.load_timeout_seconds); restart Aither to retry"
     )
 
 
 def run_with_load_deadline(plugin_key: str, ctx: PluginContext, fn: Callable[[], Any]) -> Any:
     """Run ``fn`` (a plugin's import + ``register()``) under the per-plugin deadline.
 
-    The worker inherits the caller's context (the Hermes-home override is a ContextVar). On timeout the
+    The worker inherits the caller's context (the Aither-home override is a ContextVar). On timeout the
     worker is abandoned as a daemon, ``ctx`` is marked so any registration it still attempts is ignored,
     and :class:`PluginLoadTimeout` is raised on the calling thread so the usual failure path records the
     reason and disposes whatever was registered before the hang.
@@ -189,12 +189,12 @@ class PluginHomeMoved(RuntimeError):
 
 @contextmanager
 def _plugin_home_scope(home: Path):
-    """Bind discovery and loading to the manager's immutable Hermes home."""
-    token = set_hermes_home_override(home)
+    """Bind discovery and loading to the manager's immutable Aither home."""
+    token = set_aither_home_override(home)
     try:
         yield
     finally:
-        reset_hermes_home_override(token)
+        reset_aither_home_override(token)
 
 
 def _load_error_text(exc: BaseException) -> str:
@@ -284,7 +284,7 @@ def unsatisfied_python_requirements(requirements: tuple[str, ...]) -> list[str]:
 
 
 def _declared_requirements(manifest: Any) -> tuple[str, ...]:
-    """What PM installs into Hermes's environment for this plugin: its declaration read the way
+    """What PM installs into Aither's environment for this plugin: its declaration read the way
     admission reads it (``pm.plugin_declarations.read_python_declaration`` — an authored
     ``pyproject.toml`` first, then ``python_dependencies`` / ``pip_dependencies``; nothing for a
     ``python_runtime: external`` sidecar). A plugin with no directory (an entry point) has only its
@@ -303,14 +303,14 @@ def _directory_requirements(path: Path) -> tuple[str, ...]:
         return ()
 
 
-def hermes_fit_error(manifest: Any) -> Optional[str]:
-    """Why this Hermes is not one the plugin accepts: ``requires_hermes``, then the plugin's own
-    requirement on ``hermes-agent``. PM's build leaves such a plugin out by the same gate
-    (``pm.workspace.hermes_fit_error``), so it is skipped here rather than imported without its
-    dependencies, and loads again once Hermes fits."""
-    from aither_cli.plugins_manifest import requires_hermes_error
+def aither_fit_error(manifest: Any) -> Optional[str]:
+    """Why this Aither is not one the plugin accepts: ``requires_aither``, then the plugin's own
+    requirement on ``aither-agent``. PM's build leaves such a plugin out by the same gate
+    (``pm.workspace.aither_fit_error``), so it is skipped here rather than imported without its
+    dependencies, and loads again once Aither fits."""
+    from aither_cli.plugins_manifest import requires_aither_error
 
-    reason = requires_hermes_error(manifest)
+    reason = requires_aither_error(manifest)
     path = getattr(manifest, "path", None)
     if reason or not path or not Path(path).is_dir():
         return reason
@@ -472,9 +472,9 @@ class PluginLoaderMixin:
             failed = next((p.manifest for p in self._plugins.values()
                            if p.error and not p.enabled and p.manifest.kind == "platform"
                            and self._platform_name_from_manifest(p.manifest) == platform_name), None)
-            # Re-gate: a placeholder (disabled, not enabled, catalog-removed) or a requires_hermes mismatch
+            # Re-gate: a placeholder (disabled, not enabled, catalog-removed) or a requires_aither mismatch
             # carries the same error-set shape as a failed load but must never be imported.
-            if failed is None or hermes_fit_error(failed) or gate_manifest(
+            if failed is None or aither_fit_error(failed) or gate_manifest(
                     failed, _get_disabled_plugins(), _get_enabled_plugins(),
                     frozenset(self._plugins)).action not in ("defer", "load"):  # ty: ignore[missing-attribute] -- the PluginManager host owns _plugins
                 return False
@@ -638,7 +638,7 @@ class PluginLoaderMixin:
         if installed_in_selected_environment(missing):
             logger.warning(
                 "Plugin %s's Python dependencies were installed after this process started: %s. "
-                "A running process never switches dependency environments; restart Hermes "
+                "A running process never switches dependency environments; restart Aither "
                 "(aither gateway restart for the gateway) to load them.",
                 key, ", ".join(missing),
             )
@@ -646,7 +646,7 @@ class PluginLoaderMixin:
             logger.warning(
                 "Plugin %s declares Python dependencies that are not "
                 "installed: %s. For an enabled plugin, run aither pm repair, "
-                "then restart Hermes. Discovery does not install dependencies.",
+                "then restart Aither. Discovery does not install dependencies.",
                 key, ", ".join(missing),
             )
 
@@ -689,7 +689,7 @@ class PluginLoaderMixin:
             self._load_portable_plugin(manifest, loaded)
             return
         # Version gate: skip cleanly (no import, no traceback) on a version mismatch.
-        reason = hermes_fit_error(manifest)
+        reason = aither_fit_error(manifest)
         if reason:
             loaded.error = reason
             logger.warning("Plugin '%s' skipped: %s", plugin_key, reason)
@@ -861,7 +861,7 @@ class PluginLoaderMixin:
         try:
             from aither_cli.agent_plugins import load_agent_plugin
             package = load_agent_plugin(
-                Path(manifest.path), get_hermes_home() / "plugin-data" / manifest.data_namespace)
+                Path(manifest.path), get_aither_home() / "plugin-data" / manifest.data_namespace)
             ctx = PluginContext(manifest, self)
             for diagnostic in package.diagnostics:
                 logger.warning("Agent Plugin '%s' [%s]: %s", lookup_key, diagnostic.scope, diagnostic.message)
@@ -909,7 +909,7 @@ class PluginLoaderMixin:
         self._plugins[lookup_key] = loaded
 
     def _directory_module_name(self, manifest: PluginManifest) -> str:
-        """Profile-safe import namespace for a directory plugin: the bare ``hermes_plugins.<slug>`` for the
+        """Profile-safe import namespace for a directory plugin: the bare ``aither_plugins.<slug>`` for the
         first scope that claims it, a ``__home_<digest>`` suffix for any other scope."""
         slug = manifest_key(manifest).replace("/", "__").replace("-", "_")
         bare_name = f"{_NS_PARENT}.{slug}"
@@ -930,7 +930,7 @@ class PluginLoaderMixin:
     def _load_directory_module(
         self, manifest: PluginManifest, *, module_name: Optional[str] = None,
     ) -> types.ModuleType:
-        """Import a directory plugin as ``hermes_plugins.<slug>`` (slug from ``manifest.key`` so
+        """Import a directory plugin as ``aither_plugins.<slug>`` (slug from ``manifest.key`` so
         ``image_gen/openai`` cannot collide with ``tts/openai``)."""
         plugin_dir = Path(manifest.path)  # type: ignore[arg-type]
         init_file = plugin_dir / "__init__.py"
@@ -942,7 +942,7 @@ class PluginLoaderMixin:
             ns_pkg.__package__ = _NS_PARENT
             sys.modules[_NS_PARENT] = ns_pkg
         module_name = module_name or self._directory_module_name(manifest)
-        # Evict stale entries for this slug (same slug cached from another Hermes home, or an earlier force
+        # Evict stale entries for this slug (same slug cached from another Aither home, or an earlier force
         # reload). Replacing only sys.modules[module_name] is not enough: the plugin's relative imports are
         # cached as "module_name.sub" and resolve from sys.modules first, so a stale submodule would keep
         # serving the previous load's code/state.

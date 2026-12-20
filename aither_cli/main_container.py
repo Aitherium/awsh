@@ -1,4 +1,4 @@
-"""NixOS container mode: route a ``hermes`` invocation into the managed container (``main()``)."""
+"""NixOS container mode: route a ``aither`` invocation into the managed container (``main()``)."""
 
 from __future__ import annotations
 
@@ -14,9 +14,9 @@ from typing import NoReturn
 from aither_cli import _startup_fast
 from aither_cli.env_loader import environ_before_dotenv_all
 from aither_platform.host.runtime import is_container_in
-from hermes_constants import PROFILE_ID_RE, _account_home, hermes_root_for_environment
+from aither_constants import PROFILE_ID_RE, _account_home, aither_root_for_environment
 
-# ``.container-mode`` lives in HERMES_HOME, which the container itself can write. Its values therefore only
+# ``.container-mode`` lives in AITHER_HOME, which the container itself can write. Its values therefore only
 # select among runtimes the NixOS module offers (``container.backend``), resolved by bare name on the PATH
 # this process was launched with, and fill argv slots where they cannot be read as options of that runtime.
 # The home's ``.env`` is loaded before routing and sits in the same directory, so neither the lookup nor the
@@ -25,7 +25,7 @@ _RUNTIMES = frozenset({"docker", "podman"})
 _FIELD_SHAPES = {
     "container_name": re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*"),
     "exec_user": re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*(?::[A-Za-z0-9_][A-Za-z0-9_.-]*)?"),
-    "hermes_bin": re.compile(r"/[^\x00-\x1f]*"),
+    "aither_bin": re.compile(r"/[^\x00-\x1f]*"),
 }
 
 
@@ -56,10 +56,10 @@ def _probe_container(cmd: list, backend: str, env: dict[str, str], via_sudo: boo
 
 
 def routing_off_at_launch() -> bool:
-    """``HERMES_DEV=1``, or already inside a container, as this process was started: the home's ``.env``
+    """``AITHER_DEV=1``, or already inside a container, as this process was started: the home's ``.env``
     (loaded before routing, in the directory the container writes) does not count."""
     launch_env = environ_before_dotenv_all()
-    return launch_env.get("HERMES_DEV") == "1" or is_container_in(launch_env)
+    return launch_env.get("AITHER_DEV") == "1" or is_container_in(launch_env)
 
 
 def _fields(lines) -> dict[str, str]:
@@ -78,9 +78,9 @@ def parse_container_mode(lines) -> dict:
     info = _fields(lines)
     return {
         "backend": info.get("backend", "docker"),
-        "container_name": info.get("container_name", "hermes-agent"),
-        "exec_user": info.get("exec_user", "hermes"),
-        "hermes_bin": info.get("hermes_bin", "/data/current-package/bin/hermes")}
+        "container_name": info.get("container_name", "aither-agent"),
+        "exec_user": info.get("exec_user", "aither"),
+        "aither_bin": info.get("aither_bin", "/data/current-package/bin/aither")}
 
 
 def _names(root: Path, scope: str) -> bool:
@@ -120,7 +120,7 @@ def _real_entry(path: str) -> str:
 
 def _reaches(path: str, real_scope: str) -> bool:
     """*path* names the module's entry, itself or through a chain of links, without following that entry:
-    the container can turn ``<stateDir>/.hermes`` into a link naming any other home."""
+    the container can turn ``<stateDir>/.aither`` into a link naming any other home."""
     for _ in range(41):  # the start, then at most 40 links: the kernel's own limit in one lookup
         if _real_entry(path) == real_scope:
             return True
@@ -135,18 +135,18 @@ def _reaches(path: str, real_scope: str) -> bool:
 
 def _launch_home() -> Path | None:
     """The home the launch environment names, expanded from that environment alone: the home's ``.env``,
-    loaded before routing, may set ``HOME``, ``HERMES_DATA_DIR_SUFFIX`` or any variable a launch
-    ``HERMES_HOME`` spells with ``~`` or ``$NAME`` (expanded again on every read), and so move the live home
-    elsewhere (no ``.env`` may set ``HERMES_HOME`` itself). Started without ``HOME`` (``env -i``, a unit
+    loaded before routing, may set ``HOME``, ``AITHER_DATA_DIR_SUFFIX`` or any variable a launch
+    ``AITHER_HOME`` spells with ``~`` or ``$NAME`` (expanded again on every read), and so move the live home
+    elsewhere (no ``.env`` may set ``AITHER_HOME`` itself). Started without ``HOME`` (``env -i``, a unit
     without one), the account's home from the password database stands in, as it does for the live home."""
     launch_env = environ_before_dotenv_all()
     home = launch_env.get("HOME") or str(_account_home())  # what ``~`` stands for
-    raw = launch_env.get("HERMES_HOME", "").strip()
-    return _expand_in(raw, launch_env, home) if raw else hermes_root_for_environment({**launch_env, "HOME": home})
+    raw = launch_env.get("AITHER_HOME", "").strip()
+    return _expand_in(raw, launch_env, home) if raw else aither_root_for_environment({**launch_env, "HOME": home})
 
 
 def _expand_in(raw: str, environ: dict[str, str], home: str) -> Path:
-    """``hermes_constants._expand_hermes_home`` (``expandvars``, then a leading ``~``) against *environ*: an
+    """``aither_constants._expand_aither_home`` (``expandvars``, then a leading ``~``) against *environ*: an
     unset ``$NAME`` (``$HOME`` included) stays literal, as ``expandvars`` leaves it, and ``~`` is *home*."""
     expanded = re.sub(r"\$(\w+|\{[^}]*\})", lambda m: environ.get(m.group(1).strip("{}"), m.group(0)), raw,
                       flags=re.ASCII)
@@ -157,11 +157,11 @@ def _expand_in(raw: str, environ: dict[str, str], home: str) -> Path:
 
 def read_root_copy() -> dict | None:
     """The NixOS module's root-owned routing file (``_startup_fast.ROOT_CONTAINER_MODE``) parsed, when it
-    is there and this command's Hermes home, as resolved now or as the launch environment names it, is the
-    module's home (its ``hermes_home=`` line) or a profile in it; else None. A copy that is not a regular
+    is there and this command's Aither home, as resolved now or as the launch environment names it, is the
+    module's home (its ``aither_home=`` line) or a profile in it; else None. A copy that is not a regular
     file owned by root that only root can write (a symlink is not followed), or that has no absolute
-    ``hermes_home=``, stops the command: it neither falls back to the home's copy nor runs natively."""
-    from hermes_constants import get_hermes_home
+    ``aither_home=``, stops the command: it neither falls back to the home's copy nor runs natively."""
+    from aither_constants import get_aither_home
 
     path = _startup_fast.ROOT_CONTAINER_MODE
     if os.name != "posix":  # the module is NixOS-only; O_NOFOLLOW is POSIX
@@ -179,10 +179,10 @@ def read_root_copy() -> dict | None:
                                 f"(uid {st.st_uid}, mode {stat.filemode(st.st_mode)})")
     with os.fdopen(fd, encoding="utf-8-sig") as f:
         lines = f.read().splitlines()
-    module_home = _fields(lines).get("hermes_home", "")
+    module_home = _fields(lines).get("aither_home", "")
     if not os.path.isabs(module_home):  # the scope is unknown, so no home can be judged out of it
-        _refuse_root_copy(path, f"has no absolute hermes_home= line (found {module_home!r})")
-    module_profile = _module_profile(get_hermes_home(), module_home)
+        _refuse_root_copy(path, f"has no absolute aither_home= line (found {module_home!r})")
+    module_profile = _module_profile(get_aither_home(), module_home)
     if module_profile is None:  # dotenv may have moved the live home; judge the launch-named one
         launch_home = _launch_home()
         module_profile = None if launch_home is None else _module_profile(launch_home, module_home)
@@ -206,11 +206,11 @@ def container_exec_info() -> dict | None:
     command here."""
     from aither_cli.config import get_container_exec_info
     from aither_cli.profiles_run_elsewhere import run_elsewhere_refusal
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
     if not routing_off_at_launch() and (root_copy := read_root_copy()) is not None:
         return root_copy
-    if os.path.lexists(get_hermes_home() / ".container-mode") and run_elsewhere_refusal() is not None:
+    if os.path.lexists(get_aither_home() / ".container-mode") and run_elsewhere_refusal() is not None:
         return None
     info = get_container_exec_info()
     # The backend can write the file between the look above and this read, so the question is asked again.
@@ -226,20 +226,20 @@ def exec_in_container(container_info: dict, cli_args: list, *, explicit_profile:
     On failure, OSError propagates naturally.
 
     Args:
-        container_info: dict with backend, container_name, exec_user, hermes_bin
+        container_info: dict with backend, container_name, exec_user, aither_bin
         cli_args: CLI arguments after the host's profile pre-parse
         explicit_profile: profile selected with a flag, rather than via the environment or sticky file
     """
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
     unusable = _unusable_field(container_info)
     if unusable:
         # Not a native run either: this home is set up to be served from the container.
-        source = container_info.get("source") or get_hermes_home() / ".container-mode"
+        source = container_info.get("source") or get_aither_home() / ".container-mode"
         print(
             f"Error: {source} has {unusable}={container_info[unusable]!r}, "
             f"which container routing does not accept (backend is one of {', '.join(sorted(_RUNTIMES))}; "
-            "container_name and exec_user are plain names; hermes_bin is an absolute path).\n"
+            "container_name and exec_user are plain names; aither_bin is an absolute path).\n"
             "Re-run the NixOS activation (nixos-rebuild switch) to rewrite the file.",
             file=sys.stderr,
         )
@@ -253,7 +253,7 @@ def exec_in_container(container_info: dict, cli_args: list, *, explicit_profile:
     backend = container_info["backend"]
     container_name = container_info["container_name"]
     exec_user = container_info["exec_user"]
-    hermes_bin = container_info["hermes_bin"]
+    aither_bin = container_info["aither_bin"]
     launch_env = environ_before_dotenv_all()
     launch_path = launch_env.get("PATH", os.defpath)
 
@@ -275,7 +275,7 @@ def exec_in_container(container_info: dict, cli_args: list, *, explicit_profile:
         if not sudo_path:
             print(
                 f"Error: container '{container_name}' not found via {backend}.\n"
-                f"The container may be running under root. Try: sudo hermes {' '.join(cli_args)}",
+                f"The container may be running under root. Try: sudo aither {' '.join(cli_args)}",
                 file=sys.stderr,
             )
             sys.exit(1)
@@ -296,7 +296,7 @@ def exec_in_container(container_info: dict, cli_args: list, *, explicit_profile:
                 f'    commands = [{{ command = "{runtime}"; options = [ "NOPASSWD" ]; }}];\n'
                 f"  }}];\n"
                 f"\n"
-                f"Or run: sudo hermes {' '.join(cli_args)}",
+                f"Or run: sudo aither {' '.join(cli_args)}",
                 file=sys.stderr,
             )
             sys.exit(1)
@@ -309,13 +309,13 @@ def exec_in_container(container_info: dict, cli_args: list, *, explicit_profile:
 
     if module_profile and explicit_profile is None:
         # The NixOS module mounts its stateDir at /data. Map only the validated ID, not a host path.
-        env_flags.extend(["-e", f"HERMES_HOME=/data/.hermes/profiles/{module_profile}"])
+        env_flags.extend(["-e", f"AITHER_HOME=/data/.aither/profiles/{module_profile}"])
     profile_args = ["--profile", explicit_profile] if module_profile is not None and explicit_profile else []
     exec_cmd = (
         cmd_prefix
         + ["exec", "-it" if sys.stdin.isatty() else "-i", "-u", exec_user]
         + env_flags
-        + [container_name, hermes_bin]
+        + [container_name, aither_bin]
         + profile_args
         + cli_args
     )

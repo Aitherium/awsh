@@ -213,7 +213,7 @@ def effective_cache_ttl(ttl: str | None, *, model: str = "", provider: str = "",
     ``NO_1H_TIER_MODELS``; that check runs BEFORE the generic Qwen clamp, which would swallow it.
     Bedrock keeps auto on 5m for legacy models; an explicit 1h pin is preserved.
     Then the route's declared ceiling (:func:`route_ttl_ceiling`) applies to that result on every
-    path: the prompt-cache clock reads the same helper, so what Hermes asks for and what it
+    path: the prompt-cache clock reads the same helper, so what Aither asks for and what it
     believes never disagree.
     """
     if ttl != "1h":
@@ -279,7 +279,7 @@ def catalog_cache_markers(provider: str, base_url: str = "", model: str = "", ap
 
 
 def learned_or_catalog_markers(provider: str, base_url: str = "", model: str = "", api_key: str = "") -> bool | None:
-    """Whether a Chat Completions request to ``model`` should carry markers: what Hermes learned from
+    """Whether a Chat Completions request to ``model`` should carry markers: what Aither learned from
     this route's own usage (``prompt_cache_routes.marker_preference``) first, then its catalog."""
     from agent.prompt_cache_routes import marker_preference
 

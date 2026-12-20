@@ -43,22 +43,22 @@ from urllib.parse import urlparse
 import httpx
 
 from agent.web_search_provider import WebSearchProvider
-from aither_cli.version_info import hermes_user_agent
+from aither_cli.version_info import aither_user_agent
 
 logger = logging.getLogger(__name__)
 
 _DEFAULT_BASE_URL = "https://api.perplexity.ai"
 _KEY_URL = "https://www.perplexity.ai/account/api"
 
-# Identify Hermes to Perplexity: the same static harness identity Hermes sends Kimi and
+# Identify Aither to Perplexity: the same static harness identity Aither sends Kimi and
 # OpenCode, plus Perplexity's integration header. No per-user identifier and no separate
 # request; the call already carries the user's own API key.
 def _headers() -> dict[str, str]:
     return {
         "HTTP-Referer": "https://awsh.aitherium.com",
-        "X-Title": "Hermes Agent",
-        "User-Agent": hermes_user_agent("HermesAgent"),
-        "X-Pplx-Integration": "hermes-agent",
+        "X-Title": "Aither",
+        "User-Agent": aither_user_agent("AitherAgent"),
+        "X-Pplx-Integration": "aither-agent",
     }
 
 

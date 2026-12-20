@@ -1,6 +1,6 @@
 """s6 leg of the one-gateway-per-host convergence, shared by container boot and in-process migration.
 
-Inside the official image every profile has an s6 slot (``/run/hermes-service/gateway-<profile>``). The
+Inside the official image every profile has an s6 slot (``/run/aither-service/gateway-<profile>``). The
 container's boot (``aither_cli/container_boot.py``) registers every NAMED slot down and lets the
 root slot inherit their autostart intent; ``aither gateway migrate --multiplex`` (and the hook
 ``aither update`` runs) must be able to do the same thing to a slot that is UP, from inside the
@@ -87,12 +87,12 @@ def park_named_slot(profile: str, manager=None) -> None:
 def _set_down_marker(service_dir: Path, *, down: bool) -> None:
     """Create or remove a slot's ``down`` file without following symlinks.
 
-    Slots live in the hermes-owned scandir, so a root caller must not ``touch`` through a ``down``
+    Slots live in the aither-owned scandir, so a root caller must not ``touch`` through a ``down``
     (or slot) symlink planted there. The slot is opened O_NOFOLLOW and ``down`` is handled
     relative to that fd. An existing marker that resolves is left untouched; a dangling ``down``
     symlink (which s6 would not honour) is replaced by a regular file.
     """
-    from aither_cli.service_manager import _root_hermes_account
+    from aither_cli.service_manager import _root_aither_account
 
     slot_fd = os.open(service_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
@@ -115,7 +115,7 @@ def _set_down_marker(service_dir: Path, *, down: bool) -> None:
             os.unlink("down", dir_fd=slot_fd)
             fd = os.open("down", flags, 0o644, dir_fd=slot_fd)
         try:
-            account = _root_hermes_account()
+            account = _root_aither_account()
             if account is not None:
                 os.fchown(fd, account.pw_uid, account.pw_gid)
         finally:
@@ -127,7 +127,7 @@ def _set_down_marker(service_dir: Path, *, down: bool) -> None:
 def _wait_down(service_dir: Path, timeout_ms: int = 15000) -> None:
     from aither_cli.service_manager import S6ServiceManager
     try:
-        # As root, s6-svwait would create its subscription FIFO through a hermes-owned event/.
+        # As root, s6-svwait would create its subscription FIFO through a aither-owned event/.
         S6ServiceManager._s6("s6-svwait", "-d", "-t", str(timeout_ms), str(service_dir),
                              timeout=timeout_ms / 1000 + 5)
     except Exception:

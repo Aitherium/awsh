@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone, UTC
 from pathlib import Path
 from typing import Any, Optional
 
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 
 
 _DB_LOCK = threading.Lock()
@@ -23,7 +23,7 @@ _MAX_OUTPUT_SUMMARY_CHARS = 2000
 _MAX_EVIDENCE_AGE_DAYS = 30
 _MAX_EVENTS_PER_SESSION_ROOT = 100
 _MAX_TOTAL_UNREFERENCED_EVENTS = 10_000
-_AD_HOC_SCRIPT_NAME_PREFIXES = ("hermes-verify-", "hermes-ad-hoc-")
+_AD_HOC_SCRIPT_NAME_PREFIXES = ("aither-verify-", "aither-ad-hoc-")
 _VERIFY_SCHEMA_VERSION = 1
 # Latest verify-command run per (session, root) whose own exit status the shell hid, with the
 # time it ran. Read by the stop nudge in this same process, so it stays in memory; bounded for
@@ -121,7 +121,7 @@ def _utc_now() -> str:
 
 
 def _db_path() -> Path:
-    return get_hermes_home() / "verification_evidence.db"
+    return get_aither_home() / "verification_evidence.db"
 
 
 def _ledger_enabled() -> bool:

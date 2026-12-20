@@ -1,6 +1,6 @@
 """Hand a detached Windows gateway that started elevated to the desktop's normal token (#159572).
 
-An elevated gateway refuses every normal Hermes window (``gateway_elevated``), so the Desktop
+An elevated gateway refuses every normal Aither window (``gateway_elevated``), so the Desktop
 sits on "connecting". Two starts hand a detached gateway an elevated token while the user's
 desktop runs filtered: the logon Scheduled Task on the built-in Administrator with Admin Approval
 Mode on (``FilterAdministratorToken=1``), where the task engine hands out the full token despite
@@ -221,9 +221,9 @@ def spawn_as_child_of(parent_process: int, argv: list[str], *, cwd: str, env: di
 
 def _stdio_log() -> str:
     """Where a detached spawn's stray stdout/stderr go (``gateway_windows._spawn_detached``)."""
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
-    logs = get_hermes_home() / "logs"
+    logs = get_aither_home() / "logs"
     logs.mkdir(parents=True, exist_ok=True)
     return str(logs / "gateway-stdio.log")
 
@@ -234,10 +234,10 @@ def exit_if_handed_to_shell(exit_diag) -> None:
 
     *exit_diag* records the decision in ``logs/gateway-exit-diag.log`` for every elevated start, so
     a gateway that stays elevated says why."""
-    if sys.platform != "win32" or os.environ.get("HERMES_GATEWAY_DETACHED") != "1":
+    if sys.platform != "win32" or os.environ.get("AITHER_GATEWAY_DETACHED") != "1":
         return
     from gateway.runtime_bootstrap_windows import _session_of
-    from hermes_dir_acl import process_elevation
+    from aither_dir_acl import process_elevation
 
     if not process_elevation():
         return

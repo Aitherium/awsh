@@ -22,15 +22,15 @@ from aither_cli.update_cmd_common import _record_stop
 # Log-record parity with the origin module.
 logger = logging.getLogger("aither_cli.update_cmd")
 
-_ZIP_STAGING_ARTIFACT_SUFFIXES = ".hermes-update-staging", ".hermes-update-old"
-# Hermes' own root breadcrumbs: the swap journal + its owner lock, and the update/refresh markers.
+_ZIP_STAGING_ARTIFACT_SUFFIXES = ".aither-update-staging", ".aither-update-old"
+# Aither' own root breadcrumbs: the swap journal + its owner lock, and the update/refresh markers.
 # They are never user work, so the dirty-tree guard must not refuse (and wedge) on them.
-_ZIP_HERMES_ROOT_ARTIFACTS = frozenset({
-    ".hermes-update-zip-swap", ".hermes-update-zip-swap.lock", ".update-incomplete", ".lazy-refresh-incomplete"})
+_ZIP_AITHER_ROOT_ARTIFACTS = frozenset({
+    ".aither-update-zip-swap", ".aither-update-zip-swap.lock", ".update-incomplete", ".lazy-refresh-incomplete"})
 # A journal temp a killed writer left (``write_durable_text``'s unpredictable name). The swap never
 # touches it (no ZIP ships it) and nothing deletes it, so admitting it risks no user bytes. A file at
-# the old fixed ``.hermes-update-zip-swap.tmp`` name is no longer Hermes': it blocks (review Z5).
-_ZIP_JOURNAL_TEMP = re.compile(r"\.hermes-update-zip-swap\.[0-9a-f]{12}\.tmp")
+# the old fixed ``.aither-update-zip-swap.tmp`` name is no longer Aither': it blocks (review Z5).
+_ZIP_JOURNAL_TEMP = re.compile(r"\.aither-update-zip-swap\.[0-9a-f]{12}\.tmp")
 
 # Single source of truth for entries the ZIP swap preserves — used by the dirty-tree filter and the swap loop.
 _ZIP_PRESERVED_TOP_LEVEL = {"venv", ".venv", "node_modules", ".git", ".env"}
@@ -46,7 +46,7 @@ _ZIP_PRESERVED_NESTED = {
     "apps": ("desktop/release", "desktop/dist", "desktop/dist-webapp", "desktop/build"),
     "aither_cli": ("web_dist",),
     "scripts": ("whatsapp-bridge/node_modules",),
-    "ui-tui": ("dist", "packages/hermes-ink/dist"),
+    "ui-tui": ("dist", "packages/aither-ink/dist"),
 }
 
 _STASH_HINT = "  Stash or commit your changes, then rerun `aither update`."
@@ -83,8 +83,8 @@ def _stage_replacement(src: str, dst: str, on_created=None) -> str:
     """Phase 1: copy *src* (dir or file) to a sibling staging path for *dst*; return it.
     Touches nothing live, so a failure here leaves the install untouched. ``on_created(staging)`` runs
     once the staging entry exists (a directory: before it is filled), so the journal can record it."""
-    staging = f"{dst}.hermes-update-staging"
-    backup = f"{dst}.hermes-update-old"
+    staging = f"{dst}.aither-update-staging"
+    backup = f"{dst}.aither-update-old"
     # A prior run may have died mid-swap leaving the backup as the ONLY copy. Restore it BEFORE
     # clearing leftovers, else deleting it then failing to stage (disk exhaustion) leaves a hole.
     if not os.path.lexists(dst) and os.path.lexists(backup):  # a dangling symlink backup is still one (Z3)
@@ -198,13 +198,13 @@ def _commit_staged_replacements(staged, *, on_committed=None, tag: str = "", on_
     A plain file is never absent, not even for one rename: its backup is a hardlink (or, without
     hardlinks, a complete copy) and ``os.replace`` lands the new bytes over it; only directories move
     aside. The root modules every launcher imports first
-    (``hermes_constants``, ``hermes_bootstrap``) therefore always import, and ``hermes_bootstrap`` runs the
+    (``aither_constants``, ``aither_bootstrap``) therefore always import, and ``aither_bootstrap`` runs the
     journal-driven restore even while a killed swap left a directory (``aither_cli/`` included) moved aside.
     """
     swapped: list[tuple[str, str]] = []  # (dst, backup) in swap order; "" = absent
     try:
         for staging, dst in staged:
-            backup = f"{dst}.hermes-update-old"
+            backup = f"{dst}.aither-update-old"
             if os.path.lexists(backup):  # appeared since staging set leftovers aside: not ours to replace (F78)
                 raise FileExistsError(f"{backup} appeared during the update; it was left in place")
             if os.path.isfile(dst) and not os.path.islink(dst):
@@ -245,7 +245,7 @@ def _zip_overlay_block_reason(
 
     The swap replaces every top-level entry (minus a tiny preserve set) and deletes backups, so uncommitted
     edits and untracked files are gone. Fails closed when git status cannot run. ``staged`` is for the
-    pre-swap re-check: phase 1 leaves ``<entry>.hermes-update-staging`` for those entries, which git
+    pre-swap re-check: phase 1 leaves ``<entry>.aither-update-staging`` for those entries, which git
     reports as untracked; without the filter the re-check always refuses. ``shipped`` is the extracted
     ZIP's top-level entry set once known (the re-check); before the download the tracked root entries stand
     in for it. A gitignored path under a root entry the ZIP does not ship is never touched by the swap.
@@ -296,7 +296,7 @@ def _status_top_level(path: str) -> str:
 def _is_zip_preserved_entry_status_line(line: str, shipped: Optional[Collection[str]] = None) -> bool:
     """True when the swap would not destroy what a porcelain status line names: every path sits under a
     preserved top-level entry; or the line is gitignored (``!!``) and under a root entry the ZIP does not
-    ship (``.bytecode-fingerprint``, ``.hermes-bootstrap-complete``, ``aither_agent.egg-info/`` — the swap
+    ship (``.bytecode-fingerprint``, ``.aither-bootstrap-complete``, ``aither_agent.egg-info/`` — the swap
     replaces ``shipped`` entries only); or a ``!!`` build output nested under a shipped dir that the swap
     keeps (`_ZIP_PRESERVED_NESTED`) or regenerates (``__pycache__``, ``node_modules``). Every real install
     has all of these, and blocking on them made the ZIP fallback refuse every install. Tracked edits,
@@ -321,11 +321,11 @@ def _is_zip_preserved_entry_status_line(line: str, shipped: Optional[Collection[
 
 
 def _is_zip_staging_artifact_status_line(line: str, staged: Collection[str] = ()) -> bool:
-    """True when a porcelain status line is Hermes' own: a root breadcrumb, or the staging copy of an
-    entry this run staged. Any other ``*.hermes-update-staging``/``-old`` may be a user's file (a manual
-    ``cp -r tools tools.hermes-update-old``) that staging would delete, so it blocks."""
+    """True when a porcelain status line is Aither' own: a root breadcrumb, or the staging copy of an
+    entry this run staged. Any other ``*.aither-update-staging``/``-old`` may be a user's file (a manual
+    ``cp -r tools tools.aither-update-old``) that staging would delete, so it blocks."""
     top = _status_top_level(line[3:] if len(line) >= 3 else line)
-    return (top in _ZIP_HERMES_ROOT_ARTIFACTS or bool(_ZIP_JOURNAL_TEMP.fullmatch(top))
+    return (top in _ZIP_AITHER_ROOT_ARTIFACTS or bool(_ZIP_JOURNAL_TEMP.fullmatch(top))
             or top in {item + _ZIP_STAGING_ARTIFACT_SUFFIXES[0] for item in staged})
 
 
@@ -375,8 +375,8 @@ def _archive_commit(zip_path: str) -> Optional[str]:
 
 
 def _extracted_root(tmp_dir: str, branch: str) -> str:
-    """GitHub ZIPs extract to ``hermes-agent-<branch>/``; fall back to the first non-``__MACOSX`` dir."""
-    extracted = os.path.join(tmp_dir, f"hermes-agent-{branch}")
+    """GitHub ZIPs extract to ``aither-agent-<branch>/``; fall back to the first non-``__MACOSX`` dir."""
+    extracted = os.path.join(tmp_dir, f"aither-agent-{branch}")
     if not os.path.isdir(extracted):
         for d in os.listdir(tmp_dir):
             candidate = os.path.join(tmp_dir, d)
@@ -394,7 +394,7 @@ def _require_staging_space(extracted: str, entries: list[str], project_root: str
         # same-filesystem renames and rolls back every swap if any one fails. Replacing entries
         # one-at-a-time (the previous shape) meant an interruption partway left `agent/` new and `tools/`
         # stale — all files valid, the tree unbootable. Files matter as much as directories here: the repo
-        # root holds 20 first-party modules (run_agent.py, cli.py, hermes_constants.py, ...). Check up front
+        # root holds 20 first-party modules (run_agent.py, cli.py, aither_constants.py, ...). Check up front
         # so we fail with a clear message instead of running out mid-copy.
         os.path.getsize(os.path.join(dirpath, f))
         for entry in entries
@@ -412,7 +412,7 @@ def _require_staging_space(extracted: str, entries: list[str], project_root: str
 
 def _link_or_copy_artifact(source: str, destination: str) -> None:
     """Hardlink where the filesystem allows (apps/desktop/release is hundreds of MB, and a link stays
-    valid after the swap unlinks the old tree; on Windows a link also succeeds on a locked Hermes.exe
+    valid after the swap unlinks the old tree; on Windows a link also succeeds on a locked Aither.exe
     where copy2 raises); byte copy otherwise."""
     try:
         os.link(source, destination)
@@ -456,12 +456,12 @@ def _stage_entries(extracted: str, entries: list[str], project_root: str,
     return staged
 
 
-def _drop_journal_if_clean(root: Path, entries: list[str], suffixes=(".hermes-update-staging",)) -> None:
+def _drop_journal_if_clean(root: Path, entries: list[str], suffixes=(".aither-update-staging",)) -> None:
     """The journal is the only record of the swap's siblings (``<entry><suffix>``): it goes only once
     every one of them is gone, else the next launch's recovery could not tell them from a user's file."""
     left = [item for item in entries if any(os.path.lexists(os.path.join(root, item + x)) for x in suffixes)]
     if left:
-        print(f"  ⚠ Could not remove the update's own copies of {', '.join(left)}; the next `hermes` launch "
+        print(f"  ⚠ Could not remove the update's own copies of {', '.join(left)}; the next `aither` launch "
               "removes them.")
         return
     (root / ZIP_SWAP_JOURNAL).unlink(missing_ok=True)
@@ -487,7 +487,7 @@ def _journaled_stage_and_swap(extracted: str, entries: list[str], root: Path, ta
         # Z1): its staging copy's, recorded as the copy comes into existence, and the live entry's (the
         # one its backup links or renames), recorded at the swapping phase.
         journal_entries: list[list[Any]] = [[item, any(os.path.lexists(os.path.join(root, item + suffix))
-                                                       for suffix in ("", ".hermes-update-old")), "", ""] for item in entries]
+                                                       for suffix in ("", ".aither-update-old")), "", ""] for item in entries]
         gen = os.urandom(6).hex()
         write_zip_swap_journal(root, "staging", journal_entries, gen)
 
@@ -552,8 +552,8 @@ def _journaled_stage_and_swap(extracted: str, entries: list[str], root: Path, ta
         # while a backup (or backup temp) the best-effort cleanup could not remove is still on disk:
         # recovery's own terminal check, else that backup is orphaned and wedges the retry (Q1/F79).
         with suppress(OSError):
-            _drop_journal_if_clean(root, entries, (".hermes-update-staging", ".hermes-update-old",
-                                                   f".hermes-update-old.{gen}.tmp"))
+            _drop_journal_if_clean(root, entries, (".aither-update-staging", ".aither-update-old",
+                                                   f".aither-update-old.{gen}.tmp"))
     return staged
 
 
@@ -581,10 +581,10 @@ def _download_and_swap_zip(branch: str, zip_url: str, target_sha: str | None = N
     import tempfile
     from urllib.request import urlretrieve
     print("→ Downloading latest version...")
-    tmp_dir = tempfile.mkdtemp(prefix="hermes-update-")
+    tmp_dir = tempfile.mkdtemp(prefix="aither-update-")
     downloaded = False
     try:
-        zip_path = os.path.join(tmp_dir, f"hermes-agent-{branch}.zip")
+        zip_path = os.path.join(tmp_dir, f"aither-agent-{branch}.zip")
         urlretrieve(zip_url, zip_path)
         downloaded = True
         print("→ Extracting...")

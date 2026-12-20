@@ -13,7 +13,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable, Dict
 
-from hermes_constants import display_hermes_home
+from aither_constants import display_aither_home
 from utils import atomic_json_write
 from aither_cli.config import cfg_get
 
@@ -30,8 +30,8 @@ class SubscriptionMutationConflict(RuntimeError):
 
 
 def _subscriptions_path() -> Path:
-    from hermes_constants import get_hermes_home
-    return get_hermes_home() / _SUBSCRIPTIONS_FILENAME
+    from aither_constants import get_aither_home
+    return get_aither_home() / _SUBSCRIPTIONS_FILENAME
 
 
 def _subscriptions_lock_path() -> Path:
@@ -137,7 +137,7 @@ def _route_url(name: str, route: dict) -> str:
 
 
 def _setup_hint() -> str:
-    _dhh = display_hermes_home()
+    _dhh = display_aither_home()
     return f"""
   Webhook platform is not enabled. To set it up:
 
@@ -209,7 +209,7 @@ _REPAIR_FLAGS = (("prompt", "--prompt"), ("description", "--description"), ("scr
 def _repair_command(name: str, route: dict) -> str:
     """A ``subscribe`` line that fixes the target AND resupplies the route's other saved options: subscribe
     replaces the whole route (secret, signature and profile are kept on update by themselves)."""
-    parts = ["hermes", "webhook", "subscribe", name, "--deliver", "telegram", "--deliver-chat-id", "<CHAT_ID>"]
+    parts = ["aither", "webhook", "subscribe", name, "--deliver", "telegram", "--deliver-chat-id", "<CHAT_ID>"]
     for key, flag in _REPAIR_FLAGS:
         if isinstance(route.get(key), str) and route[key]:
             parts += [flag, shlex.quote(route[key])]
@@ -321,8 +321,8 @@ def _cmd_subscribe(args):
     print(f"  Profile: {profile}")
     # Masked: the full secret would otherwise land in scrollback, agent transcripts and CI logs.
     from agent.redact import mask_secret
-    from hermes_constants import display_hermes_home
-    print(f"  Secret: {mask_secret(secret)} (full value in {display_hermes_home()}/{_SUBSCRIPTIONS_FILENAME})")
+    from aither_constants import display_aither_home
+    print(f"  Secret: {mask_secret(secret)} (full value in {display_aither_home()}/{_SUBSCRIPTIONS_FILENAME})")
     print(f"  Events: {', '.join(events) or '(all)'}")
     print(f"  Signature: {route.get('signature', 'any supported scheme (unpinned)')!s}")
     print(f"  Deliver: {route['deliver']}")

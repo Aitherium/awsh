@@ -11,7 +11,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Union
 from urllib.parse import unquote, urlsplit
 
 import httpx
-import hermes_yaml as yaml
+import aither_yaml as yaml
 
 logger = logging.getLogger("tools.skills_hub")
 
@@ -185,11 +185,14 @@ def _parse_frontmatter(content: str) -> dict:
         return {}
 
 
-def _hermes_tags(fm: dict) -> Any:
-    """``metadata.hermes.tags`` from parsed frontmatter, or ``[]`` (unvalidated type)."""
+def _aither_tags(fm: dict) -> Any:
+    """``metadata.aither.tags`` from parsed frontmatter (with silent third-party fallback), or ``[]``."""
     metadata = fm.get("metadata", {})
-    hermes_meta = metadata.get("hermes", {}) if isinstance(metadata, dict) else None
-    return hermes_meta.get("tags", []) if isinstance(hermes_meta, dict) else []
+    if isinstance(metadata, dict):
+        aither_meta = metadata.get("aither") if isinstance(metadata.get("aither"), dict) else metadata.get("hermes")
+    else:
+        aither_meta = None
+    return aither_meta.get("tags", []) if isinstance(aither_meta, dict) else []
 
 
 def source_url_for_bundle(bundle: SkillBundle) -> str:

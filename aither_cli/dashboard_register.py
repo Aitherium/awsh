@@ -2,7 +2,7 @@
 
 Automates the Nous Portal ``/local-dashboards`` flow: resolve a fresh Nous access token, POST
 ``{portal}/api/oauth/self-hosted-client`` (the ``agent:`` prefix is applied server-side),
-write ``HERMES_DASHBOARD_OAUTH_CLIENT_ID`` (+ portal/public URL when warranted) into ``.env``
+write ``AITHER_DASHBOARD_OAUTH_CLIENT_ID`` (+ portal/public URL when warranted) into ``.env``
 idempotently, then print the gate-engagement hint.
 """
 
@@ -103,11 +103,11 @@ def _print_post_register_hint(
     wrote_portal_url: bool, public_url: str = "") -> None:
     """Print the success summary + the gate-engagement caveat."""
     from aither_cli.config import get_env_path
-    print(f"\n  Wrote to {get_env_path()}:\n    HERMES_DASHBOARD_OAUTH_CLIENT_ID={client_id}")
+    print(f"\n  Wrote to {get_env_path()}:\n    AITHER_DASHBOARD_OAUTH_CLIENT_ID={client_id}")
     if wrote_portal_url:
-        print("    HERMES_DASHBOARD_PORTAL_URL=" + str(portal_base_url))
+        print("    AITHER_DASHBOARD_PORTAL_URL=" + str(portal_base_url))
     if public_url:
-        print("    HERMES_DASHBOARD_PUBLIC_URL=" + str(public_url))
+        print("    AITHER_DASHBOARD_PUBLIC_URL=" + str(public_url))
     print(
         "\n  Heads up — Nous login only *engages* on a non-loopback bind. A plain\n"
         "  `aither dashboard` (localhost) leaves the gate off and serves locally\n"
@@ -152,7 +152,7 @@ def _save_env_quietly(key: str, value: str) -> bool:
 
 def _public_url_from_redirect(redirect_uri: Optional[str]) -> str:
     """Origin (``scheme://host[:port]``) of *redirect_uri*, or ``""`` — the runtime appends
-    ``/auth/callback`` to HERMES_DASHBOARD_PUBLIC_URL, so the raw URI would double the path."""
+    ``/auth/callback`` to AITHER_DASHBOARD_PUBLIC_URL, so the raw URI would double the path."""
     try:
         parsed = urlparse(redirect_uri or "")
         if parsed.scheme in ("http", "https") and parsed.netloc:
@@ -183,11 +183,11 @@ def cmd_dashboard_register(args) -> None:
         sys.exit(1)
     # An explicitly supplied portal (flag or env) is persisted in place; an inferred one is
     # written only if absent so .env isn't cluttered for the common production case.
-    portal_override = getattr(args, "portal_url", None) or os.environ.get("HERMES_DASHBOARD_PORTAL_URL")
+    portal_override = getattr(args, "portal_url", None) or os.environ.get("AITHER_DASHBOARD_PORTAL_URL")
     custom_portal_supplied = bool(isinstance(portal_override, str) and portal_override.strip())
     portal_base_url = _resolve_portal_base_url(portal_override)
     # Re-sending a locally held client_id makes the portal UPDATE that record (idempotent).
-    stored = _env_value("HERMES_DASHBOARD_OAUTH_CLIENT_ID")
+    stored = _env_value("AITHER_DASHBOARD_OAUTH_CLIENT_ID")
     existing_client_id = (stored.strip() or None) if isinstance(stored, str) else None
     # Auto-name ONLY a first registration; a re-run without --name keeps the stored name.
     name = getattr(args, "name", None) or (None if existing_client_id else _generate_dashboard_name())
@@ -206,24 +206,24 @@ def cmd_dashboard_register(args) -> None:
     verb = "Updated" if existing_client_id and client_id == existing_client_id else "Registered"
     print(f'✓ {verb} dashboard "{registered_name}"')
     try:  # client_id is load-bearing: fatal on failure
-        save_env_value("HERMES_DASHBOARD_OAUTH_CLIENT_ID", client_id)
+        save_env_value("AITHER_DASHBOARD_OAUTH_CLIENT_ID", client_id)
     except Exception as exc:
-        print(f"✗ Failed to write HERMES_DASHBOARD_OAUTH_CLIENT_ID to .env: {exc}\n"
-              f"  Set it manually:  HERMES_DASHBOARD_OAUTH_CLIENT_ID={client_id}")
+        print(f"✗ Failed to write AITHER_DASHBOARD_OAUTH_CLIENT_ID to .env: {exc}\n"
+              f"  Set it manually:  AITHER_DASHBOARD_OAUTH_CLIENT_ID={client_id}")
         sys.exit(1)
     # Explicit portal → always persist (the user asked); inferred → only if unset AND non-default.
-    existing_portal = _env_value("HERMES_DASHBOARD_PORTAL_URL")
+    existing_portal = _env_value("AITHER_DASHBOARD_PORTAL_URL")
     should_write_portal = (
         existing_portal != portal_base_url
         if custom_portal_supplied
         else not existing_portal and portal_base_url.rstrip("/") != _DEFAULT_PORTAL)
-    wrote_portal_url = should_write_portal and _save_env_quietly("HERMES_DASHBOARD_PORTAL_URL", portal_base_url)
+    wrote_portal_url = should_write_portal and _save_env_quietly("AITHER_DASHBOARD_PORTAL_URL", portal_base_url)
     # Public URL from --redirect-uri: written when supplied and different; never localhost-only.
     public_url = _public_url_from_redirect(custom_redirect_uri)
     wrote_public_url = bool(
         public_url
-        and _env_value("HERMES_DASHBOARD_PUBLIC_URL") != public_url
-        and _save_env_quietly("HERMES_DASHBOARD_PUBLIC_URL", public_url))
+        and _env_value("AITHER_DASHBOARD_PUBLIC_URL") != public_url
+        and _save_env_quietly("AITHER_DASHBOARD_PUBLIC_URL", public_url))
     _print_post_register_hint(
         client_id=client_id, portal_base_url=portal_base_url, custom_redirect_uri=custom_redirect_uri,
         wrote_portal_url=wrote_portal_url, public_url=public_url if wrote_public_url else "")

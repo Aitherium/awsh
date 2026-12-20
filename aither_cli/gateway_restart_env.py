@@ -18,7 +18,7 @@ def _host_gateway_watcher_env() -> dict[str, str]:
     """Scrubbed default-profile env for a detached host-gateway respawn watcher."""
     from terminal_backends.local import host_gateway_child_env
     env = host_gateway_child_env()
-    env.pop("_HERMES_GATEWAY", None)
+    env.pop("_AITHER_GATEWAY", None)
     return env
 
 
@@ -42,7 +42,7 @@ def _launch_bot_token_names() -> set[str]:
     follow a sibling (#135792). A provider key, a proxy, or a token the user's SHELL exported is not
     the launch profile's: a manual ``aither -p X gateway run`` from that shell has it too, so it stays."""
     from aither_cli.env_loader import launch_dotenv_keys, source_supplied_names
-    from hermes_constants import get_routing_process_hermes_home
+    from aither_constants import get_routing_process_aither_home
     from terminal_backends.local_env_policy import _ADAPTER_SECRET_ENV, _home_adapter_secret_env
     from gateway.restart import is_supervised_gateway_launch
     adapter_secrets = _ADAPTER_SECRET_ENV | _home_adapter_secret_env()
@@ -50,7 +50,7 @@ def _launch_bot_token_names() -> set[str]:
         # Under systemd/launchd (``/update`` sent to a service gateway) there is no user shell: an
         # ``Environment=`` token is the unit's own profile's, never recorded in any .env.
         return set(adapter_secrets)
-    supplied = (set(load_env_file(get_routing_process_hermes_home() / ".env")) | set(launch_dotenv_keys())
+    supplied = (set(load_env_file(get_routing_process_aither_home() / ".env")) | set(launch_dotenv_keys())
                 | set(source_supplied_names()))
     return {name.upper() for name in supplied if name.upper() in adapter_secrets}
 
@@ -69,15 +69,15 @@ def profile_gateway_restart_env(home: Optional[str]) -> Optional[dict[str, str]]
     if not home:
         return None
     from agent.secret_scope import build_profile_secret_scope
-    from hermes_constants import apply_scratch_tmp_env, get_default_hermes_root, get_routing_process_hermes_home
+    from aither_constants import apply_scratch_tmp_env, get_default_aither_root, get_routing_process_aither_home
     from terminal_backends.local import strip_launch_profile_env
     target = Path(home).resolve()
-    if target != get_default_hermes_root().resolve() and target == get_routing_process_hermes_home().resolve():
+    if target != get_default_aither_root().resolve() and target == get_routing_process_aither_home().resolve():
         return None
     strip = _launch_bot_token_names()
-    env = {k: v for k, v in os.environ.items() if k.upper() not in strip and k != "_HERMES_GATEWAY"}
+    env = {k: v for k, v in os.environ.items() if k.upper() not in strip and k != "_AITHER_GATEWAY"}
     strip_launch_profile_env(env, target)  # what the launch .env/sources supplied, and its gates (#113270)
-    env["HERMES_HOME"] = str(target)
+    env["AITHER_HOME"] = str(target)
     apply_scratch_tmp_env(env)
     env.update((k, v) for k, v in build_profile_secret_scope(target).items() if v is not None)
     return env
@@ -130,13 +130,13 @@ def restart_argv_is_host_gateway(argv: list[str], *, pid: int | None = None, hom
     # a host launched from a named profile must be replayed as the host even though
     # the replaying process (the updater) sits on the named profile's home.
     from gateway import host_rendezvous as hr
-    from hermes_constants import get_default_hermes_root, get_hermes_home
+    from aither_constants import get_default_aither_root, get_aither_home
     record = hr.read_record(hr.ROLE_GATEWAY)
     if (record is not None and record.pid == owner and hr.record_names_live_owner(record)
             and (len(record.profiles) > 1 or tuple(record.profiles) == ("default",))):
         return True
     try:
-        return (Path(home) if home else get_hermes_home()).resolve() == get_default_hermes_root().resolve()
+        return (Path(home) if home else get_aither_home()).resolve() == get_default_aither_root().resolve()
     except OSError:  # an unresolvable home proves no default root
         return False
 

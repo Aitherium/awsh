@@ -7,7 +7,7 @@ user's setup implies, under the same consent rules as every other unattended ins
 * A default entry (``default: true``, official/verified tier: :mod:`aither_cli.default_plugins`) is
   installed now, through that module's own pass (its record, failure stamps and leftover handling), so
   the platform starts in this same gateway start instead of after the detached default install.
-* Any other entry gets one actionable line naming ``aither plugins install <name>``: Hermes installs
+* Any other entry gets one actionable line naming ``aither plugins install <name>``: Aither installs
   third-party code only when the user asks.
 
 Never for a plugin either installer already placed once (a removal sticks), one ``plugins.disabled``
@@ -78,7 +78,7 @@ def pending_entries(home: Path, *, _catalog: list | None = None) -> list:
     """Platform entries *home* has the credentials for and has never had installed. Read-only.
 
     An entry whose required env a platform plugin *home* already has also requires is not pending: those
-    credentials are served (``hermes-tag`` overrides Feishu with the same ``FEISHU_*``), so naming it would
+    credentials are served (``aither-tag`` overrides Feishu with the same ``FEISHU_*``), so naming it would
     tell a working Feishu user on every start that a plugin they do not need is missing. A platform that
     left core claims its credentials too, while its plugin is not there yet or *home* disables it
     (:func:`_left_core_env`)."""
@@ -101,8 +101,8 @@ def recover_in(home: Path, *, report: Callable[[str], None]) -> list[str]:
     """Install or point to every :func:`pending_entries` entry for *home* (the active, bound home). Returns
     the installed plugin names; never raises. Blocking: call it off the event loop."""
     from aither_cli.left_core_migration import settings_fingerprint
-    from hermes_constants import hermes_home_key
-    key = hermes_home_key(home)
+    from aither_constants import aither_home_key
+    key = aither_home_key(home)
     if _attempted.get(key) == settings_fingerprint(home):
         return []
     installed: list[str] = []
@@ -140,8 +140,8 @@ def _recover(home: Path, *, report: Callable[[str], None], seen: set[str]) -> li
             if entry in unattended:
                 continue
             env = ", ".join(entry.capabilities.requires_env)
-            why = ("security.allow_lazy_installs is off, so Hermes did not fetch it" if entry.name in defaults
-                   else f"Hermes installs {entry.tier}-tier plugins only when you ask")
+            why = ("security.allow_lazy_installs is off, so Aither did not fetch it" if entry.name in defaults
+                   else f"Aither installs {entry.tier}-tier plugins only when you ask")
             label = f" for {entry.title}" if entry.title else ""
             report(f"⚠ This profile sets {env}, but the '{entry.name}' platform plugin{label} is not installed, so "
                    f"the gateway does not serve it ({why}). Run `{_install_command(entry.name, home)}`.")
@@ -157,8 +157,8 @@ def _recover(home: Path, *, report: Callable[[str], None], seen: set[str]) -> li
                        "gateway connects it once it is ready (no restart needed).")
             waiting = [entry.name for entry in unattended if entry.name not in landing]
             if waiting:
-                report(f"⚠ Another Hermes process is still installing plugins, so {', '.join(map(repr, waiting))} "
-                       "was not installed now; Hermes retries at the next gateway start.")
+                report(f"⚠ Another Aither process is still installing plugins, so {', '.join(map(repr, waiting))} "
+                       "was not installed now; Aither retries at the next gateway start.")
             return []
         return list(outcome["installed"])
     except Exception as exc:  # health: allow BLE001 -- never take a gateway start down

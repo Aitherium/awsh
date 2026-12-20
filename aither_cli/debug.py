@@ -1,4 +1,4 @@
-"""``aither debug`` debug tools for Hermes Agent."""
+"""``aither debug`` debug tools for Aither."""
 
 import contextlib
 import datetime
@@ -15,7 +15,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Optional
 
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 from aither_cli.debug_redaction import redact_debug_support_text
 from utils import atomic_json_write
 
@@ -27,7 +27,7 @@ _REDACTION_BANNER = (
     "run with --no-redact to disable]\n")
 _PASTE_RS_URL = "https://paste.rs/"  # primary; dpaste.com is the fallback
 _DPASTE_COM_URL = "https://dpaste.com/api/"
-_USER_AGENT = "hermes-agent/debug-share"
+_USER_AGENT = "aither-agent/debug-share"
 _MAX_LOG_BYTES = 512_000  # per log file for upload (paste.rs caps at ~1 MB)
 _AUTO_DELETE_SECONDS = 21600  # 6 hours
 
@@ -40,7 +40,7 @@ _PENDING_LOCK_HOLDER = threading.local()
 
 
 def _pending_file() -> Path:
-    return get_hermes_home() / "pastes" / "pending.json"
+    return get_aither_home() / "pastes" / "pending.json"
 
 
 def _load_pending() -> list[dict]:
@@ -122,7 +122,7 @@ def _best_effort_sweep_expired_pastes() -> None:
 _PRIVACY_NOTICE = """\
 ⚠️  This uploads a debug SUMMARY to a PUBLIC paste service (anyone with the
     link can read it). The summary is built from an allowlist and contains:
-  • Hermes, Python and OS versions, and the install kind
+  • Aither, Python and OS versions, and the install kind
   • Names of connected platforms and configured built-in toolsets
   • Which config.yaml keys are set (key names only, never values)
   • Counts of warnings/errors by logger, exception class and HTTP status
@@ -211,7 +211,7 @@ def _upload_paste_rs(content: str) -> str:
 
 
 def _upload_dpaste_com(content: str, expiry_days: int = 1) -> str:
-    boundary = "----HermesDebugBoundary9f3c"
+    boundary = "----AitherDebugBoundary9f3c"
     fields = (("content", content), ("syntax", "text"), ("expiry_days", str(expiry_days)))
     body = ("".join(f'--{boundary}\r\nContent-Disposition: form-data; name="{n}"\r\n\r\n{v}\r\n'
                     for n, v in fields) + f"--{boundary}--\r\n").encode("utf-8")
@@ -255,7 +255,7 @@ def _primary_log_path(log_name: str) -> Optional[Path]:
 # share`; a bare "(file not found)" would read as "the app logged nothing" and misdirect triage.
 _CLIENT_SIDE_LOGS = {
     "desktop": (
-        "written by Hermes Desktop on the machine running the app, not by this "
+        "written by Aither Desktop on the machine running the app, not by this "
         "backend. If the desktop connects to a remote/docker/SSH backend, collect "
         "it on that client machine")}
 
@@ -423,7 +423,7 @@ def collect_debug_report(
 
 
 # Nous-S3 envelope format id; the discord-support viewer keys off it.
-_NOUS_BUNDLE_FORMAT = "hermes-debug-share/1"
+_NOUS_BUNDLE_FORMAT = "aither-debug-share/1"
 
 
 def collect_share_bundle(log_lines: int = 200, redact: bool = True) -> dict[str, str]:
@@ -560,12 +560,12 @@ def run_debug_share(args):
         print(f"⚠️  {len(dpaste_urls)} of {len(result.urls)} upload(s) fell back to "
               f"dpaste.com: those pastes stay public for {expiry} day(s) and CANNOT be "
               "deleted with `aither debug delete`.\n"
-              "\nShare these links with the Hermes team for support.")
+              "\nShare these links with the Aither team for support.")
         print(_FULL_LOGS_HINT)
     else:
         print(f"\n⏱  Pastes will auto-delete in {result.auto_delete_seconds // 3600} hours.\n"
               "To delete now:  aither debug delete <url>\n"
-              "\nShare these links with the Hermes team for support.")
+              "\nShare these links with the Aither team for support.")
         print(_FULL_LOGS_HINT)
 
 
@@ -576,7 +576,7 @@ _FULL_LOGS_HINT = ("If support needs the full logs, run `aither debug share --no
 _NOUS_PRIVACY_NOTICE = """\
 ⚠️  --nous: This uploads your debug bundle to Nous-INTERNAL storage (AWS S3),
     NOT a public paste service. The following is included:
-  • System info (OS, Python/Hermes version, provider, which API keys are
+  • System info (OS, Python/Aither version, provider, which API keys are
     configured — NOT the actual keys)
   • Full agent.log, gateway.log, and desktop.log (up to 512 KB each — likely
     contains conversation content, tool outputs, and file paths), plus

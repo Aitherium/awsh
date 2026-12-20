@@ -1,7 +1,7 @@
 """Informational views and reload flows for the interactive CLI: banner, help, tools, usage,
 insights, MCP/skills reload, bang shell.
 
-Mixin split out of ``cli.py``; bound onto ``HermesCLI`` via the MRO. cli.py-internal symbols are
+Mixin split out of ``cli.py``; bound onto ``AitherCLI`` via the MRO. cli.py-internal symbols are
 imported LAZILY inside each method — the mixin never imports ``cli`` at module load time (cycle).
 """
 
@@ -16,7 +16,7 @@ import time
 from typing import Any, NamedTuple
 
 from agent.i18n import t
-from hermes_constants import is_termux as _is_termux_environment
+from aither_constants import is_termux as _is_termux_environment
 from rich.markup import escape as _escape
 from utils import base_url_hostname
 
@@ -213,7 +213,7 @@ class CLIInfoMixin:
         tool_warnings = (gateway_inventory or {}).get("tool_availability_warnings")
         if isinstance(tool_warnings, list):
             self._print_gateway_tool_warnings(tool_warnings)
-        elif not on_gateway and os.environ.get("HERMES_DEFER_AGENT_STARTUP") != "1":
+        elif not on_gateway and os.environ.get("AITHER_DEFER_AGENT_STARTUP") != "1":
             if getattr(self, "_defer_tool_warnings", False):
                 threading.Thread(
                     target=self._show_tool_availability_warnings,
@@ -249,9 +249,9 @@ class CLIInfoMixin:
         from aither_cli.model_switch import is_nous_hermes_non_agentic
         if is_nous_hermes_non_agentic(getattr(self, "model", "") or ""):
             self._console_print()
-            self._console_print(f"[bold yellow]{t('cli.banner.hermes_models_not_agentic')}[/]")
-            self._console_print(f"[dim]   {t('cli.banner.hermes_models_lack_tools')}[/]")
-            self._console_print(f"[dim]   {t('cli.banner.hermes_models_switch_hint')}[/]")
+            self._console_print(f"[bold yellow]{t('cli.banner.aither_models_not_agentic')}[/]")
+            self._console_print(f"[dim]   {t('cli.banner.aither_models_lack_tools')}[/]")
+            self._console_print(f"[dim]   {t('cli.banner.aither_models_switch_hint')}[/]")
 
         # Project-local skills one-liner: trusted → count; untrusted-with-skills → point at
         # `aither skills trust`. Never raises.
@@ -551,7 +551,7 @@ class CLIInfoMixin:
         clarify panel, which the UI thread must stay free to draw and answer. Several may run at once,
         each holding its own Ctrl+C wait (``gateway_connection.hold_wait``)."""
         from agent.memory_provider import spawn_context_thread
-        spawn_context_thread(self.process_command, args=(text,), name="hermes-plugin-command").start()
+        spawn_context_thread(self.process_command, args=(text,), name="aither-plugin-command").start()
 
     def handle_bang_shell(self, text: str) -> bool:
         """Run a ``!<command>`` submission. Returns True when it was handled.
@@ -1134,7 +1134,7 @@ class CLIInfoMixin:
             print(f"  {t('gateway.reload_mcp.failed', error=str(e))}")
 
     def _reload_skills(self) -> None:
-        """Reload skills: rescan ~/.hermes/skills/ and queue a note for the next user turn.
+        """Reload skills: rescan ~/.aither/skills/ and queue a note for the next user turn.
 
         Skills are invoked at runtime (``/skill-name``, ``skills_list``, ``skill_view``), not from
         the system prompt, so this does NOT clear the prompt cache. If anything was added/removed

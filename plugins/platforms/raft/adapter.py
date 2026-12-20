@@ -124,7 +124,7 @@ def _duration_ms(value: Any) -> Optional[int]:
 def _make_activity_event(*, hook_event_name: str, session_id: Any, status: str = "ok", tool_name: Any = None,
                          tool_input: Any = None, tool_output: Any = None, error_class: Any = None,
                          duration_ms: Any = None) -> dict[str, Any]:
-    event: dict[str, Any] = {"schema": ACTIVITY_EVENT_SCHEMA, "eventId": f"hermes-{uuid.uuid4()}",
+    event: dict[str, Any] = {"schema": ACTIVITY_EVENT_SCHEMA, "eventId": f"aither-{uuid.uuid4()}",
                              "sessionId": _safe_scalar(session_id, "unknown") or "unknown",
                              "hookEventName": hook_event_name, "status": "error" if status == "error" else "ok",
                              "occurredAt": datetime.now(UTC).isoformat().replace("+00:00", "Z")}
@@ -379,10 +379,10 @@ class RaftAdapter(BasePlatformAdapter):
         endpoint = f"http://{self._host}:{port}{self._path}"
         cmd: list[str] = [raft_bin, "--profile", profile, "agent", "bridge", "--wake-adapter", "wake-channel",
                           "--wake-channel-endpoint", endpoint]
-        from terminal_backends.local import hermes_subprocess_env
-        # The raft CLI needs its own profile and channel token, never Hermes' credentials.
-        env = {**hermes_subprocess_env(), "RAFT_PROFILE": profile, "RAFT_CHANNEL_TOKEN": self._bridge_token}
-        env["HOME"] = env["HERMES_REAL_HOME"]  # the raft CLI's own login lives under the user's HOME
+        from terminal_backends.local import aither_subprocess_env
+        # The raft CLI needs its own profile and channel token, never Aither' credentials.
+        env = {**aither_subprocess_env(), "RAFT_PROFILE": profile, "RAFT_CHANNEL_TOKEN": self._bridge_token}
+        env["HOME"] = env["AITHER_REAL_HOME"]  # the raft CLI's own login lives under the user's HOME
         try:
             # Owned: the bridge dies with this gateway however it dies (a SIGKILLed or OOM-killed
             # gateway used to leave `raft agent bridge` polling Raft for a channel nobody serves).
@@ -456,7 +456,7 @@ class RaftAdapter(BasePlatformAdapter):
             return _error_response("invalid_json", 400)
         if not isinstance(payload, dict):
             return _error_response("invalid_payload", 400)
-        # No payload["schema"] gate: the bridge owns schema evolution; Hermes only checks content-free.
+        # No payload["schema"] gate: the bridge owns schema evolution; Aither only checks content-free.
         if _has_content_field(payload):
             return _error_response("content_not_allowed", 400)
         not_ready = {"ok": False, "error": "not_ready", "runtimeSession": self._runtime_session}
@@ -496,7 +496,7 @@ class RaftAdapter(BasePlatformAdapter):
         return web.json_response(self._activity_queue.drain(max_events))
 
     async def handle_message(self, event: MessageEvent) -> None:
-        """Accept Raft wake hints without interrupting an active Hermes turn."""
+        """Accept Raft wake hints without interrupting an active Aither turn."""
         if event.internal:
             # Durable gateway wakes need the base session fence and admission receipt.
             await super().handle_message(event)
@@ -534,7 +534,7 @@ def _env_enablement() -> Optional[dict]:
 
 
 def interactive_setup() -> None:
-    """``aither gateway setup`` flow: persists ``RAFT_PROFILE`` to the Hermes env file.
+    """``aither gateway setup`` flow: persists ``RAFT_PROFILE`` to the Aither env file.
     CLI helpers are lazy-imported so the plugin stays importable in gateway runtime and tests."""
     from aither_cli.cli_output import print_header, print_info, print_success, print_warning, prompt
     from aither_cli.config import get_env_value, save_env_value
@@ -544,7 +544,7 @@ def interactive_setup() -> None:
     if declines_reconfigure("Raft", "Reconfigure Raft?", "RAFT_PROFILE"):
         print_info(f"Keeping RAFT_PROFILE={existing_profile}.")
         return
-    for line in ("Connect Hermes to Raft as an external agent.", "Create the External Agent in Raft first, then run:",
+    for line in ("Connect Aither to Raft as an external agent.", "Create the External Agent in Raft first, then run:",
                  "  raft agent login --server <server-url> --agent <agent-id> --profile-slug <slug>"):
         print_info(line)
     print()
@@ -559,7 +559,7 @@ def interactive_setup() -> None:
 
 
 def register(ctx) -> None:
-    """Plugin entry point — called by the Hermes plugin system."""
+    """Plugin entry point — called by the Aither plugin system."""
     ctx.register_platform(
         name="raft",
         dashboard_description="Join a Raft workspace as an external agent.",

@@ -16,8 +16,8 @@ from typing import NamedTuple
 from urllib.parse import urlsplit
 
 from aither_cli.colors import Colors, color
-from aither_cli.version_info import hermes_user_agent
-from hermes_constants import OPENROUTER_MODELS_URL
+from aither_cli.version_info import aither_user_agent
+from aither_constants import OPENROUTER_MODELS_URL
 from utils import base_url_host_matches, normalize_proxy_env_vars
 
 _APIKEY_PROVIDERS_CACHE: list | None = None
@@ -263,7 +263,7 @@ def _anthropic_messages_probe(base: str, key: str):
     from agent.anthropic_endpoints import _requires_bearer_auth
     normalized, kwargs = _base_client_kwargs(base, None)
     auth = {"Authorization": f"Bearer {key}"} if _requires_bearer_auth(normalized) else {"x-api-key": key}
-    headers = {"anthropic-version": "2023-06-01", "User-Agent": hermes_user_agent(), **auth}
+    headers = {"anthropic-version": "2023-06-01", "User-Agent": aither_user_agent(), **auth}
     # The adapter merges the route's custom_providers[].extra_headers last (Cloudflare Access service
     # tokens and the like); without them a protected gateway 403s doctor while chat works.
     from aither_cli.config import get_custom_provider_extra_headers
@@ -311,7 +311,7 @@ def _apikey_request(key: str, base_env, default_url) -> tuple:
     if base_url_host_matches(base, "api.kimi.com") and base.rstrip("/").endswith("/coding"):
         base = base.rstrip("/") + "/v1"
     url = (base.rstrip("/") + "/models") if base else default_url
-    headers = {"Authorization": f"Bearer {key}", "User-Agent": hermes_user_agent()}
+    headers = {"Authorization": f"Bearer {key}", "User-Agent": aither_user_agent()}
     if base_url_host_matches(base, "api.kimi.com"):
         headers["User-Agent"] = "claude-code/0.1.0"
     # Google's Generative Language API rejects ``Authorization: Bearer <api-key>`` with 401
@@ -464,7 +464,7 @@ def _probe_github_token() -> ProbeResult:
     try:
         import httpx
         r = httpx.get(GITHUB_API_PROBE_URL, timeout=10, headers={
-            "Authorization": f"Bearer {get_env_value(var)}", "User-Agent": hermes_user_agent(),
+            "Authorization": f"Bearer {get_env_value(var)}", "User-Agent": aither_user_agent(),
             "Accept": "application/vnd.github+json"})
     except Exception as e:
         return _row(name, "fail", f"({e})", ["Check network connectivity"])

@@ -7,7 +7,7 @@ import logging
 import re
 from pathlib import Path
 
-from hermes_constants import profile_layout_name
+from aither_constants import profile_layout_name
 
 logger = logging.getLogger("aither_cli.setup")
 
@@ -19,21 +19,21 @@ def _is_valid_telegram_bot_token(token: str) -> bool:
     return bool(_TELEGRAM_BOT_TOKEN_RE.match(token))
 
 
-def _profile_name_from_hermes_home(hermes_home) -> str | None:
-    """Return the active profile name when HERMES_HOME is a profile dir."""
-    return profile_layout_name(hermes_home)
+def _profile_name_from_aither_home(aither_home) -> str | None:
+    """Return the active profile name when AITHER_HOME is a profile dir."""
+    return profile_layout_name(aither_home)
 
 
 def _setup_telegram_auto_result():
     """Attempt automatic Telegram bot creation via managed QR onboarding."""
-    from aither_cli.setup import get_hermes_home
+    from aither_cli.setup import get_aither_home
     try:
         from aither_cli.telegram_managed_bot import auto_setup_telegram_bot_result
     except ImportError:
         return None
     profile_name: str | None = None
     with contextlib.suppress(Exception):
-        profile_name = _profile_name_from_hermes_home(Path(get_hermes_home()))
+        profile_name = _profile_name_from_aither_home(Path(get_aither_home()))
     return auto_setup_telegram_bot_result(profile_name=profile_name)
 
 
@@ -172,7 +172,7 @@ def _setup_telegram():
         "TELEGRAM_ALLOWED_USERS", "Allowed user IDs (comma-separated, leave empty for open access)",
         "Telegram allowlist configured - only listed users can use the bot",
         "⚠️  No allowlist set - anyone who finds your bot can use it!", preset=allowed_users)
-    _info(None, "📬 Home Channel: where Hermes delivers cron job results,",
+    _info(None, "📬 Home Channel: where Aither delivers cron job results,",
           "   cross-platform messages, and notifications.",
           "   For Telegram DMs, this is your user ID (same as above).")
     first_user_id = allowed_users.split(",")[0].strip() if allowed_users else ""
@@ -211,7 +211,7 @@ def _setup_webhooks():
     save_env_value("WEBHOOK_ENABLED", "true")
     print()
     print_success("Webhooks enabled! Next steps:")
-    from hermes_constants import display_hermes_home as _dhh
+    from aither_constants import display_aither_home as _dhh
     _info(f"   1. Define webhook routes in {_dhh()}/config.yaml",
           "   2. Point your service (GitHub, GitLab, etc.) at:",
           "      http://your-server:8644/webhooks/<route-name>", None,
@@ -292,7 +292,7 @@ def setup_gateway(config: dict):
     from aither_cli.setup import _info, print_header, print_info, print_success, prompt_checklist
     from aither_cli.gateway import _all_platforms, _platform_status, _configure_platform
     print_header("Messaging Platforms")
-    _info("Connect to messaging platforms to chat with Hermes from anywhere.",
+    _info("Connect to messaging platforms to chat with Aither from anywhere.",
           "Toggle with Space, confirm with Enter.", None)
     platforms = _all_platforms(catalog=True)
 

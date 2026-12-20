@@ -3,8 +3,8 @@
 The classic pruner (``worktree_ops._prune_stale_worktree_trees``) never removes a dirty or
 unpushed tree at any age, so leftovers of finished lanes pile up forever. This sweep keeps its
 tiers and classifier, then removes an idle dirty/unpushed tree only after archiving its full
-working state to ``refs/hermes/archive/<tree>`` (``worktree_archive``); a failed archive keeps
-the tree. Never touched, at any age or budget: Kanban ``t_<hex>`` trees, trees whose ``hermes``
+working state to ``refs/aither/archive/<tree>`` (``worktree_archive``); a failed archive keeps
+the tree. Never touched, at any age or budget: Kanban ``t_<hex>`` trees, trees whose ``aither``
 lock owner still runs, trees any live process sits in (cwd or open file), and trees with file or
 ref activity younger than their tier, and trees holding anything an archive cannot carry
 (``worktree_retention.removal_blocker``: a submodule, an embedded repository, a per-worktree ref,

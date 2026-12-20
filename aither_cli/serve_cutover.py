@@ -9,7 +9,7 @@ gateway serves this one), the gateway snapshot, and the ``gateway migrate --back
 service, unit or config file; doctor's gateway snapshot, like ``aither status``'s, may remove this home's stale
 ``gateway.pid`` (its process verified gone).
 Each probe that fails reads as unknown, so a host without systemd, launchd or schtasks reports what it can.
-An agent Hermes Cloud runs (``HERMES_HOSTING=nous_cloud``) is managed by the platform and gets no note.
+An agent Aither Cloud runs (``AITHER_HOSTING=nous_cloud``) is managed by the platform and gets no note.
 
 ``aither doctor`` runs the full scan. ``aither status`` (``thorough=False``) starts no process on a host
 with no serve/dashboard unit file in the usual systemd/launchd folders (and no launchd plist that runs one):
@@ -31,14 +31,14 @@ _log = logging.getLogger(__name__)
 #: The verdicts, in the order a host is judged.
 CLOUD, LEGACY, STANDALONE, CLEAN = "cloud", "legacy", "standalone", "clean"
 _NEXT_STEP_LEGACY = ("Remove `dashboard.sessions: legacy` from config.yaml so this backend relays sessions to "
-                     "the gateway, or run `{hermes} webapp` to use the gateway's Webapp.")
-_NEXT_STEP_STANDALONE = ("Run `{hermes} webapp` for the gateway's Webapp ({gateway}); see what a move would do "
-                         "with `{hermes} gateway migrate --backends --apply --dry-run` (changes nothing).")
+                     "the gateway, or run `{aither} webapp` to use the gateway's Webapp.")
+_NEXT_STEP_STANDALONE = ("Run `{aither} webapp` for the gateway's Webapp ({gateway}); see what a move would do "
+                         "with `{aither} gateway migrate --backends --apply --dry-run` (changes nothing).")
 #: Where hand-written serve/dashboard units and plists live (``collect_backends`` reads the same names).
 _UNIT_DIRS = ("~/.config/systemd/user", "/etc/systemd/user", "/etc/systemd/system", "/usr/lib/systemd/user",
               "/usr/lib/systemd/system", "/lib/systemd/system", "~/Library/LaunchAgents", "/Library/LaunchAgents",
               "/Library/LaunchDaemons")
-_UNIT_WORDS = ("hermes-serve", "hermes-dashboard", "hermes-backend")
+_UNIT_WORDS = ("aither-serve", "aither-dashboard", "aither-backend")
 
 
 @dataclass
@@ -48,11 +48,11 @@ class CutoverFacts:
     webapp_enabled: Optional[bool] = None
     gateway_installed: Optional[bool] = None
     gateway_running: Optional[bool] = None
-    #: How to type ``hermes`` for this home in a fresh shell (``aither -p NAME``): every printed step uses it.
-    command: str = "hermes"
+    #: How to type ``aither`` for this home in a fresh shell (``aither -p NAME``): every printed step uses it.
+    command: str = "aither"
     #: The same for the home whose gateway serves this one (the default home's for a named profile it serves):
     #: ``gateway install`` is run there, since a named profile is refused a gateway of its own.
-    gateway_command: str = "hermes"
+    gateway_command: str = "aither"
     #: This home's standalone serve/dashboard backends (Desktop's own are left out): one dict each.
     backends: list[dict] = field(default_factory=list)
 
@@ -76,8 +76,8 @@ def _sessions_mode() -> Optional[str]:
 
 
 def _home() -> Path:
-    from hermes_constants import get_hermes_home
-    return Path(get_hermes_home())
+    from aither_constants import get_aither_home
+    return Path(get_aither_home())
 
 
 def _gateway_home() -> Path:
@@ -112,13 +112,13 @@ def _gateway_state() -> tuple[Optional[bool], Optional[bool]]:
 
 
 def _command() -> str:
-    from aither_cli.gateway_migrate_backends_plan import hermes_command
-    return hermes_command(str(_home()), powershell=os.name == "nt")
+    from aither_cli.gateway_migrate_backends_plan import aither_command
+    return aither_command(str(_home()), powershell=os.name == "nt")
 
 
 def _gateway_command() -> str:
-    from aither_cli.gateway_migrate_backends_plan import hermes_command
-    return hermes_command(str(_gateway_home()), powershell=os.name == "nt")
+    from aither_cli.gateway_migrate_backends_plan import aither_command
+    return aither_command(str(_gateway_home()), powershell=os.name == "nt")
 
 
 def _unit_files_present() -> bool:
@@ -134,7 +134,7 @@ def _unit_files_present() -> bool:
 
 
 def _backend_plist_present() -> bool:
-    """A launchd plist under any name (``ai.hermes.dashboard.plist``) whose ``ProgramArguments`` run
+    """A launchd plist under any name (``ai.aither.dashboard.plist``) whose ``ProgramArguments`` run
     ``aither dashboard`` / ``aither serve``: the way ``collect_backends`` recognises one."""
     from aither_cli.gateway_migrate_backends import _launchd_plists
     from aither_cli.main_dashboard import _parse_dashboard_runtime
@@ -166,7 +166,7 @@ def collect(*, thorough: bool = True) -> CutoverFacts:
     verdict = LEGACY if mode == "legacy" else STANDALONE if backends else CLEAN
     return CutoverFacts(verdict=verdict, sessions_mode=mode, webapp_enabled=_read(_webapp_enabled, None),
                         gateway_installed=installed, gateway_running=running, backends=backends,
-                        command=_read(_command, "hermes"), gateway_command=_read(_gateway_command, "hermes"))
+                        command=_read(_command, "aither"), gateway_command=_read(_gateway_command, "aither"))
 
 
 def _gateway_words(facts: CutoverFacts) -> str:
@@ -187,7 +187,7 @@ def _backend_words(backend: dict) -> str:
 def headline(facts: CutoverFacts) -> str:
     """One line on who owns this home's sessions."""
     if facts.verdict == CLOUD:
-        return "Hermes Cloud manages the web surface"
+        return "Aither Cloud manages the web surface"
     if facts.verdict == LEGACY:
         return "dashboard.sessions: legacy: standalone serve/dashboard keeps sessions in its own process"
     if facts.verdict == STANDALONE:
@@ -198,9 +198,9 @@ def headline(facts: CutoverFacts) -> str:
 
 def next_step(facts: CutoverFacts) -> Optional[str]:
     if facts.verdict == LEGACY:
-        return _NEXT_STEP_LEGACY.format(hermes=facts.command)
+        return _NEXT_STEP_LEGACY.format(aither=facts.command)
     if facts.verdict == STANDALONE:
-        return _NEXT_STEP_STANDALONE.format(hermes=facts.command, gateway=_gateway_words(facts))
+        return _NEXT_STEP_STANDALONE.format(aither=facts.command, gateway=_gateway_words(facts))
     return None
 
 

@@ -3,7 +3,7 @@
 A frozen asyncio loop takes every asyncio-based recovery path down with it, and launchd/systemd
 KeepAlive only restarts a *dead* process. Hence: (1) an OS-thread shutdown watchdog that dumps
 stacks and ``os._exit``s past ``restart_drain_timeout + grace``; (2) a heartbeat file at
-``<HERMES_HOME>/state/gateway.heartbeat`` so supervisors can tell "process alive" from "loop
+``<AITHER_HOME>/state/gateway.heartbeat`` so supervisors can tell "process alive" from "loop
 frozen"; (3) a lifetime thread watchdog that hard-exits when the loop is too frozen to run its
 own callbacks; (4) a self-rescheduling floor timer that keeps the selector timeout finite."""
 
@@ -27,7 +27,7 @@ from typing import Any, Callable, Dict, Iterator, Optional
 from gateway.lifecycle_ledger import sample_memory, sample_oom_kills, sample_pressure_stall
 from gateway.memory_status import PRESSURE_CRITICAL, _mb, classify_pressure
 from gateway.restart import GATEWAY_SERVICE_RESTART_EXIT_CODE
-from hermes_constants import get_hermes_home, get_process_hermes_home
+from aither_constants import get_aither_home, get_process_aither_home
 from utils import atomic_json_write
 
 logger = logging.getLogger(__name__)
@@ -255,7 +255,7 @@ def _drain_log_queue_quietly() -> None:
     """Bounded flush of the async file-log queue so queued lines land before ``os._exit`` skips
     atexit.  Never raises."""
     with contextlib.suppress(Exception):
-        from hermes_logging import drain_log_queue
+        from aither_logging import drain_log_queue
         drain_log_queue(timeout=_LOG_DRAIN_S)
 
 
@@ -292,13 +292,13 @@ def _mark_exited_quietly(exit_code: int, reason: str, *, host_memory_pressure: O
             gateway_state="degraded", exit_reason=reason, wait_timeout=0.25, **restart)
 
 
-def _process_hermes_home() -> Path:
-    """HERMES_HOME for process-level identity files (ignore profile overrides)."""
-    return get_process_hermes_home() if os.environ.get("HERMES_HOME", "").strip() else get_hermes_home()
+def _process_aither_home() -> Path:
+    """AITHER_HOME for process-level identity files (ignore profile overrides)."""
+    return get_process_aither_home() if os.environ.get("AITHER_HOME", "").strip() else get_aither_home()
 
 
 def _home(home: Optional[Path]) -> Path:
-    return home if home is not None else _process_hermes_home()
+    return home if home is not None else _process_aither_home()
 
 
 def get_loop_heartbeat_path(home: Optional[Path] = None) -> Path:
@@ -306,7 +306,7 @@ def get_loop_heartbeat_path(home: Optional[Path] = None) -> Path:
 
 
 def get_loop_tick_socket_path(home: Optional[Path] = None, pid: Optional[int] = None) -> Path:
-    """``<HERMES_HOME>/state/gateway.loop-tick.<pid>.sock`` — PID-suffixed so a stale node from a
+    """``<AITHER_HOME>/state/gateway.loop-tick.<pid>.sock`` — PID-suffixed so a stale node from a
     dead process is never mistaken for this gateway's witness. Served by the loop itself
     (``_tick_socket_handler``), so an answer proves the loop dispatches; the heartbeat cannot.
 

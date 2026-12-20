@@ -11,10 +11,10 @@ from typing import NoReturn
 from aither_cli._old_updater import stop_historical_updater
 
 
-def _reload_hermes_constants() -> NoReturn:
+def _reload_aither_constants() -> NoReturn:
     # Shim to suppress old updater work until relaunch. Callers dereference the
     # result, so None crashes. Stop without re-executing live globals.
-    stop_historical_updater("aither_cli.managed_uv._reload_hermes_constants")
+    stop_historical_updater("aither_cli.managed_uv._reload_aither_constants")
 
 
 def ensure_uv(*args, **kwargs) -> NoReturn:

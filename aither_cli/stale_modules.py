@@ -1,6 +1,6 @@
 """Heal mixed ``sys.modules`` after an in-place checkout update.
 
-Pre-reexec updaters (Hermes ≤ v2026.9.14) purged only package prefixes
+Pre-reexec updaters (Aither ≤ v2026.9.14) purged only package prefixes
 (``aither_cli``, ``gateway``, ``tools``, ``tui_gateway``, ``agent``) and left
 root modules like ``utils`` cached in the updater process. The post-pull
 gateway-restart phase then imports new ``aither_cli.gateway`` /

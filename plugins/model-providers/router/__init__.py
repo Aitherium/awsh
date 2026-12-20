@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from agent.reasoning_effort import EFFORT_LADDER
-from aither_cli.version_info import hermes_user_agent
+from aither_cli.version_info import aither_user_agent
 from providers import register_provider
 from providers.base import LazyHeaders, ProviderProfile, _profile_user_agent
 
@@ -36,7 +36,7 @@ _disk_checked = False
 
 
 class _CacheState:
-    """Efforts cache + once-only flags for one Hermes home (same names as the module slots)."""
+    """Efforts cache + once-only flags for one Aither home (same names as the module slots)."""
 
     __slots__ = ("_disk_checked", "_efforts_cache", "_warm_started")
 
@@ -55,12 +55,12 @@ _state_by_home: dict[str, _CacheState] = {}
 def _state() -> Any:
     """Holder of ``_efforts_cache``/``_warm_started``/``_disk_checked``: this module when unscoped
     (tests monkeypatch those slots), else the active home's ``_CacheState``."""
-    from hermes_constants import get_hermes_home_override, hermes_home_key
+    from aither_constants import get_aither_home_override, aither_home_key
 
-    if get_hermes_home_override() is None:
+    if get_aither_home_override() is None:
         return sys.modules[__name__]
     with _efforts_lock:
-        return _state_by_home.setdefault(hermes_home_key(), _CacheState())
+        return _state_by_home.setdefault(aither_home_key(), _CacheState())
 
 
 def _base_url() -> str:
@@ -138,8 +138,8 @@ def _parse_efforts(items: Any) -> Optional[dict[str, list[str]]]:
 
 def _disk_path() -> Optional[Path]:
     try:
-        from hermes_constants import get_hermes_home
-        return get_hermes_home() / "cache" / "router_catalog.json"
+        from aither_constants import get_aither_home
+        return get_aither_home() / "cache" / "router_catalog.json"
     except Exception:
         return None
 
@@ -149,8 +149,8 @@ def _save_disk(efforts_by_id: dict[str, list[str]]) -> None:
     if path is None:
         return
     try:
-        from hermes_constants import mkdir_under_hermes_home
-        mkdir_under_hermes_home(path.parent)  # a dead profile home: skipped, not recreated
+        from aither_constants import mkdir_under_aither_home
+        mkdir_under_aither_home(path.parent)  # a dead profile home: skipped, not recreated
         tmp = path.with_suffix(".tmp")  # write-then-rename keeps readers from seeing a torn file
         tmp.write_text(json.dumps({"ts": time.time(), "efforts": efforts_by_id}), encoding="utf-8")
         tmp.replace(path)
@@ -295,7 +295,7 @@ router = RouterProfile(
     env_vars=("RAMP_ROUTER_API_KEY", "ROUTER_API_KEY", "RAMP_ROUTER_BASE_URL"), base_url=_base_url(),
     auth_type="api_key",
     # Router attributes coding-agent clients by UA prefix; its WAF rejects default UAs.
-    default_headers=LazyHeaders({"User-Agent": lambda: hermes_user_agent("Hermes-Agent")}),
+    default_headers=LazyHeaders({"User-Agent": lambda: aither_user_agent("Aither-Agent")}),
     supports_vision=True, default_aux_model="gpt-5.4-mini",
     fallback_models=(),  # account-scoped IDs; the picker uses fetch_models()
 )

@@ -7,11 +7,11 @@ from typing import Optional
 
 def slash_command_text(command: dict) -> str:
     """Gateway message text for a slash payload. Native slashes keep Slack's raw argument
-    payload verbatim (internal/trailing spacing). ``/hermes`` (or a missing ``command``) maps
+    payload verbatim (internal/trailing spacing). ``/aither`` (or a missing ``command``) maps
     ``<subcommand> [args]`` via the registry, else free-form text is a regular question."""
     slash_name = (command.get("command") or "").lstrip("/").strip()
     raw_text = str(command.get("text") or "")
-    if slash_name not in {"hermes", ""}:
+    if slash_name not in {"aither", ""}:
         return f"/{slash_name}" if not raw_text else f"/{slash_name} {raw_text}"
     legacy_text = raw_text.strip()
     from aither_cli.commands_platforms import slack_subcommand_map

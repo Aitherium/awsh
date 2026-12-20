@@ -149,7 +149,7 @@ def _ask_human(command: str, description: str, timeout_seconds: int, allow_perma
     except Exception:
         pass  # prompt_toolkit absent or detection failed: legacy input() path is safe
 
-    os.environ["HERMES_SPINNER_PAUSE"] = "1"
+    os.environ["AITHER_SPINNER_PAUSE"] = "1"
     try:
         from agent.i18n import t
         # (prompt key, menu key) by menu shape: once/deny, full, or no [a]lways.
@@ -177,7 +177,7 @@ def _ask_human(command: str, description: str, timeout_seconds: int, allow_perma
         print("\n" + t("approval.cancelled"))
         return Unanswered("the prompt was interrupted before an answer was given")
     finally:
-        os.environ.pop("HERMES_SPINNER_PAUSE", None)
+        os.environ.pop("AITHER_SPINNER_PAUSE", None)
         print()
         sys.stdout.flush()
 
@@ -349,7 +349,7 @@ def request_elicitation_consent(message: str, description: str, *,
             return "cancel"  # nobody answered (timeout / prompt withdrawn) — not a user refusal
         return _remembered_consent(session_key, decision.get("choice"), remember_key, "decline")
 
-    # Nobody can answer a -q, cron or unattended-platform worker. A `hermes chat -q` turn still has the CLI's
+    # Nobody can answer a -q, cron or unattended-platform worker. A `aither chat -q` turn still has the CLI's
     # panel callback registered, which would wait the full approval timeout before failing closed.
     if _ctx._no_user_can_answer():
         logger.info("Elicitation consent (%s) declined: no user can answer in this session", surface)

@@ -14,7 +14,7 @@ from typing import Any, Optional
 
 from aither_cli.model_switch import ModelSwitchResult
 
-# The dashboard's logger, as before the move: hermes_logging routes it to gui.log.
+# The dashboard's logger, as before the move: aither_logging routes it to gui.log.
 logger = logging.getLogger("aither_cli.web_server")
 
 
@@ -30,7 +30,7 @@ def normalize_main_model_assignment(provider: str, model: str) -> tuple[str, str
     ``provider: anthropic`` + ``default: anthropic/claude-opus-4.6`` — an aggregator slug on
     the native provider, which 400s. Two repairs at this single chokepoint:
 
-    1. Vendor-name → Hermes-provider: when the provider is not a known provider/alias but the
+    1. Vendor-name → Aither-provider: when the provider is not a known provider/alias but the
        model is a vendor-prefixed slug, keep the user's CURRENT aggregator if on one, else
        openrouter. User-declared ``providers:``/``custom_providers:`` entries resolve first,
        and durable named-custom slugs (``custom`` / ``custom:<name>``) are excluded —

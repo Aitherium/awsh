@@ -173,7 +173,7 @@ _ATTRIBUTION_HEADERS = {
     "Content-Type": "application/json",
     # OpenRouter attribution headers (harmless against Nous Portal).
     "HTTP-Referer": "https://github.com/Aitherium/awsh-tui",
-    "X-Title": "Hermes Agent",
+    "X-Title": "Aither",
 }
 
 

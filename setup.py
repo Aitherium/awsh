@@ -7,7 +7,7 @@ _ROOT = os.path.dirname(os.path.abspath(__file__))
 
 
 def _root_py_modules():
-    """Include root-level .py modules (cli, run_agent, hermes_state, toolsets, etc.)."""
+    """Include root-level .py modules (cli, run_agent, aither_state, toolsets, etc.)."""
     try:
         names = os.listdir(_ROOT)
     except OSError:

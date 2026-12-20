@@ -82,8 +82,8 @@ class Advice:
 def _home(home: Optional[Path]) -> Path:
     if home is not None:
         return Path(home)
-    from hermes_constants import get_hermes_home
-    return get_hermes_home()
+    from aither_constants import get_aither_home
+    return get_aither_home()
 
 
 def disk_snapshot(home: Optional[Path] = None) -> Optional[DiskSnapshot]:
@@ -285,7 +285,7 @@ def advice_lines(advice: Advice, *, command_prefix: str = "/") -> list[str]:
         # Automatic compaction runs only past a free-page threshold most prunes never reach, so the
         # disk gets the space back reliably only from an explicit VACUUM.
         lines.append("Deleted history frees space inside state.db; to give it back to the disk, run "
-                     "`aither sessions optimize` with other Hermes windows closed.")
+                     "`aither sessions optimize` with other Aither windows closed.")
     p = command_prefix
     lines.append(f"{p}autoprune on to enable, {p}autoprune off to keep everything (never asked again), "
                  f"{p}autoprune later to be reminded in a week.")
@@ -328,14 +328,14 @@ def managed() -> bool:
 def decide(enable: bool, home: Optional[Path] = None) -> bool:
     """Persist the user's answer as an explicit ``sessions.auto_prune``; ends the prompt for good.
     False when the save failed or did not take effect (an administrator-managed value wins)."""
-    import hermes_yaml as yaml
+    import aither_yaml as yaml
     from aither_cli.config_backend import ConfigWriteError, write_config_key
-    from hermes_constants import mkdir_under_hermes_home
+    from aither_constants import mkdir_under_aither_home
     if managed():
         return False
     path = _home(home) / "config.yaml"
     try:
-        mkdir_under_hermes_home(path.parent)
+        mkdir_under_aither_home(path.parent)
         write_config_key(path, "sessions.auto_prune", bool(enable))
     except (OSError, ValueError, yaml.YAMLError, ConfigWriteError) as exc:
         logger.warning("Could not save sessions.auto_prune: %s", exc)

@@ -822,7 +822,7 @@ class GatewayStatusCommandsMixin:
                 finally:
                     store.close()
 
-            # Not a bare hop: ``profile_scope()`` resolves ``get_hermes_home()`` at call time, a
+            # Not a bare hop: ``profile_scope()`` resolves ``get_aither_home()`` at call time, a
             # contextvar set by ``_profile_runtime_scope``; a default-executor hop starts with an
             # EMPTY context and would read the DEFAULT profile's state.db.
             return await self._run_in_executor_with_context(_run_insights)

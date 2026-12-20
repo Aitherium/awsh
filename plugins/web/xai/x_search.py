@@ -22,7 +22,7 @@ import requests
 
 from tools.registry import tool_error
 from aither_cli.auth_xai import resolve_xai_http_credentials
-from aither_cli.version_info import hermes_user_agent
+from aither_cli.version_info import aither_user_agent
 
 logger = logging.getLogger(__name__)
 
@@ -252,7 +252,7 @@ def x_search_tool(
             payload["reasoning"] = {"effort": reasoning_effort}
         headers = {
             "Authorization": f"Bearer {api_key}", "Content-Type": "application/json",
-            "User-Agent": hermes_user_agent("Hermes-Agent"),
+            "User-Agent": aither_user_agent("Aither-Agent"),
         }
         data = _post_with_retries(f"{base_url}/responses", headers, payload).json()
         citations = list(data.get("citations") or [])

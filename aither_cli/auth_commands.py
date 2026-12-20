@@ -26,7 +26,7 @@ from aither_cli.auth import PROVIDER_REGISTRY
 from aither_cli.auth_error_copy import SignInCopyError, sign_in_failure_lines
 from aither_cli.auth_plugin_providers import (
     canonical_registry_rows, dispatch_plugin_auth, is_refreshable_oauth_provider, plugin_missing_auth_handler_error)
-from hermes_constants import OPENROUTER_BASE_URL
+from aither_constants import OPENROUTER_BASE_URL
 from aither_cli.secret_prompt import masked_secret_prompt
 
 
@@ -35,7 +35,7 @@ _OAUTH_CAPABLE_PROVIDERS = {"anthropic", "nous", "openai-codex", "xai-oauth", "q
 # ...and default to it when ``--type`` is omitted. OpenRouter stays API-key-first: the documented
 # ``aither auth add openrouter --api-key sk-or-...`` must keep working with no ``--type``.
 _OAUTH_DEFAULT_PROVIDERS = _OAUTH_CAPABLE_PROVIDERS - {"openrouter"}
-# Providers whose sibling CLI login Hermes may borrow (``auth.adopt_external_logins``).
+# Providers whose sibling CLI login Aither may borrow (``auth.adopt_external_logins``).
 EXTERNAL_LOGIN_PROVIDERS = {"anthropic", "openai-codex"}
 
 
@@ -279,7 +279,7 @@ def _format_exhausted_status(entry) -> str:
 
 def _anthropic_oauth_login(args) -> dict:
     from agent import anthropic_credentials as anthropic_mod
-    creds = anthropic_mod.run_hermes_oauth_login_pure()
+    creds = anthropic_mod.run_aither_oauth_login_pure()
     if not creds:
         raise SystemExit("Anthropic OAuth login did not return credentials.")
     return creds
@@ -403,7 +403,7 @@ def _add_nous_oauth_credential(args, provider: str) -> PooledCredential:
             print(f"  {line}")
         return entry
 
-    # Codex-style auto-import: a shared Nous credential at <hermes-root>/shared/nous_auth.json
+    # Codex-style auto-import: a shared Nous credential at <aither-root>/shared/nous_auth.json
     # (written by any previous login) makes `aither --profile <name> auth add nous --type oauth`
     # a one-tap operation for multi-profile users.
     from aither_cli.anon_auth import is_guest_state
@@ -837,7 +837,7 @@ def auth_remove_command(args) -> None:
             print(f"Left {removed.source} in place: {canonical} still reads it.")
         return
 
-    # Every credential source Hermes reads from (env vars, external OAuth files, auth.json blocks,
+    # Every credential source Aither reads from (env vars, external OAuth files, auth.json blocks,
     # custom config) has a RemovalStep in agent.credential_sources; it does the source-specific
     # cleanup while suppression + user-facing output are centralised here.
     step = find_removal_step(provider, removed.source)

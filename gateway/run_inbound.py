@@ -136,10 +136,10 @@ class GatewayInboundMixin(
     async def _hm_report_ignored_dm(self, source: SessionSource) -> None:
         """Unauthorized DM under behaviour ``ignore``: nothing goes to the sender. The owner gets the
         sender's ID and the allowlist fix in the WARNING log and, once per sender, in the home channel."""
-        from hermes_constants import display_hermes_home
+        from aither_constants import display_aither_home
         platform_name = source.platform.value if source.platform else "unknown"
         hint = unauthorized_owner_hint(
-            platform_name, source.user_id, source.user_name or "", hermes_home=display_hermes_home(),
+            platform_name, source.user_id, source.user_name or "", aither_home=display_aither_home(),
         )
         logger.warning("Unauthorized user (ignored): %s", hint)
         notifier = getattr(self, "_unauthorized_owner_notifier", None)
@@ -159,7 +159,7 @@ class GatewayInboundMixin(
         _config = getattr(self, "config", None)
 
         # 🔴 Cross-session leak guard: this per-message task was create_task()'d with a copy of the
-        # spawning context, which may carry ANOTHER message's HERMES_SESSION_* ContextVars; until
+        # spawning context, which may carry ANOTHER message's AITHER_SESSION_* ContextVars; until
         # _set_session_env binds ours a subprocess would read the foreign identity. Reset to _UNSET.
         try:
             from gateway.session_context import reset_session_vars
@@ -206,7 +206,7 @@ class GatewayInboundMixin(
         if (
             getattr(self, "_startup_restore_in_progress", False)
             and not is_internal
-            and not getattr(event, "_hermes_startup_restore_replay", False)
+            and not getattr(event, "_aither_startup_restore_replay", False)
             and not executing_admission.get()
         ):
             self._queue_startup_restore_event(event)
@@ -315,13 +315,13 @@ class GatewayInboundMixin(
     @staticmethod
     def _hm_write_update_response(response_text: str) -> Optional[str]:
         """Atomically hand *response_text* to the detached update process; returns the OSError str."""
-        from gateway.run import _hermes_home
-        response_path = _hermes_home / ".update_response"
+        from gateway.run import _aither_home
+        response_path = _aither_home / ".update_response"
         try:
             tmp = response_path.with_suffix(".tmp")
             tmp.write_text(response_text, encoding="utf-8")
             tmp.replace(response_path)
-            (_hermes_home / ".update_prompt.json").unlink(missing_ok=True)
+            (_aither_home / ".update_prompt.json").unlink(missing_ok=True)
         except OSError as e:
             return str(e)
         return None
@@ -572,7 +572,7 @@ class GatewayInboundMixin(
         wall-clock age. The pending sentinel is never evicted (no get_activity_summary() → idle
         reads inf and would race the async setup path)."""
         from gateway.run import _AGENT_PENDING_SENTINEL, _float_env
-        _raw_stale_timeout = _float_env("HERMES_AGENT_TIMEOUT", 1800)
+        _raw_stale_timeout = _float_env("AITHER_AGENT_TIMEOUT", 1800)
         _quick_state = self._peek_session_state(_quick_key)
         _stale_ts = _quick_state.turn.started_ts if _quick_state else 0
         if _quick_state is None or _quick_state.turn.agent is None or not _stale_ts:
@@ -736,9 +736,9 @@ class GatewayInboundMixin(
 
     def _hm_in_telegram_grace(self, event: MessageEvent, source: SessionSource, _quick_key: str) -> bool:
         """A Telegram text or voice follow-up inside the post-start grace window (it waits, never interrupts).
-        Invalid or empty ``HERMES_TELEGRAM_FOLLOWUP_GRACE_SECONDS`` falls back to 3.0 via ``_float_env``."""
+        Invalid or empty ``AITHER_TELEGRAM_FOLLOWUP_GRACE_SECONDS`` falls back to 3.0 via ``_float_env``."""
         from gateway.run import _float_env
-        _grace = _float_env("HERMES_TELEGRAM_FOLLOWUP_GRACE_SECONDS", 3.0)
+        _grace = _float_env("AITHER_TELEGRAM_FOLLOWUP_GRACE_SECONDS", 3.0)
         _grace_state = self._peek_session_state(_quick_key)
         _started_at = _grace_state.turn.started_ts if _grace_state else 0
         # Send time (batching can admit 1.5s later); an edit keeps its message's ``date``, so use ``edit_date``.
@@ -1225,7 +1225,7 @@ class GatewayInboundMixin(
     ) -> tuple[bool, Optional[str]]:
         """``(True, reply)`` when a person's message ends here, before every turn path (authority
         FIFO, busy steer/interrupt, idle): a pending-reply intercept answered it, or ``/mute``
-        drops it (``reply`` None). Answers to a prompt Hermes is waiting on (clarify, confirm, a
+        drops it (``reply`` None). Answers to a prompt Aither is waiting on (clarify, confirm, a
         bare yes/no to a blocking approval) pierce the mute, so the running turn never hangs on
         them; commands pierce it too. Internal events skip both, so completions are never lost."""
         if is_internal:

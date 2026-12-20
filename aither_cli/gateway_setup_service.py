@@ -13,13 +13,13 @@ _SYSTEMD_DISABLED_STATES = frozenset({
     "disabled", "masked", "masked-runtime", "static", "indirect", "not-found",
 })
 
-# Same words as the Desktop and Hermes-Setup switch (apps/desktop/src/i18n/en_gateway_autostart.ts).
+# Same words as the Desktop and Aither-Setup switch (apps/desktop/src/i18n/en_gateway_autostart.ts).
 SERVICE_INSTALL_QUESTION = (
-    "Run Hermes in the background at login? Routines and phone connections work without opening Hermes."
+    "Run Aither in the background at login? Routines and phone connections work without opening Aither."
 )
-SERVICE_LABEL = "Run Hermes in the background at login"
-SERVICE_DESCRIPTION = "Routines and phone connections work without opening Hermes."
-_NO_SERVICE_NOTE = ("Hermes won't run in the background: open Hermes after you log in to use routines and "
+SERVICE_LABEL = "Run Aither in the background at login"
+SERVICE_DESCRIPTION = "Routines and phone connections work without opening Aither."
+_NO_SERVICE_NOTE = ("Aither won't run in the background: open Aither after you log in to use routines and "
                     "phone connections. Turn it on anytime: aither gateway install")
 
 
@@ -223,7 +223,7 @@ def ensure_gateway_service(context: str = "setup", *, interactive: bool = False,
     install preference. False leaves foreground/unmanaged startup to the caller.
     """
     from aither_cli import gateway as gw
-    from hermes_constants import is_container
+    from aither_constants import is_container
 
     if is_container():
         gw.print_info("Run aither gateway run as the container main process; use a Docker restart policy for persistence.")
@@ -265,7 +265,7 @@ def ensure_gateway_service(context: str = "setup", *, interactive: bool = False,
             gw.launchd_start()
         else:
             gw._gw_windows().start()
-        gw.print_success("Hermes is running in the background (routines and phone connections).")
+        gw.print_success("Aither is running in the background (routines and phone connections).")
         return True
     except gw.UserSystemdUnavailableError as exc:
         gw.print_warning("Could not reach user systemd to start the gateway service:")
@@ -332,7 +332,7 @@ def _expand_choice_from_dotenv(raw: dict) -> dict:
 
 def _recorded_choice():
     """Effective ``gateway.service_install_choice``: config.yaml, ``${VAR}`` expansion and the
-    managed overlay, read without creating anything under HERMES_HOME (no dirs, no backups).
+    managed overlay, read without creating anything under AITHER_HOME (no dirs, no backups).
     Raises on unreadable or invalid config so callers never mistake a read error for ``None``."""
     from aither_cli.config import _expand_env_vars, get_config_path
     from aither_cli.config_backend import config_exists, read_config_doc
@@ -361,7 +361,7 @@ def install_after_setup(args) -> bool:
     install path, which honours them; a Yes whose install then fails exits 1 so the installer's
     gateway stage reports it."""
     from aither_cli import gateway as gw
-    from hermes_constants import is_container
+    from aither_constants import is_container
 
     try:
         choice = _recorded_choice()
@@ -410,7 +410,7 @@ def service_unavailable_reason() -> str | None:
     """Why this host cannot install a login gateway service (contract ``reason``), or None."""
     from aither_cli import gateway as gw
     from aither_cli.config import is_managed
-    from hermes_constants import is_container
+    from aither_constants import is_container
 
     if is_container():
         return "container"
@@ -465,7 +465,7 @@ def _wizard_install_service(backend: str) -> None:
     if not wants_service_install(interactive=True):
         gw.print_info(_NO_SERVICE_NOTE)
         if start_now:
-            result = ensure_gateway_runtime(gw.get_hermes_home(), timeout=5.0)
+            result = ensure_gateway_runtime(gw.get_aither_home(), timeout=5.0)
             if result.state == "ready":
                 gw.print_success("Gateway runtime ready; no service was installed.")
             else:

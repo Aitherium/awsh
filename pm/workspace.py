@@ -129,7 +129,7 @@ def _shared_member_key(identity: Path, inputs: dict) -> str:
     """``<plugin dir name>-<sha256(inputs)[:16]>``: equal for every home carrying the same metadata.
 
     The name part is PEP 503-normalized: the key is also the member's package name
-    (``hermes-plugin-<key>``), and uv treats ``acme-tools`` and ``acme_tools`` as one name, so two
+    (``aither-plugin-<key>``), and uv treats ``acme-tools`` and ``acme_tools`` as one name, so two
     dirs differing only in separators must give one key, never two members named alike.
     """
     import re
@@ -261,11 +261,11 @@ def _generate_pyproject(plugin_dirs: list[Path] | Mapping[Path, Path], root: Pat
 
         document = tomllib.loads(core_text)
         uv_policy = document.setdefault("tool", {}).setdefault("uv", {})
-        # Release age is checked when Hermes locks; users trust that lock (#135589).
+        # Release age is checked when Aither locks; users trust that lock (#135589).
         uv_policy.pop("exclude-newer", None)
         uv_policy.pop("exclude-newer-package", None)
         uv_policy["workspace"] = {"members": sorted(members)}
-        # A member requirement naming core (a selected extra's ``hermes-agent[x] @ git+…``)
+        # A member requirement naming core (a selected extra's ``aither-agent[x] @ git+…``)
         # names a workspace member, which uv refuses without a source; root sources apply
         # to every member, renamed virtual ones included.
         uv_policy.setdefault("sources", {})[document["project"]["name"]] = {"workspace": True}
@@ -284,7 +284,7 @@ def _without_release_age(text: str) -> str:
     """Drop ``[tool.uv] exclude-newer`` from a generated root's pyproject text.
 
     The lock already holds checked versions; on the user's machine the cutoff only gates the
-    build tools uv fetches for source builds (setuptools for Hermes itself), and a mirror that
+    build tools uv fetches for source builds (setuptools for Aither itself), and a mirror that
     serves no upload times rejects all of them (#135589). Text-level so the pre-3.11 bootstrap
     python, which has no tomllib, can run it.
     """
@@ -498,7 +498,7 @@ def enabled_member_dirs(*, proposed_home=None, enabled=None, disabled=None,
                         target_env: Mapping[str, str] | None = None) -> list[Path]:
     """Keep every selected member or refuse an incompatible selection.
 
-    A member that does not accept the running Hermes (``hermes_fit_error``) sits out instead:
+    A member that does not accept the running Aither (``aither_fit_error``) sits out instead:
     the verdict is only as good as our version identity (an untagged source checkout reads
     as an older release), the loader skips that plugin anyway, and the member rejoins as
     soon as the verdict flips. Enabling one is still refused at admission. Judged with no
@@ -509,7 +509,7 @@ def enabled_member_dirs(*, proposed_home=None, enabled=None, disabled=None,
     valid: list[Path] = []
     for path in selected:
         declaration = read_python_declaration(path)
-        if hermes_fit_error(declaration, ()):
+        if aither_fit_error(declaration, ()):
             continue
         reason = manifest_version_error(declaration.manifest, path.name)
         if reason:
@@ -520,7 +520,7 @@ def enabled_member_dirs(*, proposed_home=None, enabled=None, disabled=None,
 
 def build_member_dirs(extras: Iterable[str], python: Path | None = None) -> list[Path]:
     """``enabled_member_dirs`` for a build selecting core *extras*: a plugin extra they select
-    can add a ``hermes-agent`` requirement the running Hermes misses, which sits out too.
+    can add a ``aither-agent`` requirement the running Aither misses, which sits out too.
     A build passes its interpreter *python*, whose markers the generation (and so the loader)
     sees; PM itself may run under a bootstrap Python."""
     extras = list(extras)
@@ -540,7 +540,7 @@ def build_member_dirs(extras: Iterable[str], python: Path | None = None) -> list
 def _member_key(identity: Path) -> str:
     """``<plugin dir name>-<sha256(path)[:16]>``: the hash keeps two same-named plugins from
     different homes apart; the name is what a user sees in uv's conflict text
-    (``hermes-plugin-<key> depends on …``) — a bare hash told them nothing to disable.
+    (``aither-plugin-<key> depends on …``) — a bare hash told them nothing to disable.
     Only members bound to their tree use it; metadata-only ones use ``_shared_member_key``."""
     digest = hashlib.sha256(str(identity.resolve()).encode()).hexdigest()[:16]
     return f"{_member_name(identity)}-{digest}"
@@ -689,14 +689,14 @@ def _recorded_extras() -> list[str]:
 
 def core_requirement_error(declaration, extras: Iterable[str] | None = None,
                            target: Mapping[str, str] | None = None) -> Optional[str]:
-    """Why the plugin's applicable requirement on ``hermes-agent`` rejects the running Hermes.
+    """Why the plugin's applicable requirement on ``aither-agent`` rejects the running Aither.
 
-    PM satisfies ``hermes-agent`` from the checkout itself: a runtime requirement naming it is
+    PM satisfies ``aither-agent`` from the checkout itself: a runtime requirement naming it is
     dropped, and a selected extra naming it binds to the workspace root, where uv ignores the
     specifier. So the specifier is judged here, PEP 440 like any requirement, under *extras*
     (the core extras the build selects; ``None`` reads the recorded selection) and the markers
     of *target* (the installing interpreter; ``None`` is this process, which the loader runs
-    in). The identity is the one ``requires_hermes`` reads (the committed pyproject version is
+    in). The identity is the one ``requires_aither`` reads (the committed pyproject version is
     a placeholder); with none (``unknown``) nothing is judged. It is read only for a plugin
     that names core: the read walks git, and every plugin passes here at startup.
     """
@@ -705,7 +705,7 @@ def core_requirement_error(declaration, extras: Iterable[str] | None = None,
     from packaging.markers import default_environment
     from packaging.version import InvalidVersion, Version
 
-    from aither_cli.plugins_manifest import running_hermes_version
+    from aither_cli.plugins_manifest import running_aither_version
     from pm.install import _extra_key
 
     if declaration.external:
@@ -717,11 +717,11 @@ def core_requirement_error(declaration, extras: Iterable[str] | None = None,
         installed = selected_member_extras(document, _recorded_extras() if extras is None else extras, environment)[0]
         specs += [spec for name, values in document["project"].get("optional-dependencies", {}).items()
                   if _extra_key(name) in installed for spec in values]
-    pins = [requirement for requirement in self_references(specs, "hermes-agent")
+    pins = [requirement for requirement in self_references(specs, "aither-agent")
             if requirement.specifier and reference_active(requirement, ("", *sorted(installed)), environment)]
     if not pins:
         return None
-    current = running_hermes_version()
+    current = running_aither_version()
     try:
         Version(current)
     except InvalidVersion:
@@ -731,14 +731,14 @@ def core_requirement_error(declaration, extras: Iterable[str] | None = None,
     return f"requires {rejected[0]}, running {current}" if rejected else None
 
 
-def hermes_fit_error(declaration, extras: Iterable[str] | None = None) -> Optional[str]:
-    """Why this Hermes is not one the plugin accepts: its ``requires_hermes`` or an applicable
-    ``hermes-agent`` requirement rejects the running version. Either verdict is only as good as
+def aither_fit_error(declaration, extras: Iterable[str] | None = None) -> Optional[str]:
+    """Why this Aither is not one the plugin accepts: its ``requires_aither`` or an applicable
+    ``aither-agent`` requirement rejects the running version. Either verdict is only as good as
     our version identity, so a selected misfit sits out of the build (config untouched) and
     rejoins once it flips; admission refuses it."""
-    from aither_cli.plugins_manifest import requires_hermes_error
+    from aither_cli.plugins_manifest import requires_aither_error
 
-    return requires_hermes_error(declaration.manifest) or core_requirement_error(declaration, extras)
+    return requires_aither_error(declaration.manifest) or core_requirement_error(declaration, extras)
 
 
 def _project_member_metadata(document: dict, declaration, name: str | None, extras: Iterable[str],
@@ -787,7 +787,7 @@ def _external_path_sources(document: dict, plugin_dir: Path, identity: Path):
 # (``aither_cli.plugins_cmd_catalog.CATALOG_SIDECAR``): it carries that home's install details.
 # Every other entry the member copy keeps is a build input, whatever its name: a backend can
 # package a root dotfile (hatch ``force-include``).
-_INSTALL_RECORDS = frozenset({".hermes-catalog.json"})
+_INSTALL_RECORDS = frozenset({".aither-catalog.json"})
 
 
 def _hash_tree_entry(h, path: Path, relative: str) -> None:
@@ -813,7 +813,7 @@ def _hash_tree_entry(h, path: Path, relative: str) -> None:
 def _buildable_document(entry: Path):
     """``(declaration, pyproject document)`` for a member that keeps its declared name, else None.
 
-    Metadata-only and virtual members carry a unique ``hermes-plugin-<key>`` name and cannot collide.
+    Metadata-only and virtual members carry a unique ``aither-plugin-<key>`` name and cannot collide.
     """
     import tomllib
 
@@ -904,7 +904,7 @@ def _workspace_member(plugin_dir: Path, root: Path, *, identity: Path, extras: I
         document = {key: value for key, value in shared.items() if key != "requirements"}
         key = _shared_member_key(identity, shared)
         member = root / "plugin-sources" / key
-        _project_member_metadata(document, declaration, f"hermes-plugin-{key}", extras, target)
+        _project_member_metadata(document, declaration, f"aither-plugin-{key}", extras, target)
         _default_member_version(document)
         import tomli_w
 
@@ -925,7 +925,7 @@ def _workspace_member(plugin_dir: Path, root: Path, *, identity: Path, extras: I
         # package metadata its backend produces.
         # tool.uv.package = true opts into uv package mode: real build metadata, so buildable.
         virtual = "build-system" not in document and document.get("tool", {}).get("uv", {}).get("package") is not True
-        changed = _project_member_metadata(document, declaration, f"hermes-plugin-{key}" if virtual else None,
+        changed = _project_member_metadata(document, declaration, f"aither-plugin-{key}" if virtual else None,
                                            extras, target)
         for spec, path in _external_path_sources(document, plugin_dir, identity):
             spec["path"] = path
@@ -941,7 +941,7 @@ def _workspace_member(plugin_dir: Path, root: Path, *, identity: Path, extras: I
     member = root / "plugin-deps" / key
     member.mkdir(parents=True, exist_ok=True)  # another home's copy writes these same bytes
     (member / "pyproject.toml").write_text(
-        f'[project]\nname = "hermes-plugin-{key}"\nversion = "0.0.0"\n'
+        f'[project]\nname = "aither-plugin-{key}"\nversion = "0.0.0"\n'
         'requires-python = ">=3.11"\n'
         f'dependencies = {json.dumps(specs)}\n[tool.uv]\npackage = false\n',
         encoding="utf-8",
@@ -968,7 +968,7 @@ def install_node_sidecar(
 
     # Tool availability does not authorize mutation of the sidecar itself.
     if not explicit and not lazy_installs_allowed():
-        return "lazy installs are disabled — run `hermes plugins install` and approve Node dependencies"
+        return "lazy installs are disabled — run `aither plugins install` and approve Node dependencies"
 
     # a lockfile means reproducible `npm ci`; plain `npm install` otherwise
     install_cmd = ["ci"] if (plugin_dir / "package-lock.json").is_file() else ["install"]

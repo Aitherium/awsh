@@ -22,7 +22,7 @@ from datetime import datetime, timezone, UTC
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
-from hermes_constants import OPENROUTER_BASE_URL
+from aither_constants import OPENROUTER_BASE_URL
 from aither_cli.config import load_env
 from agent.secret_scope import get_secret as _get_secret, get_secret_str
 from aither_cli.auth_plugin_providers import plugin_refresh_hook
@@ -153,10 +153,10 @@ FAILURE_REASON_BILLING_UNVERIFIED = "billing_unverified"
 
 # Throttle window for the "no available entries" INFO line. Credential selection runs on a hot path (every model call, plus auxiliary tasks like
 # compression/moa/titles), so when a pool is empty or fully exhausted the un-throttled log fires on *every*
-# selection. On Windows several Hermes processes share one rotating log guarded by concurrent-log-handler's
+# selection. On Windows several Aither processes share one rotating log guarded by concurrent-log-handler's
 # cross-process lock; that per-selection volume storms the lock (``RuntimeError: Cannot acquire lock after
 # 20 attempts``), pegs a core, and stalls the asyncio event loop long enough to fail the Desktop backend
-# readiness handshake ("Timed out connecting to Hermes backend after 15000ms"). Logging the condition at
+# readiness handshake ("Timed out connecting to Aither backend after 15000ms"). Logging the condition at
 # most once per window preserves the signal while removing the storm — same class of fix as the warn-once
 # dedup in #58265.
 NO_AVAILABLE_ENTRIES_LOG_THROTTLE_SECONDS = 60.0
@@ -312,7 +312,7 @@ class PooledCredential:
         if self.provider == "nous":
             return self.inference_base_url or self.base_url
         if self.provider in ("openai-codex", "openrouter", "xai-oauth"):
-            # Rows keep the canonical URL; the profile's route override (HERMES_CODEX_BASE_URL, a regional
+            # Rows keep the canonical URL; the profile's route override (AITHER_CODEX_BASE_URL, a regional
             # OpenRouter model.base_url) wins for every reader: first pick AND a 401/429 rotation (_swap_credential).
             from aither_cli.runtime_provider import pool_row_route_override
             return pool_row_route_override(self.provider, self.base_url) or self.base_url
@@ -330,7 +330,7 @@ def label_from_token(token: str, fallback: str) -> str:
 
 def _codex_principal_identity(access_token: Any) -> Optional[tuple[str, str]]:
     """``(chatgpt_account_id, principal)`` of a Codex access token, or None when either is missing.
-    Decoded without signature verification: this only decides whether two credentials Hermes
+    Decoded without signature verification: this only decides whether two credentials Aither
     already holds belong to the same principal, never whether a token is valid. The member
     discriminator is ``chatgpt_user_id`` when present — unlike ``sub``, it survives an IdP
     change on re-login (#144236); ``sub`` stays for older tokens without it.
@@ -698,7 +698,7 @@ def _guarded_global_root(global_path: Optional[Path]) -> Optional[Path]:
     """Apply the pytest seat belt to a resolved global-root auth.json path.
 
     ``None`` means classic mode (profile == root) or "refuse": under pytest,
-    never write the real user's ``~/.hermes/auth.json`` even when HERMES_HOME
+    never write the real user's ``~/.aither/auth.json`` even when AITHER_HOME
     points at a profile path (mirrors the read-side guard in
     ``_load_global_auth_store``). Uses the unmodified HOME env, not
     ``Path.home()`` which fixtures may monkeypatch.
@@ -708,7 +708,7 @@ def _guarded_global_root(global_path: Optional[Path]) -> Optional[Path]:
     if os.environ.get("PYTEST_CURRENT_TEST"):
         real_home_env = os.environ.get("HOME", "")
         if real_home_env:
-            real_root = Path(real_home_env) / ".hermes" / "auth.json"
+            real_root = Path(real_home_env) / ".aither" / "auth.json"
             try:
                 # Comparing the guard path must not probe the real auth store.
                 if os.path.normcase(os.path.abspath(global_path)) == os.path.normcase(os.path.abspath(real_root)):
@@ -751,12 +751,12 @@ def _write_through_provider_state_to_global_root(
 
 
 def _singleton_target_for_entry(pool: CredentialPool, entry: PooledCredential) -> Optional[Path]:
-    """Root ``.anthropic_oauth.json`` when *entry* is a borrowed hermes_pkce row, else None."""
+    """Root ``.anthropic_oauth.json`` when *entry* is a borrowed aither_pkce row, else None."""
     if entry.source != "hermes_pkce" or entry.id not in getattr(pool, "_borrowed_root_ids", ()):
         return None
     try:
-        from agent.anthropic_credentials import _root_hermes_oauth_file
-        return _root_hermes_oauth_file()
+        from agent.anthropic_credentials import _root_aither_oauth_file
+        return _root_aither_oauth_file()
     except Exception:
         return None
 
@@ -918,8 +918,8 @@ _SINGLE_USE_REFRESH_PROVIDERS = ("openai-codex", "xai-oauth", "anthropic")
 _REFRESH_SWEEP_SPACING_SECONDS = 0.5
 
 _REFRESH_TIMEOUT_ENV_VARS = {
-    "openai-codex": "HERMES_CODEX_REFRESH_TIMEOUT_SECONDS",
-    "xai-oauth": "HERMES_XAI_REFRESH_TIMEOUT_SECONDS",
+    "openai-codex": "AITHER_CODEX_REFRESH_TIMEOUT_SECONDS",
+    "xai-oauth": "AITHER_XAI_REFRESH_TIMEOUT_SECONDS",
 }
 
 # Singleton-seeded source whose exhausted/DEAD pool row may be revived by a
@@ -1450,7 +1450,7 @@ class CredentialPool(CredentialPoolSelectionMixin, CredentialPoolAdminMixin, Cre
         if self.provider not in _SINGLE_USE_REFRESH_PROVIDERS and plugin_refresh_hook(self.provider) is None:
             return self._refresh_entry_impl(entry, force=force, failed_key=failed_key) if allow_post else None
 
-        # Single-use refresh tokens: sync -> POST -> write-back must be atomic across Hermes processes, or two
+        # Single-use refresh tokens: sync -> POST -> write-back must be atomic across Aither processes, or two
         # processes adopt the same on-disk token, both POST it, and the loser gets ``refresh_token_reused`` /
         # ``invalid_grant`` (for Anthropic sources other than claude_code there was no recovery path at all).
         # Serialize through the shared cross-process auth-store flock, then re-sync: a changed stored row is adopted
@@ -1506,7 +1506,7 @@ class CredentialPool(CredentialPoolSelectionMixin, CredentialPoolAdminMixin, Cre
     ) -> None:
         """Quarantine an entry whose rotated pair never reached its store.
 
-        For ``claude_code`` / ``hermes_pkce`` the singleton file — not
+        For ``claude_code`` / ``aither_pkce`` the singleton file — not
         auth.json — is authoritative: ``_seed_from_singletons()`` re-reads it
         on every ``load_pool()``. When the refresh POST succeeded but the
         singleton write failed, the replacement pair exists only in memory
@@ -1549,7 +1549,7 @@ class CredentialPool(CredentialPoolSelectionMixin, CredentialPoolAdminMixin, Cre
 
     def _single_use_refresh_lock_timeout(self) -> float:
         """Configured refresh POST timeout plus margin, so a slow token endpoint cannot starve the flock."""
-        env_var = _REFRESH_TIMEOUT_ENV_VARS.get(self.provider, "HERMES_ANTHROPIC_REFRESH_TIMEOUT_SECONDS")
+        env_var = _REFRESH_TIMEOUT_ENV_VARS.get(self.provider, "AITHER_ANTHROPIC_REFRESH_TIMEOUT_SECONDS")
         refresh_timeout_seconds = auth_mod.env_float(env_var, 20)
         return max(float(auth_mod.AUTH_LOCK_TIMEOUT_SECONDS), float(refresh_timeout_seconds) + 5.0)
 
@@ -1559,7 +1559,7 @@ class CredentialPool(CredentialPoolSelectionMixin, CredentialPoolAdminMixin, Cre
         """Write a rotated Anthropic pair to its authoritative singleton, or fail closed.
 
         claude_code -> ~/.claude/.credentials.json (so the fallback resolver
-        and other profiles see it). hermes_pkce -> ~/.hermes/.anthropic_oauth.json
+        and other profiles see it). aither_pkce -> ~/.aither/.anthropic_oauth.json
         (``_seed_from_singletons`` re-seeds it every load; a borrowed row commits
         to the ROOT's file, never a new profile-local copy, #100339). Not
         ``endswith``: manual:hermes_pkce is pool-owned and a singleton for it
@@ -1568,7 +1568,7 @@ class CredentialPool(CredentialPoolSelectionMixin, CredentialPoolAdminMixin, Cre
         if entry.source == "claude_code":
             store = "~/.claude/.credentials.json"
         elif entry.source == "hermes_pkce":
-            store = "~/.hermes/.anthropic_oauth.json"
+            store = "~/.aither/.anthropic_oauth.json"
         else:
             return
         try:
@@ -1577,7 +1577,7 @@ class CredentialPool(CredentialPoolSelectionMixin, CredentialPoolAdminMixin, Cre
             if entry.source == "claude_code":
                 ac._write_claude_code_credentials(*args, spent_refresh_token=entry.refresh_token or "", **ac.granted_scopes_kwargs(refreshed))
             else:
-                ac._write_hermes_oauth_credentials(*args, target=_singleton_target_for_entry(self, entry))
+                ac._write_aither_oauth_credentials(*args, target=_singleton_target_for_entry(self, entry))
         except Exception as wexc:
             # Authoritative commit failed: do not mark, persist or return the rotation as successful, and bypass the
             # re-POST recovery path — there is nothing left to retry with.
@@ -1713,7 +1713,7 @@ class CredentialPool(CredentialPoolSelectionMixin, CredentialPoolAdminMixin, Cre
                     logger.debug("Credentials file has valid token, using without refresh")
                     return synced
             else:
-                # Backstop for pool-owned sources (hermes_pkce, manual:dashboard_pkce):
+                # Backstop for pool-owned sources (aither_pkce, manual:dashboard_pkce):
                 # the winner may have persisted between our pre-check and our POST.
                 synced = self._sync_entry_from_pool_store(entry)
                 if synced.refresh_token != entry.refresh_token:
@@ -1723,7 +1723,7 @@ class CredentialPool(CredentialPoolSelectionMixin, CredentialPoolAdminMixin, Cre
             if is_terminal_anthropic_refresh_error(exc):
                 # A dead grant is not "exhausted": benching it for a TTL replays the dead token every
                 # hour at DEBUG, so the lost login left no trace (#113023). Never touch the external
-                # CLI's credentials file here — only Hermes' own row goes DEAD.
+                # CLI's credentials file here — only Aither' own row goes DEAD.
                 logger.warning(
                     "Anthropic OAuth refresh token for %s is terminally invalid (%s); the credential "
                     "leaves rotation. Re-run 'aither auth add anthropic' to sign in again.",
@@ -1741,7 +1741,7 @@ class CredentialPool(CredentialPoolSelectionMixin, CredentialPoolAdminMixin, Cre
             # next session does not re-seed it, and drop singleton-seeded rows (mirrors the Nous quarantine path).
             if getattr(auth_mod, terminal_fn_name)(exc):
                 # WARNING, not debug: this is the moment a login is lost. At the default log level a
-                # silent quarantine looked like "I logged in once and Hermes keeps failing" (#113023).
+                # silent quarantine looked like "I logged in once and Aither keeps failing" (#113023).
                 logger.warning(
                     "%s OAuth refresh token is terminally invalid (%s); clearing local token state. "
                     "Re-run 'aither auth add %s' to sign in again.", display, exc, self.provider)
@@ -2349,7 +2349,7 @@ class _Seeder:
 
 
 def _seed_anthropic_singletons(seed: _Seeder) -> None:
-    # Only auto-discover external credentials (Claude Code, Hermes PKCE) when
+    # Only auto-discover external credentials (Claude Code, Aither PKCE) when
     # the user explicitly configured anthropic; otherwise auxiliary fallback
     # chains would read ~/.claude/.credentials.json without consent (PR #4210).
     try:
@@ -2365,7 +2365,7 @@ def _seed_anthropic_singletons(seed: _Seeder) -> None:
     # rotation on a 401/429 would silently flip the session onto OAuth, which
     # forces the Claude Code identity injection, `mcp_` tool-name rewrite and
     # claude-cli User-Agent the user explicitly opted out of. Prefer
-    # ~/.hermes/.env over os.environ, as `_seed_from_env` does.
+    # ~/.aither/.env over os.environ, as `_seed_from_env` does.
     _env_file = load_env()
 
     def _env_val(key: str) -> str:
@@ -2380,16 +2380,16 @@ def _seed_anthropic_singletons(seed: _Seeder) -> None:
 
     from agent.anthropic_credentials import (
         read_claude_code_credentials,
-        read_hermes_oauth_credentials,
+        read_aither_oauth_credentials,
     )
     from agent.credential_sources import adopt_external_logins_enabled
 
-    sources = [("hermes_pkce", read_hermes_oauth_credentials())]
+    sources = [("hermes_pkce", read_aither_oauth_credentials())]
     if adopt_external_logins_enabled():
         sources.append(("claude_code", read_claude_code_credentials()))
     else:
         # Singleton-seeded rows are otherwise never pruned; the opt-out must also drop the row an
-        # earlier (adopting) process persisted, or it keeps rotating a login Hermes no longer reads.
+        # earlier (adopting) process persisted, or it keeps rotating a login Aither no longer reads.
         seed.changed |= _retain_sources_not_in(seed.entries, {"claude_code"})
     for source_name, creds in sources:
         if creds and creds.get("accessToken"):
@@ -2414,7 +2414,7 @@ def _seed_nous_singleton(seed: _Seeder, auth_store: dict[str, Any]) -> None:
         seed.changed |= _retain_sources_not_in(seed.entries, {"device_code", "manual:device_code"})
     if not (state and has_runtime_material):
         return
-    # Prefer a user-supplied label embedded in the singleton state (``hermes
+    # Prefer a user-supplied label embedded in the singleton state (``aither
     # auth add nous --label <name>``) over the token-derived fingerprint.
     custom_label = str(state.get("label") or "").strip()
     seed.upsert("device_code", {
@@ -2517,7 +2517,7 @@ def _seed_minimax_singleton(seed: _Seeder) -> None:
 def _seed_tokens_singleton(seed: _Seeder, auth_store: dict[str, Any]) -> None:
     """Codex / xAI: surface the auth.json ``providers.<id>.tokens`` singleton as ``device_code``.
 
-    Hermes owns its own Codex auth state and does NOT auto-import
+    Aither owns its own Codex auth state and does NOT auto-import
     ~/.codex/auth.json: refresh tokens are single-use, so sharing them with
     Codex CLI / VS Code causes refresh_token_reused races. Adoption is an
     explicit one-time prompt via `aither auth openai-codex`.
@@ -2567,7 +2567,7 @@ def _seed_from_singletons(provider: str, entries: list[PooledCredential]) -> tup
 
 
 def get_env_prefer_dotenv(key: str) -> str:
-    """Resolve a credential env var, preferring ~/.hermes/.env over os.environ.
+    """Resolve a credential env var, preferring ~/.aither/.env over os.environ.
 
     The user's config file is authoritative; stale env vars from parent
     processes (Codex CLI, test scripts) must not override deliberate .env
@@ -2713,7 +2713,7 @@ def _prune_stale_seeded_entries(
         # requested (an `aither auth` command that confirmed the source is gone).
         if entry.source.startswith("env:"):
             return prune_env_sources
-        # File-backed singletons and Hermes PKCE disappear when their backing file is gone.
+        # File-backed singletons and Aither PKCE disappear when their backing file is gone.
         return is_borrowed_credential_source(entry.source, entry.provider) or entry.source == "hermes_pkce"
 
     retained = [

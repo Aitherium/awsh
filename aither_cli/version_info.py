@@ -1,4 +1,4 @@
-"""Canonical runtime identity for Hermes.
+"""Canonical runtime identity for Aither.
 
 Resolution order:
 1. Install stamp (``install-stamp.json``) — written at build time by
@@ -82,7 +82,7 @@ def _run_git(repo_dir: Path, *args: str) -> str | None:
 
 def _resolve_repo_dir() -> Path | None:
     """Use the executing checkout's git dir only; installed PyPI wheels must never inherit
-    a stale legacy ``$HERMES_HOME/hermes-agent/.git`` clone."""
+    a stale legacy ``$AITHER_HOME/aither-agent/.git`` clone."""
     repo_dir = Path(project_root_str())
     if (repo_dir / ".git").exists():
         return repo_dir
@@ -92,8 +92,8 @@ def _resolve_repo_dir() -> Path | None:
             return None
     except Exception:
         pass
-    from hermes_constants import get_process_hermes_home
-    candidate = get_process_hermes_home() / "hermes-agent"
+    from aither_constants import get_process_aither_home
+    candidate = get_process_aither_home() / "aither-agent"
     if (candidate / ".git").exists():
         return candidate
     return None
@@ -113,7 +113,7 @@ def _calver_release_version(repo_dir: Path) -> tuple[str, int] | None:
     Releases before semver tags existed are tagged ``vYYYY.M.D`` only; the
     version users actually run is in that tag's pyproject. Without this, a
     checkout past such a release would compare as "unknown" against plugins'
-    ``requires_hermes``.
+    ``requires_aither``.
     """
     described = _run_git(repo_dir, "describe", "--tags", "--long", "--match", "v2[0-9][0-9][0-9].*", "HEAD")
     if not described:
@@ -339,11 +339,11 @@ def get_version_info() -> VersionInfo:
     return info
 
 
-def hermes_user_agent(product: str = "hermes-cli") -> str:
+def aither_user_agent(product: str = "aither-cli") -> str:
     """``<product>/<base version>`` for an outbound request.
 
     Call it where the request is built, never at module level: a source checkout resolves the
-    release from git, so a module-level read made every Hermes start pay that walk whether or not
+    release from git, so a module-level read made every Aither start pay that walk whether or not
     it ever sent the request.
     """
     return f"{product}/{get_version_info().base_version}"

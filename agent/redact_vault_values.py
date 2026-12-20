@@ -24,8 +24,8 @@ _VAULT_REDACTION_LOCK = threading.Lock()
 
 
 def vault_scope() -> str:
-    from hermes_constants import get_hermes_home
-    return str(get_hermes_home())
+    from aither_constants import get_aither_home
+    return str(get_aither_home())
 
 
 def register_vault_redaction_value(value) -> None:

@@ -21,8 +21,8 @@ from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional
 
 from cron import executions as _executions
-from hermes_constants import get_hermes_home
-from hermes_time import now as _hermes_now
+from aither_constants import get_aither_home
+from aither_time import now as _aither_now
 
 # Optional test override (mirrors ``cron.executions.EXECUTIONS_FILE``).
 EXECUTIONS_FILE: Optional[Path] = None
@@ -57,7 +57,7 @@ def _db_path() -> Path:
     for override in (_executions.EXECUTIONS_FILE, EXECUTIONS_FILE):
         if override is not None:
             return Path(override)
-    return get_hermes_home().resolve() / "cron" / "executions.db"
+    return get_aither_home().resolve() / "cron" / "executions.db"
 
 
 def _connect() -> sqlite3.Connection:
@@ -166,7 +166,7 @@ def upsert_incident(
     sig = _error_signature(job_id, error)
     stored_error = _redact_error(error)
     incident_id = _incident_id(job_id, sig)
-    now = _hermes_now().isoformat()
+    now = _aither_now().isoformat()
     failure_type = failure_type or _classify_failure_type(error)
     output_file = str(output_file) if output_file is not None else None
 
@@ -204,7 +204,7 @@ def set_incident_state(incident_id: str, state: str) -> bool:
     cooldown reminder (see ``cron.scheduler._upsert_incident_for_failure``) restarts its window."""
     if state not in INCIDENT_STATES:
         return False
-    now = _hermes_now().isoformat()
+    now = _aither_now().isoformat()
     with _transaction() as conn:
         row = conn.execute(
             "SELECT state FROM cron_incidents WHERE id=?", (incident_id,)
@@ -264,7 +264,7 @@ def resolve_delivery_incidents(job_id: str) -> int:
 
 
 def _resolve_open(job_id: str, type_clause: str) -> int:
-    now = _hermes_now().isoformat()
+    now = _aither_now().isoformat()
     with _transaction() as conn:
         cursor = conn.execute(
             "UPDATE cron_incidents SET state='resolved', closed_at=?"

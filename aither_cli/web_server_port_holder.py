@@ -128,7 +128,7 @@ def running_gateway(home: Optional[Path] = None, *, port: Optional[int] = None,
                     host: Optional[str] = None) -> Optional[GatewayHolder]:
     """This home's running gateway and what it says about the Webapp, or None.
 
-    *home* defaults to the active Hermes home; a named profile served by the default multiplexer
+    *home* defaults to the active Aither home; a named profile served by the default multiplexer
     resolves to that gateway. With *port*, a gateway whose listener is bound elsewhere is None, decided
     from its ``identify`` alone before anything else is asked. With *host* as well, the gateway process
     must also hold a listener on *port* whose address takes *host*'s in the same address family (the
@@ -136,8 +136,8 @@ def running_gateway(home: Optional[Path] = None, *, port: Optional[int] = None,
     without that proof it is None. Never starts a gateway and never touches the home's files: anything
     it cannot prove (no gateway, one still starting, a refused or slow socket) is None.
     """
-    from hermes_constants import get_hermes_home
-    target = Path(home) if home is not None else get_hermes_home()
+    from aither_constants import get_aither_home
+    target = Path(home) if home is not None else get_aither_home()
     endpoint = _live_endpoint(target)
     if endpoint is None or (port is not None and urlsplit(endpoint.api_origin).port != port):
         return None
@@ -191,7 +191,7 @@ def gateway_webapp_summary(host: str, port: int, home: Optional[Path] = None) ->
     if holder is None or not _listener_serves_webapp(holder):
         return None
     pid = f" (PID {holder.pid})" if holder.pid else ""
-    line = (f"The Hermes gateway{pid} serves the Webapp for this profile at "
+    line = (f"The Aither gateway{pid} serves the Webapp for this profile at "
             f"{holder.listener_address}.")
     if holder.webapp_state != "serving":
         line += f" {holder.webapp_reason}"
@@ -215,8 +215,8 @@ def describe_gateway_holder(holder: GatewayHolder, host: str, port: int, *,
     command = _command_name(headless)
     pid = f" (PID {holder.pid})" if holder.pid else ""
     if _listener_serves_webapp(holder):
-        lines = [f"  Port {port} is held by this profile's Hermes gateway{pid}: the gateway serves the "
-                 "Webapp (the browser version of Hermes Desktop) at this address now, not the Web "
+        lines = [f"  Port {port} is held by this profile's Aither gateway{pid}: the gateway serves the "
+                 "Webapp (the browser version of Aither Desktop) at this address now, not the Web "
                  "Dashboard's pages."]
         if holder.webapp_state != "serving":
             lines.append(f"  {holder.webapp_reason}")
@@ -226,6 +226,6 @@ def describe_gateway_holder(holder: GatewayHolder, host: str, port: int, *,
                      f"it (for example its {launcher_examples(sys.platform)}), or pass --port <other> to run it "
                      "beside the gateway.")
         return lines
-    return [f"  Port {port} is held by this profile's Hermes gateway{pid} (its listener at "
+    return [f"  Port {port} is held by this profile's Aither gateway{pid} (its listener at "
             f"{holder.api_origin}). Retrying will not free it: pass --port <other> "
             "(--port 0 picks a free ephemeral port), or stop the gateway (aither gateway stop)."]

@@ -25,8 +25,8 @@ def _saved_home_channel(platform_name: str) -> dict:
     platform nothing registers here has no gateway-config home, but the address the profile saved is still its
     home. ``{}`` when none is saved."""
     from aither_cli.left_core_migration.homes import _merged_platform_block
-    from hermes_constants import get_hermes_home
-    block = _merged_platform_block(get_hermes_home(), platform_name)
+    from aither_constants import get_aither_home
+    block = _merged_platform_block(get_aither_home(), platform_name)
     home = block.get("home_channel") if isinstance(block, dict) else None
     return home if isinstance(home, dict) and home.get("chat_id") else {}
 
@@ -39,9 +39,9 @@ def _unloaded_home_platforms() -> list[str]:
     from gateway import config_loader
     from gateway.platform_registry import platform_registry
     from aither_cli.left_core_migration import LEFT_CORE
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
     moved = frozenset(f.platform for f in LEFT_CORE if f.platform)
-    saved = sorted(name for name, block in config_loader.platform_blocks(get_hermes_home(), also=moved).items()
+    saved = sorted(name for name, block in config_loader.platform_blocks(get_aither_home(), also=moved).items()
                    if isinstance(block.get("home_channel"), dict) and block["home_channel"].get("chat_id"))
     list(_delivery._iter_home_target_platforms())  # discovers plugins so the registry lookups below are final
     core_homes = _delivery._KNOWN_DELIVERY_PLATFORMS | _delivery._NON_PUSH_ORIGIN_PLATFORMS | _CORE_HOME_PLATFORMS
@@ -76,8 +76,8 @@ def moved_platform_hint(platform_name: str) -> str:
 def _primary_registration(platform_key: str):
     """The primary's loaded ``PlatformEntry`` for *platform_key*, or ``None``: a moved platform's ref syntax."""
     from gateway.platform_registry import platform_registry
-    from hermes_constants import get_default_hermes_root, hermes_home_key
-    return platform_registry.snapshot_registration(platform_key, scope=hermes_home_key(get_default_hermes_root()))[0]
+    from aither_constants import get_default_aither_root, aither_home_key
+    return platform_registry.snapshot_registration(platform_key, scope=aither_home_key(get_default_aither_root()))[0]
 
 
 def _moved_platform_ref(platform_key: str, ref: str) -> tuple[Optional[str], Optional[str], Optional[str]]:

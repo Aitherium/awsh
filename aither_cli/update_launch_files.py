@@ -1,4 +1,4 @@
-"""Rewrite the launch files Hermes owns before ``aither update`` starts any gateway.
+"""Rewrite the launch files Aither owns before ``aither update`` starts any gateway.
 
 A service manager starts a gateway from the definition it holds, so a unit, plist or task script
 left from the previous release starts the new code under the old command line and environment.
@@ -29,7 +29,7 @@ def refresh_launch_files() -> None:
     from aither_cli.config_backend import ConfigBackendUnavailable
     from aither_cli.update_fleet_scope import update_scope_homes
     from aither_cli.update_receipt import _profile_homes, record_followup
-    from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+    from aither_constants import reset_aither_home_override, set_aither_home_override
 
     try:
         refreshers = _refreshers()
@@ -40,14 +40,14 @@ def refresh_launch_files() -> None:
         return
     for profile, home in homes:
         for kind, refresh in refreshers:
-            token = set_hermes_home_override(home)
+            token = set_aither_home_override(home)
             try:
                 if _owned_by_this_checkout(kind):
                     refresh()
             except (Exception, ConfigBackendUnavailable) as exc:  # health: allow BLE001 -- one file never blocks the others
                 record_followup(FOLLOWUP_STEP, f"{kind} for profile {profile}: {exc}", retry=_RETRY)
             finally:
-                reset_hermes_home_override(token)
+                reset_aither_home_override(token)
     if any(kind == "systemd user unit" for kind, _ in refreshers) and os.geteuid() == 0:  # windows-footgun: ok — systemd hosts only
         try:
             _refresh_systemd_system_unit()
@@ -73,20 +73,20 @@ def _owned_by_this_checkout(kind: str) -> bool:
 
 
 def _refresh_systemd_system_unit() -> None:
-    """The invoking home's system unit; the refresh adopts the unit's ``HERMES_HOME`` into the
+    """The invoking home's system unit; the refresh adopts the unit's ``AITHER_HOME`` into the
     environment, which the rest of the update must not inherit."""
     from aither_cli.gateway import refresh_systemd_unit_if_needed
 
     if not _owned_by_this_checkout("systemd system unit"):
         return
-    launch_home = os.environ.get("HERMES_HOME")
+    launch_home = os.environ.get("AITHER_HOME")
     try:
         refresh_systemd_unit_if_needed(system=True)
     finally:
         if launch_home is None:
-            os.environ.pop("HERMES_HOME", None)
+            os.environ.pop("AITHER_HOME", None)
         else:
-            os.environ["HERMES_HOME"] = launch_home
+            os.environ["AITHER_HOME"] = launch_home
 
 
 def _refreshers():

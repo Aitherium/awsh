@@ -1,6 +1,6 @@
 """Memory provider plugin discovery: bundled ``plugins/memory/<name>/``, user
-``$HERMES_HOME/plugins/<name>/``, project ``./.hermes/plugins/<name>/`` (opt-in via
-HERMES_ENABLE_PROJECT_PLUGINS), then ``aither_agent.memory_providers`` entry points.
+``$AITHER_HOME/plugins/<name>/``, project ``./.aither/plugins/<name>/`` (opt-in via
+AITHER_ENABLE_PROJECT_PLUGINS), then ``aither_agent.memory_providers`` entry points.
 Precedence is deliberately the REVERSE of PluginManager's later-source-wins:
 bundled wins, then user, project, entry point — a provider is activated by name
 (``memory.provider``, one at a time), so a directory dropped into the working tree
@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 
 _MEMORY_PLUGINS_DIR = Path(__file__).parent
 ENTRY_POINTS_GROUP = "aither_agent.memory_providers"
-# Per Hermes home (plugin managers are per home too): pruning under one multiplexed profile must
+# Per Aither home (plugin managers are per home too): pruning under one multiplexed profile must
 # only retract that profile's provider skills, never a sibling profile's.
 _REGISTERED_MEMORY_PROVIDER_SKILLS: dict[str, dict[str, Path]] = {}
 # Native extensions whose first import must not race another thread (#58083 warm-up).
@@ -37,26 +37,26 @@ _NATIVE_WARM_IMPORTS: tuple[str, ...] = ("numpy",)
 
 
 def _registered_skills_for_active_home() -> dict[str, Path]:
-    from hermes_constants import hermes_home_key
+    from aither_constants import aither_home_key
 
-    return _REGISTERED_MEMORY_PROVIDER_SKILLS.setdefault(hermes_home_key(), {})
+    return _REGISTERED_MEMORY_PROVIDER_SKILLS.setdefault(aither_home_key(), {})
 
 # Synthetic parent package so user-installed providers don't collide with bundled ones.
-_USER_NAMESPACE = "_hermes_user_memory"
+_USER_NAMESPACE = "_aither_user_memory"
 
 _register_synthetic_package = _loader.register_synthetic_package
 _get_user_plugins_dir = _loader.user_plugins_dir
 
 
 def _get_project_plugins_dir() -> Optional[Path]:
-    """``./.hermes/plugins/`` or None. Gated on HERMES_ENABLE_PROJECT_PLUGINS like the
+    """``./.aither/plugins/`` or None. Gated on AITHER_ENABLE_PROJECT_PLUGINS like the
     PluginManager scan: a repo you merely ``cd`` into must not offer a memory backend."""
     try:
         from aither_cli.plugins import _env_enabled
 
-        if not _env_enabled("HERMES_ENABLE_PROJECT_PLUGINS"):
+        if not _env_enabled("AITHER_ENABLE_PROJECT_PLUGINS"):
             return None
-        d = Path.cwd() / ".hermes" / "plugins"
+        d = Path.cwd() / ".aither" / "plugins"
         return d if d.is_dir() else None
     except Exception:
         return None
@@ -148,7 +148,7 @@ def find_provider_dir(name: str) -> Optional[Path]:
     """Provider name -> directory: bundled, user, project, then a pip entry point's
     package dir. The entry-point case matters because ``config_schema.py`` and
     ``cli.py`` are read from disk, not imported; without a directory a pip-installed
-    provider silently loses its dashboard panel and ``hermes <provider>`` commands."""
+    provider silently loses its dashboard panel and ``aither <provider>`` commands."""
     bundled = _loader.plugin_child_dir(_MEMORY_PLUGINS_DIR, name)
     if bundled is not None:
         if bundled.is_dir() and (bundled / "__init__.py").exists():
@@ -303,7 +303,7 @@ def import_provider_module(name: str, submodule: Optional[str] = None):
 
     Host-side code (dashboard host-block storage, OAuth routes, doctor, profile clone) used to
     ``import plugins.memory.<name>.<submodule>``, which only exists for the bundled copy; a
-    catalog install under ``$HERMES_HOME/plugins/`` loads under the synthetic user namespace,
+    catalog install under ``$AITHER_HOME/plugins/`` loads under the synthetic user namespace,
     so those surfaces 500'd/404'd the moment the bundled copy left core. Resolving through
     ``find_provider_dir`` makes bundled and user-dir copies behave identically. Raises
     ``ImportError`` when the provider is not installed or lacks the submodule.
@@ -572,7 +572,7 @@ def _get_active_memory_provider() -> Optional[str]:
 
 
 def active_memory_provider_commands() -> set[str]:
-    """The ``hermes <name>`` command the active memory provider registers, as a set: empty when none is
+    """The ``aither <name>`` command the active memory provider registers, as a set: empty when none is
     selected or it ships no ``cli.py`` (the file :func:`discover_plugin_cli_commands` imports).
     Never raises (config read errors count as no provider)."""
     name = _get_active_memory_provider()
@@ -602,7 +602,7 @@ def parked_provider_notice(name: str) -> Optional[str]:
 
 def missing_dependencies_notice(name: str) -> str:
     """How to restore a provider in the user plugins dir whose declared Python dependencies the
-    environment Hermes runs in cannot import (an update or repair rebuilt it without them, #134469),
+    environment Aither runs in cannot import (an update or repair rebuilt it without them, #134469),
     or "". Only those are PM members (``pm.plugins_state.enabled_selection`` adds the active
     provider of the home's plugins dir), so only for them does ``aither pm repair`` restore the
     packages; bundled, project-local and pip providers keep the generic notice."""
@@ -615,22 +615,22 @@ def missing_dependencies_notice(name: str) -> str:
     if not missing:
         return ""
     deps = ", ".join(missing)
-    if unfit := _hermes_fit_error(provider_dir):  # PM's build leaves it out; no repair installs them
+    if unfit := _aither_fit_error(provider_dir):  # PM's build leaves it out; no repair installs them
         return (f"Its Python dependencies ({deps}) are left out of the environment because it does not support "
-                f"this Hermes ({unfit}): update Hermes, or install a version of the provider that supports this one.")
+                f"this Aither ({unfit}): update Aither, or install a version of the provider that supports this one.")
     if installed_in_selected_environment(missing):  # activation is a boot decision
         return (f"Its Python dependencies ({deps}) were installed after this process started, and a running "
-                "process never switches dependency environments: restart Hermes to load them.")
-    return (f"Its Python dependencies are missing from the environment Hermes runs in ({deps}): "
-            "run `aither pm repair`, then restart Hermes.")
+                "process never switches dependency environments: restart Aither to load them.")
+    return (f"Its Python dependencies are missing from the environment Aither runs in ({deps}): "
+            "run `aither pm repair`, then restart Aither.")
 
 
-def _hermes_fit_error(provider_dir: Path) -> Optional[str]:
-    """PM's own gate (``pm.workspace.hermes_fit_error``) on the provider's declaration, or ``None``."""
+def _aither_fit_error(provider_dir: Path) -> Optional[str]:
+    """PM's own gate (``pm.workspace.aither_fit_error``) on the provider's declaration, or ``None``."""
     from pm.plugin_declarations import read_python_declaration
-    from pm.workspace import hermes_fit_error
+    from pm.workspace import aither_fit_error
     try:
-        return hermes_fit_error(read_python_declaration(provider_dir))
+        return aither_fit_error(read_python_declaration(provider_dir))
     except (OSError, ValueError):  # a declaration PM cannot read is refused at admission, not ours to report
         return None
 
@@ -676,7 +676,7 @@ def discover_plugin_cli_commands() -> list[dict]:
         cli_mod = sys.modules.get(module_name)
         if cli_mod is None:
             if not _is_bundled(plugin_dir):
-                # cli.py imports as _hermes_user_memory.<name>.cli, usually before the
+                # cli.py imports as _aither_user_memory.<name>.cli, usually before the
                 # provider is loaded: register parent packages so its relative imports
                 # resolve without executing the plugin's __init__.py (the shell has no
                 # __file__, so _load_provider_from_dir() still loads the real module).

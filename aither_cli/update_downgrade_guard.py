@@ -19,7 +19,7 @@ _RUNTIME_SCHEMA_MARKER = "CREATE TABLE IF NOT EXISTS session_admissions"
 # Where a tree keeps its state-store modules: the root today, the package once they move into it.
 # Literal per-location patterns serve as git pathspecs, fnmatch patterns and Path.glob patterns alike;
 # a ``:(glob)**`` pathspec would also match tests/ and is not honoured by ``rev-list --objects``.
-STATE_MODULES = ("hermes_state*.py", "aither_agent/hermes_state*.py", "aither_agent/hermes_state/*.py")
+STATE_MODULES = ("aither_state*.py", "aither_agent/aither_state*.py", "aither_agent/aither_state/*.py")
 BACKEND_SCHEMA = "persistence/sqlite/_schema_ddl.py"
 SCHEMA_SOURCES = (*STATE_MODULES, BACKEND_SCHEMA)  # the state-store modules and the SQLite backend's schema
 # What a clone holds of a target: not its commit, the commit but not every schema object, or all of it.
@@ -131,7 +131,7 @@ def _pre_runtime_snapshot(home: Path) -> str | None:
 
 def _named_profile(home: Path) -> str:
     """The ``-p`` name that opens ``home`` (``aither -p acme update`` passes ``profiles/acme``);
-    ``""`` for the default root or a custom HERMES_HOME, which bare ``hermes`` opens."""
+    ``""`` for the default root or a custom AITHER_HOME, which bare ``aither`` opens."""
     from aither_cli.profiles import _PROFILE_ID_RE, _get_profiles_root
     parent = _get_profiles_root().resolve()
     resolved = home.resolve()
@@ -141,10 +141,10 @@ def _named_profile(home: Path) -> str:
 
 def _ledgered_profiles(home: Path | None) -> list[tuple[str, Path]]:
     from aither_cli.backup import _sibling_profile_homes
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
     from persistence_assembly import profile_scope, store_location
 
-    home = Path(home or get_hermes_home())
+    home = Path(home or get_aither_home())
     profiles = [(_named_profile(home), home), *_sibling_profile_homes(home)]
     stores = [(name, h, store_location(profile_scope(home=h))) for name, h in profiles]
     return [(name, h) for name, h, db in stores if db is not None and _has_ledger_rows(db)]
@@ -174,9 +174,9 @@ def downgrade_refusal(git_cmd, root: Path, target_ref: str, home: Path | None = 
              "each store's copy from before the upgrade:"]
     for name, h in ledgered:
         snapshot = _pre_runtime_snapshot(h)
-        hermes = f"aither -p {name}" if name else "hermes"
-        lines.append(f"    {h}: run `{hermes}` and enter `/backup snapshot restore {snapshot}`." if snapshot else
+        aither = f"aither -p {name}" if name else "aither"
+        lines.append(f"    {h}: run `{aither}` and enter `/backup snapshot restore {snapshot}`." if snapshot else
                      f"    {h}: no pre-update snapshot predates the upgrade; restore a full backup taken before "
-                     f"it with `{hermes} import <backup.zip>`.")
+                     f"it with `{aither} import <backup.zip>`.")
     lines += ["  Sessions created since the upgrade are not in that copy.", f"  Guide: {_DOCS}"]
     return "\n".join(lines)

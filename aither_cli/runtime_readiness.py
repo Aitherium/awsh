@@ -96,7 +96,7 @@ def check_runtime_readiness(requested=None, *, strict_profile_scope=False, resol
         return {'ok': False, 'provider': blamed, 'model': model, 'source': src, 'error': error}
 
     if not configured and provider == 'bedrock' and source in {'iam-role', 'aws-sdk-default-chain'}:
-        return fail('No Hermes provider is configured.', source)
+        return fail('No Aither provider is configured.', source)
     if not runtime_has_credentials(runtime):
         return fail(f'No usable credentials found for {blamed}.{missing_credentials_suffix(blamed)}', runtime.get('source'))
     from aither_cli.anon_auth import route_is_welcome_host

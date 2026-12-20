@@ -15,7 +15,7 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 
-from hermes_constants import is_launch_only_env_key
+from aither_constants import is_launch_only_env_key
 from aither_cli._secrets_common import (
     arg, cfg_str, cli_version, console_safe, disable_secret_source, flag, print_status_panel,
     print_table, prompt_index, register_subcommands, require_enabled, rotate_token, secret_cli_env,
@@ -225,7 +225,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
     save_config(cfg)
     console.print()
     console.print("[green]✓ Bitwarden Secrets Manager is enabled.[/green]  "
-                  "Secrets will be pulled at the start of every Hermes process.")
+                  "Secrets will be pulled at the start of every Aither process.")
     console.print("  Status:  [cyan]aither secrets bitwarden status[/cyan]\n"
                   "  Refresh: [cyan]aither secrets bitwarden sync[/cyan]\n"
                   "  Disable: [cyan]aither secrets bitwarden disable[/cyan]")
@@ -275,7 +275,7 @@ def cmd_status(args: argparse.Namespace) -> int:
         console.print("\n  Run [cyan]aither secrets bitwarden setup[/cyan] to enable.")
         return 0
     if not token:
-        console.print(f"\n  [yellow]Enabled but {token_env} is not set — Hermes will skip BSM "
+        console.print(f"\n  [yellow]Enabled but {token_env} is not set — Aither will skip BSM "
                       "and warn on next startup.[/yellow]")
     if not project_id:
         console.print("\n  [yellow]Enabled but no project_id — nothing to fetch.[/yellow]")
@@ -384,7 +384,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
     print_table(console, (("Name", {"style": "cyan"}), "Action"), rows, warnings)
     if not args.apply:
         console.print("\n  This was a dry-run — secrets are picked up automatically on the "
-                      "next [cyan]hermes[/cyan] invocation.  Re-run with [cyan]--apply[/cyan] "
+                      "next [cyan]aither[/cyan] invocation.  Re-run with [cyan]--apply[/cyan] "
                       "to export into the current shell instead.")
     else:
         console.print(f"\n  [green]Exported {applied} secret(s) into current process.[/green]")
@@ -395,7 +395,7 @@ def cmd_disable(args: argparse.Namespace) -> int:
     return disable_secret_source(
         "bitwarden",
         "[green]Disabled.[/green]  Bitwarden secrets will NOT be pulled on the next "
-        "Hermes invocation.\n"
+        "Aither invocation.\n"
         "  Your access token is left in .env — remove it manually if you also want "
         "to revoke the credential.")
 

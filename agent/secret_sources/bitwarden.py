@@ -1,6 +1,6 @@
 """Bitwarden Secrets Manager (`bws` CLI) integration.
 
-Pulls API keys from BSM at startup so they need not live in ``~/.hermes/.env``.
+Pulls API keys from BSM at startup so they need not live in ``~/.aither/.env``.
 ``bws`` is auto-installed into the PM tool store (one pinned version,
 SHA-256-verified against the published checksum). The one bootstrap secret is
 the access token in ``.env``; every other key can live in BSM. One
@@ -47,13 +47,13 @@ _BWS_RATE_LIMIT_RETRIES = 2
 _RETRY_AFTER_RE = re.compile(r"try again in (\d+)\s*s", re.IGNORECASE)
 _BWS_RETRY_MAX_DELAY = 5.0
 
-# <hermes_home>/bws_cache.json holds only secret VALUES (never the access
+# <aither_home>/bws_cache.json holds only secret VALUES (never the access
 # token); kept out of .env so users editing .env don't commit BSM-sourced secrets.
 _CacheKey = tuple[str, str, str]  # (access_token_fingerprint, project_id, server_url)
 _DISK_CACHE_BASENAME = "bws_cache.json"
 _ENCRYPTED_CACHE_BASENAME = "bws_cache.enc.json"
 _ENCRYPTED_CACHE_VERSION = 1
-_ENCRYPTED_CACHE_INFO = b"hermes-bws-encrypted-cache-v1"
+_ENCRYPTED_CACHE_INFO = b"aither-bws-encrypted-cache-v1"
 
 
 def _cache_key_str(cache_key: _CacheKey) -> str:

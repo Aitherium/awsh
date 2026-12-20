@@ -59,7 +59,7 @@ def is_packaged_program(path: str) -> bool:
 
 def _alias_name() -> str:
     """This install's CLI launcher name: the package declares one alias per payload launcher, and a
-    desktop channel build names its CLI ``hermes-<channel>`` so it never shadows a stable ``hermes``."""
+    desktop channel build names its CLI ``aither-<channel>`` so it never shadows a stable ``aither``."""
     pm_env = importlib.import_module("pm.environments")
     if (own_name := getattr(pm_env, "own_cli_command_name", None)) is not None:
         return own_name()
@@ -68,7 +68,7 @@ def _alias_name() -> str:
     try:
         return pm_env.cli_command_name(Path(project_root_str()))
     except (AttributeError, RuntimeError, ValueError, OSError):
-        return "hermes"
+        return "aither"
 
 
 def own_alias(python_exe: str) -> str | None:
@@ -81,8 +81,8 @@ def own_alias(python_exe: str) -> str | None:
 def alias_unavailable_message() -> str:
     return (f"Windows starts this Microsoft Store install at sign-in only through its app execution alias, "
             f"and the alias is turned off. Turn on Settings > Apps > Advanced app settings > "
-            f"App execution aliases > Hermes ({_alias_name()}.exe). Until then, the gateway starts when "
-            f"you open the Hermes desktop app.")
+            f"App execution aliases > Aither ({_alias_name()}.exe). Until then, the gateway starts when "
+            f"you open the Aither desktop app.")
 
 
 @dataclass(frozen=True)
@@ -157,7 +157,7 @@ def autostart_problem() -> str | None:
     if not is_packaged_program(python):
         return None
     w = _w()
-    found = _launcher_identity(w._hermes_home(), w.get_task_name())
+    found = _launcher_identity(w._aither_home(), w.get_task_name())
     program = found[2] if found else None
     if program is not None and not _cannot_start(program):
         return None
@@ -238,7 +238,7 @@ def task_launcher_script() -> Path:
     """
     w = _w()
     if is_packaged_program(_python()):
-        found = _launcher_identity(w._hermes_home(), w.get_task_name())
+        found = _launcher_identity(w._aither_home(), w.get_task_name())
         if found:
             program = found[2]
             if program and not _cannot_start(program) and not is_own_alias(program) and _exists(program):

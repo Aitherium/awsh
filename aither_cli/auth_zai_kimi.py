@@ -12,7 +12,7 @@ import threading
 import time
 from typing import Dict, Optional
 from aither_cli.auth_constants import httpx
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 
 logger = logging.getLogger("aither_cli.auth")
 
@@ -155,7 +155,7 @@ def detect_cached_zai_base_url(api_key: str, default_url: str) -> str:
     endpoint, fallback = _zai_cached_endpoint(key_hash, default_url)
     if endpoint is not None:
         return endpoint
-    flight = f"{get_hermes_home()}\0{key_hash}"  # each profile persists to its own auth.json
+    flight = f"{get_aither_home()}\0{key_hash}"  # each profile persists to its own auth.json
     with _zai_probe_locks_guard:
         lock = _zai_probe_locks.setdefault(flight, threading.Lock())
     with lock:

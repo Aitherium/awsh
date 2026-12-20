@@ -228,13 +228,13 @@ def _ws_auth_reason(ws: WebSocket, *, allow_internal: bool = False,
     must not grant access.
 
     Either mode: a local Desktop (no static token) presents the private one-use
-    ``X-Hermes-Gateway-Ticket`` grant its REST calls use (``authenticate_native_ws``).
+    ``X-Aither-Gateway-Ticket`` grant its REST calls use (``authenticate_native_ws``).
     A socket that sends that header is judged by it alone: on a core socket
     (``/api/ws``, ``/api/pty``, the audio streams) the grant is refused
     (``native_invalid``) even when a valid ``token`` query credential rides along.
     That is intended; only the plugin WebSocket gate accepts the grant. The audio
     streams instead take the ``interactive`` grant of the Desktop's ``/api/ws`` dial,
-    in its gateway subprotocol (``redeem_audio_ws``), stamped on ``_hermes_native_grant``.
+    in its gateway subprotocol (``redeem_audio_ws``), stamped on ``_aither_native_grant``.
     """
     from aither_cli.dashboard_auth.native_http import HEADER, authenticate_native_ws, redeem_audio_ws
     from aither_cli.web_server import _SESSION_TOKEN, app
@@ -253,18 +253,18 @@ def _ws_auth_reason(ws: WebSocket, *, allow_internal: bool = False,
         grant = authenticate_native_ws(ws)
         if grant is None:
             return "native_invalid", "native"
-        ws._hermes_auth_identity = {"user_id": grant["subject"], "provider": "local"}
+        ws._aither_auth_identity = {"user_id": grant["subject"], "provider": "local"}
         return None, "native"
     plugin_principal = authenticate_plugin_ws(ws)
     if plugin_principal is not None:
-        ws._hermes_auth_identity = dict(plugin_principal)
-        ws._hermes_ws_subprotocol = _PLUGIN_WS_PROTOCOL
+        ws._aither_auth_identity = dict(plugin_principal)
+        ws._aither_ws_subprotocol = _PLUGIN_WS_PROTOCOL
         return None, "plugin-ticket"
     grant = redeem_audio_ws(ws)
     if grant is not None:
-        ws._hermes_auth_identity = {"user_id": grant["subject"], "provider": "local"}
-        ws._hermes_native_grant = grant
-        ws._hermes_ws_subprotocol = _GATEWAY_WS_PROTOCOL
+        ws._aither_auth_identity = {"user_id": grant["subject"], "provider": "local"}
+        ws._aither_native_grant = grant
+        ws._aither_ws_subprotocol = _GATEWAY_WS_PROTOCOL
         return None, "native"
     if auth_required:
         # Lazy import — keeps this function importable in test harnesses
@@ -280,10 +280,10 @@ def _ws_auth_reason(ws: WebSocket, *, allow_internal: bool = False,
             # registration); a client can never supply it through RPC params.
             # Only identity fields are carried — bookkeeping such as
             # ``minted_at`` is not part of the identity contract.
-            ws._hermes_auth_identity = {
+            ws._aither_auth_identity = {
                 "user_id": info.get("user_id"), "provider": info.get("provider")}
             if info.get("issuer"):
-                ws._hermes_auth_identity["issuer"] = info["issuer"]
+                ws._aither_auth_identity["issuer"] = info["issuer"]
 
         internal = ws.query_params.get("internal", "")
         if internal:
@@ -380,7 +380,7 @@ def _audit_ws_rejection(ws: WebSocket, reason: str) -> None:
 
 def _consume_ws_ticket(ws: WebSocket, reject, socket: Optional[str] = None, *,
                        auth_required: bool = False) -> Optional[tuple[Optional[str], str]]:
-    """A one-use ticket offered as the ``hermes-gateway-ticket.`` subprotocol or ``?ticket=``:
+    """A one-use ticket offered as the ``aither-gateway-ticket.`` subprotocol or ``?ticket=``:
     ``(reason, credential)`` once judged, or None when the upgrade presents none. An accepted ticket
     stamps the server-minted identity onto the socket; the client never supplies it through RPC
     params. *socket* is the route's socket (``web_session_sockets.ticket_refusal``); a socket a
@@ -408,18 +408,18 @@ def _consume_ws_ticket(ws: WebSocket, reject, socket: Optional[str] = None, *,
         reject("display ticket presented as a gateway login")
         return "ticket_invalid", "ticket"
     # Only identity fields are carried; bookkeeping such as ``minted_at`` is not part of it.
-    ws._hermes_auth_identity = {"user_id": info.get("user_id"), "provider": info.get("provider")}
+    ws._aither_auth_identity = {"user_id": info.get("user_id"), "provider": info.get("provider")}
     if info.get("issuer"):
-        ws._hermes_auth_identity["issuer"] = info["issuer"]
+        ws._aither_auth_identity["issuer"] = info["issuer"]
     if info.get("profile_home"):
-        ws._hermes_ticket_profile_home = info["profile_home"]
+        ws._aither_ticket_profile_home = info["profile_home"]
     if (admitted := admitted_with(info)) is not None:
         track(ws, admitted)
     if not protocol_ticket:
         return None, "ticket"
     # Select only the stable public protocol during accept. The ticket-bearing protocol is a
     # credential and must never be reflected back to the browser or retained after admission.
-    ws._hermes_ws_subprotocol = _GATEWAY_WS_PROTOCOL
+    ws._aither_ws_subprotocol = _GATEWAY_WS_PROTOCOL
     return None, "ticket-subprotocol"
 
 
@@ -500,15 +500,15 @@ def _resolve_chat_argv(
     """Resolve the argv + cwd + env for the chat PTY (what ``aither --tui`` runs).
 
     Tests monkeypatch this with a tiny fake command.  Env contract: resume goes
-    through ``HERMES_TUI_RESUME`` (``ui-tui`` does not parse argv), resolved to
-    the newest descendant; ``HERMES_TUI_GATEWAY_URL`` attaches to this process's
+    through ``AITHER_TUI_RESUME`` (``ui-tui`` does not parse argv), resolved to
+    the newest descendant; ``AITHER_TUI_GATEWAY_URL`` attaches to this process's
     in-memory gateway but is SKIPPED for profile-scoped chats (that gateway runs
     under the dashboard's own profile, so a scoped chat attaches to its profile's gateway);
-    ``profile`` scopes the ENTIRE chat by pointing ``HERMES_HOME`` at the profile
+    ``profile`` scopes the ENTIRE chat by pointing ``AITHER_HOME`` at the profile
     dir, the same propagation ``aither -p <name>`` performs. ``workspace_cwd``
     (an already-validated host directory, ``chat_workspaces.resolve_chat_cwd``)
-    is the workspace the user picked for a FRESH chat: it becomes ``HERMES_CWD``
-    (where a self-spawned gateway starts) and ``HERMES_TUI_CWD`` (what the TUI
+    is the workspace the user picked for a FRESH chat: it becomes ``AITHER_CWD``
+    (where a self-spawned gateway starts) and ``AITHER_TUI_CWD`` (what the TUI
     passes as the explicit ``cwd`` of ``session.create`` when attached to the
     in-memory gateway, whose own cwd is the dashboard's launch dir).
     """
@@ -524,11 +524,11 @@ def _resolve_chat_argv(
 
     argv, cwd = _make_tui_argv(PROJECT_ROOT / "ui-tui", tui_dev=False)
     # Secrets kept — the spawned agent needs provider creds.  An explicit profile
-    # scope overrides HERMES_HOME before config is bridged into the env.
+    # scope overrides AITHER_HOME before config is bridged into the env.
     from terminal_backends.local import build_subprocess_env
     env = build_subprocess_env(scrub_secrets=False, inherit_profile_home=True)
     if profile_dir is not None:
-        env["HERMES_HOME"] = str(profile_dir)
+        env["AITHER_HOME"] = str(profile_dir)
     try:
         from aither_cli.config import (
             apply_terminal_config_to_env, read_raw_config, terminal_config_owned_env_vars)
@@ -546,18 +546,18 @@ def _resolve_chat_argv(
     except Exception:
         _log.warning("Failed to apply terminal config bridge for dashboard chat", exc_info=True)
     if workspace_cwd:
-        env["HERMES_CWD"] = workspace_cwd
-        env["HERMES_TUI_CWD"] = workspace_cwd
+        env["AITHER_CWD"] = workspace_cwd
+        env["AITHER_TUI_CWD"] = workspace_cwd
     _apply_tui_python_env(env)
     env.setdefault("NODE_ENV", "production")
     # Mouse tracking would swallow wheel events the browser needs for
     # transcript scrolling; disable it for the dashboard PTY only.
-    env.setdefault("HERMES_TUI_DISABLE_MOUSE", "1")
-    env.setdefault("HERMES_TUI_INLINE", "1")
+    env.setdefault("AITHER_TUI_DISABLE_MOUSE", "1")
+    env.setdefault("AITHER_TUI_INLINE", "1")
     # chalk in the child picks its color depth from the SERVER env; hosted
     # deploys have no COLORTERM, so hex colors would snap to the 256 palette.
     env.setdefault("COLORTERM", "truecolor")
-    env["HERMES_TUI_DASHBOARD"] = "1"
+    env["AITHER_TUI_DASHBOARD"] = "1"
 
     if resume:
         resume_profile = requested if profile_dir is not None else None
@@ -568,19 +568,19 @@ def _resolve_chat_argv(
             store.close()
         if latest_resume:
             resume = latest_resume
-        env["HERMES_TUI_RESUME"] = resume
+        env["AITHER_TUI_RESUME"] = resume
 
     if sidecar_url:
-        env["HERMES_TUI_SIDECAR_URL"] = sidecar_url
+        env["AITHER_TUI_SIDECAR_URL"] = sidecar_url
 
     if active_session_file:
-        env["HERMES_TUI_ACTIVE_SESSION_FILE"] = active_session_file
+        env["AITHER_TUI_ACTIVE_SESSION_FILE"] = active_session_file
 
     # Without the attach URL, gatewayClient bootstraps through the profile's own
-    # gateway (ui-tui/scripts/gateway_bootstrap.py) under the HERMES_HOME set above;
+    # gateway (ui-tui/scripts/gateway_bootstrap.py) under the AITHER_HOME set above;
     # it never spawns a standalone `tui_gateway.entry` writer.
     if profile_dir is None and (gateway_ws_url := _build_gateway_ws_url()):
-        env["HERMES_TUI_GATEWAY_URL"] = gateway_ws_url
+        env["AITHER_TUI_GATEWAY_URL"] = gateway_ws_url
 
     return list(argv), str(cwd) if cwd else None, env
 
@@ -591,10 +591,10 @@ _WILDCARD_HOSTS = frozenset({"0.0.0.0", "::"})
 
 
 def _resolve_client_ws_host() -> Optional[str]:
-    """Host the in-container WS client should dial: ``HERMES_DASHBOARD_WS_HOST``
+    """Host the in-container WS client should dial: ``AITHER_DASHBOARD_WS_HOST``
     wins always; a wildcard bind becomes ``127.0.0.1``; others verbatim."""
     from aither_cli.web_server import app
-    explicit = os.environ.get("HERMES_DASHBOARD_WS_HOST", "").strip()
+    explicit = os.environ.get("AITHER_DASHBOARD_WS_HOST", "").strip()
     if explicit:
         return explicit
     host = getattr(app.state, "bound_host", None)
@@ -658,7 +658,7 @@ def _active_session_file_for_channel(app: FastAPI, channel: str) -> Path:
     from aither_cli.web_server import _get_pty_active_session_files
     files = _get_pty_active_session_files(app)
     if files.get(channel) is None:
-        fd, raw_path = tempfile.mkstemp(prefix="hermes-pty-active-", suffix=".json")
+        fd, raw_path = tempfile.mkstemp(prefix="aither-pty-active-", suffix=".json")
         os.close(fd)
         files[channel] = Path(raw_path)
     return files[channel]
@@ -678,7 +678,7 @@ def _get_console_executor() -> concurrent.futures.ThreadPoolExecutor:
         with _console_executor_lock:
             if _console_executor is None:
                 _console_executor = concurrent.futures.ThreadPoolExecutor(
-                    max_workers=_CONSOLE_EXECUTOR_MAX_WORKERS, thread_name_prefix="hermes-console")
+                    max_workers=_CONSOLE_EXECUTOR_MAX_WORKERS, thread_name_prefix="aither-console")
                 # Tear down on interpreter exit without waiting on in-flight
                 # workers: a stuck 60s console command must not block shutdown.
                 atexit.register(

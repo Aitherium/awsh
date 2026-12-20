@@ -19,7 +19,7 @@ def _refresh_active_memory_provider_dependencies() -> NoReturn:
     stop_historical_updater("aither_cli.old_updater_deps._refresh_active_memory_provider_dependencies", ImportError)
 
 
-def _npm_lockfile_changed(hermes_root) -> NoReturn:
+def _npm_lockfile_changed(aither_root) -> NoReturn:
     # Do not authorize an old npm install through a fabricated currency result.
     stop_historical_updater("aither_cli.old_updater_deps._npm_lockfile_changed")
 

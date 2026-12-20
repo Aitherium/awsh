@@ -33,7 +33,7 @@ _DISPOSABLE_IGNORED_NAMES = frozenset(
         "node_modules",
         "dist",
         "build",
-        ".hermes-bootstrap-complete",
+        ".aither-bootstrap-complete",
         ".ds_store",
         "thumbs.db",
         ".cache",
@@ -236,29 +236,29 @@ def _is_link_or_junction(path: Path) -> bool:
     return False
 
 
-def _default_path_redirects_outside_home(default_candidate: Path, hermes_home: Path) -> bool:
-    """True when ``HERMES_HOME/hermes-agent`` is a symlink, Windows junction, or reparse point."""
+def _default_path_redirects_outside_home(default_candidate: Path, aither_home: Path) -> bool:
+    """True when ``AITHER_HOME/aither-agent`` is a symlink, Windows junction, or reparse point."""
     if _is_link_or_junction(default_candidate):
         return True
     if not default_candidate.exists():
         return False
-    expected = hermes_home.resolve() / "hermes-agent"
+    expected = aither_home.resolve() / "aither-agent"
     return _norm_path_key(default_candidate) != os.path.normcase(str(expected))
 
 
 def inspect_git_state(
     source_root: Path,
     *,
-    hermes_home: Path,
+    aither_home: Path,
     git_cmd: str | None = None,
 ) -> SourceGitState:
     """Inspect git cleanliness, unpushed commits, and origin URL for *source_root* (fail-closed)."""
     git_entry = source_root / ".git"
     is_git_repo = git_entry.exists()
     is_worktree = git_entry.is_file()
-    default_candidate = hermes_home / "hermes-agent"
+    default_candidate = aither_home / "aither-agent"
     matches_default_target = _norm_path_key(source_root) == _norm_path_key(default_candidate)
-    default_redirected = _default_path_redirects_outside_home(default_candidate, hermes_home)
+    default_redirected = _default_path_redirects_outside_home(default_candidate, aither_home)
     is_symlinked = _is_link_or_junction(source_root) or (default_redirected and matches_default_target)
     default_managed = not is_symlinked and matches_default_target
     version = read_checkout_version(source_root)
@@ -379,7 +379,7 @@ def _bundle_schema_version() -> int | None:
 
 def assess_downgrade_risk(
     source_root: Path | None,
-    hermes_home: Path,
+    aither_home: Path,
     *,
     source_git: SourceGitState | None,
     bundle_version: str | None = None,
@@ -422,7 +422,7 @@ def assess_downgrade_risk(
 
     bundle_schema = _bundle_schema_version()
     max_db_schema: int | None = None
-    for _, home in _profile_homes(hermes_home):
+    for _, home in _profile_homes(aither_home):
         ver = _read_state_db_schema_version(home / "state.db")
         if ver is not None and (max_db_schema is None or ver > max_db_schema):
             max_db_schema = ver
@@ -434,7 +434,7 @@ def assess_downgrade_risk(
     warning: str | None = None
     if schema_newer:
         warning = (
-            f"Your existing Hermes data uses database schema v{max_db_schema}, which is newer than "
+            f"Your existing Aither data uses database schema v{max_db_schema}, which is newer than "
             f"this bundled release (schema v{bundle_schema}). Switching may cause data or session incompatibility."
         )
     elif newer_than_bundle:

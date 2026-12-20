@@ -338,7 +338,7 @@ class LocalSessionPolicy:
         if not self.follows_profile:
             return self.reasoning_config
         from gateway.session_authorities import active_authority
-        from hermes_constants import resolve_reasoning_config
+        from aither_constants import resolve_reasoning_config
         config, model = self.effective(active_authority(runner), secrets=False)
         return resolve_reasoning_config(config, model or '')
 
@@ -372,7 +372,7 @@ class LocalSessionPolicy:
     @property
     def yolo(self):
         """`aither chat --yolo`: this session's dangerous-command approvals are bypassed, exactly the
-        scope `/yolo` gives a messaging chat; never the process-wide HERMES_YOLO_MODE."""
+        scope `/yolo` gives a messaging chat; never the process-wide AITHER_YOLO_MODE."""
         return json.loads(self.request_json).get('yolo', False)
 
     @property
@@ -406,7 +406,7 @@ class LocalSessionPolicy:
 
     @property
     def reasoning_config(self):
-        from hermes_constants import resolve_reasoning_config
+        from aither_constants import resolve_reasoning_config
         return resolve_reasoning_config(self.config(), self.model or '')
 
 
@@ -485,7 +485,7 @@ def build_policy(params, config, *, private_secrets=None, profile_terminal=True,
                  client_local=False):
     from agent.runtime_cwd import resolve_agent_cwd
     from terminal_backends.terminal_scope import build_profile_terminal_scope, default_terminal_scope
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
     source = params.get('source', 'cli')
     if source == 'a2a':
@@ -510,7 +510,7 @@ def build_policy(params, config, *, private_secrets=None, profile_terminal=True,
     if params.get('cwd_explicit') is False and cwd_named:
         if not isinstance(cwd, str) or not _stored_cwd_is_absolute(cwd):
             _refuse('cwd', 'must be an absolute path to an existing directory')
-        if (profile_cwd := _profile_workspace_cwd(get_hermes_home())) is not None:
+        if (profile_cwd := _profile_workspace_cwd(get_aither_home())) is not None:
             cwd = profile_cwd
         elif not Path(cwd).is_absolute() or not Path(cwd).is_dir():
             cwd, cwd_named = str(resolve_agent_cwd()), False
@@ -544,7 +544,7 @@ def build_policy(params, config, *, private_secrets=None, profile_terminal=True,
     named = workspace_posture and source != 'tool' and cwd_named and 'toolsets' not in params
     coding_posture = named and _in_coding_workspace(config, source, cwd)
     enabled = _resolve_toolsets(params, config, source, safe_mode, coding_posture, bypass=ignore_user_config)
-    terminal = build_profile_terminal_scope(get_hermes_home()) if profile_terminal else default_terminal_scope()
+    terminal = build_profile_terminal_scope(get_aither_home()) if profile_terminal else default_terminal_scope()
     # The client's launch folder is a path on THIS host: a remote or container backend keeps its own
     # configured cwd unless the user picked this folder for the session.
     if params.get('cwd_explicit') is True or terminal_uses_host_cwd(terminal):
@@ -585,7 +585,7 @@ def _profile_workspace_cwd(home):
     """A NAMED profile's configured ``terminal.cwd``, which beats a client cwd the Desktop only inherited
     (``cwd_explicit: false``; main's ``_completion_cwd``). Placeholders and missing dirs are unset."""
     import os
-    from hermes_constants import profile_name_for_home
+    from aither_constants import profile_name_for_home
     if profile_name_for_home(home) in {None, 'default'}:
         return None
     from aither_cli.config import read_user_config_raw
@@ -686,7 +686,7 @@ def _apply_launch_overrides(params, config):
     """Validate the explicit model/agent launch overrides and fold them into *config*."""
     from urllib.parse import urlsplit
     from aither_cli.config import resolve_turn_limit
-    from hermes_constants import parse_reasoning_effort
+    from aither_constants import parse_reasoning_effort
     params = _with_entry_pick(_without_auto_pick(params), config)
     _drop_replaced_route_pins(params, config)
     for key in ('provider', 'base_url'):
@@ -779,7 +779,7 @@ def _resolve_toolsets(params, config, source, safe_mode, coding_posture=False, b
         requested = {t for name in explicit for t in resolve_toolset(name)}
         dropped = _unnamed_extension_toolsets(explicit, requested, config) & enabled
         enabled -= dropped
-        # ``hermes-api-server`` expands into built-in names; keep one an MCP server or plugin shares (``web``) when
+        # ``aither-api-server`` expands into built-in names; keep one an MCP server or plugin shares (``web``) when
         # the pick needs its built-in tools and asked for all of them, instead of refusing the pick. A wider name
         # (a plugin key called ``coding``) would grant tools the pick never asked for.
         missing = requested - {t for name in enabled for t in resolve_toolset(name)}
@@ -816,7 +816,7 @@ def _unnamed_extension_toolsets(explicit, requested, config):
     configured = config.get('mcp_servers') if isinstance(config.get('mcp_servers'), dict) else {}
     named = set(explicit) | {n[4:] for n in explicit if n.startswith('mcp-') and n not in configured}
     plugin_keys = _get_plugin_toolset_keys()
-    # A plugin key may share a built-in name (``coding``); a composite pick like ``hermes-cli`` covers it only
+    # A plugin key may share a built-in name (``coding``); a composite pick like ``aither-cli`` covers it only
     # when every tool it resolves to is already in the pick, otherwise the name alone would smuggle tools in.
     covered = {k for k in plugin_keys & set(TOOLSETS) if set(resolve_toolset(k)) <= requested}
     return (plugin_keys | enabled_mcp_server_names(config)) - named - covered
@@ -885,7 +885,7 @@ def render_launch_skills(params, session_id):
 
 
 def accept_launch_hooks(policy):
-    """`--accept-hooks` / `HERMES_ACCEPT_HOOKS=1` on a launch: consent to the profile's configured
+    """`--accept-hooks` / `AITHER_ACCEPT_HOOKS=1` on a launch: consent to the profile's configured
     shell hooks in the per-user allowlist (no prompt; kept in memory if that write fails), which
     the open's ``refresh_profile_hooks`` then registers. A bypass launch has no profile hooks to
     consent to, so the flag is a no-op there rather than a refusal. Allowlist I/O: off the loop."""
@@ -1116,7 +1116,7 @@ def _stored_cwd_is_absolute(cwd: str) -> bool:
     ``/home/<user>`` (not absolute to ``WindowsPath``). Judging it with this host's ``Path`` rejected
     the whole otherwise-valid policy, so every control on a migrated session answered
     ``storage_unavailable``. Both pure flavours accept only a fully rooted path: a relative, a
-    drive-relative (``C:hermes``) and, unlike ``ntpath.isabs`` before Python 3.13, a drive-less
+    drive-relative (``C:aither``) and, unlike ``ntpath.isabs`` before Python 3.13, a drive-less
     rooted (``\\Users\\x``) path still refuse. Running a turn in a foreign folder stays refused, by
     name, through :func:`workspace_ready` -> ``workspace_unavailable``.
     """
@@ -1323,11 +1323,11 @@ def workspace_ready(policy) -> bool:
 
 
 def recover_workspace(authority, session_id, policy) -> str | None:
-    """Before a turn: a session whose Hermes worktree (``<repo>/.worktrees/<name>``) was removed
+    """Before a turn: a session whose Aither worktree (``<repo>/.worktrees/<name>``) was removed
     gets a new tree at the same path, on its old branch when that survived, and its viewers a
     warning saying so. The path stays, so the frozen cwd and the cached prompt still hold.
 
-    -> the recreated path, or None (folder present, or not a worktree Hermes can recreate: the
+    -> the recreated path, or None (folder present, or not a worktree Aither can recreate: the
     turn is then refused ``workspace_unavailable`` as before).
     """
     if policy is None or not session_id or workspace_ready(policy) or not Path(policy.cwd).is_absolute():

@@ -1,7 +1,7 @@
 """Bundled-resource env pointers baked into generated gateway service units.
 
-The ``hermes`` wrapper on packaged installs (Homebrew, Nix) exports ``HERMES_BUNDLED_*`` so bundled
-plugins/skills/locales/TUI assets outside site-packages (e.g. ``<prefix>/share/hermes-agent/plugins``)
+The ``aither`` wrapper on packaged installs (Homebrew, Nix) exports ``AITHER_BUNDLED_*`` so bundled
+plugins/skills/locales/TUI assets outside site-packages (e.g. ``<prefix>/share/aither-agent/plugins``)
 are found. launchd and systemd start the venv python directly, bypassing the wrapper, so these must be
 written into the unit; otherwise the supervised gateway discovers zero bundled platform manifests and
 logs "No adapter available for <platform>" (#85357).
@@ -16,11 +16,11 @@ from xml.sax.saxutils import escape
 import os
 
 BUNDLED_RESOURCE_ENV_VARS = (
-    "HERMES_BUNDLED_PLUGINS",
-    "HERMES_BUNDLED_SKILLS",
-    "HERMES_BUNDLED_LOCALES",
-    "HERMES_OPTIONAL_SKILLS",
-    "HERMES_TUI_DIR",
+    "AITHER_BUNDLED_PLUGINS",
+    "AITHER_BUNDLED_SKILLS",
+    "AITHER_BUNDLED_LOCALES",
+    "AITHER_OPTIONAL_SKILLS",
+    "AITHER_TUI_DIR",
 )
 
 

@@ -39,7 +39,7 @@ class Unreachable(LookupError):
 
 
 class Asleep(Unreachable):
-    """A background request to a sleeping Hermes Cloud machine: not sent, so it is not woken."""
+    """A background request to a sleeping Aither Cloud machine: not sent, so it is not woken."""
 
 
 class SignInRequired(Unreachable):
@@ -58,7 +58,7 @@ class Target:
     label: str
     base_url: str
     headers: dict[str, str] = field(default_factory=dict)
-    #: The viewer a Hermes Cloud machine's pass was minted for (``passes.actor_of``): its socket
+    #: The viewer a Aither Cloud machine's pass was minted for (``passes.actor_of``): its socket
     #: tickets are minted with a pass for that same viewer.
     actor_token: str = field(default="", repr=False)
 
@@ -114,8 +114,8 @@ async def resolve_target(connection_id: str, *, rejected: Optional[Target] = Non
                          background: bool = False, actor_token: str = "") -> Optional[Target]:
     """*connection_id*'s target; None for no such saved connection or this machine's own (``local``).
     With *rejected* (the target the remote just answered 401), one forced sign-in refresh. With
-    *background* (no user asked: ``X-Hermes-Background: 1``), a sleeping Cloud machine raises
-    :class:`Asleep` instead of being woken. *actor_token*: the viewer a Hermes Cloud machine's pass is
+    *background* (no user asked: ``X-Aither-Background: 1``), a sleeping Cloud machine raises
+    :class:`Asleep` instead of being woken. *actor_token*: the viewer a Aither Cloud machine's pass is
     minted for, part of the key so one viewer never joins another's resolution. A caller that arrives
     while the same resolution is in flight gets its answer."""
     key = (connection_id, rejected.bearer if rejected else "", background, actor_token)

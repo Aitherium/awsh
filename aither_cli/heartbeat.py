@@ -96,7 +96,7 @@ class HeartbeatState:
 
 
 def _get_session_db() -> Optional[Any]:
-    """Persistence goes through the goals module's per-HERMES_HOME cached store handle (one shared handle)."""
+    """Persistence goes through the goals module's per-AITHER_HOME cached store handle (one shared handle)."""
     try:
         from aither_cli.goals import _get_session_db as _goals_db
         return _goals_db()

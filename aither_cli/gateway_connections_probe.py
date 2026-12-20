@@ -1,11 +1,11 @@
 """The Webapp's Test button for a saved gateway: the reachability probe Desktop's
-``hermes:connections:test`` runs, from the serving gateway's side.
+``aither:connections:test`` runs, from the serving gateway's side.
 
 The HTTP leg is the one Desktop runs first: ``GET <url>/api/status`` with the credential the entry
-saves (``X-Hermes-Session-Token`` for a token-mode remote, ``Authorization: Bearer`` for an
+saves (``X-Aither-Session-Token`` for a token-mode remote, ``Authorization: Bearer`` for an
 oauth-mode sign-in in ``gateway-connection-tokens.json``) plus its extra headers. ``local`` is the
 serving gateway itself. SSH entries use the shared reach module's managed tunnel and its
-session token, then run the same authenticated HTTP probe; so does a Hermes Cloud machine row (any
+session token, then run the same authenticated HTTP probe; so does a Aither Cloud machine row (any
 row with the machine link): the relay's machine pass, refused while the machine sleeps.
 """
 
@@ -31,7 +31,7 @@ def _credential_headers(connection_id: str) -> tuple[str, dict[str, str]]:
             raise store.ConnectionStoreError("This connection is not signed in. Sign in to it first.")
         headers["Authorization"] = f"Bearer {snap['tokens']['accessToken']}"
     elif snap["token"]:
-        headers["X-Hermes-Session-Token"] = snap["token"]
+        headers["X-Aither-Session-Token"] = snap["token"]
     else:
         raise store.ConnectionStoreError(
             "This connection has no saved session token. Edit the connection and paste one.")
@@ -63,7 +63,7 @@ async def _probe(base_url: str, headers: dict[str, str]) -> dict[str, Any]:
 
 async def probe_connection(connection_id: str, actor_token: str = "") -> dict[str, Any]:
     """Raises the store's and the reach path's own errors; the route maps them to HTTP.
-    *actor_token*: the viewer a Hermes Cloud machine's pass is minted for (``passes.actor_of``)."""
+    *actor_token*: the viewer a Aither Cloud machine's pass is minted for (``passes.actor_of``)."""
     entry = store.find_connection(connection_id)
     if entry is None:
         raise store.NoSuchConnection(f'No connection with id "{connection_id}".')

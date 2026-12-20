@@ -1,4 +1,4 @@
-"""``hermes clipboard`` subcommand parser."""
+"""``aither clipboard`` subcommand parser."""
 
 from __future__ import annotations
 

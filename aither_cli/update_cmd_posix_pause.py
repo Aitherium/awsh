@@ -19,7 +19,7 @@ when this process dies.
   in-flight ones finish within ``agent.restart_after_turn_timeout``, then exit), waited for within
   that restart's budget. The request is recorded before it is sent, and carries no planned-stop
   marker (the gateway's marker watcher would take the immediate stop path instead).
-* systemd ``hermes-gateway*`` units and launchd ``ai.hermes.gateway*`` jobs are then stopped and
+* systemd ``aither-gateway*`` units and launchd ``ai.aither.gateway*`` jobs are then stopped and
   later started through their supervisor, so it cannot respawn them on old code mid-update; one
   that does not take the drain gets its supervisor's stop at once. One still doing live work when
   the wait runs out is never stopped: it keeps its pending restart and the update runs unpaused.
@@ -142,7 +142,7 @@ def _inside(cgroup: str | None, unit_cgroup: str | None) -> bool:
 
 
 def _discover_systemd() -> list[dict]:
-    """Active ``hermes-gateway*`` units of this install, one per live MainPID."""
+    """Active ``aither-gateway*`` units of this install, one per live MainPID."""
     from aither_cli.gateway import _ensure_user_systemd_env, supports_systemd_services
     from aither_cli.update_cmd_fleet import (
         _for_each_systemd_gateway_unit, _systemd_gateway_unit_listings, _systemd_unit_owned_by_update,
@@ -159,7 +159,7 @@ def _discover_systemd() -> list[dict]:
         _for_each_systemd_gateway_unit(listing.stdout, process_unit=names.append,
                                        on_unit_timeout=lambda name, exc: None)
         for name in names:
-            if not name.startswith("hermes-gateway"):
+            if not name.startswith("aither-gateway"):
                 continue  # serve/dashboard units are not gateways: the post-commit restart owns them
             pid = _unit_main_pid(scope_cmd, name)
             if pid <= 0 or pid in seen_pids or not _systemd_unit_owned_by_update(scope_cmd, name):
@@ -171,7 +171,7 @@ def _discover_systemd() -> list[dict]:
 
 
 def _discover_launchd() -> list[dict]:
-    """Loaded ``ai.hermes.gateway*`` jobs of this install with a live process (macOS)."""
+    """Loaded ``ai.aither.gateway*`` jobs of this install with a live process (macOS)."""
     if sys.platform != "darwin":
         return []
     from aither_cli.gateway import (
@@ -194,7 +194,7 @@ def _discover_launchd() -> list[dict]:
 
 
 def _home_of(pid: int) -> str | None:
-    """The Hermes home *pid* serves (its control socket lives there), or ``None``."""
+    """The Aither home *pid* serves (its control socket lives there), or ``None``."""
     from aither_cli.update_fleet_scope import gateway_pid_home
     with suppress(Exception):
         if home := gateway_pid_home(pid):
@@ -203,7 +203,7 @@ def _home_of(pid: int) -> str | None:
 
 
 def _supervisor_markers(pid: int) -> str | None:
-    """Why *pid* answers to a supervisor other than a hermes unit/job (it would respawn it on old
+    """Why *pid* answers to a supervisor other than a aither unit/job (it would respawn it on old
     code), or ``None``."""
     from aither_cli.gateway import _capture_gateway_argv
     if "--external-supervisor" in (_capture_gateway_argv(pid) or []):
@@ -213,7 +213,7 @@ def _supervisor_markers(pid: int) -> str | None:
         env = psutil.Process(pid).environ()
     except Exception:  # health: allow BLE001 -- unreadable environment: no marker proven
         return None
-    if env.get("HERMES_S6_SUPERVISED_CHILD"):
+    if env.get("AITHER_S6_SUPERVISED_CHILD"):
         return "s6"
     if unit := _respawning_service(pid):
         return f"systemd unit {unit}"
@@ -260,7 +260,7 @@ def _discover_bare(service_pids: set[int]) -> tuple[list[dict], list[str]]:
         argv, home = _capture_gateway_argv(pid), gateway_pid_home(pid)
         if marker or not argv or not home:
             why = f"supervised by {marker}" if marker else "its command line could not be read" if not argv \
-                else "its Hermes home could not be proved"
+                else "its Aither home could not be proved"
             notices.append(f"  ↷ gateway PID {pid} keeps running until after the update ({why})")
             continue
         bare.append({"pid": pid, "argv": list(argv), "home": str(home), "ct": get_process_start_time(pid)})
@@ -298,7 +298,7 @@ def _escape_cgroup(unit: dict) -> bool:
     bus = "--user" if unit["scope"] == "user" else "--system"
     cmd = ["busctl", bus, "call", "org.freedesktop.systemd1", "/org/freedesktop/systemd1",
            "org.freedesktop.systemd1.Manager", "StartTransientUnit", "ssa(sv)a(sa(sv))",
-           f"hermes-update-{os.getpid()}.scope", "fail", "2", "PIDs", "au", str(len(pids)), *map(str, pids),
+           f"aither-update-{os.getpid()}.scope", "fail", "2", "PIDs", "au", str(len(pids)), *map(str, pids),
            "Description", "s", f"aither update (outside {unit['unit']} while it is paused)", "0"]
     with suppress(OSError, subprocess.SubprocessError):
         subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -341,7 +341,7 @@ def _manage_cmd(scope: str) -> list | None:
     cmd = cmd + ["--no-ask-password"]
     if scope == "system" and _needs_sudo(scope):
         sudo = ["sudo", "-n", *cmd]
-        return sudo if _sudo_noninteractive_ok(cmd + ["show", "-p", "Id", "hermes-gateway"]) else None
+        return sudo if _sudo_noninteractive_ok(cmd + ["show", "-p", "Id", "aither-gateway"]) else None
     return cmd
 
 
@@ -650,11 +650,11 @@ def _replay_env(home: str) -> dict:
     own secrets and none of the launcher's (``served_profile_child_env``)."""
     if (prepared := _REPLAY_ENVS.get(home)) is not None:
         return dict(prepared)
-    from hermes_constants import get_default_hermes_root, get_routing_process_hermes_home
+    from aither_constants import get_default_aither_root, get_routing_process_aither_home
     from terminal_backends.local import build_subprocess_env, gateway_child_env
     target = Path(home).resolve()
-    if target != get_default_hermes_root().resolve() and target == get_routing_process_hermes_home().resolve():
-        return build_subprocess_env(scrub_secrets=False, inherit_profile_home=False, extra={"HERMES_HOME": home})
+    if target != get_default_aither_root().resolve() and target == get_routing_process_aither_home().resolve():
+        return build_subprocess_env(scrub_secrets=False, inherit_profile_home=False, extra={"AITHER_HOME": home})
     return gateway_child_env(home)
 
 
@@ -664,7 +664,7 @@ def _bare_replay_env(home: str) -> dict:
     the supervised-gateway guard (#73480). Its profile pin rides on."""
     from aither_cli.gateway_runtime_start import strip_supervisor_markers
     env = strip_supervisor_markers(_replay_env(home))
-    for leaked in ("HERMES_UPDATE_PAUSED", "_HERMES_GATEWAY"):
+    for leaked in ("AITHER_UPDATE_PAUSED", "_AITHER_GATEWAY"):
         env.pop(leaked, None)
     return env
 
@@ -876,7 +876,7 @@ def _abort_unsettled(token: dict, why: str) -> str:
     token["resume_deferred"] = why  # ``sync`` keeps the record owed for the next launch
     pause_record.sync(token)
     return (f"--force could not finish stopping the gateways: {why}. The update stopped before "
-            "changing the checkout; the stopped gateways restart at the next `hermes` command once "
+            "changing the checkout; the stopped gateways restart at the next `aither` command once "
             "their stop has completed, then run `aither update --force` again")
 
 

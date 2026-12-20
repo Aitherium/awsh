@@ -2,7 +2,7 @@
 
 Before git (or the ZIP swap) writes the first file of the new code, three things are durable:
 
-* the interrupted-pull marker (``.git/hermes-update-pull``) naming the commit git moves to, for EVERY
+* the interrupted-pull marker (``.git/aither-update-pull``) naming the commit git moves to, for EVERY
   tree move (branch switch, upstream fork pull, the pull itself) so a launch after any exit that left
   a torn tree puts the old one back (``_early_recovery.restore_interrupted_pull``);
 * the source-completion tail (``venv_sync.arm_completion``) and the host fleet-restart obligation,
@@ -385,7 +385,7 @@ def _absolute_git(git_cmd) -> str:
 
     A Windows install's git is often PM's store copy, on PATH only inside the updater
     (``expose_pm_git``); the repair cannot look it up through ``pm`` when the killed move tore a
-    module ``pm`` imports (``hermes_constants``)."""
+    module ``pm`` imports (``aither_constants``)."""
     import shutil
 
     head = (list(git_cmd) or ["git"])[0] if not isinstance(git_cmd, str) else git_cmd
@@ -491,7 +491,7 @@ def startup_files(pyproject: bytes | str | None, undeclared) -> tuple[tuple[str,
     tables = _pyproject_tables(pyproject)
     if tables is None:
         return None
-    declared = _table(tables, "tool", "hermes")
+    declared = _table(tables, "tool", "aither")
     if "update-startup-files" not in declared:
         return tuple(undeclared), False
     listed = declared["update-startup-files"]
@@ -543,7 +543,7 @@ def _run_python(argv: list[str], *, stdin: str = "", timeout: float = 60) -> str
 
 def _admitted_python(spec: str) -> str | None:
     """An installed ``python3.N`` the target's ``requires-python`` admits (newest first), or None
-    when this machine has none. No uv tier: Hermes never resolves the user's uv
+    when this machine has none. No uv tier: Aither never resolves the user's uv
     (tests/test_managed_runtime_resolution.py), and a missing interpreter only means this one judges."""
     from aither_platform.resolver import locate_command
 

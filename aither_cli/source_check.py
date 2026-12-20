@@ -17,7 +17,7 @@ from urllib.parse import quote
 import urllib.error
 import urllib.request
 
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 from aither_cli.source_releases import OFFICIAL_REPOSITORY, _GITHUB_ORIGIN, resolve_source_target
 
 logger = logging.getLogger(__name__)
@@ -59,7 +59,7 @@ _GIT_TEXT_KW = {"text": True, "encoding": "utf-8", "errors": "replace"}
 
 # One deadline for the downgrade guard's git probes, not one timeout each (#148759, #155862).
 # The probes outlived the callers that run this check (`aither --version` 15 s, Desktop's
-# hermes:api 30 s). What they cannot answer inside the budget stays unknown — the guard's documented
+# aither:api 30 s). What they cannot answer inside the budget stays unknown — the guard's documented
 # "a target it cannot read is never a reason to refuse" — and the caller falls through to the GitHub
 # verdict it already consults.
 _GUARD_BUDGET_SECONDS = 5.0
@@ -166,18 +166,18 @@ def _request(url: str, accept: str = "application/vnd.github+json") -> str:
     except urllib.error.HTTPError as exc:
         spent = exc.headers is not None and exc.headers.get("x-ratelimit-remaining") == "0"
         if token is None or exc.code not in (401, 403) or spent:
-            exc.hermes_authenticated = token is not None  # which quota a 403/429 spent
+            exc.aither_authenticated = token is not None  # which quota a 403/429 spent
             raise
         logger.debug("GitHub rejected the configured token; retrying anonymously")
     try:
         return _request_with(url, accept, None)
     except urllib.error.HTTPError as exc:
-        exc.hermes_authenticated = False
+        exc.aither_authenticated = False
         raise
 
 
 def _request_with(url: str, accept: str, token: str | None) -> str:
-    headers = {"Accept": accept, "User-Agent": "hermes-update-check"}
+    headers = {"Accept": accept, "User-Agent": "aither-update-check"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     req = urllib.request.Request(url, headers=headers)
@@ -393,7 +393,7 @@ def _read_runtime_verdict(repository: str, sha: str) -> Optional[bool]:
 
     try:
         # Only the directories SCHEMA_SOURCES names, one small listing each (a recursive listing of a
-        # release is several MiB): the root today, aither_agent/ and its hermes_state/ after the move,
+        # release is several MiB): the root today, aither_agent/ and its aither_state/ after the move,
         # and the SQLite backend's folder.
         listed: dict[str, list] = {}
         for directory in dict.fromkeys(pattern.rpartition("/")[0] for pattern in SCHEMA_SOURCES):
@@ -403,7 +403,7 @@ def _read_runtime_verdict(repository: str, sha: str) -> Optional[bool]:
                  if isinstance(e, dict) and e.get("type") == "blob" and isinstance(e.get("path"), str)]
         paths = [path for path in paths if any(fnmatchcase(path, p) for p in SCHEMA_SOURCES)]
         if not paths:
-            return None  # not a recognised Hermes tree: no claim either way
+            return None  # not a recognised Aither tree: no claim either way
         urls = iter(f"https://raw.githubusercontent.com/{repository}/{sha}/{quote(path)}" for path in paths)
         pending = 0
         for url in islice(urls, 4):
@@ -627,7 +627,7 @@ def check_for_updates(*, install_root: Path | None = None, home: Path | None = N
                       passive: bool = False, git: str = "git") -> dict:
     """Return a presentation-ready status. Omitted branch follows the current checkout.
 
-    Only the default (running installation) may use HERMES_REVISION. An explicit
+    Only the default (running installation) may use AITHER_REVISION. An explicit
     target must never inherit the host process's embedded revision or stamp.
     """
     from aither_cli.config import get_project_root, require_readable_config_before_write
@@ -642,12 +642,12 @@ def check_for_updates(*, install_root: Path | None = None, home: Path | None = N
     )
     from aither_cli.release_channels import validate_name
 
-    embedded = (os.environ.get("HERMES_REVISION") or None) if install_root is None else None
+    embedded = (os.environ.get("AITHER_REVISION") or None) if install_root is None else None
     root = Path(install_root if install_root is not None else get_project_root()).resolve()
-    raw_home = Path(home if home is not None else get_hermes_home())
+    raw_home = Path(home if home is not None else get_aither_home())
     root_cfg_path = channel_config_path(raw_home)
     home = raw_home.resolve()
-    result = {"supported": False, "hermesRoot": str(root), "behind": None, "commits": []}
+    result = {"supported": False, "aitherRoot": str(root), "behind": None, "commits": []}
     unsupported = _unsupported_reason(read_install_stamp(root), root,
                                       explicit_root=install_root is not None, embedded=embedded)
     if unsupported:
@@ -714,17 +714,17 @@ def _load_home_dotenv(home: Path) -> None:
     External secret sources stay off: a slow password-manager helper must not stall a
     background update check that only needs the home ``.env``.
     """
-    from aither_cli.env_loader import load_hermes_dotenv
+    from aither_cli.env_loader import load_aither_dotenv
 
     try:
-        load_hermes_dotenv(hermes_home=home, load_external_secrets=False)
+        load_aither_dotenv(aither_home=home, load_external_secrets=False)
     except Exception:
         logger.debug("home dotenv unavailable to the update probe", exc_info=True)
 
 
 def main() -> None:
     # Desktop runs this by path when the install has no launcher, so no entry point applied
-    # hermes_bootstrap's switch: without it, Windows looks for the bare ``git`` in the checkout
+    # aither_bootstrap's switch: without it, Windows looks for the bare ``git`` in the checkout
     # before PATH. Set only the switch; the bootstrap's launch work does not belong in a passive check.
     from aither_platform.host.facts import os_family
 
@@ -749,11 +749,11 @@ def main() -> None:
     with contextlib.redirect_stdout(sys.stderr):
         _load_home_dotenv(args.home)
         if args.set_channel:
-            from hermes_constants import set_hermes_home_override
+            from aither_constants import set_aither_home_override
             from aither_cli.update_channel import set_install_channel
 
-            # The record belongs in the root config.yaml of --home's Hermes root, as the check reads it.
-            set_hermes_home_override(args.home)
+            # The record belongs in the root config.yaml of --home's Aither root, as the check reads it.
+            set_aither_home_override(args.home)
             set_install_channel(args.set_channel, args.install_root)
             args.force = True
         result = check_for_updates(**{k: v for k, v in vars(args).items() if k != "set_channel"})

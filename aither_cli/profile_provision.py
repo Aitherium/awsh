@@ -131,7 +131,7 @@ class ProfileCreateReceipt:
         """Every read is best-effort: the profile exists whatever a read says, so this never raises."""
         from aither_cli import profiles
         from aither_cli.gateway_multiplex_served import recorded_served_profiles
-        from hermes_constants import display_hermes_home
+        from aither_constants import display_aither_home
         path = result.path
         launch = _try("launch label", profiles.get_active_profile_name, "default")
         source = request.clone_from or launch
@@ -154,7 +154,7 @@ class ProfileCreateReceipt:
         seeded = result.skills_seeded or {}
         copied = seeded.get("copied")
         return cls(
-            path=str(path), display_path=display_hermes_home(path), launch_label=launch, source_label=source,
+            path=str(path), display_path=display_aither_home(path), launch_label=launch, source_label=source,
             skills_synced=len(copied) if isinstance(copied, list) else None,
             skills_opted_out=bool(seeded.get("skipped_opt_out")),
             alias_path=str(result.alias_path) if result.alias_path else None,
@@ -278,8 +278,8 @@ def provision_profile(request: ProfileCreateRequest) -> ProvisionResult:
             None if request.fresh else profiles._resolve_clone_source(request.clone_from)))
         share_auth = request.share_auth or auth_home is None
         if auth_home is None:
-            from hermes_constants import get_default_hermes_root
-            auth_home = get_default_hermes_root()
+            from aither_constants import get_default_aither_root
+            auth_home = get_default_aither_root()
         kept_root = step("launch credentials", lambda: mirror_launch_credentials(
             path, result.mirrored, share_auth=share_auth, clone_channels=request.clone_channels,
             auth_home=auth_home), default=())
@@ -312,7 +312,7 @@ def provision_profile(request: ProfileCreateRequest) -> ProvisionResult:
 
 def write_alias(name: str) -> tuple[Optional[Path], Optional[str]]:
     """``(wrapper path, collision)`` for the ``~/.local/bin/<name>`` wrapper: written on this machine,
-    with this process's PATH and ``hermes``. Exactly one is set unless the write itself failed."""
+    with this process's PATH and ``aither``. Exactly one is set unless the write itself failed."""
     from aither_cli.profiles import check_alias_collision, create_wrapper_script
     collision = check_alias_collision(name)
     if collision:
@@ -368,10 +368,10 @@ def write_profile_model(profile_dir: Path, provider: str, model: str, validate_i
     )
     from agent.secret_scope import reset_multiplex_context, set_multiplex_context
     from aither_cli.env_loader import hydrate_profile_secret_sources
-    from hermes_constants import get_process_hermes_home
+    from aither_constants import get_process_aither_home
     from tui_gateway.launch_profile_policy import profile_config_scope
     validate_home = validate_in or profile_dir
-    foreign = validate_home.resolve() != get_process_hermes_home().resolve()
+    foreign = validate_home.resolve() != get_process_aither_home().resolve()
     if foreign:
         # The key probe may need the home's external secret sources (``op run`` / ``bws``).
         hydrate_profile_secret_sources(validate_home)
@@ -411,7 +411,7 @@ def write_profile_mcp_servers(profile_dir: Path, servers: list) -> int:
                 name, entry, bearer_token = normalize_mcp_server_create(server)
             except ValueError as exc:
                 display_name = (server.name or "").strip() or "<unnamed>"
-                # The dashboard's logger: hermes_logging routes it to gui.log / `aither logs --component gui`.
+                # The dashboard's logger: aither_logging routes it to gui.log / `aither logs --component gui`.
                 logging.getLogger("aither_cli.web_server").warning(
                     "Profile-create: skipping MCP server '%s': %s", display_name, exc)
                 continue
@@ -511,16 +511,16 @@ def inherit_launch_model(path: Path) -> bool:
 def _is_root(home: Optional[Path]) -> bool:
     """Whether *home* (default: the launch profile) is the default root, the auth fallback's store."""
     from aither_cli.auth import _same_path
-    from hermes_constants import get_default_hermes_root, get_hermes_home
-    return _same_path(home or get_hermes_home(), get_default_hermes_root())
+    from aither_constants import get_default_aither_root, get_aither_home
+    return _same_path(home or get_aither_home(), get_default_aither_root())
 
 
 def _logins_home(home: Optional[Path]) -> Path:
     """The home whose auth.json *home* (default: the launch profile) signs in with: its own, else the
     root's through the auth fallback, so ``--isolated-auth`` copies the logins the source actually uses."""
-    from hermes_constants import get_default_hermes_root, get_hermes_home
-    home = home or get_hermes_home()
-    return home if (home / "auth.json").exists() else get_default_hermes_root()
+    from aither_constants import get_default_aither_root, get_aither_home
+    home = home or get_aither_home()
+    return home if (home / "auth.json").exists() else get_default_aither_root()
 
 
 def _pool_providers_with_rows(auth_path: Path, providers: tuple[str, ...]) -> tuple[str, ...]:
@@ -543,8 +543,8 @@ def mirror_launch_credentials(path: Path, mirrored: dict[str, Any], *, share_aut
     auth.json is copied instead, so its keys stay paired with its logins.
     Returns the providers whose single-use logins were left out of a copy (read from the root unless the
     copy kept a pool row for them)."""
-    from hermes_constants import get_hermes_home
-    launch_home = get_hermes_home()
+    from aither_constants import get_aither_home
+    launch_home = get_aither_home()
     auth_home = auth_home or launch_home
     # Same test as the auth fallback that makes sharing work: share only when it reads the source's store.
     share_auth = share_auth and _is_root(auth_home)

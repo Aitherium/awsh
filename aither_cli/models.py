@@ -31,7 +31,7 @@ from agent.proxy_bypass import is_loopback_host
 from agent.bedrock_service_tiers import BEDROCK_ULTRAFAST_ROUTES, bedrock_fast_mode_overrides
 from aither_cli.route_identity import normalize_route_base_url
 from aither_cli.urllib_security import open_credentialed_url
-from aither_cli.version_info import hermes_user_agent
+from aither_cli.version_info import aither_user_agent
 from aither_cli.models_catalog_static import (
     CuratedFallbackModels,
     CANONICAL_PROVIDERS,
@@ -103,9 +103,9 @@ def _write_json_cache(path: Path, data: Any, **dump_kwargs: Any) -> None:
     """Atomically persist a cache file (creating parents). Raises on failure — callers decide
     whether a failed cache write is worth logging."""
     from utils import atomic_json_write
-    from hermes_constants import mkdir_under_hermes_home
+    from aither_constants import mkdir_under_aither_home
 
-    mkdir_under_hermes_home(path.parent)
+    mkdir_under_aither_home(path.parent)
     atomic_json_write(path, data, **dump_kwargs)
 
 
@@ -154,9 +154,9 @@ def _openrouter_catalog_disk_ttl() -> float:
 
 
 def _openrouter_catalog_disk_path() -> Path:
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
-    return get_hermes_home() / "cache" / "openrouter_curated_catalog.json"
+    return get_aither_home() / "cache" / "openrouter_curated_catalog.json"
 
 
 def _read_openrouter_catalog_disk(*, allow_stale: bool = False) -> list[tuple[str, str]] | None:
@@ -278,7 +278,7 @@ def union_with_nous_on_sale_models(curated_ids: list[str], pricing: dict[str, di
     discount first. A sale lives only in ``/v1/models`` ``pricing.original``, so without this the
     picker badges discounts on curated rows but never shows a discounted model the curated list and
     Portal recommendations omit. Free rows stay with ``freeRecommendedModels``; rows the gateway
-    marks tool-less (``"tools": False``) are skipped because Hermes is tool-calling-first, and
+    marks tool-less (``"tools": False``) are skipped because Aither is tool-calling-first, and
     image/video generation rows are skipped because they are not chat models."""
     from math import isfinite
 
@@ -307,9 +307,9 @@ _free_tier_cache: dict[str, tuple[bool, float]] = {}  # profile key -> (result, 
 
 def _pricing_profile_key() -> str:
     """Stable profile identity for process-local pricing caches."""
-    from hermes_constants import hermes_home_key
+    from aither_constants import aither_home_key
 
-    return hermes_home_key()
+    return aither_home_key()
 
 
 def get_cached_nous_free_tier() -> Optional[bool]:
@@ -356,8 +356,8 @@ _nous_recommended_cache: dict[tuple[str, str], tuple[dict[str, Any], float]] = {
 
 
 def _nous_recommended_disk_path() -> Path:
-    from hermes_constants import get_hermes_home
-    return get_hermes_home() / "cache" / "nous_recommended_cache.json"
+    from aither_constants import get_aither_home
+    return get_aither_home() / "cache" / "nous_recommended_cache.json"
 
 
 def _read_nous_recommended_disk(base: str) -> tuple[dict[str, Any], float] | None:
@@ -594,7 +594,7 @@ def _openrouter_model_is_free(pricing: Any) -> bool:
 
 
 def _openrouter_model_supports_tools(item: Any) -> bool:
-    """True when ``supported_parameters`` advertises ``tools`` (hermes-agent is tool-calling-first).
+    """True when ``supported_parameters`` advertises ``tools`` (aither-agent is tool-calling-first).
     Permissive when the field is absent/malformed: some OpenRouter-compatible gateways (Nous Portal,
     private mirrors) don't populate it, and the picker must not silently empty for them.
 
@@ -697,7 +697,7 @@ def fetch_openrouter_models(
         # Hide models without tool-calling support — selecting one fails at the first tool call.
         if live_item is None or not _openrouter_model_supports_tools(live_item):
             continue
-        # Hide models that don't advertise tool-calling support — hermes-agent requires it and surfacing
+        # Hide models that don't advertise tool-calling support — aither-agent requires it and surfacing
         # them leads to immediate runtime failures when the user selects them. Ported from
         # Kilo-Org/kilocode#9068.
         if preferred_id == silent_default:
@@ -743,7 +743,7 @@ def fetch_ai_gateway_models(
     if _ai_gateway_catalog_cache is not None and not force_refresh:
         return list(_ai_gateway_catalog_cache)
 
-    from hermes_constants import AI_GATEWAY_BASE_URL
+    from aither_constants import AI_GATEWAY_BASE_URL
 
     fallback = list(VERCEL_AI_GATEWAY_MODELS)
     live = _fetch_live_catalog_index(f"{AI_GATEWAY_BASE_URL.rstrip('/')}/models", timeout, _urlopen_model_catalog_request)
@@ -1432,7 +1432,7 @@ def _openai_catalog(normalized: str, force_refresh: bool) -> Optional[list[str]]
     # entries, so intersect with the curated agentic catalog so ``/model`` matches ``aither model``.
     # Model not in live /v1/models — check the curated catalog before rejecting. Providers may omit models
     # from their live listing that are still valid (stale cache, partial rollout, gated previews). Use the
-    # pure-catalog helper (no extra live fetch) so we only accept models Hermes actually ships. (#46850)
+    # pure-catalog helper (no extra live fetch) so we only accept models Aither actually ships. (#46850)
     # Their /v1/models listing is access-scoped and authoritative — a model absent from it is one this key
     # CANNOT serve, so the curated soft-accept would manufacture a selection that 400s at first use. Custom
     # OpenAI-compatible proxies keep the fallback (incomplete listings are common there).
@@ -1753,7 +1753,7 @@ def provider_model_ids(provider: Optional[str], *, force_refresh: bool = False) 
 
 # ---------------------------------------------------------------------------
 # Disk cache for provider_model_ids() — keeps /model picker fast (otherwise every open re-fetches
-# every authed provider's /v1/models). One JSON file at $HERMES_HOME/provider_models_cache.json;
+# every authed provider's /v1/models). One JSON file at $AITHER_HOME/provider_models_cache.json;
 # entries keyed by credential fingerprint (rotate OPENAI_API_KEY → entry invalidates); 1h TTL;
 # only NON-EMPTY results are cached so a transient failure is never pinned; any read/write error
 # degrades silently to a live fetch.
@@ -1806,8 +1806,8 @@ def _spawn_swr_refresh(cache_key: str, refresh_fn=None) -> None:
     # Under a routed profile the inflight key includes the home: the same provider slug names a
     # different disk cache and credential set per profile, so one profile's refresh must not
     # suppress another's. Unscoped keeps the bare key (tests inspect the set by slug).
-    from hermes_constants import get_hermes_home_override, hermes_home_key
-    inflight_key = cache_key if get_hermes_home_override() is None else (hermes_home_key(), cache_key)
+    from aither_constants import get_aither_home_override, aither_home_key
+    inflight_key = cache_key if get_aither_home_override() is None else (aither_home_key(), cache_key)
     with _swr_refresh_lock:
         if inflight_key in _swr_refresh_inflight:
             return
@@ -1839,8 +1839,8 @@ def _spawn_swr_refresh(cache_key: str, refresh_fn=None) -> None:
 
 
 def _provider_models_cache_path() -> Path:
-    from hermes_constants import get_hermes_home
-    return get_hermes_home() / "provider_models_cache.json"
+    from aither_constants import get_aither_home
+    return get_aither_home() / "provider_models_cache.json"
 
 
 def _credential_fingerprint(provider: str) -> str:
@@ -1927,9 +1927,9 @@ def _credential_fingerprint(provider: str) -> str:
             _mtime_part(path, path)
     else:
         try:
-            from hermes_constants import get_hermes_home
+            from aither_constants import get_aither_home
             for rel in ("auth.json", "credentials.json"):
-                _mtime_part(rel, get_hermes_home() / rel)
+                _mtime_part(rel, get_aither_home() / rel)
         except Exception:
             pass
         from providers import list_providers
@@ -2325,10 +2325,10 @@ def probe_api_models(
                 None, normalized.rstrip("/") + "/models", normalized,
                 alternate_base if alternate_base != normalized else None)
     from aither_cli.local_discovery import is_placeholder_local_key
-    headers: dict[str, str] = {"User-Agent": hermes_user_agent()}
+    headers: dict[str, str] = {"User-Agent": aither_user_agent()}
     parsed_host = urllib.parse.urlparse(normalized).hostname
     if parsed_host == "generativelanguage.googleapis.com":
-        headers["X-Goog-Api-Client"] = hermes_user_agent("hermes-agent")
+        headers["X-Goog-Api-Client"] = aither_user_agent("aither-agent")
     if api_key and api_mode == "anthropic_messages":
         headers["x-api-key"] = api_key
         headers["anthropic-version"] = "2023-06-01"
@@ -2395,7 +2395,7 @@ _DEEPINFRA_SURFACE_TAGS: frozenset[str] = frozenset({
     "chat", "embed", "image-gen", "tts", "stt", "video-gen"})
 
 _DEEPINFRA_DEFAULT_BASE_URL = "https://api.deepinfra.com/v1/openai"
-_DEEPINFRA_MODELS_QUERY = "filter=true&sort_by=hermes"
+_DEEPINFRA_MODELS_QUERY = "filter=true&sort_by=aither"
 
 # Full tagged catalog keyed by base URL; every surface filter reads it so one round-trip serves all.
 _deepinfra_catalog_cache: dict[str, list[dict]] = {}
@@ -2434,7 +2434,7 @@ def _fetch_deepinfra_catalog(
         if last_fail is not None and (time.monotonic() - last_fail) < _DEEPINFRA_CATALOG_NEG_TTL:
             return None
 
-    headers: dict[str, str] = {"User-Agent": hermes_user_agent()}
+    headers: dict[str, str] = {"User-Agent": aither_user_agent()}
     api_key = _provider_env("DEEPINFRA_API_KEY")
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
@@ -2506,10 +2506,10 @@ def _fetch_ai_gateway_models(timeout: float = 5.0) -> Optional[list[str]]:
         return None
     base_url = _provider_env("AI_GATEWAY_BASE_URL")
     if not base_url:
-        from hermes_constants import AI_GATEWAY_BASE_URL
+        from aither_constants import AI_GATEWAY_BASE_URL
         base_url = AI_GATEWAY_BASE_URL
 
-    headers = {"Authorization": f"Bearer {api_key}", "User-Agent": hermes_user_agent()}
+    headers = {"Authorization": f"Bearer {api_key}", "User-Agent": aither_user_agent()}
     try:
         url = base_url.rstrip("/") + "/models"
         data = _get_json(url, timeout=timeout, headers=headers)

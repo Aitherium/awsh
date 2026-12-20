@@ -46,7 +46,7 @@ from agent.tool_guardrails import (
 from aither_cli.config import DEFAULT_CONFIG, cfg_get
 from aither_cli.route_identity import normalize_route_base_url, provider_bound_base_url
 from aither_cli.timeouts import get_provider_request_timeout
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 from session_rules.session_ids import new_session_id
 from utils import base_url_host_matches, is_truthy_value
 
@@ -64,8 +64,8 @@ def _provider_default_routes(provider: str) -> set[str]:
             routes.add(route)
 
     with suppress(Exception):
-        from aither_cli.providers import HERMES_OVERLAYS, get_provider
-        overlay = HERMES_OVERLAYS.get(provider)
+        from aither_cli.providers import AITHER_OVERLAYS, get_provider
+        overlay = AITHER_OVERLAYS.get(provider)
         provider_def = get_provider(provider, allow_network=False)
         add(getattr(overlay, "base_url_override", ""))
         add(getattr(provider_def, "base_url", ""))
@@ -478,7 +478,7 @@ _TURN_STATE: dict[str, Any] = {
     # a stale rebuild instead of clobbering a newer one.
     "_tool_snapshot_generation": 0,
     "_rate_limit_state": None,  # from x-ratelimit-* headers; read by /usage
-    # Credits tracking (dev-only, HERMES_DEV_CREDITS) from x-nous-credits-* headers; session
+    # Credits tracking (dev-only, AITHER_DEV_CREDITS) from x-nous-credits-* headers; session
     # start is latched on the first header so cumulative spend can be reported.
     "_credits_state": None,
     "_credits_session_start_micros": None,
@@ -510,7 +510,7 @@ _SESSION_STATE: dict[str, Any] = {
     # Whether close() also closes _session_db. False: a caller-supplied handle is usually the
     # SHARED launch handle; callers handing over a DEDICATED handle set True.
     "_owns_session_db": False,
-    # The deprecated hermes_state.SessionDB a plugin context engine binds; opened on first need, closed with the agent.
+    # The deprecated aither_state.SessionDB a plugin context engine binds; opened on first need, closed with the agent.
     "_context_engine_session_db": None,
     # Close flush and turn-start flush can overlap; the durable marker lives on each message
     # dict, so its test-and-append is serialized per agent.
@@ -578,7 +578,7 @@ def _init_prompt_cache_config(agent):
         # Config values and traceback frames may contain credentials.
         logger.warning(
             "Agent configuration for prompt_caching.cache_ttl could not be loaded (%s); "
-            "using default prompt caching settings. Check the active Hermes Python "
+            "using default prompt caching settings. Check the active Aither Python "
             "environment and dependencies; run 'aither config check' after "
             "configuration imports work again.",
             type(exc).__name__,
@@ -611,18 +611,18 @@ def _init_turn_state(agent, run_budget_seconds):
 def _setup_logging(agent):
     # agent.log (INFO+) + errors.log (WARNING+); idempotent so per-message gateway agents
     # don't duplicate handlers.
-    from hermes_logging import setup_logging, setup_verbose_logging
+    from aither_logging import setup_logging, setup_verbose_logging
     # The ACTIVE home, not run_agent's import-time freeze: a Desktop serve backend builds agents
-    # for several profiles inside set_hermes_home_override(), and the frozen launch home made
+    # for several profiles inside set_aither_home_override(), and the frozen launch home made
     # setup_logging() see a home it already served, so it never adopted the profile and every
     # profile's records landed in the launch profile's agent.log (#125974).
-    setup_logging(hermes_home=get_hermes_home())
+    setup_logging(aither_home=get_aither_home())
 
     if agent.verbose_logging:
         setup_verbose_logging()
         _ra().logger.info("Verbose logging enabled (third-party library logs suppressed)")
     # Quiet mode must NOT raise per-logger levels: isEnabledFor() runs before propagation and
-    # would starve the root file handlers. Noise reduction belongs in hermes_logging.
+    # would starve the root file handlers. Noise reduction belongs in aither_logging.
 
 
 def _print_key_banner(key, label: str, warn_missing: bool = False) -> None:
@@ -758,7 +758,7 @@ def _routed_client_kwargs(agent, fallback_model, _provider_timeout) -> Optional[
         explicit_base_url=provider_bound_base_url(agent.provider, agent.base_url))
     if _routed_client is not None:
         from aither_cli.providers import is_actual_route, normalize_provider
-        effective_provider = getattr(_routed_client, "_hermes_aux_effective_provider", "")
+        effective_provider = getattr(_routed_client, "_aither_aux_effective_provider", "")
         if is_actual_route(effective_provider):
             agent.provider = normalize_provider(effective_provider)
         return _client_kwargs_from_routed(_routed_client, _provider_timeout)
@@ -972,7 +972,7 @@ def _load_tools(agent, enabled_toolsets, disabled_toolsets):
     # are in this snapshot; outcomes wait for a turn someone sees (deliver_kept_startup_notices), maybe not ours.
     from aither_cli.left_core_migration import recover_at_startup
     recover_at_startup()
-    # A multiplexed gateway may have switched HERMES_HOME since tools.schemas was imported;
+    # A multiplexed gateway may have switched AITHER_HOME since tools.schemas was imported;
     # make sure this profile's plugins are discovered before the tool snapshot.
     try:
         from aither_cli.plugins import discover_plugins
@@ -1042,8 +1042,8 @@ def _init_session_state(agent, session_id, session_db, parent_session_id, reason
     agent.session_id = session_id or new_session_id(agent.session_start)
     _publish_session_id(agent.session_id)
 
-    # ~/.hermes/sessions/ — kept unconditionally for request_dump_*.json debug breadcrumbs.
-    agent.logs_dir = get_hermes_home() / "sessions"
+    # ~/.aither/sessions/ — kept unconditionally for request_dump_*.json debug breadcrumbs.
+    agent.logs_dir = get_aither_home() / "sessions"
     agent.logs_dir.mkdir(parents=True, exist_ok=True)
     _set_defaults(agent, _SESSION_STATE)
 
@@ -1304,10 +1304,10 @@ def _compression_threshold(agent, cfg: dict[str, Any]) -> tuple[float, bool]:
 def _compression_codex_settings(cfg: dict[str, Any]) -> tuple[str, bool, Optional[int]]:
     """``codex_app_server_auto`` / ``codex_responses_native`` / ``codex_responses_compact_threshold``."""
     app_server_auto = str(cfg.get("codex_app_server_auto", "native") or "native").lower()
-    if app_server_auto not in {"native", "hermes", "off"}:
+    if app_server_auto not in {"native", "aither", "off"}:
         _ra().logger.warning(
             "Invalid compression.codex_app_server_auto=%r; using 'native'. "
-            "Valid values are: native, hermes, off.",
+            "Valid values are: native, aither, off.",
             app_server_auto,
         )
         app_server_auto = "native"
@@ -1900,19 +1900,19 @@ def _enforce_minimum_context(agent):
         raise ValueError(
             f"Model {agent.model} has a context window of {_ctx:,} tokens, "
             f"which is below the minimum {MINIMUM_CONTEXT_LENGTH:,} required "
-            f"by Hermes Agent.  {remedy}"
+            f"by Aither.  {remedy}"
         )
 
 
-def _warn_nonagentic_hermes_model(agent):
+def _warn_nonagentic_aither_model(agent):
     # Nous Hermes 3/4 are chat models, not tool-call-tuned. cli.py show_banner() already
     # warns on the CLI, so skip platform=="cli"; non-quiet non-CLI surfaces still get it.
     if agent.quiet_mode or (agent.platform or "cli") == "cli":
         return
     with suppress(Exception):
         from aither_cli.model_switch import _check_hermes_model_warning
-        _hermes_warn = _check_hermes_model_warning(agent.model or "")
-        if _hermes_warn:
+        _aither_warn = _check_hermes_model_warning(agent.model or "")
+        if _aither_warn:
             _user_msg = (
                 "⚠ Nous Research Hermes 3 & 4 models are NOT agentic — they "
                 "lack reliable tool-calling for agent workflows (delegation, "
@@ -1920,7 +1920,7 @@ def _warn_nonagentic_hermes_model(agent):
                 "(Claude, GPT, Gemini, Qwen-Coder, etc.)."
             )
             agent._emit_warning(_user_msg)
-            _ra().logger.warning(_hermes_warn)
+            _ra().logger.warning(_aither_warn)
 
 
 def _inject_context_engine_tools(agent):
@@ -1966,7 +1966,7 @@ def _inject_context_engine_tools(agent):
     if agent.context_compressor:
         try:
             agent.context_compressor.on_session_start(
-                agent.session_id, hermes_home=str(get_hermes_home()),
+                agent.session_id, aither_home=str(get_aither_home()),
                 platform=agent.platform or "cli", model=agent.model,
                 context_length=getattr(agent.context_compressor, "context_length", 0),
                 conversation_id=getattr(agent, "_gateway_session_key", None),
@@ -2146,7 +2146,7 @@ def init_agent(
         logger.warning(
             "Agent configuration could not be loaded (%s); using defaults for "
             "memory, skills, compression and related settings. Check the active "
-            "Hermes Python environment and dependencies; run 'aither config check' "
+            "Aither Python environment and dependencies; run 'aither config check' "
             "after configuration imports work again.",
             type(exc).__name__,
         )
@@ -2163,7 +2163,7 @@ def init_agent(
                           persistence=persistence)
     _configure_ollama_num_ctx(agent, _model_cfg, _config_context_length)
     _enforce_minimum_context(agent)
-    _warn_nonagentic_hermes_model(agent)
+    _warn_nonagentic_aither_model(agent)
     _inject_context_engine_tools(agent)
     _init_usage_state(agent)
     _clamp_compressor_to_ollama_num_ctx(agent)

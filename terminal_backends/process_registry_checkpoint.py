@@ -29,7 +29,7 @@ class ProcessCheckpointMixin:
         if hosted_scope() is not None:
             return
         from agent.runtime_session_store import is_worker_process
-        # Every interpreter on the home writes this file; ``hermes update --force`` sweeps only what
+        # Every interpreter on the home writes this file; ``aither update --force`` sweeps only what
         # the gateway it killed owns (update_cmd_force_stop): a managed worker's jobs are its owner's.
         owner_pid = os.getppid() if is_worker_process() else os.getpid()  # windows-footgun: ok — getppid exists on Windows
         try:
@@ -45,7 +45,7 @@ class ProcessCheckpointMixin:
                     if s.host_start_time is None and s.pid_scope == "host" and s.pid:
                         s.host_start_time = self._safe_host_start_time(s.pid)
                     entry = {"session_id": s.id, **{f: getattr(s, f) for f in _CHECKPOINT_FIELDS}}
-                    # Redact inline credentials before persisting (~/.hermes/processes.json).
+                    # Redact inline credentials before persisting (~/.aither/processes.json).
                     # Recovery uses command only for display (adoption re-validates the
                     # PID, never re-runs it), so masking is lossless.
                     # See #77484.

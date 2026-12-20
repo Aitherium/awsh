@@ -1,10 +1,10 @@
 """Windows facts for ``aither gateway migrate --backends``: find the old backend, name what starts it,
 and the steps that move it to the gateway by hand. Read-only.
 
-Hermes never starts ``aither dashboard`` / ``aither serve`` at sign-in itself, so a Windows user who
+Aither never starts ``aither dashboard`` / ``aither serve`` at sign-in itself, so a Windows user who
 keeps one running made a Task Scheduler task (``At log on``) or put a shortcut/script in the Startup
 folder. The process scan has to work without ``wmic`` (Windows 11 24H2 and later ship without it):
-psutil reads the same command lines. The ``hermes.exe`` launcher runs the real backend as a child with
+psutil reads the same command lines. The ``aither.exe`` launcher runs the real backend as a child with
 the same arguments; only the child (the one that listens) is the backend.
 
 Automatic migration is not offered on Windows (the plan exits 6); :func:`manual_steps` prints one
@@ -55,7 +55,7 @@ def _ppid(pid: int) -> Optional[int]:
 
 
 def drop_launchers(rows: list[tuple[int, str]], ppid_of=_ppid) -> list[tuple[int, str]]:
-    """*rows* without a backend whose own child is a backend too (the ``hermes.exe`` launcher)."""
+    """*rows* without a backend whose own child is a backend too (the ``aither.exe`` launcher)."""
     pids = {pid for pid, _ in rows}
     parents = {ppid_of(pid) for pid in pids} & pids
     return [(pid, cmd) for pid, cmd in rows if pid not in parents]
@@ -83,23 +83,23 @@ def _schedule_service_pid() -> Optional[int]:
 
 
 def _entry_index(argv: list[str]) -> Optional[int]:
-    """Index of the ``hermes`` / ``hermes.exe`` / ``aither_cli.main`` entry token, or None."""
+    """Index of the ``aither`` / ``aither.exe`` / ``aither_cli.main`` entry token, or None."""
     for i, token in enumerate(argv):
         low = token.strip("\"'").replace("\\", "/").lower()
-        if low.rsplit("/", 1)[-1] in ("hermes", "hermes.exe") or low.endswith("aither_cli.main") \
+        if low.rsplit("/", 1)[-1] in ("aither", "aither.exe") or low.endswith("aither_cli.main") \
                 or low.endswith("aither_cli/main.py"):
             return i
     return None
 
 
-def _hermes_args(argv: list[str]) -> list[str]:
-    """The arguments after the ``hermes`` / ``hermes.exe`` / ``aither_cli.main`` entry token."""
+def _aither_args(argv: list[str]) -> list[str]:
+    """The arguments after the ``aither`` / ``aither.exe`` / ``aither_cli.main`` entry token."""
     i = _entry_index(argv)
     return argv[i + 1:] if i is not None else []
 
 
 def _install(argv: list[str]) -> Optional[str]:
-    """Which install *argv* runs: the entry's full path (``...\\bin\\hermes.exe``), or for
+    """Which install *argv* runs: the entry's full path (``...\\bin\\aither.exe``), or for
     ``python -m aither_cli.main`` the interpreter's. None for a bare name, whose install is not known."""
     i = _entry_index(argv)
     if i is None:
@@ -111,8 +111,8 @@ def _install(argv: list[str]) -> Optional[str]:
 
 def tasks_running(xml_text: str, argv: list[str]) -> list[tuple[str, bool]]:
     """``(task path, enabled)`` of every task in a ``schtasks /Query /XML`` dump whose action runs the
-    backend's own install (the same ``hermes.exe`` or interpreter path) with exactly its arguments."""
-    want, install = _hermes_args(argv), _install(argv)
+    backend's own install (the same ``aither.exe`` or interpreter path) with exactly its arguments."""
+    want, install = _aither_args(argv), _install(argv)
     if not want or install is None:  # a task of another install with the same arguments is not this one's
         return []
     from defusedxml import ElementTree as SafeET  # call-time: an old process's env may predate the dependency
@@ -132,7 +132,7 @@ def tasks_running(xml_text: str, argv: list[str]) -> list[tuple[str, bool]]:
             args = (action.findtext(f"{_TASK_NS}Arguments") or "").strip()
             with contextlib.suppress(ValueError):
                 task = [command, *_split_windows_args(args)]
-                if _hermes_args(task) == want and _install(task) == install:
+                if _aither_args(task) == want and _install(task) == install:
                     found.append((path.lstrip("\\"), enabled))
                     break
     return found
@@ -206,10 +206,10 @@ def _script_commands(text: str) -> list[list[str]]:
 
 
 def startup_entries_running(argv: list[str], dirs: Optional[list[Path]] = None) -> list[Path]:
-    """Startup-folder entries that start ``hermes`` with exactly the backend's arguments: a ``.lnk`` by its
+    """Startup-folder entries that start ``aither`` with exactly the backend's arguments: a ``.lnk`` by its
     target and arguments, a script by a command line in it. Same rule as for tasks: every argument after
-    the ``hermes`` entry token must match, so ``dashboard --port 9200`` is not ``dashboard``."""
-    want = _hermes_args(argv)
+    the ``aither`` entry token must match, so ``dashboard --port 9200`` is not ``dashboard``."""
+    want = _aither_args(argv)
     if not want:
         return []
     hits: list[Path] = []
@@ -224,7 +224,7 @@ def startup_entries_running(argv: list[str], dirs: Optional[list[Path]] = None) 
                         commands = [c for c in [lnk_command(raw)] if c]
                     else:
                         commands = _script_commands(raw.decode("utf-8", "replace"))
-                    if any(_hermes_args(c) == want for c in commands):
+                    if any(_aither_args(c) == want for c in commands):
                         hits.append(entry)
     return hits
 
@@ -247,14 +247,14 @@ def supervisor(pid: int, argv: list[str]) -> tuple[str, Optional[str], Optional[
     return "manual", None, None
 
 
-def _hermes_command(home: Optional[str]) -> tuple[list[str], str]:
-    """``(lines to run first, how to type hermes)`` for *home*. A home outside the standard root pins
-    ``HERMES_HOME`` on every line, quoted for PowerShell (``$env:HERMES_HOME='…'; aither -p NAME``)."""
-    from aither_cli.gateway_migrate_backends_plan import hermes_command
-    hermes = hermes_command(home, powershell=True)
-    if hermes.startswith("$env:"):
-        return ["# these lines set HERMES_HOME for this Hermes root: run them in PowerShell, not Command Prompt"], hermes
-    return [], hermes
+def _aither_command(home: Optional[str]) -> tuple[list[str], str]:
+    """``(lines to run first, how to type aither)`` for *home*. A home outside the standard root pins
+    ``AITHER_HOME`` on every line, quoted for PowerShell (``$env:AITHER_HOME='…'; aither -p NAME``)."""
+    from aither_cli.gateway_migrate_backends_plan import aither_command
+    aither = aither_command(home, powershell=True)
+    if aither.startswith("$env:"):
+        return ["# these lines set AITHER_HOME for this Aither root: run them in PowerShell, not Command Prompt"], aither
+    return [], aither
 
 
 def _startup_entry_aside(path: str, home: Optional[str]) -> list[str]:
@@ -276,19 +276,19 @@ def manual_steps(old_host: Optional[str], old_port: Optional[int], item, *, env_
     gateway is installed, started or restarted (by what ``aither gateway status`` says), so the gateway
     can bind the port; ``aither webapp --status`` checks the result. *public_url*: ``(url, problem)``."""
     from aither_cli.gateway_migrate_backends_plan import gateway_tail, public_url_steps
-    env = str(Path(home) / ".env") if home else "the Hermes .env file"
-    first, hermes = _hermes_command(home)
-    steps = [*first, f"{hermes} webapp --build-only", f"{hermes} config set webapp.enabled true"]
+    env = str(Path(home) / ".env") if home else "the Aither .env file"
+    first, aither = _aither_command(home)
+    steps = [*first, f"{aither} webapp --build-only", f"{aither} config set webapp.enabled true"]
     if old_host is not None and old_port is not None:
-        steps += [f"{hermes} config set webapp.host {old_host}", f"{hermes} config set webapp.port {old_port}"]
+        steps += [f"{aither} config set webapp.host {old_host}", f"{aither} config set webapp.port {old_port}"]
     else:
-        steps.append(f"# set the old backend's address: {hermes} config set webapp.host HOST, then webapp.port PORT")
+        steps.append(f"# set the old backend's address: {aither} config set webapp.host HOST, then webapp.port PORT")
     url, problem = public_url or (None, None)
     if url:  # never on a command line: PowerShell expands $name and $(...) inside double quotes
-        steps.append("# copy the old backend's public URL (dashboard.public_url, or HERMES_DASHBOARD_PUBLIC_URL in "
-                     f"its environment) into webapp.public_url: open config.yaml with {hermes} config edit")
+        steps.append("# copy the old backend's public URL (dashboard.public_url, or AITHER_DASHBOARD_PUBLIC_URL in "
+                     f"its environment) into webapp.public_url: open config.yaml with {aither} config edit")
     elif problem:
-        steps += public_url_steps(hermes, public_url)  # prose only: the refused value is never printed
+        steps += public_url_steps(aither, public_url)  # prose only: the refused value is never printed
     if env_keys:
         steps.append(f"# copy {', '.join(sorted(env_keys))} from the old backend's environment into {env} "
                      "(values are never printed here)")
@@ -310,4 +310,4 @@ def manual_steps(old_host: Optional[str], old_port: Optional[int], item, *, env_
     else:
         steps += [kill[0] if kill else "# stop the old backend (Ctrl+C in its window)",
                   "# and remove whatever starts it at sign-in"]
-    return steps + gateway_tail(hermes, windows=True)
+    return steps + gateway_tail(aither, windows=True)

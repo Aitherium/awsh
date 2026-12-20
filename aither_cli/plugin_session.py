@@ -17,7 +17,7 @@ def _active_policy():
 def session_key() -> str:
     """Route key of the session whose turn is running in this context, ``""`` outside one."""
     from gateway.session_context import get_session_env
-    return get_session_env("HERMES_SESSION_KEY", "")
+    return get_session_env("AITHER_SESSION_KEY", "")
 
 
 def session_surface() -> str:
@@ -27,7 +27,7 @@ def session_surface() -> str:
     if policy is not None:
         return policy.platform
     from gateway.session_context import get_session_env
-    return get_session_env("HERMES_SESSION_PLATFORM", "")
+    return get_session_env("AITHER_SESSION_PLATFORM", "")
 
 
 def session_client() -> dict | None:
@@ -44,7 +44,7 @@ def session_client() -> dict | None:
 def turn_client() -> dict | None:
     """The client that submitted the turn running in this context, as its connection announced
     itself (``client.capabilities``): a copy of ``{"name": ..., "version": ..., "kind": ...}``
-    (``version`` / ``kind`` only when sent; a kind this Hermes does not know is left out). ``None``
+    (``version`` / ``kind`` only when sent; a kind this Aither does not know is left out). ``None``
     outside a turn, in a delegated child (it runs in its parent turn's context, not under an admission
     of its own), for a client that announced nothing, and for a messaging, cron or other automation
     turn. Answers only inside the gateway process: under ``plugins.isolation: host`` it is always
@@ -57,8 +57,8 @@ def turn_client() -> dict | None:
 
 
 def turn_origin() -> str | None:
-    """The Hermes producer of the turn running in this context, the pair of ``turn_client()``, named
-    only where Hermes knows it: ``"process_notification"`` for a turn a background process's
+    """The Aither producer of the turn running in this context, the pair of ``turn_client()``, named
+    only where Aither knows it: ``"process_notification"`` for a turn a background process's
     completion, watch match or liveness tick started, ``"delegation_result"`` for an async
     delegation's result re-entering its parent, ``"kanban_wake"`` for a Kanban card's terminal event
     waking its subscriber. ``None`` for every other turn, whoever started it:
@@ -100,7 +100,7 @@ def session_viewers() -> list[dict]:
     """The clients attached to the calling session right now, one dict per connection:
     ``{"name", "kind"}`` (``None`` when the connection announced nothing), ``"idle_seconds"`` since the
     user's last input there (``None`` when none was ever seen for this session), ``"basis"`` (``"system"``:
-    the device's idle clock, ``"page"``: input inside the Hermes window, ``"input"``: only what this
+    the device's idle clock, ``"page"``: input inside the Aither window, ``"input"``: only what this
     gateway saw, ``None`` with no input) and ``"can_alert"`` (whether that client can get the user's
     attention itself; ``None`` while no report of that client counts for this session, and a report
     that leaves it out says ``True``). The calling session is the one this context bound: a
@@ -117,8 +117,8 @@ def session_viewers() -> list[dict]:
     # session's chat id is its canonical id, any other runs under its logical owner. The live session
     # must also answer to the bound route, so another session's id can never be borrowed.
     route = bound_session_key()
-    local = bound_session_env("HERMES_SESSION_PLATFORM") == "local"
-    session_id = bound_session_env("HERMES_SESSION_CHAT_ID" if local else "HERMES_SESSION_ID")
+    local = bound_session_env("AITHER_SESSION_PLATFORM") == "local"
+    session_id = bound_session_env("AITHER_SESSION_CHAT_ID" if local else "AITHER_SESSION_ID")
     authority = _turn_authority() if route and session_id and not _in_delegated_child() else None
     if authority is None:
         return []
@@ -135,7 +135,7 @@ def active_clients() -> list[dict]:
     """Every client connection currently live on this gateway process, one dict per transport:
     ``{"name", "kind"}`` (``None`` when the connection announced nothing), ``"idle_seconds"`` since
     the user's last input on that connection (``None`` when none was ever seen), ``"basis"``
-    (``"system"``: the device's idle clock, ``"page"``: input inside the Hermes window, ``"input"``:
+    (``"system"``: the device's idle clock, ``"page"``: input inside the Aither window, ``"input"``:
     only what this gateway saw, ``None`` with no input) and ``"can_alert"`` (whether that client can
     get the user's attention itself; ``None`` while no connection-level report is active). Unlike
     ``session_viewers()``, this reads connection-level presence across every profile served by this
@@ -157,7 +157,7 @@ def session_source() -> str:
     """The label the calling session was created with: its launch policy's ``source``. ``cli``,
     ``tui``, ``gui`` or ``acp`` for a chat opened in that client, ``tool`` for a run a third-party
     integration launched (``aither chat --source tool``), ``oneshot`` for a finite ``chat -q`` /
-    ``-z`` run; any other non-empty value is a label Hermes gives a session it starts itself. It is a
+    ``-z`` run; any other non-empty value is a label Aither gives a session it starts itself. It is a
     launch label, not proof that a person is waiting. ``""`` says only that no launch policy is
     bound: outside a session, for a person's messaging chat turn and for a cron run
     (``current_cron_execution`` names that one). A delegated child runs in its parent turn's context
@@ -168,7 +168,7 @@ def session_source() -> str:
 
 def in_delegated_child(*, include_subprocesses: bool = False) -> bool:
     """``True`` while the calling code runs for a ``delegate_task`` child. With
-    ``include_subprocesses=True``, also ``True`` in a process a delegated child started (Hermes marks
+    ``include_subprocesses=True``, also ``True`` in a process a delegated child started (Aither marks
     that process's environment)."""
     from agent.delegation_context import is_delegated_child_context, is_delegated_child_process_context
     return is_delegated_child_process_context() if include_subprocesses else is_delegated_child_context()

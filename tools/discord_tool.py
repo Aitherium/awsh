@@ -79,7 +79,7 @@ def _discord_request(
         url, data=None if body is None else json.dumps(body).encode("utf-8"), method=method,
         headers={
             "Authorization": f"Bot {token}", "Content-Type": "application/json",
-            "User-Agent": "Hermes-Agent (https://github.com/Aitherium/awsh-tui)"})
+            "User-Agent": "Aither-Agent (https://github.com/Aitherium/awsh-tui)"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             if resp.status == 204:
@@ -125,8 +125,8 @@ _PERMISSIVE_CAPS = {"has_members_intent": True, "has_message_content": True, "de
 
 
 def _capability_disk_cache_path() -> Path:
-    from hermes_constants import get_hermes_home
-    return get_hermes_home() / "cache" / "discord_capabilities.json"
+    from aither_constants import get_aither_home
+    return get_aither_home() / "cache" / "discord_capabilities.json"
 
 
 def _token_cache_key(token: str) -> str:

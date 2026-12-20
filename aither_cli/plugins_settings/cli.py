@@ -145,10 +145,10 @@ def _edit_boolean(field, spec) -> Any:
 def parse_json_value(raw: str) -> Any:
     """A list/mapping typed as JSON or YAML, restricted to JSON values (an unquoted YAML date or
     timestamp would save, then break every later listing)."""
-    import hermes_yaml
+    import aither_yaml
     try:
-        value = hermes_yaml.safe_load(raw)
-    except hermes_yaml.YAMLError:
+        value = aither_yaml.safe_load(raw)
+    except aither_yaml.YAMLError:
         raise ValueError("that is not valid JSON or YAML (check the brackets and quotes)") from None
     if not isinstance(value, (list, dict)):
         raise ValueError("expected a list like [a, b] or a mapping like {key: value}")
@@ -184,13 +184,13 @@ _EDITORS: dict[str, Callable[[Mapping[str, Any], Mapping[str, Any]], Any]] = {
 
 def save_field(plugin_id: str, plugin_dir: Optional[Path], field: Mapping[str, Any], value: Any) -> str:
     """Persist one edited value; returns where it went. Raises ``ValueError``/``PermissionError``."""
-    from hermes_constants import display_hermes_home
+    from aither_constants import display_aither_home
     if field["type"] in ("secret", "env"):
         from aither_cli.credential_lifecycle import save_provider_env_credential
         save_provider_env_credential(field["env"], str(value))
-        return f"{display_hermes_home()}/.env"
+        return f"{display_aither_home()}/.env"
     save_plugin_settings(plugin_id, plugin_dir, {field["key"]: value})
-    return f"{display_hermes_home()}/config.yaml"
+    return f"{display_aither_home()}/config.yaml"
 
 
 def _edit_one(plugin_id: str, plugin_dir: Optional[Path], field: Mapping[str, Any], spec: Mapping[str, Any]) -> str:
@@ -244,7 +244,7 @@ def _missing_required(fields: list[dict[str, Any]]) -> list[str]:
 def offer_settings_after_install(console, name: str, plugin_dir: Optional[Path], *, brief: bool = False) -> None:
     """Last step of an install: show the plugin's settings and offer the editor.
 
-    Only a person at a terminal is asked (a TTY, not ``HERMES_NONINTERACTIVE``, not a *brief*
+    Only a person at a terminal is asked (a TTY, not ``AITHER_NONINTERACTIVE``, not a *brief*
     setup-wizard install); everyone else gets the one-line pointer. The default answer is No unless
     a required setting is still empty. Runs after everything else, so a Ctrl-C here leaves a complete install.
     """

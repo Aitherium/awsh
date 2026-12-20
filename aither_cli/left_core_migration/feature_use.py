@@ -64,7 +64,7 @@ def teams_pipeline_in_use(home: Path, *, process_env: bool = False) -> bool:
 def singularity_in_use(home: Path, *, process_env: bool = False) -> bool:
     """What made core run its Singularity backend for *home*: ``terminal.backend`` (or the legacy
     ``terminal.env_type``) set to ``singularity`` in its config (managed overlay applied, as the bridge
-    reads it), else ``TERMINAL_ENV=singularity`` from its dotenv layers as ``load_hermes_dotenv`` resolves
+    reads it), else ``TERMINAL_ENV=singularity`` from its dotenv layers as ``load_aither_dotenv`` resolves
     them (the home's ``.env``, then the administrator-managed ``.env`` with override, ``${VAR}``
     references expanded: :func:`~aither_cli.env_loader.resolve_home_dotenv`). config.yaml wins over
     both, as in the bridge. *process_env* (startup) also counts a ``TERMINAL_ENV`` the process received
@@ -83,8 +83,8 @@ def singularity_in_use(home: Path, *, process_env: bool = False) -> bool:
         from aither_cli.env_loader import resolve_home_dotenv
         configured = resolve_home_dotenv(home).get("TERMINAL_ENV", "").strip()
     if not configured and process_env:
-        from hermes_constants import get_routing_process_hermes_home, hermes_home_key
-        if hermes_home_key(home) == hermes_home_key(get_routing_process_hermes_home()):
+        from aither_constants import get_routing_process_aither_home, aither_home_key
+        if aither_home_key(home) == aither_home_key(get_routing_process_aither_home()):
             configured = os.environ.get("TERMINAL_ENV", "").strip()
     return configured.lower() == "singularity"
 

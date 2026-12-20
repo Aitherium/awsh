@@ -59,8 +59,8 @@ class ProcessOwnershipMixin:
         The transient scope the spawn used always travels with it (#70716): without the unit a later
         `process kill` / checkpoint recovery has nothing to stop, and a double-forked descendant
         survives inside that cgroup."""
-        session.systemd_unit = getattr(proc, "_hermes_scope_unit", "") or ""
-        owned_pgid, proc._hermes_owned_pgid = getattr(proc, "_hermes_owned_pgid", None), None
+        session.systemd_unit = getattr(proc, "_aither_scope_unit", "") or ""
+        owned_pgid, proc._aither_owned_pgid = getattr(proc, "_aither_owned_pgid", None), None
         if owned_pgid is not None and self._owns_job(False):
             session._owned_pgid = owned_pgid
         elif owned_pgid is not None:
@@ -73,7 +73,7 @@ class ProcessOwnershipMixin:
             session._owned_pgid = None
         if owned_pgid is not None:
             own_process_groups([owned_pgid])  # re-covers a group the gateway path released
-            proc._hermes_owned_pgid = owned_pgid
+            proc._aither_owned_pgid = owned_pgid
 
     def _release_job_group(self, session: Any) -> None:
         """The job's own process exited or was killed: stop covering its group. What it left behind on

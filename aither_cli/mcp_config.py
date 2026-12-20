@@ -16,10 +16,10 @@ from aither_cli.config import (
     save_config,
     get_env_value,
     save_env_value,
-    get_hermes_home,
+    get_aither_home,
 )
 from aither_cli.colors import Colors, color
-from hermes_constants import display_hermes_home
+from aither_constants import display_aither_home
 from aither_cli.mcp_security import validate_mcp_server_entry
 from tools.mcp.transport import _ENV_VAR_PATTERN
 from tools.mcp.models import _env_ref_name, mcp_server_enabled
@@ -398,7 +398,7 @@ def _resolve_mcp_server_config(config: dict) -> dict:
     Mirrors ``_load_mcp_config()`` in ``tools/mcp/client.py``; without it the discovery probe sent
     literal placeholders in header templates and auth-requiring servers returned 401.
 
-    Mirrors ``_load_mcp_config()`` in ``tools/mcp/client.py``: load ``~/.hermes/.env`` into ``os.environ`` and
+    Mirrors ``_load_mcp_config()`` in ``tools/mcp/client.py``: load ``~/.aither/.env`` into ``os.environ`` and
     recursively interpolate any ``${VAR}`` placeholders. The CLI builds header templates like
     ``Authorization: Bearer ${MCP_X_API_KEY}`` but the probe path never resolved them, so the discovery
     probe sent the literal placeholder and auth-requiring servers (e.g. n8n) returned 401 — while runtime
@@ -409,8 +409,8 @@ def _resolve_mcp_server_config(config: dict) -> dict:
 
     if current_secret_scope() is None:
         try:
-            from aither_cli.env_loader import load_hermes_dotenv
-            load_hermes_dotenv()
+            from aither_cli.env_loader import load_aither_dotenv
+            load_aither_dotenv()
         except Exception:  # pragma: no cover — defensive
             pass
     return _interpolate_env_vars(config)
@@ -763,12 +763,12 @@ def probe_or_live_mcp_server(name: str, cfg: dict, *, refresh: bool = False) -> 
     OAuth so anonymous endpoints cannot pass as authenticated.
     """
     from agent.secret_scope import is_multiplex_active
-    from hermes_constants import get_process_hermes_home, hermes_home_key
+    from aither_constants import get_process_aither_home, aither_home_key
     from tools.mcp.schema import get_live_mcp_server_tools
 
     needs_oauth_token = cfg.get("auth") == "oauth"
     if not refresh:
-        include_runtime = is_multiplex_active() or hermes_home_key() == hermes_home_key(get_process_hermes_home())
+        include_runtime = is_multiplex_active() or aither_home_key() == aither_home_key(get_process_aither_home())
         live = get_live_mcp_server_tools(name, include_runtime=include_runtime)
         if live is not None:
             token_present = _oauth_tokens_present(name) if needs_oauth_token else True
@@ -821,8 +821,8 @@ def probe_or_live_mcp_server(name: str, cfg: dict, *, refresh: bool = False) -> 
 def _oauth_tokens_present(name: str) -> bool:
     """True if an OAuth token file exists for ``name`` (a clean probe alone is not proof of auth)."""
     try:
-        from tools.mcp.auth import HermesTokenStorage
-        return HermesTokenStorage(name).has_cached_tokens()
+        from tools.mcp.auth import AitherTokenStorage
+        return AitherTokenStorage(name).has_cached_tokens()
     except Exception as exc:  # pragma: no cover — defensive
         logger.debug("Could not check OAuth tokens for '%s': %s", name, exc)
         return True
@@ -837,8 +837,8 @@ def _oauth_tokens_saved(name: str) -> bool:
     reach this check; their transport surfaces the ``OSError`` as a transient failure instead.
     """
     try:
-        from tools.mcp.auth import HermesTokenStorage
-        return HermesTokenStorage(name).has_cached_tokens()
+        from tools.mcp.auth import AitherTokenStorage
+        return AitherTokenStorage(name).has_cached_tokens()
     except (ImportError, OSError) as exc:
         logger.debug("Could not check OAuth tokens for '%s': %s", name, exc)
         return False
@@ -888,7 +888,7 @@ def _configure_http_auth(
             api_key = prompt("API key / Bearer token", default="", password=True)
             if api_key:
                 server_config["headers"] = _save_bearer_auth_token(name, api_key)
-                _success(f"Saved to {display_hermes_home()}/.env as {env_key}")
+                _success(f"Saved to {display_aither_home()}/.env as {env_key}")
     return True
 
 
@@ -1049,7 +1049,7 @@ def cmd_mcp_add(args):
     if saved:
         print()
         _success(
-            f"Saved '{name}' to {display_hermes_home()}/config.yaml ({tool_count}/{len(tools)} tools enabled)"
+            f"Saved '{name}' to {display_aither_home()}/config.yaml ({tool_count}/{len(tools)} tools enabled)"
         )
         _info("Open sessions reconcile MCP server changes automatically.")
 
@@ -1071,8 +1071,8 @@ def cmd_mcp_remove(args):
     except Exception:
         pass
     # Only a removal that also wiped the sign-in may drop its server tie: a re-added entry starts unbound.
-    from tools.mcp.auth import HermesTokenStorage
-    HermesTokenStorage(name).forget_configured_client()
+    from tools.mcp.auth import AitherTokenStorage
+    AitherTokenStorage(name).forget_configured_client()
 
 
 def cmd_mcp_list(args=None):
@@ -1186,9 +1186,9 @@ def _probe_failure_next_step(name: str, exc: BaseException) -> str:
     if _is_auth_error(root) or getattr(getattr(root, "response", None), "status_code", None) in (401, 403):
         return f"The server rejected the sign-in. Run: aither mcp login {name}"
     if isinstance(root, NodeAbiMismatchError):
-        return f"After rebuilding it under Hermes's Node as above, run: aither mcp test {name}"
+        return f"After rebuilding it under Aither's Node as above, run: aither mcp test {name}"
     if "missing executable" in _format_connect_error(exc):
-        return (f"Install that command, or set mcp_servers.{name}.command in {display_hermes_home()}/config.yaml "
+        return (f"Install that command, or set mcp_servers.{name}.command in {display_aither_home()}/config.yaml "
                 "to its full path.")
     return f"Check the server is running and the URL/command in its config, then run: aither mcp test {name}"
 
@@ -1259,7 +1259,7 @@ def _reauth_oauth_server(
     approval. Both verify a token landed. Shared by ``login`` and ``reauth``.
     """
     from aither_cli.profiles_run_elsewhere import run_elsewhere_for_home
-    if (elsewhere := run_elsewhere_for_home(get_hermes_home())) is not None:
+    if (elsewhere := run_elsewhere_for_home(get_aither_home())) is not None:
         _error(elsewhere.message())
         return False
     url = server_config.get("url")
@@ -1274,7 +1274,7 @@ def _reauth_oauth_server(
             return False
         if _app_published_token(name):
             _error(f"Server '{name}' gets its access token from its app at connect time — not an OAuth server")
-            _info("Restart the app (or reconnect it in Hermes) to refresh that token.")
+            _info("Restart the app (or reconnect it in Aither) to refresh that token.")
             return False
         adopt_oauth = True
         server_config = {**server_config, "auth": "oauth"}
@@ -1292,9 +1292,9 @@ def _reauth_oauth_server(
             # metadata stays. A fresh discovery still overwrites it, but when the metadata document
             # cannot be re-fetched (WAF-fronted split-host servers) it is the only thing that keeps
             # the announced authorize URL off the SDK's `{mcp-origin}/authorize` guess (#115329).
-            from tools.mcp.auth import HermesTokenStorage
+            from tools.mcp.auth import AitherTokenStorage
             get_manager().evict(name)
-            HermesTokenStorage(name).remove(keep_metadata=True)
+            AitherTokenStorage(name).remove(keep_metadata=True)
     except Exception as exc:
         _warning(f"Could not clear existing OAuth state: {exc}")
 
@@ -1336,7 +1336,7 @@ def _reauth_oauth_server(
         else:
             _success("Authenticated (server reported no tools)")
         if adopt_oauth and persist_config and _save_mcp_server(name, server_config):
-            _success(f"Saved auth: oauth for '{name}' in {display_hermes_home()}/config.yaml")
+            _success(f"Saved auth: oauth for '{name}' in {display_aither_home()}/config.yaml")
         return True
     except Exception as exc:
         try:

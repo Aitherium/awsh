@@ -3,7 +3,7 @@
 Multiplexed surfaces (gateway, dashboard/TUI, cron) serve several profiles from one process;
 mirroring terminal settings into ``os.environ`` let the first profile pin its backend onto
 everyone else (sandbox escape). The ``terminal`` field of the runtime scope state
-(``hermes_scope``) holds the active profile's COMPLETE ``TERMINAL_*`` policy; while bound, ``terminal_env`` resolves ONLY from it
+(``aither_scope``) holds the active profile's COMPLETE ``TERMINAL_*`` policy; while bound, ``terminal_env`` resolves ONLY from it
 (omitted keys -> defined default, never ambient env). If the policy cannot be resolved a
 *refusal* scope is installed and terminal execution raises :class:`TerminalPolicyUnavailable`.
 """
@@ -43,7 +43,7 @@ def bind_terminal_task(task_id: str | None) -> Iterator[None]:
     finally:
         _TERMINAL_TASK.reset(token)
 
-# The policy is the ``terminal`` field of the runtime scope state (``hermes_scope``):
+# The policy is the ``terminal`` field of the runtime scope state (``aither_scope``):
 # None = no scope bound (process-env behavior); dict = complete policy; Refusal = resolution failed.
 
 # Keys whose default lives in terminal_tool.py, not DEFAULT_CONFIG (which wins on overlap);
@@ -78,7 +78,7 @@ def set_terminal_scope(mapping: Optional[dict[str, str]], *, profile_home: Any =
     including clearing the policy, raises ``ScopeSwitchRefused``, since the scope's home and secrets
     would stay with a policy that is not theirs. To run under another profile's policy, bind that
     profile (``agent.runtime_scope.bind_profile_scope``)."""
-    from hermes_scope import ScopeSwitchRefused, current_scope, push_state
+    from aither_scope import ScopeSwitchRefused, current_scope, push_state
     scope = current_scope()
     if scope is not None:
         from agent.runtime_scope import owns_bound_scope
@@ -119,7 +119,7 @@ class DeferredTerminalPolicy:
 
 def get_terminal_scope() -> Optional[dict[str, str]]:
     """The active scope mapping/refusal, or ``None`` when no scope is bound."""
-    from hermes_scope import current_state
+    from aither_scope import current_state
     policy = current_state().terminal
     return policy.resolve() if isinstance(policy, DeferredTerminalPolicy) else policy
 
@@ -186,7 +186,7 @@ def default_terminal_scope() -> dict[str, str]:
 
 
 def build_profile_terminal_scope(
-    hermes_home: Any, *, env_overlay: Optional[dict[str, str]] = None) -> dict[str, str]:
+    aither_home: Any, *, env_overlay: Optional[dict[str, str]] = None) -> dict[str, str]:
     """Build the COMPLETE effective ``TERMINAL_*`` policy for a profile home.
 
     Projection: ``DEFAULT_CONFIG['terminal']`` <- profile ``.env`` TERMINAL_* <- *env_overlay*
@@ -206,7 +206,7 @@ def build_profile_terminal_scope(
     from aither_cli.config import _deep_merge
     from aither_cli.config_backend import config_exists
 
-    home = Path(hermes_home)
+    home = Path(aither_home)
     scope = _code_default_terminal_scope()
     default_image = scope.get("TERMINAL_DOCKER_IMAGE")
     env_path = home / ".env"
@@ -273,7 +273,7 @@ def _resolve_scope_cwd_placeholder(scope: dict[str, str]) -> None:
     """Give a scope with no explicit ``terminal.cwd`` the same resolved ``TERMINAL_CWD`` a standalone
     gateway computes at import (``gateway/run.py``: local backend → ``$HOME``; docker with the
     workspace mount → the host cwd signal; other backends → unset). Without it a routed turn's
-    ``resolve_agent_cwd()`` falls back to the multiplexer PROCESS cwd (wherever ``hermes gateway``
+    ``resolve_agent_cwd()`` falls back to the multiplexer PROCESS cwd (wherever ``aither gateway``
     was launched), so the system prompt, context-file discovery and the local terminal all run in
     a directory the profile's standalone gateway would never have used."""
     if scope.get("TERMINAL_CWD"):
@@ -292,41 +292,41 @@ def _resolve_scope_cwd_placeholder(scope: dict[str, str]) -> None:
 
 
 def prepare_profile_terminal_scope(
-    hermes_home: Any, *, env_overlay: Optional[dict[str, str]] = None) -> dict[str, str]:
+    aither_home: Any, *, env_overlay: Optional[dict[str, str]] = None) -> dict[str, str]:
     """The scope ``install_profile_terminal_scope`` installs: the profile's policy, or the refusal scope
     when it cannot be resolved. Never raises. Reads the profile files (the managed-scope overlay under the
     current context's home override); the result can be built in a worker and installed on the loop with
     ``install_and_reset_profile_terminal_scope(prepared=...)``."""
     try:
-        return build_profile_terminal_scope(hermes_home, env_overlay=env_overlay)
+        return build_profile_terminal_scope(aither_home, env_overlay=env_overlay)
     except TerminalPolicyUnavailable as exc:
         logger.warning("terminal policy unavailable: %s", exc)
         return TerminalPolicyRefusal(str(exc))
 
 
-def install_profile_terminal_scope(hermes_home: Any, *, env_overlay: Optional[dict[str, str]] = None):
+def install_profile_terminal_scope(aither_home: Any, *, env_overlay: Optional[dict[str, str]] = None):
     """Build AND install a profile's policy (the refusal scope on failure); returns a token.
 
     Legacy setter: new code binds a scope (``agent.runtime_scope.bind_profile_scope``). With a
     scope bound, a call for another profile moves the whole scope to it (local) or raises
     ``ScopeSwitchRefused`` (hosted)."""
-    from hermes_scope import current_scope, push_state
+    from aither_scope import current_scope, push_state
     if current_scope() is not None:
         from agent.runtime_scope import legacy_switch
-        switched = legacy_switch(hermes_home, env_overlay=env_overlay)
+        switched = legacy_switch(aither_home, env_overlay=env_overlay)
         if switched is not None:
             return switched
-    return push_state(terminal=prepare_profile_terminal_scope(hermes_home, env_overlay=env_overlay))
+    return push_state(terminal=prepare_profile_terminal_scope(aither_home, env_overlay=env_overlay))
 
 
 @contextmanager
 def install_and_reset_profile_terminal_scope(
-    hermes_home: Any, *, prepared: Optional[dict[str, str]] = None) -> Iterator[None]:
+    aither_home: Any, *, prepared: Optional[dict[str, str]] = None) -> Iterator[None]:
     """Install the profile's terminal policy for a bounded turn/fire. Never raises. *prepared* is a
     ``prepare_profile_terminal_scope`` result built earlier (off the loop); without it the policy is
     built here."""
-    token = (set_terminal_scope(prepared, profile_home=hermes_home) if prepared is not None
-             else install_profile_terminal_scope(hermes_home))
+    token = (set_terminal_scope(prepared, profile_home=aither_home) if prepared is not None
+             else install_profile_terminal_scope(aither_home))
     try:
         yield
     finally:

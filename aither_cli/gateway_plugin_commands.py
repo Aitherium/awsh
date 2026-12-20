@@ -284,7 +284,7 @@ def _exec(cli, connection, name, command, owner):
     answering: list = []  # [request id, asking thread] of the clarify the panel answers, while it is open
     inbox = connection.owned_requests(owner) if owner else queue.Queue()
     spawn_context_thread(_answer_choices, args=(cli, connection, wake, answering, inbox),
-                         name="hermes-command-choices").start()
+                         name="aither-command-choices").start()
     try:
         return connection.call_until("slash.exec", wake, session_id=cli.session_id, command=command,
                                      **({"ask_owner": owner} if owner else {}))

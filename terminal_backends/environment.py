@@ -1,4 +1,4 @@
-"""Base class for all Hermes execution environment backends.
+"""Base class for all Aither execution environment backends.
 
 Unified spawn-per-call model: every command spawns a fresh ``bash -c`` process.
 A session snapshot (env vars, functions, aliases) is captured once at init and
@@ -22,7 +22,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable, Iterable
 
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 from terminal_backends.teardown_scope import finalizer_must_hand_off, owner_scope, start_finalizer_worker
 from tools.context import consume_yield, is_interrupted, is_thread_interrupted
 from terminal_backends.environment_foreground import (
@@ -47,8 +47,8 @@ logger = logging.getLogger(__name__)
 _SUDO_WATCH = RawTextWatch(SUDO_DIAGNOSTIC_RE, SUDO_DIAGNOSTIC_CUES)
 
 # Opt-in debug tracing for the interrupt/activity/poll machinery
-# (HERMES_DEBUG_INTERRUPT=1). Off by default to avoid flooding gateway logs.
-_DEBUG_INTERRUPT = env_var_enabled("HERMES_DEBUG_INTERRUPT")
+# (AITHER_DEBUG_INTERRUPT=1). Off by default to avoid flooding gateway logs.
+_DEBUG_INTERRUPT = env_var_enabled("AITHER_DEBUG_INTERRUPT")
 
 # Extra seconds the ``run_bounded_sync`` backstop waits past the inner ``_wait_for_process``
 # deadline: the inner loop returns partial output + 124; the outer bound only fires when that
@@ -141,9 +141,9 @@ def touch_activity_if_due(state: dict, label: str) -> None:
 
 def get_sandbox_dir() -> Path:
     """Host-side root for all sandbox storage (Docker workspaces, plugin backends'
-    host-side state). ``TERMINAL_SANDBOX_DIR`` overrides ``{HERMES_HOME}/sandboxes``."""
+    host-side state). ``TERMINAL_SANDBOX_DIR`` overrides ``{AITHER_HOME}/sandboxes``."""
     custom = os.getenv("TERMINAL_SANDBOX_DIR")
-    p = Path(custom) if custom else get_hermes_home() / "sandboxes"
+    p = Path(custom) if custom else get_aither_home() / "sandboxes"
     p.mkdir(parents=True, exist_ok=True)
     return p
 
@@ -207,7 +207,7 @@ def env_uses_host_filesystem(env: object) -> bool:
 
 
 class BaseEnvironment(LongLivedProcessMixin, ABC):
-    """Common interface and unified execution flow for all Hermes backends. Subclasses
+    """Common interface and unified execution flow for all Aither backends. Subclasses
     implement ``_run_bash()`` and ``cleanup()``; the base provides ``execute()`` with
     snapshot sourcing, CWD tracking, interrupt handling and timeout enforcement, and the
     long-lived process surface (``start_process`` / ``attach_process`` / ``stop_process``,
@@ -219,7 +219,7 @@ class BaseEnvironment(LongLivedProcessMixin, ABC):
     # "heredoc" (embedded in the command; no built-in backend, plugins only).
     _stdin_mode: str = "pipe"  # "pipe" | "payload" | "heredoc"
 
-    # True only when commands execute on the SAME host as the Hermes process
+    # True only when commands execute on the SAME host as the Aither process
     # (LocalEnvironment); controller-host facts then describe the execution target.
     is_local: bool = False
 
@@ -275,12 +275,12 @@ class BaseEnvironment(LongLivedProcessMixin, ABC):
         # carry over (terminal.persistent_shell / TERMINAL_LOCAL_PERSISTENT). CWD still does.
         self._persist_env = persist_env
         # Envs are built in the owning profile's scope; teardown runs outside it (see owner_scope).
-        self._owner_hermes_home = get_hermes_home()
+        self._owner_aither_home = get_aither_home()
 
         self._session_id = uuid.uuid4().hex[:12]
         temp_dir = self.get_temp_dir().rstrip("/") or "/"
-        self._snapshot_path = f"{temp_dir}/hermes-snap-{self._session_id}.sh"
-        self._cwd_file = f"{temp_dir}/hermes-cwd-{self._session_id}.txt"
+        self._snapshot_path = f"{temp_dir}/aither-snap-{self._session_id}.sh"
+        self._cwd_file = f"{temp_dir}/aither-cwd-{self._session_id}.txt"
         self._cwd_marker = _cwd_marker(self._session_id)
         self._pipe_marker = _pipe_marker(self._session_id)
         self._cwd_fallback_marker = _cwd_fallback_marker(self._session_id)
@@ -316,7 +316,7 @@ class BaseEnvironment(LongLivedProcessMixin, ABC):
         """
         import base64
         import binascii
-        marker = f"__HERMES_FETCH_{uuid.uuid4().hex[:12]}__"
+        marker = f"__AITHER_FETCH_{uuid.uuid4().hex[:12]}__"
         quoted = shlex.quote(remote_path)
         # ``[ -f ]`` follows symlinks, so a link to a denied host file is judged by the CALLER on
         # ``readlink -f`` output before any bytes move.
@@ -481,14 +481,14 @@ class BaseEnvironment(LongLivedProcessMixin, ABC):
         Redirections apply left to right, so the substitution inherits the heredoc as its stdin;
         the heredoc stays outside ``<( )`` because bash 3.2 mis-parses bodies inside it. ``|| :``
         keeps an inherited ``set -e`` from killing the reader on read's EOF status."""
-        delimiter = f"HERMES_STDIN_{uuid.uuid4().hex[:12]}"
+        delimiter = f"AITHER_STDIN_{uuid.uuid4().hex[:12]}"
         return (f"{{\n{command}\n}} << '{delimiter}' < <(IFS= read -r -d '' s || :; printf '%s' \"${{s%?}}\")\n"
                 f"{stdin_data}\n{delimiter}")
 
     def _staged_stdin_path(self) -> str:
         """Unique sandbox path for staging a payload-mode stdin file."""
         temp_dir = self.get_temp_dir().rstrip("/") or "/"
-        return f"{temp_dir}/.hermes-stdin-{uuid.uuid4().hex}"
+        return f"{temp_dir}/.aither-stdin-{uuid.uuid4().hex}"
 
     @staticmethod
     def _redirect_stdin_from_file(command: str, path: str) -> str:
@@ -548,7 +548,7 @@ class BaseEnvironment(LongLivedProcessMixin, ABC):
                     trace.interrupted()
                     _kill_and_join()
                     return {**self._finalize_wait_result(output, output.render(suffix="\n[Command interrupted]"), 130),
-                            "hermes_interrupted": True}
+                            "aither_interrupted": True}
                 if yield_handler is not None and consume_yield(watch_interrupt_tid):
                     drain_stop.set()
                     drain_thread.join(timeout=1)
@@ -568,8 +568,8 @@ class BaseEnvironment(LongLivedProcessMixin, ABC):
                     rendered = output.render(suffix=f"\n[Command timed out after {timeout}s]")
                     if output.total_chars == 0:
                         rendered = rendered.lstrip()
-                    # The flag tells Hermes' own deadline apart from a command's own ``exit 124``.
-                    return {**self._finalize_wait_result(output, rendered, 124), "hermes_timed_out": True}
+                    # The flag tells Aither' own deadline apart from a command's own ``exit 124``.
+                    return {**self._finalize_wait_result(output, rendered, 124), "aither_timed_out": True}
                 touch_activity_if_due(_activity_state, "terminal command running")
                 trace.heartbeat()
                 time.sleep(_poll_sleep)
@@ -595,12 +595,12 @@ class BaseEnvironment(LongLivedProcessMixin, ABC):
         # Join the stdin writer before reading its error list: a child that exits without
         # reading stdin can otherwise race ahead of a recorded encode failure. The timeout
         # is a pure safety net (write raises BrokenPipeError once the pipe closes).
-        stdin_thread = getattr(proc, "_hermes_stdin_thread", None)
+        stdin_thread = getattr(proc, "_aither_stdin_thread", None)
         if stdin_thread is not None:
             stdin_thread.join(timeout=5)
         rendered = output.render()
         result = self._finalize_wait_result(output, rendered, proc.returncode)
-        if stdin_errors := getattr(proc, "_hermes_stdin_errors", None):
+        if stdin_errors := getattr(proc, "_aither_stdin_errors", None):
             result["stdin_error"] = err = str(stdin_errors[0])
             result["output"] = rendered + f"\n[stdin write failed: {err}]"
         return result
@@ -629,7 +629,7 @@ class BaseEnvironment(LongLivedProcessMixin, ABC):
             self.cwd = result["cwd"]
 
     def _parse_cwd_marker(self, result: dict):
-        """Strip the ``__HERMES_CWD_{session}__`` (and PIPESTATUS) marker lines from
+        """Strip the ``__AITHER_CWD_{session}__`` (and PIPESTATUS) marker lines from
         ``result["output"]``. ``result["cwd_observed"]``/``["cwd"]`` are set only when THIS
         command emitted a marker: a killed/timed-out command emits none. Concurrent callers
         must read ``result["cwd"]`` rather than ``self.cwd``."""
@@ -807,7 +807,7 @@ class BaseEnvironment(LongLivedProcessMixin, ABC):
                 result = self._finalize_wait_result(collector, collector.render(suffix=suffix).lstrip("\n"), 124)
             else:
                 result = {"output": suffix.lstrip(), "returncode": 124}
-            result["hermes_timed_out"] = True
+            result["aither_timed_out"] = True
         else:
             result = bounded.value
         # Housekeeping from "/" (the background poller) or a one-off workdir must not move the session.
@@ -853,8 +853,8 @@ class BaseEnvironment(LongLivedProcessMixin, ABC):
         try:
             if finalizer_must_hand_off(self):
                 start_finalizer_worker(self._finalizer_cleanup,
-                                       name=f"hermes-env-finalize-{getattr(self, '_session_id', '')}",
-                                       owner_home=getattr(self, "_owner_hermes_home", None))
+                                       name=f"aither-env-finalize-{getattr(self, '_session_id', '')}",
+                                       owner_home=getattr(self, "_owner_aither_home", None))
                 return
             self._finalizer_cleanup()
         # health: allow S110 -- a finalizer stays silent: at shutdown even logging may be gone

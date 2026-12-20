@@ -19,8 +19,8 @@ from aither_cli.proxy.server import (
     AIOHTTP_AVAILABLE, DEFAULT_HOST, DEFAULT_PORT, PROXY_TOKEN_ENV, PublicationError,
     proxy_token_is_sendable, run_server,
 )
-from aither_cli.home_data_layout import PROXY_TOKEN_FILE  # under HERMES_HOME, owner-only
-from hermes_constants import display_hermes_home, get_hermes_home
+from aither_cli.home_data_layout import PROXY_TOKEN_FILE  # under AITHER_HOME, owner-only
+from aither_constants import display_aither_home, get_aither_home
 
 logger = logging.getLogger(__name__)
 _TOKEN_FILE_MAX = 4096  # bytes; a published token is far shorter
@@ -109,10 +109,10 @@ def cmd_proxy_start(args: Any) -> int:
     if pinned and not proxy_token_is_sendable(pinned):
         _err(f"Error: {PROXY_TOKEN_ENV} has leading or trailing whitespace, is only whitespace, or "
              f"contains a control (such as a line break) or non-ASCII character; clients could not send "
-             f"it as-is. Fix it in {display_hermes_home()}/.env or unset it.")
+             f"it as-is. Fix it in {display_aither_home()}/.env or unset it.")
         return 2
-    token_path = get_hermes_home() / PROXY_TOKEN_FILE
-    shown_path = f"{display_hermes_home()}/{PROXY_TOKEN_FILE}"
+    token_path = get_aither_home() / PROXY_TOKEN_FILE
+    shown_path = f"{display_aither_home()}/{PROXY_TOKEN_FILE}"
     reused = None if pinned else _reusable_token(token_path)
     proxy_token = pinned or reused or secrets.token_urlsafe(32)
     origin = (f"pinned by {PROXY_TOKEN_ENV}; also in {shown_path}" if pinned else
@@ -124,7 +124,7 @@ def cmd_proxy_start(args: Any) -> int:
         # A journal or redirected log can be readable by other accounts; only a terminal shows the key.
         shown_key = proxy_token if _stderr_is_terminal() else f"(not printed: stderr is not a terminal; read {shown_path})"
         _err(
-            f"Hermes proxy for {adapter.display_name}\n"
+            f"Aither proxy for {adapter.display_name}\n"
             f"  Listening on:  http://{format_url_host(host)}:{port}/v1\n"
             f"  Forwarding to: (resolved per-request from your subscription)\n"
             f"  API key:       {shown_key}\n"
@@ -139,7 +139,7 @@ def cmd_proxy_start(args: Any) -> int:
         _err("\nproxy: stopped")
     except PublicationError as exc:
         _err(f"proxy: stopped: could not publish the API key to "
-             f"{display_hermes_home()}/{PROXY_TOKEN_FILE}: {exc}")
+             f"{display_aither_home()}/{PROXY_TOKEN_FILE}: {exc}")
         return 1
     except OSError as exc:
         _err(f"proxy: failed to bind {host}:{port}: {exc}")
@@ -149,7 +149,7 @@ def cmd_proxy_start(args: Any) -> int:
 
 def cmd_proxy_status(args: Any) -> int:
     """Print the status of each configured upstream adapter."""
-    print("Hermes proxy upstream adapters\n")
+    print("Aither proxy upstream adapters\n")
     for name in sorted(ADAPTERS):
         adapter = get_adapter(name)
         if not adapter.is_authenticated():

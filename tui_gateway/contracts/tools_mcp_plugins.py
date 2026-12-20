@@ -110,7 +110,7 @@ class ReloadEnvResult(Result):
 
 
 method("reload.env", params=ReloadEnvParams, result=ReloadEnvResult,
-       doc="Re-read ~/.hermes/.env (CLI /reload parity); built agents keep their pool until /new.")
+       doc="Re-read ~/.aither/.env (CLI /reload parity); built agents keep their pool until /new.")
 
 
 class ReloadMcpParams(Params):
@@ -717,7 +717,7 @@ class PluginSettingField(Result):
 class PluginServerState(WireEnum):
     connected = "connected"
     app_not_running = "app_not_running"
-    hermes_not_connected = "hermes_not_connected"
+    aither_not_connected = "aither_not_connected"
     endpoint_unavailable = "endpoint_unavailable"
     no_interactive_session = "no_interactive_session"
     version_too_old = "version_too_old"
@@ -879,7 +879,7 @@ class PluginCheckRow(Result):
     latest: str | None = None
     update_available: bool | None = None
     needs_fixing: str | None = None
-    min_hermes: str | None = None
+    min_aither: str | None = None
     reason: str = ""
 
 
@@ -995,4 +995,4 @@ class PluginCatalogLookupResult(Result):
 
 method("plugins.catalog.lookup", params=PluginCatalogLookupParams, result=PluginCatalogLookupResult,
        doc="One curated plugin-catalog entry by name, from the backend's live catalog (cached, with the "
-           "in-tree fallback and kill list); backs hermes://plugin/install?catalog= deep links.")
+           "in-tree fallback and kill list); backs aither://plugin/install?catalog= deep links.")

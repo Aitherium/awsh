@@ -12,7 +12,7 @@ import logging
 import re
 import threading
 import time
-import hermes_time
+import aither_time
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -978,7 +978,7 @@ def restore_primary_runtime(agent) -> bool:
         return loaded if loaded is not None and _matches_primary(loaded) else None
     if _primary_quota_reopened_early(agent, primary_provider, primary_model, _matches_primary, _load_primary_pool, primary_runtime_base_url or None):
         agent._rate_limited_until = 0
-    if getattr(agent, "_rate_limited_until", 0) > hermes_time.deadline_clock():
+    if getattr(agent, "_rate_limited_until", 0) > aither_time.deadline_clock():
         return False  # primary still in rate-limit cooldown, stay on fallback
     blocked, prefetched_pool, prefetched = _primary_reset_gate_blocks(
         agent, rt, primary_provider, primary_runtime_base_url, _matches_primary, _load_primary_pool
@@ -1102,7 +1102,7 @@ def dump_api_request_debug(
         }
         if error is not None:
             dump_payload["error"] = _api_error_debug_info(error)
-        # Sanitize the session ID (may come from an untrusted X-Hermes-Session-Id header) so a
+        # Sanitize the session ID (may come from an untrusted X-Aither-Session-Id header) so a
         # "../"-shaped ID cannot write outside logs_dir.
         from agent.session_persistence import _safe_session_filename_component
         safe_sid = _safe_session_filename_component(agent.session_id)
@@ -1113,7 +1113,7 @@ def dump_api_request_debug(
         _redacted_payload = redact_structured(dump_payload)
         atomic_json_write(dump_file, _redacted_payload, default=str)
         agent._vprint(f"{agent.log_prefix}🧾 Request debug dump written to: {dump_file}")
-        if env_var_enabled("HERMES_DUMP_REQUEST_STDOUT"):
+        if env_var_enabled("AITHER_DUMP_REQUEST_STDOUT"):
             print(json.dumps(_redacted_payload, ensure_ascii=False, indent=2, default=str))
         return dump_file
     except Exception as dump_error:
@@ -1522,7 +1522,7 @@ def create_openai_client(agent, client_kwargs: dict, *, reason: str, shared: boo
     _validate_base_url(client_kwargs.get("base_url"))
     # Provider-supplied client (registration seam): a provider whose wire protocol is not
     # OpenAI-over-HTTP supplies its own client from ProviderProfile.create_client(). Consulted
-    # before the built-in ladder so a profile registered from ~/.hermes/plugins/ or a pip entry
+    # before the built-in ladder so a profile registered from ~/.aither/plugins/ or a pip entry
     # point can ship a transport without editing this function (what makes an out-of-tree ACP
     # provider possible). None (the default) falls through, so existing providers are unaffected.
     provider_client = _provider_supplied_client(agent, client_kwargs)
@@ -1564,7 +1564,7 @@ def create_openai_client(agent, client_kwargs: dict, *, reason: str, shared: boo
     # double-retry inside it (#26293). auxiliary_client keeps its own retry policy.
     client_kwargs.setdefault("max_retries", 0)
     _ensure_route_client_headers(client_kwargs, str(getattr(agent, "provider", "") or ""))
-    # All primary construction and recovery paths must identify Hermes to the official Codex
+    # All primary construction and recovery paths must identify Aither to the official Codex
     # endpoint, including snapshots with custom header overrides.
     from agent.codex_headers import apply_required_codex_headers
     apply_required_codex_headers(
@@ -1941,7 +1941,7 @@ def switch_model(
     # Re-read the per-model reasoning_effort override so it applies immediately (per-model > global;
     # YAML False = disabled).
     try:
-        from hermes_constants import resolve_reasoning_config
+        from aither_constants import resolve_reasoning_config
         from aither_cli.config import load_config as _sm_load_config
         agent.reasoning_config = resolve_reasoning_config(_sm_load_config() or {}, agent.model)
         logger.info(
@@ -2148,7 +2148,7 @@ def fill_empty_non_final_wire_payload(msg: dict[str, Any], *, is_final: bool) ->
 
 def _session_id_for_heal_log() -> str:
     try:
-        from hermes_logging import _session_context
+        from aither_logging import _session_context
         return str(getattr(_session_context, "session_id", None) or "")
     except Exception:
         return ""
@@ -2216,7 +2216,7 @@ def _log_empty_non_final_heal(healed: int) -> None:
                     "⚠️ Your session transcript required repeated repair "
                     f"({total_events} heal passes so far). Replies keep "
                     "working, but a corrupted turn is stuck in this "
-                    "session's history — run /debug share or `hermes "
+                    "session's history — run /debug share or `aither "
                     "doctor` to capture diagnostics, or /new to start a clean session."
                 )
     if escalate:
@@ -2552,7 +2552,7 @@ def _realign_tool_result_names(messages: list[dict[str, Any]]) -> list[dict[str,
     #   ``tool_name_by_call_id`` over the result name; requests that reach Gemini through the
     #   OpenAI-compatible path (OpenRouter, Vertex/LiteLLM proxies, any OpenAI-shaped gateway) skip that
     #   translation entirely and still send the internal name on the wire. Normalizing here rather than in
-    #   the OpenAI-compat serializer keeps it provider-agnostic: Gemini reaches Hermes under many model
+    #   the OpenAI-compat serializer keeps it provider-agnostic: Gemini reaches Aither under many model
     #   strings and base URLs, so sniffing for "is this really Google?" is unreliable, and every other
     #   provider either ignores the field or agrees with the call name. Runs on the per-call copy, so the
     #   stored trajectory keeps the real tool name for the session DB and the UI — only the wire payload
@@ -3031,7 +3031,7 @@ def _iter_pool_sockets(client: Any):
         return
     if not pools:
         return
-    from agent.process_bootstrap import HERMES_TRANSPORT_OWNER_EXT
+    from agent.process_bootstrap import AITHER_TRANSPORT_OWNER_EXT
     seen: set[int] = set()
     for pool, owner in pools:
         # ``is None``, not falsiness: an empty ``_connections`` must still let us walk in-flight ``_requests``.
@@ -3045,7 +3045,7 @@ def _iter_pool_sockets(client: Any):
         for pool_req in list(getattr(pool, "_requests", None) or []):
             if owner is not None:
                 exts = getattr(getattr(pool_req, "request", None), "extensions", None) or {}
-                if exts.get(HERMES_TRANSPORT_OWNER_EXT) != owner:
+                if exts.get(AITHER_TRANSPORT_OWNER_EXT) != owner:
                     continue
             conn = getattr(pool_req, "connection", None)
             if conn is not None:

@@ -1,4 +1,4 @@
-"""Profile management for multiple isolated Hermes instances."""
+"""Profile management for multiple isolated Aither instances."""
 
 import contextlib
 import json
@@ -27,7 +27,7 @@ from aither_cli.profiles_export_scrub import (
     GATEWAY_CONNECTION_STORE_RE as _GATEWAY_CONNECTION_STORE_RE, GATEWAY_CONNECTION_STORES as _GATEWAY_CONNECTION_STORES,
     scrub_export_secrets as _scrub_export_secrets)
 from aither_cli.profiles_run_elsewhere import own_profile_dir_when_unlistable, without_profiles_run_elsewhere
-from hermes_constants import (
+from aither_constants import (
     LOCAL_RUNTIME_ROOT_DIRS, PROFILE_ID_RE, clear_named_profile_deleted, mark_named_profile_deleted,
     named_profile_delete_incomplete, named_profile_has_identity, named_profile_is_deleted, named_profile_is_live, profile_layout_root,
 )
@@ -38,11 +38,11 @@ from aither_cli._startup_fast import project_root_str
 
 logger = logging.getLogger(__name__)
 
-_PROFILE_ID_RE = PROFILE_ID_RE  # legacy alias; hermes_constants.PROFILE_ID_RE is canonical
+_PROFILE_ID_RE = PROFILE_ID_RE  # legacy alias; aither_constants.PROFILE_ID_RE is canonical
 
 # Directories bootstrapped inside every new profile. ``home`` is the back-compat/Docker
 # HOME for tool subprocesses (host subprocesses keep the real HOME so CLI credentials
-# stay visible; containers persist HOME state here). See hermes_constants.get_subprocess_home().
+# stay visible; containers persist HOME state here). See aither_constants.get_subprocess_home().
 _PROFILE_DIRS = ["memories", "sessions", "skills", "skins", "logs", "plans", "workspace", "cron", "home"]
 
 # Files copied during --clone (if they exist in the source).
@@ -66,24 +66,24 @@ _CLONE_ALL_STRIP: list[str] = [
     "bot-desktop/browser-profile/SingletonSocket",
 ]
 
-# Infrastructure excluded from --clone-all ONLY when the source is the default profile (``~/.hermes``):
+# Infrastructure excluded from --clone-all ONLY when the source is the default profile (``~/.aither``):
 # git checkout (+ ~3 GB venv), worktrees, sibling profiles, shared bins, npm packages, and the managed
 # local-models trees — GGUF weights (tens of GB), the llama.cpp runtime binaries and the managed Node
 # install, all re-downloadable on demand and resolved from the default root only. Named profiles never
 # hold these at root, so the gate avoids silently dropping user data from a named-profile source. Export
 # uses a root allow-list instead (``_DEFAULT_EXPORT_INCLUDE_ROOT``): an archive is a portable snapshot, a
 # clone must run. ``LOCAL_RUNTIME_ROOT_DIRS`` is shared with ``aither_cli.backup._EXCLUDED_ROOT_DIRS`` so
-# the lists cannot drift; ``HOST_MANAGED_ROOT_DIRS`` (Hermes Cloud's root-owned portal-recovery/, a
+# the lists cannot drift; ``HOST_MANAGED_ROOT_DIRS`` (Aither Cloud's root-owned portal-recovery/, a
 # volume's lost+found/) is the host's, unreadable to the agent, and left out of backups by the same rule.
 _CLONE_ALL_DEFAULT_EXCLUDE_ROOT: frozenset[str] =  frozenset({
-    "hermes-agent",
+    "aither-agent",
     ".worktrees",
     "profiles",
     "bin",
     "node_modules",
     # Managed runtime trees — install artifacts, never profile state
     # (install/profile bucket split; see test_install_bucket_separation).
-    ".hermes-runtime",
+    ".aither-runtime",
     "node",
 }) | LOCAL_RUNTIME_ROOT_DIRS | HOST_MANAGED_ROOT_DIRS
 
@@ -106,7 +106,7 @@ NO_BUNDLED_SKILLS_MARKER = ".no-bundled-skills"
 
 # Header seeded into a profile's empty .env so it owns a credentials file from day one.
 _PLACEHOLDER_ENV = (
-    "# Per-profile secrets for this Hermes profile.\n"
+    "# Per-profile secrets for this Aither profile.\n"
     "# API keys and tokens set here override the shell environment.\n"
     "# Behavioral settings belong in config.yaml, not here.\n"
 )
@@ -138,7 +138,7 @@ def _clone_all_copytree_ignore(source_dir: Path):
     only when the source is the default profile (see the two exclude sets above)."""
     source_resolved = source_dir.resolve()
     root_exclude = set(_CLONE_ALL_HISTORY_EXCLUDE_ROOT)
-    if source_resolved == _get_default_hermes_home().resolve():
+    if source_resolved == _get_default_aither_home().resolve():
         root_exclude |= _CLONE_ALL_DEFAULT_EXCLUDE_ROOT
 
     def _ignore(directory: str, names: list[str]) -> set:
@@ -160,7 +160,7 @@ def _clone_all_copytree_ignore(source_dir: Path):
 # OS credential dirs (file_safety.HOME_CREDENTIAL_DIRS) + direnv .envrc (_BLOCKED_PROJECT_ENV_BASENAMES).
 _OS_CREDENTIAL_STORES = (*HOME_CREDENTIAL_DIRS, ".envrc")
 
-# Credential stores in a profile home, as paths relative to it, plus the directories where Hermes
+# Credential stores in a profile home, as paths relative to it, plus the directories where Aither
 # keeps recovery copies of them. Never shipped in a profile export, and user-owned (never
 # overwritten) on a distribution install. Add a store here when a writer or loader starts using one.
 PROFILE_CREDENTIAL_PATHS = frozenset({
@@ -193,7 +193,7 @@ PROFILE_CREDENTIAL_PATHS = frozenset({
 })
 _CREDENTIAL_PATH_PARTS = tuple(tuple(p.casefold().split("/")) for p in PROFILE_CREDENTIAL_PATHS)
 
-# Copies Hermes' writers leave beside a store at the profile root, matched case-folded. Any
+# Copies Aither' writers leave beside a store at the profile root, matched case-folded. Any
 # ``auth.json.*`` / ``.env.bak*`` is a credential store whoever named it, as is the proxy token's ``.proxy_token.*.tmp`` staging file; for config.yaml only the
 # writers' formats match (post_update ``.bak-<stamp>[.N]``, config_backups' legacy siblings), because a
 # hand-named ``config.yaml.bak-my-note`` is the user's and ships through the export scrub instead.
@@ -221,7 +221,7 @@ def profile_path_contains_private_store(parts: tuple[str, ...]) -> bool:
     folded = _fold(parts)
     return any(len(store) > len(folded) and store[:len(folded)] == folded for store in _CREDENTIAL_PATH_PARTS)
 
-# Directories/files to exclude when exporting the default (~/.hermes) profile.
+# Directories/files to exclude when exporting the default (~/.aither) profile.
 # The default profile contains infrastructure (repo checkout, worktrees, DBs,
 # caches, binaries) that named profiles don't have.  We exclude those so the
 # export is a portable, reasonable-size archive of actual profile data.
@@ -232,23 +232,23 @@ def profile_path_contains_private_store(parts: tuple[str, ...]) -> bool:
 # artifacts here — not in a downstream copy.
 _DEFAULT_EXPORT_EXCLUDE_ROOT = DEFAULT_EXPORT_EXCLUDE_ROOT = frozenset({
     # Infrastructure
-    "hermes-agent",         # repo checkout (multi-GB)
+    "aither-agent",         # repo checkout (multi-GB)
     ".worktrees",           # git worktrees
     "profiles",             # other profiles — never recursive-export
     "bin",                  # installed binaries
     "node_modules",         # npm packages
-    ".hermes-runtime",      # managed runtime tree (install artifact)
+    ".aither-runtime",      # managed runtime tree (install artifact)
     "node",                 # legacy pre-split managed Node tree
     # Databases & runtime state
     "state.db", "state.db-shm", "state.db-wal",
-    "hermes_state.db",
+    "aither_state.db",
     "response_store.db", "response_store.db-shm", "response_store.db-wal",
     "gateway.pid", "gateway_state.json", "processes.json",
     "auth.json",            # API keys, OAuth tokens, credential pools
     ".env",                 # API keys (dotenv)
     "auth.lock", "active_profile", ".update_check", "source-checks",
     "errors.log",
-    ".hermes_history",
+    ".aither_history",
     # Caches (regenerated on use)
     "image_cache", "audio_cache", "document_cache",
     "browser_screenshots", "checkpoints",
@@ -256,15 +256,15 @@ _DEFAULT_EXPORT_EXCLUDE_ROOT = DEFAULT_EXPORT_EXCLUDE_ROOT = frozenset({
     "logs",                 # gateway logs
 }) | PM_RUNTIME_ROOT_DIRS
 
-# Allow-list for ``export_profile("default")``: when HERMES_HOME equals the
+# Allow-list for ``export_profile("default")``: when AITHER_HOME equals the
 # cwd (Docker/custom deployments), the default profile home is the working
 # directory and contains arbitrary user files that should NOT be bundled
-# into the export. The set below identifies the *known Hermes profile
-# artifacts* at the root of HERMES_HOME; everything else is excluded.
+# into the export. The set below identifies the *known Aither profile
+# artifacts* at the root of AITHER_HOME; everything else is excluded.
 # Sensitive runtime infrastructure (``state.db``, ``logs/``, ``auth.*``,
 # other profiles) is intentionally *not* in this list so the export stays
 # a portable, credential-free snapshot of the user-facing surface
-# (#58394). Add new artifacts here when introduced in ``hermes_constants``.
+# (#58394). Add new artifacts here when introduced in ``aither_constants``.
 _DEFAULT_EXPORT_INCLUDE_ROOT = frozenset({
     # Configuration / persona
     "config.yaml", "SOUL.md", "MEMORY.md", "USER.md", "todo.json",
@@ -278,10 +278,10 @@ _DEFAULT_EXPORT_INCLUDE_ROOT = frozenset({
 })
 
 # Names that cannot be used as profile aliases
-_RESERVED_NAMES = frozenset({"hermes", "default", "test", "tmp", "root", "sudo"})
+_RESERVED_NAMES = frozenset({"aither", "default", "test", "tmp", "root", "sudo"})
 
-# Hermes subcommands that cannot be used as profile names/aliases
-_HERMES_SUBCOMMANDS = frozenset({
+# Aither subcommands that cannot be used as profile names/aliases
+_AITHER_SUBCOMMANDS = frozenset({
     "chat", "model", "gateway", "setup", "whatsapp", "login", "logout",
     "status", "cron", "doctor", "dump", "config", "pairing", "skills", "tools",
     "mcp", "connectors", "sessions", "insights", "version", "update", "uninstall", "profile", "plugins", "acp",
@@ -291,20 +291,20 @@ _HERMES_SUBCOMMANDS = frozenset({
 # Path helpers
 
 def _get_profiles_root() -> Path:
-    """Named-profiles root, anchored to the hermes root (NOT the current HERMES_HOME, which
+    """Named-profiles root, anchored to the aither root (NOT the current AITHER_HOME, which
     may itself be a profile) so ``coder profile list`` sees all profiles."""
-    return _get_default_hermes_home() / "profiles"
+    return _get_default_aither_home() / "profiles"
 
 
-def _get_default_hermes_home() -> Path:
-    """Default (pre-profile) HERMES_HOME: ``~/.hermes``, or HERMES_HOME itself in
+def _get_default_aither_home() -> Path:
+    """Default (pre-profile) AITHER_HOME: ``~/.aither``, or AITHER_HOME itself in
     Docker/custom deployments (e.g. ``/opt/data``)."""
-    from hermes_constants import get_default_hermes_root
-    return get_default_hermes_root()
+    from aither_constants import get_default_aither_root
+    return get_default_aither_root()
 
 
 def _get_active_profile_path() -> Path:
-    return _get_default_hermes_home() / "active_profile"
+    return _get_default_aither_home() / "active_profile"
 
 
 def _get_wrapper_dir() -> Path:
@@ -317,16 +317,16 @@ def _wrapper_path(alias: str) -> Path:
 
 
 def _find_our_wrapper(alias: str) -> Optional[Path]:
-    """The Hermes wrapper for *alias*: :func:`_wrapper_path`, else a pre-``.bat`` bare Windows one."""
+    """The Aither wrapper for *alias*: :func:`_wrapper_path`, else a pre-``.bat`` bare Windows one."""
     candidates = [_wrapper_path(alias), _get_wrapper_dir() / alias] if sys.platform == "win32" else [_wrapper_path(alias)]
     return next((p for p in candidates if _is_our_wrapper(p)), None)
 
 
 def _is_our_wrapper(path: Path) -> bool:
-    """True when *path* reads as a Hermes-generated wrapper (``hermes -p`` in its head)."""
+    """True when *path* reads as a Aither-generated wrapper (``aither -p`` in its head)."""
     try:
         with open(path, encoding="utf-8-sig") as f:
-            return "hermes -p" in f.read(_WRAPPER_READ_LIMIT)
+            return "aither -p" in f.read(_WRAPPER_READ_LIMIT)
     except Exception:
         return False
 
@@ -406,13 +406,13 @@ def validate_profile_name(name: str) -> None:
     directory name must look like, while ingress-point normalization handles UX flexibility (see #18498).
     """
     if name == "default":
-        return  # special alias for ~/.hermes
+        return  # special alias for ~/.aither
     if not _PROFILE_ID_RE.match(name):
         raise _invalid_profile_name_error(name)
     if name in _RESERVED_NAMES:
         raise ValueError(
             f"Profile name {name!r} is reserved — it collides with either "
-            f"the Hermes installation itself or a common system binary.  "
+            f"the Aither installation itself or a common system binary.  "
             f"Pick a different name."
         )
 
@@ -441,15 +441,15 @@ def _existing_profile_dir(name: str) -> tuple[str, Path]:
 
 
 def get_profile_dir(name: str) -> Path:
-    """Resolve a profile name to its HERMES_HOME directory."""
+    """Resolve a profile name to its AITHER_HOME directory."""
     canon = normalize_profile_name(name)
     if canon == "default":
-        return _get_default_hermes_home()
+        return _get_default_aither_home()
     # The name becomes a path component under profiles/; refuse anything that
     # is not a valid profile id so every caller (WS params, /p/<profile>/
     # prefixes, tool args) fails closed instead of escaping the root. The
     # regex only, not _RESERVED_NAMES: a pre-reserved-list dir like
-    # profiles/hermes may still exist and must keep resolving.
+    # profiles/aither may still exist and must keep resolving.
     if not _PROFILE_ID_RE.match(canon):
         raise _invalid_profile_name_error(canon)
     return _get_profiles_root() / canon
@@ -476,8 +476,8 @@ def profile_matches_home(name: str, home: Path | None = None) -> bool:
     try:
         target = get_profile_dir(name)
         if home is None:
-            from hermes_constants import get_hermes_home
-            home = get_hermes_home()
+            from aither_constants import get_aither_home
+            home = get_aither_home()
         return Path(target).expanduser().resolve(strict=False) == Path(home).expanduser().resolve(strict=False)
     except Exception:
         return False
@@ -531,11 +531,11 @@ def check_alias_collision(name: str) -> Optional[str]:
         return str(exc)
     if canon in _RESERVED_NAMES:
         return f"'{canon}' is a reserved name"
-    if canon in _HERMES_SUBCOMMANDS:
-        return f"'{canon}' conflicts with a hermes subcommand"
+    if canon in _AITHER_SUBCOMMANDS:
+        return f"'{canon}' conflicts with a aither subcommand"
     from plugins.memory import list_memory_provider_names
-    if canon in list_memory_provider_names():  # a memory provider registers `hermes <name>`
-        return f"'{canon}' conflicts with the `hermes {canon}` memory provider command"
+    if canon in list_memory_provider_names():  # a memory provider registers `aither <name>`
+        return f"'{canon}' conflicts with the `aither {canon}` memory provider command"
     try:
         result = subprocess.run(
             ["where" if sys.platform == "win32" else "which", canon],
@@ -572,10 +572,10 @@ def create_wrapper_script(name: str, target: Optional[str] = None) -> Optional[P
     wrapper_path = _wrapper_path(canon)
     try:
         if sys.platform == "win32":
-            wrapper_path.write_text(f"@echo off\r\nhermes -p {profile} %*\r\n", encoding="utf-8")
+            wrapper_path.write_text(f"@echo off\r\naither -p {profile} %*\r\n", encoding="utf-8")
         else:
-            hermes_exe = shutil.which("hermes") or "hermes"
-            wrapper_path.write_text(f'#!/bin/sh\nexec {shlex.quote(hermes_exe)} -p {profile} "$@"\n', encoding="utf-8")
+            aither_exe = shutil.which("aither") or "aither"
+            wrapper_path.write_text(f'#!/bin/sh\nexec {shlex.quote(aither_exe)} -p {profile} "$@"\n', encoding="utf-8")
             wrapper_path.chmod(wrapper_path.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
         return wrapper_path
     except OSError as e:
@@ -684,10 +684,10 @@ class ProfileInfo:
     description_auto: bool = False
     # Presentation-only display name; resolution/comparison/spawn always use ``name``.
     display_name: str = ""
-    # Bot Mode title (``profile.yaml`` ``ui_meta['hermes-bots'].title``) — the name
+    # Bot Mode title (``profile.yaml`` ``ui_meta['aither-bots'].title``) — the name
     # the Bots roster shows. Presentation-only, like ``display_name``.
     bot_title: str = ""
-    # Only ``{"hermes-bots": {...}}``: other plugins' ui_meta (group-chat logs, images) stays off rosters.
+    # Only ``{"aither-bots": {...}}``: other plugins' ui_meta (group-chat logs, images) stays off rosters.
     ui_meta: dict = field(default_factory=dict)
     # Canonical ids this profile was previously known by (``aither profile rename``
     # appends here). Lets Bot Mode group chats re-link persisted member
@@ -700,7 +700,7 @@ def _load_yaml_dict(path: Path) -> Optional[dict]:
     if not path.is_file():
         return None
     try:
-        import hermes_yaml as yaml
+        import aither_yaml as yaml
         data = yaml.safe_load(path.read_text(encoding="utf-8-sig")) or {}
     except Exception:
         return None
@@ -748,17 +748,17 @@ def _seed_model_config(profile_dir: Path) -> None:
     if config_exists(config_path):
         return
     with contextlib.suppress(Exception):  # creation must not fail over this; `aither model` sets it later
-        from hermes_constants import get_hermes_home
+        from aither_constants import get_aither_home
         from aither_cli.config import atomic_config_write, read_user_config_raw
         from aither_cli.profile_model_seed import launch_model_seed
-        source = get_hermes_home() / "config.yaml"
+        source = get_aither_home() / "config.yaml"
         seed = launch_model_seed(read_user_config_raw(source)) if config_exists(source) else {}
         if seed:
             atomic_config_write(config_path, seed)
 
 
 def _check_gateway_running(profile_dir: Path) -> bool:
-    """Gateway liveness for a profile dir, never mutating HERMES_HOME.
+    """Gateway liveness for a profile dir, never mutating AITHER_HOME.
 
     Primary signal is ``gateway.pid`` verified against the runtime lock (fails closed when
     the lock isn't held by *this* reader: dashboard as a separate s6 service, launch-service
@@ -869,13 +869,13 @@ def _cached_skill_count(profile_dir: Path) -> int:
             _SKILL_COUNT_NEXT_CHECK[key] = now + _SKILL_COUNT_RECHECK_SECONDS
     if due:
         threading.Thread(target=_count_skills, args=(profile_dir,),
-                         name="hermes-skill-count", daemon=True).start()
+                         name="aither-skill-count", daemon=True).start()
     cached = _SKILL_COUNT_CACHE.get(key)
     return cached[2] if cached is not None else 0
 
 
 # profile.yaml — per-profile metadata (description, etc.)
-# Deliberately tiny and separate from ``config.yaml`` (user-facing Hermes config, ~5000
+# Deliberately tiny and separate from ``config.yaml`` (user-facing Aither config, ~5000
 # lines of defaults): this is metadata ABOUT the profile. Missing file -> empty defaults,
 # never an error; the kanban decomposer falls back to the profile name.
 
@@ -887,13 +887,13 @@ def read_profile_meta(profile_dir: Path) -> dict:
     def _read() -> dict:
         data = _load_yaml_dict(profile_dir / "profile.yaml") or {}
         ui_meta = data.get("ui_meta") if isinstance(data.get("ui_meta"), dict) else {}
-        bots = ui_meta.get("hermes-bots") if isinstance(ui_meta.get("hermes-bots"), dict) else {}
+        bots = ui_meta.get("aither-bots") if isinstance(ui_meta.get("aither-bots"), dict) else {}
         return {
             "description": str(data.get("description") or "").strip(),
             "description_auto": bool(data.get("description_auto", False)),
             "display_name": str(data.get("display_name") or "").strip(),
             "bot_title": str(bots.get("title") or "").strip(),
-            "ui_meta": json_safe_dumps({"hermes-bots": bots} if bots else {}),
+            "ui_meta": json_safe_dumps({"aither-bots": bots} if bots else {}),
             "previous_names": _clean_previous_names(data.get("previous_names")),
         }
 
@@ -1002,7 +1002,7 @@ def list_profiles(*, lazy_skill_count: bool = False) -> list[ProfileInfo]:
     ``skill_count`` is the last known value, refreshed off-request, so the request never walks
     a skill tree (#114041). Default ``False`` counts synchronously (CLI, detail views)."""
     profiles = []
-    default_home = _get_default_hermes_home()
+    default_home = _get_default_aither_home()
     if default_home.is_dir():
         profiles.append(_profile_info("default", default_home, is_default=True,
                                       lazy_skill_count=lazy_skill_count))
@@ -1031,7 +1031,7 @@ def profile_is_standalone(home: Path) -> bool:
     (``gateway.standalone: true``)? Memoised by file signature. The DEFAULT profile is
     never standalone — it IS the host — and warns once per process if the key is set there."""
     global _STANDALONE_WARNED
-    from hermes_yaml import YAMLError
+    from aither_yaml import YAMLError
 
     home = Path(home)
     cfg_path = home / "config.yaml"
@@ -1066,7 +1066,7 @@ def profile_is_standalone(home: Path) -> bool:
         if isinstance(cfg.get("gateway"), dict):
             value = cfg["gateway"].get("standalone")
     result = _standalone_truthy(value)
-    if home == _get_default_hermes_home():
+    if home == _get_default_aither_home():
         if result and not _STANDALONE_WARNED:
             logger.warning(_STANDALONE_DEFAULT_WARNING)
             _STANDALONE_WARNED = True
@@ -1098,7 +1098,7 @@ _parked_default_warned: set[Path] = set()
 
 def profiles_to_serve(multiplex: bool, *, include_standalone: bool = False, include_parked: bool = False,
                       include_run_elsewhere: bool = False) -> list[tuple[str, Path]]:
-    """``(profile_name, hermes_home)`` pairs a gateway should serve — the single chokepoint
+    """``(profile_name, aither_home)`` pairs a gateway should serve — the single chokepoint
     for "which profiles does the inbound gateway handle".
 
     ``multiplex=False``: exactly one entry for the *active* profile (byte-for-byte the
@@ -1112,7 +1112,7 @@ def profiles_to_serve(multiplex: bool, *, include_standalone: bool = False, incl
     ``profiles_run_elsewhere``) is never served here. Callers enumerating INSTALLED profiles pass
     the ``include_*`` flags they need; serving/ticking callers pass none."""
     active = get_active_profile_name() or "default"
-    default = _get_default_hermes_home()
+    default = _get_default_aither_home()
     if profile_is_parked(default) and default not in _parked_default_warned:
         logger.warning("Ignoring gateway.parked for the default profile; stop the host gateway instead")
         _parked_default_warned.add(default)
@@ -1129,8 +1129,8 @@ def _resolve_clone_source(clone_from: Optional[str]) -> Path:
     """Directory to clone from: the named profile, or the active profile when ``None``."""
     require_file_tooling("Profile clone")
     if clone_from is None:
-        from hermes_constants import get_hermes_home
-        source_dir = get_hermes_home()
+        from aither_constants import get_aither_home
+        source_dir = get_aither_home()
     else:
         clone_from = _canon_valid(clone_from)
         source_dir = get_profile_dir(clone_from)
@@ -1369,7 +1369,7 @@ def create_profile(
         raise ValueError("--clone-channels only applies to a clone (--clone, --clone-from or --clone-all).")
     canon = _canon_valid(name)
     if canon == "default":
-        raise ValueError("Cannot create a profile named 'default' — it is the built-in profile (~/.hermes).")
+        raise ValueError("Cannot create a profile named 'default' — it is the built-in profile (~/.aither).")
     profile_dir = get_profile_dir(canon)
     if (profile_dir.exists() and not named_profile_has_identity(profile_dir)
             and not named_profile_delete_incomplete(profile_dir)):
@@ -1456,7 +1456,7 @@ def _live_default_multiplexer() -> bool:
 
 
 def seed_profile_skills(profile_dir: Path, quiet: bool = False, problems: Optional[list] = None) -> Optional[dict]:
-    """Seed bundled skills into a profile via subprocess (sync_skills() caches HERMES_HOME at
+    """Seed bundled skills into a profile via subprocess (sync_skills() caches AITHER_HOME at
     module level). Returns the sync result dict, or None on failure. ``--no-skills`` profiles
     still run the sync: ``sync_skills()`` detects the marker and seeds only essentials.
     ``problems`` also collects the failure lines (a gateway's quiet create hands them to its client)."""
@@ -1470,7 +1470,7 @@ def seed_profile_skills(profile_dir: Path, quiet: bool = False, problems: Option
             [sys.executable, "-c",
              "import json; from tools.skills_sync import sync_skills; "
              "r = sync_skills(quiet=True); print(json.dumps(r))"],
-            env={**os.environ, "HERMES_HOME": str(profile_dir)},
+            env={**os.environ, "AITHER_HOME": str(profile_dir)},
             cwd=project_root_str(),
             capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60,
             check=False,
@@ -1507,28 +1507,28 @@ def backfill_profile_envs(quiet: bool = False) -> list[str]:
 
 
 _BACKEND_TOKENS = frozenset({"serve", "dashboard", "gateway"})
-_HERMES_ARGV_MARKERS = ("aither_cli.main", "hermes-gateway", "tui_gateway")
+_AITHER_ARGV_MARKERS = ("aither_cli.main", "aither-gateway", "tui_gateway")
 # python / python3 / python3.12 / pythonw(.exe): the interpreter basenames a
 # `#!/…/python3` console-script shim is exec'd through when something (e.g. Electron's
-# `findOnPath('hermes')`) spawns the shim by handing the interpreter its path — then the
-# OS-reported argv[0] is the interpreter, not "hermes".
+# `findOnPath('aither')`) spawns the shim by handing the interpreter its path — then the
+# OS-reported argv[0] is the interpreter, not "aither".
 _PYTHON_INTERPRETER_RE = re.compile(r"^python[\d.]*w?(\.exe)?$")
 # Console-script entry points this project ships (pyproject.toml [project.scripts]).
-# argv[1] is matched against exact names, not ``startswith("hermes")``: with a bare
-# interpreter argv[0], argv[1] can be ANY user script ("hermes-notes.py").
-_HERMES_CONSOLE_SCRIPT_NAMES = frozenset({"hermes", "hermes-agent", "hermes-acp"})
+# argv[1] is matched against exact names, not ``startswith("aither")``: with a bare
+# interpreter argv[0], argv[1] can be ANY user script ("aither-notes.py").
+_AITHER_CONSOLE_SCRIPT_NAMES = frozenset({"aither", "aither-agent", "aither-acp"})
 
 
-def _is_hermes_argv(argv: list) -> bool:
-    """True for a Hermes process: entrypoint marker in argv, executable named ``hermes*``,
-    or a python interpreter directly exec'ing a known ``hermes`` console-script shim."""
+def _is_aither_argv(argv: list) -> bool:
+    """True for a Aither process: entrypoint marker in argv, executable named ``aither*``,
+    or a python interpreter directly exec'ing a known ``aither`` console-script shim."""
     joined = " ".join(argv)
     exe_name = os.path.basename(argv[0]).lower()
-    if any(marker in joined for marker in _HERMES_ARGV_MARKERS) or exe_name.startswith("hermes"):
+    if any(marker in joined for marker in _AITHER_ARGV_MARKERS) or exe_name.startswith("aither"):
         return True
     if len(argv) >= 2 and _PYTHON_INTERPRETER_RE.match(exe_name):
         script_name = os.path.basename(str(argv[1])).lower()
-        return script_name.rsplit(".", 1)[0] in _HERMES_CONSOLE_SCRIPT_NAMES
+        return script_name.rsplit(".", 1)[0] in _AITHER_CONSOLE_SCRIPT_NAMES
     return False
 
 
@@ -1542,7 +1542,7 @@ def _argv_profile_selectors(argv: list):
 
 
 def _profile_bound_backend_pids(canon: str, profile_dir: Path) -> list[int]:
-    """PIDs of running Hermes *backends* bound to this profile (``gateway.pid`` only tracks
+    """PIDs of running Aither *backends* bound to this profile (``gateway.pid`` only tracks
     the messaging gateway). Tightly scoped: current-user processes, backend subcommands only
     (never an interactive ``chat``/``tui``), never this process or its ancestors. Empty when
     ``psutil`` can't inspect anything."""
@@ -1577,16 +1577,16 @@ def _profile_bound_backend_pids(canon: str, profile_dir: Path) -> list[int]:
             if current_user is not None and info.get("username") != current_user:
                 continue
             argv = info.get("cmdline") or []
-            if not argv or not _is_hermes_argv(argv):
+            if not argv or not _is_aither_argv(argv):
                 continue
             if not ({tok.lower() for tok in argv} & _BACKEND_TOKENS):
                 continue
 
-            # Bound to THIS profile by selector flag, or by HERMES_HOME pointing at its dir.
+            # Bound to THIS profile by selector flag, or by AITHER_HOME pointing at its dir.
             bound = any(normalize_profile_name(sel) == canon for sel in _argv_profile_selectors(argv))
             if not bound:
                 with contextlib.suppress(Exception):  # environ() can raise AccessDenied even same-user
-                    env_home = (proc.environ() or {}).get("HERMES_HOME", "")
+                    env_home = (proc.environ() or {}).get("AITHER_HOME", "")
                     bound = bool(env_home) and Path(env_home).resolve() == resolved_dir
             if bound:
                 pids.append(pid)
@@ -1633,14 +1633,14 @@ def _stop_profile_backends(canon: str, profile_dir: Path) -> None:
 
 def _stop_bot_desktop(profile_dir: Path) -> None:
     """Stop the profile's Bot Desktop (Xvnc + Xfce launcher) before its directory is removed or renamed;
-    gateway shutdown does not reach it (its own session, its own pid file). Scoped through the hermes-home
+    gateway shutdown does not reach it (its own session, its own pid file). Scoped through the aither-home
     override so the runtime reads THIS profile's bot-desktop/ state, whichever profile invoked the op.
     A failure here is logged, never fatal: the profile op is what the user asked for."""
-    from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+    from aither_constants import reset_aither_home_override, set_aither_home_override
     from bots.desktop import runtime
     if not runtime.is_supported_host():
         return
-    token = set_hermes_home_override(profile_dir)
+    token = set_aither_home_override(profile_dir)
     try:
         if runtime.stop():
             print("✓ Bot Desktop stopped")
@@ -1652,7 +1652,7 @@ def _stop_bot_desktop(profile_dir: Path) -> None:
     except Exception as e:
         logger.warning("Could not stop the Bot Desktop of %s: %s", profile_dir, e)
     finally:
-        reset_hermes_home_override(token)
+        reset_aither_home_override(token)
 
 
 def _print_delete_summary(canon: str, profile_dir: Path, gw_running: bool, wrapper_path: Optional[Path]) -> None:
@@ -1702,7 +1702,7 @@ def delete_profile(name: str, yes: bool = False) -> Path:
     to prevent auto-restart, gateway stopped if running)."""
     canon = normalize_profile_name(name)
     if canon == "default":
-        raise ValueError("Cannot delete the default profile (~/.hermes).\nTo remove everything, use: aither uninstall")
+        raise ValueError("Cannot delete the default profile (~/.aither).\nTo remove everything, use: aither uninstall")
     canon, profile_dir = _existing_profile_dir(canon)
     gw_running = _check_gateway_running(profile_dir)
     wrapper_path = _find_our_wrapper(canon)
@@ -1743,9 +1743,9 @@ def delete_profile(name: str, yes: bool = False) -> Path:
 
     # The main serve process survives this deletion. Stop only this profile's MCP
     # transports and release cached stderr handles, including completed probes.
-    from hermes_constants import hermes_home_key
+    from aither_constants import aither_home_key
     from tools.mcp.runtime import shutdown_mcp_servers
-    shutdown_mcp_servers(scope=hermes_home_key(profile_dir))
+    shutdown_mcp_servers(scope=aither_home_key(profile_dir))
 
     # Release this process's holographic memory-store connections into the profile. The
     # Desktop's main serve process opens memory_store.db for every profile and is
@@ -1767,7 +1767,7 @@ def delete_profile(name: str, yes: bool = False) -> Path:
     # QueueListener. On Windows those ConcurrentRotatingFileHandler instances retain their
     # ``.__*.lock`` files until explicitly closed, so rmtree otherwise fails with WinError 32.
     with contextlib.suppress(Exception):
-        from hermes_logging import release_profile_log_handlers
+        from aither_logging import release_profile_log_handlers
         _released_logs = release_profile_log_handlers(profile_dir)
         if _released_logs:
             print(f"✓ Released {_released_logs} profile log handler(s) held by this process")
@@ -1819,7 +1819,7 @@ def _maybe_register_gateway_service(profile_name: str) -> None:
     """Register a profile's gateway with s6 inside the container. Best-effort: profile
     creation must not fail over a supervision-tree hiccup; `gateway start` re-registers.
 
-    Port selection: each supervised profile gateway loads its own ``HERMES_HOME`` and binds the port
+    Port selection: each supervised profile gateway loads its own ``AITHER_HOME`` and binds the port
     resolved by ``gateway/config.py`` from that profile's environment — ``API_SERVER_PORT`` (or
     ``platforms.api_server.extra.port`` in the profile's ``config.yaml``), defaulting to 8642. There is no
     ``[gateway] port`` key and no Python-side allocator (PR #30136 review item I5 retired the
@@ -1852,14 +1852,14 @@ def _cleanup_gateway_service(name: str, profile_dir: Path) -> bool:
     """Disable and remove systemd/launchd service for a profile; True when a unit was removed."""
     import platform as _platform
 
-    # The service name follows get_hermes_home(): bind the override (the seam a multiplexed
+    # The service name follows get_aither_home(): bind the override (the seam a multiplexed
     # dashboard/tui-gateway process reads) and mirror the env for identity-file readers, so a
     # DELETE from a multi-profile dashboard names THIS profile's unit, never the host's bare one.
-    from hermes_constants import reset_hermes_home_override, set_hermes_home_override
-    old_home = os.environ.get("HERMES_HOME")
-    home_token = set_hermes_home_override(str(profile_dir))
+    from aither_constants import reset_aither_home_override, set_aither_home_override
+    old_home = os.environ.get("AITHER_HOME")
+    home_token = set_aither_home_override(str(profile_dir))
     try:
-        os.environ["HERMES_HOME"] = str(profile_dir)
+        os.environ["AITHER_HOME"] = str(profile_dir)
         from aither_cli.gateway import get_service_name, get_launchd_plist_path, user_systemd_unit_dir
 
         def _run(*cmd: str) -> None:
@@ -1895,10 +1895,10 @@ def _cleanup_gateway_service(name: str, profile_dir: Path) -> bool:
     except Exception as e:
         print(f"⚠ Service cleanup: {e}")
     finally:
-        reset_hermes_home_override(home_token)
-        os.environ.pop("HERMES_HOME", None)
+        reset_aither_home_override(home_token)
+        os.environ.pop("AITHER_HOME", None)
         if old_home is not None:
-            os.environ["HERMES_HOME"] = old_home
+            os.environ["AITHER_HOME"] = old_home
     return False
 
 
@@ -1911,13 +1911,13 @@ def _stop_gateway_process(profile_dir: Path) -> None:
         raw = pid_file.read_text(encoding="utf-8-sig").strip()
         data = json.loads(raw) if raw.startswith("{") else {"pid": int(raw)}
         pid = int(data["pid"])
-        # Cross-profile kill refusal: the record's hermes_home stamp names the gateway's TRUE
+        # Cross-profile kill refusal: the record's aither_home stamp names the gateway's TRUE
         # owner. A poisoned gateway.pid in this dir can point at another profile's live
         # gateway — killing it starts a mutual SIGTERM restart loop.
         from gateway.status import get_process_start_time, recorded_gateway_home_conflicts, terminate_pid
         if recorded_gateway_home_conflicts(data, expected_home=profile_dir):
             print(
-                f"✗ Refusing to stop PID {pid}: its recorded HERMES_HOME "
+                f"✗ Refusing to stop PID {pid}: its recorded AITHER_HOME "
                 f"belongs to a different profile than {profile_dir} "
                 "(stale/poisoned PID record, #89315)."
             )
@@ -1941,7 +1941,7 @@ def _stop_gateway_process(profile_dir: Path) -> None:
 # Active profile (sticky default)
 
 def get_active_profile(root: Path | None = None) -> str:
-    """Read the sticky active profile name (of *root*, default: this process's Hermes root)."""
+    """Read the sticky active profile name (of *root*, default: this process's Aither root)."""
     path = root / "active_profile" if root is not None else _get_active_profile_path()
     try:
         name = path.read_text(encoding="utf-8-sig").strip()
@@ -1976,11 +1976,11 @@ def _retarget_active_profile(old: str, new: str, message: str) -> None:
 
 
 def get_active_profile_name() -> str:
-    """Profile name inferred from HERMES_HOME: ``"default"`` when unset or ``~/.hermes``, the
-    name under ``~/.hermes/profiles/<name>``, ``"custom"`` for any other path."""
-    from hermes_constants import get_hermes_home
-    resolved = get_hermes_home().resolve()
-    if resolved == _get_default_hermes_home().resolve():
+    """Profile name inferred from AITHER_HOME: ``"default"`` when unset or ``~/.aither``, the
+    name under ``~/.aither/profiles/<name>``, ``"custom"`` for any other path."""
+    from aither_constants import get_aither_home
+    resolved = get_aither_home().resolve()
+    if resolved == _get_default_aither_home().resolve():
         return "default"
     profiles_root = _get_profiles_root().resolve()
     try:
@@ -1993,17 +1993,17 @@ def get_active_profile_name() -> str:
 
 
 def current_profile_name(default: str | None = None) -> str | None:
-    """Identity of the profile the current task runs FOR: the ``HERMES_HOME`` override when one is
+    """Identity of the profile the current task runs FOR: the ``AITHER_HOME`` override when one is
     bound (a multiplexed cron tick, a routed gateway turn), else a launcher-pinned
-    ``HERMES_PROFILE_NAME``/``HERMES_PROFILE`` (the kanban dispatcher pins it on its workers), else
-    the name derived from the process's ``HERMES_HOME``; *default* when nothing names a profile.
+    ``AITHER_PROFILE_NAME``/``AITHER_PROFILE`` (the kanban dispatcher pins it on its workers), else
+    the name derived from the process's ``AITHER_HOME``; *default* when nothing names a profile.
 
     The env pin is read only outside an override: ``os.environ`` is the LAUNCH profile's, so under
     an override it would re-label a served profile's board writes with the host's identity.
     """
-    from hermes_constants import get_hermes_home_override
-    if get_hermes_home_override() is None:
-        for env_name in ("HERMES_PROFILE_NAME", "HERMES_PROFILE"):
+    from aither_constants import get_aither_home_override
+    if get_aither_home_override() is None:
+        for env_name in ("AITHER_PROFILE_NAME", "AITHER_PROFILE"):
             value = (os.environ.get(env_name) or "").strip()
             if value:
                 return value
@@ -2017,7 +2017,7 @@ def current_profile_name(default: str | None = None) -> str | None:
 
 def _inside_git_checkout(path: Path) -> bool:
     """True when *path* lies inside a Git checkout. Walks the path's OWN resolved ancestry
-    (not cwd) so the check holds when HERMES_HOME sits in a checkout but the process runs
+    (not cwd) so the check holds when AITHER_HOME sits in a checkout but the process runs
     elsewhere (cron, service manager). Resolution failure reports True (fail closed)."""
     try:
         resolved = path.resolve()
@@ -2029,17 +2029,17 @@ def _inside_git_checkout(path: Path) -> bool:
 def _profile_export_directory() -> Path:
     """Choose an export directory that cannot become source-tree input."""
     import tempfile
-    export_dir = _get_default_hermes_home() / "profile-exports"
+    export_dir = _get_default_aither_home() / "profile-exports"
     if not _inside_git_checkout(export_dir):
         return export_dir
 
-    # A custom deployment may point HERMES_HOME at its source checkout: use a sibling store,
+    # A custom deployment may point AITHER_HOME at its source checkout: use a sibling store,
     # falling back to the OS temp dir only when the user's home itself is a checkout (dotfiles
-    # repo). Per-uid temp name: a fixed /tmp/hermes-profile-exports is a predictable shared
+    # repo). Per-uid temp name: a fixed /tmp/aither-profile-exports is a predictable shared
     # path another local user could pre-create (or symlink) first.
     uid_suffix = f"-{os.getuid()}" if hasattr(os, "getuid") else ""
     candidates = (
-        Path.home() / ".hermes-profile-exports", Path(tempfile.gettempdir()) / f"hermes-profile-exports{uid_suffix}"
+        Path.home() / ".aither-profile-exports", Path(tempfile.gettempdir()) / f"aither-profile-exports{uid_suffix}"
     )
     for candidate in candidates:
         if not _inside_git_checkout(candidate):
@@ -2083,8 +2083,8 @@ def _default_export_ignore(root_dir: Path):
 
     * **Root-level allow-list** — only entries whose name appears in ``_DEFAULT_EXPORT_INCLUDE_ROOT``
     survive. Everything else (such as an unrelated ``x11-dev/`` directory in a Docker deployment where
-    HERMES_HOME equals the cwd) is excluded. Blacklisting was tried first and proved unable to anticipate
-    every non-Hermes file the user may have lying alongside HERMES_HOME (#58394). * **Universal exclusions
+    AITHER_HOME equals the cwd) is excluded. Blacklisting was tried first and proved unable to anticipate
+    every non-Aither file the user may have lying alongside AITHER_HOME (#58394). * **Universal exclusions
     at any depth** — ``__pycache__``, sockets and other special files, temp files
     (:func:`_non_exportable_entries`); plus npm lockfiles, which may appear at the root.
     """
@@ -2123,7 +2123,7 @@ def export_profile(name: str, output_path: str, extra_files: Optional[dict[str, 
     canon, profile_dir = _existing_profile_dir(name)
     base = str(Path(output_path)).removesuffix(".tar.gz").removesuffix(".tgz")  # writer appends .tar.gz
 
-    # The default profile IS ~/.hermes (dir name ".hermes"), so both paths stage a filtered
+    # The default profile IS ~/.aither (dir name ".aither"), so both paths stage a filtered
     # copy under a temp dir named after the canonical id: root allow-list for default,
     # credential exclusion for named profiles.
     def _ignore_credentials(directory: str, contents: list) -> set:
@@ -2161,11 +2161,11 @@ def import_profile(archive_path: str, name: Optional[str] = None) -> Path:
     if archive_root is None:
         raise ValueError("Profile archive must contain exactly one top-level directory.")
 
-    # A "default/" archive imported as "default" would target ~/.hermes itself.
+    # A "default/" archive imported as "default" would target ~/.aither itself.
     canon = _canon_valid(inferred_name)
     if canon == "default":
         raise ValueError(
-            "Cannot import as 'default' — that is the built-in root profile (~/.hermes). "
+            "Cannot import as 'default' — that is the built-in root profile (~/.aither). "
             "Specify a different name: aither profile import <archive> --name <name>"
         )
     profile_dir = get_profile_dir(canon)
@@ -2212,7 +2212,7 @@ def rename_profile(old_name: str, new_name: str) -> Path:
             raise ValueError("Display name cannot be empty.")
         cleaned = set_profile_display_name("default", new_name)
         print(f"✓ Display name set: {cleaned} (canonical id remains 'default')")
-        return _get_default_hermes_home()
+        return _get_default_aither_home()
     new_canon = _canon_valid(new_name)
     if new_canon == "default":
         raise ValueError("Cannot rename to 'default' — it is reserved.")
@@ -2227,12 +2227,12 @@ def rename_profile(old_name: str, new_name: str) -> Path:
     # 1. Remove the old name's service even when its gateway is stopped (the unit runs ``--profile <old>``
     # and would crash-loop on the next login or boot), then stop the gateway and the screen holding old paths.
     # 1b. Unroute the old name from a live multiplexer BEFORE the move (same protocol as delete_profile):
-    # it serves a multiplexed secondary that has no gateway.pid; a writer outside ``mkdir_under_hermes_home``
+    # it serves a multiplexed secondary that has no gateway.pid; a writer outside ``mkdir_under_aither_home``
     # can re-create the moved-away home, which the reconcile could re-adopt as a ghost (#109267). 1c. Release
     # this process's MCP stderr handle into the old home: Windows refuses to rename a dir holding an open file.
     # 2. A move that doesn't land (Ctrl-C in the service stop or owner wait, EXDEV, a racing writer) gives the
     # name back unless a delete or rename took the home; after it lands, the old name is never re-served.
-    from hermes_constants import hermes_home_key
+    from aither_constants import aither_home_key
     from aither_cli.profiles_initialization import publish_staging
     from tools.mcp.runtime import shutdown_mcp_servers
     gw_running = _check_gateway_running(old_dir)
@@ -2248,7 +2248,7 @@ def rename_profile(old_name: str, new_name: str) -> Path:
         mark_named_profile_deleted(old_dir, incomplete=True)  # a bound writer can't rebuild it; create never replaces one
         if live_mux:
             _notify_multiplexer(old_canon)
-        shutdown_mcp_servers(scope=hermes_home_key(old_dir))
+        shutdown_mcp_servers(scope=aither_home_key(old_dir))
         if live_mux and not wait_profile_unowned(old_dir):  # same owner wait as delete_profile
             raise RuntimeError("a running gateway still owns this profile; retry the rename once it settles")
         publish_staging(old_dir, new_dir, lambda: _profile_exists_error(new_canon, new_dir))  # a racing publish wins
@@ -2309,8 +2309,8 @@ def rename_profile(old_name: str, new_name: str) -> Path:
 # Profile env resolution (called from _apply_profile_override)
 
 def profile_root_for_env_home(env_home: str, default_root: Path) -> Path:
-    """Hermes root named by an exported ``HERMES_HOME``: the grandparent of a profile-shaped value
-    (``<root>/profiles/<name>``, mirrors ``get_default_hermes_root()``), the value itself otherwise,
+    """Aither root named by an exported ``AITHER_HOME``: the grandparent of a profile-shaped value
+    (``<root>/profiles/<name>``, mirrors ``get_default_aither_root()``), the value itself otherwise,
     *default_root* when unset. Pure: callers pass any process's env, not only ``os.environ``."""
     env_home = env_home.strip()
     if not env_home:
@@ -2319,17 +2319,17 @@ def profile_root_for_env_home(env_home: str, default_root: Path) -> Path:
 
 
 def resolve_profile_env(profile_name: str) -> str:
-    """Resolve a profile name to a HERMES_HOME path string. Called early in the CLI entry
-    point, before hermes modules are imported, to set HERMES_HOME.
+    """Resolve a profile name to a AITHER_HOME path string. Called early in the CLI entry
+    point, before aither modules are imported, to set AITHER_HOME.
 
-    When HERMES_HOME is already set, the configured spelling IS the launch root (it may be a
+    When AITHER_HOME is already set, the configured spelling IS the launch root (it may be a
     junction/symlink alias of the platform default). Keep that spelling so profile re-home does not destroy
-    the launcher's lexical provenance -- the subprocess sanitizer needs it to match Hermes-owned PYTHONPATH
+    the launcher's lexical provenance -- the subprocess sanitizer needs it to match Aither-owned PYTHONPATH
     entries written in the same spelling (#82581 junction follow-up). Physically the paths are identical
     (junction-transparent); only the spelling is preserved.
     """
     canon = _canon_valid(profile_name)
-    root = profile_root_for_env_home(os.environ.get("HERMES_HOME", ""), _get_default_hermes_home())
+    root = profile_root_for_env_home(os.environ.get("AITHER_HOME", ""), _get_default_aither_home())
     if canon == "default":
         return str(root)
     profile_dir = root / "profiles" / canon

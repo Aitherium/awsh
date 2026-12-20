@@ -22,7 +22,7 @@ from contextvars import Context, copy_context
 from typing import Any, Callable, Dict, List, Optional
 
 from agent.memory_provider import ctx_bound
-from hermes_constants import hermes_home_key
+from aither_constants import aither_home_key
 from speech import command_provider as tts_command_provider
 from speech.command_provider import (
     BUILTIN_TTS_PROVIDERS, _get_command_tts_timeout, _get_named_provider_config,
@@ -258,7 +258,7 @@ def acquire_tts_lease(lease: str, tts_config: Optional[dict[str, Any]] = None) -
     idempotent but still re-warms (cheap on a cache hit; heals a cache cleared elsewhere). An
     acquire inside the keep-warm window cancels the pending unload. The calling profile owns what
     this warms until the unload after the last release."""
-    home, owner = hermes_home_key(), copy_context()
+    home, owner = aither_home_key(), copy_context()
     with _tts_lease_lock:
         _cancel_keep_warm_locked()
         _tts_leases.add(lease)

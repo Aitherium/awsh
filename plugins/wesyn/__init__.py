@@ -1,4 +1,4 @@
-"""Wesyn Security, AitherZeal LoRA & Company Brain plugin for awsh-tui / Hermes Agent v1.0+.
+"""Wesyn Security, AitherZeal LoRA & Company Brain plugin for awsh-tui / Aither v1.0+.
 
 Bundles all 16 tools from the official ``wesyn`` awpack (v0.2.1) with zero external
 monorepo checkout required. Automatically resolves tenant context (``tnt_garg`` on
@@ -359,7 +359,7 @@ _TOOLS: list[tuple[str, str, dict[str, Any], Callable[..., str]]] = [
 
 
 def register(ctx: Any) -> None:
-    """awsh-tui / Hermes plugin entry point: register all 16 Wesyn tools."""
+    """awsh-tui / Aither plugin entry point: register all 16 Wesyn tools."""
     # Seed default tenant env lazily if not already configured by user.
     if not os.environ.get("WESYN_TENANT"):
         default_t = _detect_default_tenant()

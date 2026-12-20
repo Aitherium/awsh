@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""Hermes CLI - Main entry point.
+"""Aither CLI - Main entry point.
 
 Usage:
-    hermes                     # Interactive chat (default)
+    aither                     # Interactive chat (default)
     aither chat / gateway / setup / status / cron / doctor / update / ...
     aither --version           # Show version and update status
-    hermes <cmd> --help        # Per-command help
+    aither <cmd> --help        # Per-command help
 """
 
-# hermes_bootstrap must be the very first import — it sets up UTF-8 stdio on
+# aither_bootstrap must be the very first import — it sets up UTF-8 stdio on
 # Windows (no-op on POSIX). Guarded: after a ``git pull`` / interrupted
 # ``aither update`` the editable install's ``.pth`` may not list it yet; crashing
 # here would block ``aither update``.
 try:
-    import hermes_bootstrap
+    import aither_bootstrap
 except ModuleNotFoundError as exc:
-    if exc.name != "hermes_bootstrap" and not "hermes_bootstrap".startswith(f"{exc.name}."):
+    if exc.name != "aither_bootstrap" and not "aither_bootstrap".startswith(f"{exc.name}."):
         raise  # the bootstrap exists but cannot load: skipping it would skip PM activation
 
 # A `aither update` killed while git was writing the new tree leaves a mix of old and new files that
@@ -47,14 +47,14 @@ if _bootstrap_root not in sys.path:
 from aither_cli import _startup_fast
 import itertools
 
-# A literal ``~``/``$VAR`` in HERMES_HOME (fish, or any quoted value) must become absolute
-# before the first reader — otherwise it resolves against cwd and scaffolds <cwd>/~/.hermes.
-_startup_fast.normalize_hermes_home_env()
+# A literal ``~``/``$VAR`` in AITHER_HOME (fish, or any quoted value) must become absolute
+# before the first reader — otherwise it resolves against cwd and scaffolds <cwd>/~/.aither.
+_startup_fast.normalize_aither_home_env()
 
 # Startup-liveness watchdog: for gateway runs, arm BEFORE the heavy import
 # graph below — an import-time deadlock (native-extension init, contended
 # import lock) is exactly the "wedged before the event loop, no logs, live
-# PID" class it exists for. ``hermes_startup_watchdog`` is stdlib-only so it
+# PID" class it exists for. ``aither_startup_watchdog`` is stdlib-only so it
 # cannot itself wedge. The match requires the ADJACENT pair ``gateway run``
 # (wherever global flags like ``-p <profile>`` put it) so unrelated commands
 # mentioning both words never arm a 300s hard-exit timer. Foreground runs arm
@@ -66,7 +66,7 @@ def _argv_is_gateway_run(argv: list) -> bool:
 
 if _argv_is_gateway_run(sys.argv[1:]):
     try:
-        from hermes_startup_watchdog import arm_startup_watchdog as _arm_sw
+        from aither_startup_watchdog import arm_startup_watchdog as _arm_sw
 
         _arm_sw()
         del _arm_sw
@@ -105,15 +105,15 @@ def _warn_if_unsupervised_pid1(pid: int | None = None) -> None:
 
     The official image's ENTRYPOINT (``docker/entrypoint-dispatch.sh`` -> s6-overlay's
     ``/init``) is the reaper for orphaned grandchildren (browser tooling, MCP servers, shell
-    children). A Compose service that overrides ``entrypoint:`` to invoke hermes directly makes
-    hermes itself PID 1 — nothing then ``wait()``s on those orphans and they accumulate as
+    children). A Compose service that overrides ``entrypoint:`` to invoke aither directly makes
+    aither itself PID 1 — nothing then ``wait()``s on those orphans and they accumulate as
     zombies without bound (#111577). Outside a container a user process is never PID 1, so
     this is quiet everywhere else; it mirrors the dispatcher's own non-PID-1 warning.
     """
     if (pid if pid is not None else os.getpid()) != 1:
         return
     print(
-        "[hermes] WARNING: this process is PID 1 with no init above it "
+        "[aither] WARNING: this process is PID 1 with no init above it "
         "(entrypoint override?). Orphaned child processes will not be "
         "reaped and will accumulate as zombies. Use the image's default "
         "ENTRYPOINT (docker/entrypoint-dispatch.sh) instead of overriding "
@@ -123,16 +123,16 @@ def _warn_if_unsupervised_pid1(pid: int | None = None) -> None:
 
 
 def _set_process_title() -> None:
-    """Cosmetic: show 'hermes' instead of 'python3.xx' in ps/top/htop.
+    """Cosmetic: show 'aither' instead of 'python3.xx' in ps/top/htop.
 
     Order: opt-in ``setproctitle`` dep; ctypes ``prctl(PR_SET_NAME)`` (Linux,
     15-char limit); ``pthread_setname_np`` (macOS — lldb/top only, not ``ps
-    aux``); no-op on Windows (the .exe is already ``hermes.exe``). Never fatal.
+    aux``); no-op on Windows (the .exe is already ``aither.exe``). Never fatal.
     """
     try:
         import setproctitle  # type: ignore[import-untyped]
 
-        setproctitle.setproctitle("hermes")
+        setproctitle.setproctitle("aither")
         return
     except ImportError:
         pass
@@ -144,10 +144,10 @@ def _set_process_title() -> None:
         system = platform.system()
         if system == "Linux":
             libc = ctypes.CDLL("libc.so.6", use_errno=True)
-            libc.prctl(15, b"hermes", 0, 0, 0)  # PR_SET_NAME = 15
+            libc.prctl(15, b"aither", 0, 0, 0)  # PR_SET_NAME = 15
         elif system == "Darwin":
             libc = ctypes.CDLL("libc.dylib", use_errno=True)
-            libc.pthread_setname_np(b"hermes")
+            libc.pthread_setname_np(b"aither")
     except Exception:
         pass
 
@@ -157,17 +157,17 @@ def _set_process_title() -> None:
 # aither_cli.config is importable. Cached per config path so early callers
 # don't re-parse YAML, and so the answer follows the home the process ends up
 # in: mouse-residue suppression reads this BEFORE `_apply_profile_override()`
-# sets HERMES_HOME, and a cache keyed on nothing pinned every later caller to
+# sets AITHER_HOME, and a cache keyed on nothing pinned every later caller to
 # the default home's interface for the whole run (#116902).
 _EARLY_INTERFACE_CACHE: tuple[str, str] | None = None
 
 
 def _early_interface_config_path() -> str:
     """config.yaml of the home this process is currently pointed at."""
-    home = os.environ.get("HERMES_HOME")
+    home = os.environ.get("AITHER_HOME")
     if home:
         return os.path.join(home, "config.yaml")
-    return os.path.join(os.path.expanduser("~"), ".hermes", "config.yaml")
+    return os.path.join(os.path.expanduser("~"), ".aither", "config.yaml")
 
 
 def _config_default_interface_early() -> str:
@@ -196,7 +196,7 @@ def _config_default_interface_early() -> str:
 def _wants_tui_early(argv: list[str] | None = None) -> bool:
     """Earliest TUI decision, usable before argparse/config imports.
 
-    Precedence: ``--cli`` wins, then ``--tui``/``HERMES_TUI=1``, then a
+    Precedence: ``--cli`` wins, then ``--tui``/``AITHER_TUI=1``, then a
     real-TTY gate, then ``display.interface``. The TTY gate is load-bearing
     for headless spawners (kanban workers, cron, pipes running ``chat -q``):
     a ``display.interface: tui`` default used to boot the TUI here, whose
@@ -211,7 +211,7 @@ def _wants_tui_early(argv: list[str] | None = None) -> bool:
         return True
     if any(flag == "-z" or flag == "--oneshot" or flag.startswith("--oneshot=") for flag in argv):
         return False
-    if os.environ.get("HERMES_TUI") == "1":
+    if os.environ.get("AITHER_TUI") == "1":
         return True
     try:
         if not (sys.stdin.isatty() and sys.stdout.isatty()):
@@ -225,10 +225,10 @@ def _wants_tui_early(argv: list[str] | None = None) -> bool:
 # TUI hot path: while the launcher is still importing (~100-300ms, cooked+echo
 # mode, before the Node TUI takes stdin raw) incoming SGR/X10 mouse reports
 # echo into the shell scrollback as ``^[[<…M``. entry.tsx's
-# `resetTerminalModes()` is the later cousin. ``HERMES_TUI_NO_EARLY_DISABLE``
+# `resetTerminalModes()` is the later cousin. ``AITHER_TUI_NO_EARLY_DISABLE``
 # escapes the behaviour for diagnostics.
 def _suppress_mouse_residue_early() -> None:
-    if os.environ.get("HERMES_TUI_NO_EARLY_DISABLE") == "1":
+    if os.environ.get("AITHER_TUI_NO_EARLY_DISABLE") == "1":
         return
     if not _wants_tui_early():
         return
@@ -340,7 +340,7 @@ def _require_tty(command_name: str) -> None:
     """Exit 1 if stdin is not a terminal: curses/input() prompts spin at 100% CPU on a pipe."""
     if not sys.stdin.isatty():
         print(
-            f"Error: 'hermes {command_name}' requires an interactive terminal.\n"
+            f"Error: 'aither {command_name}' requires an interactive terminal.\n"
             f"It cannot be run through a pipe or non-interactive subprocess.\n"
             f"Run it directly in your terminal instead.",
             file=sys.stderr,
@@ -352,10 +352,10 @@ PROJECT_ROOT = Path(_startup_fast.project_root_str())
 _startup_fast.ensure_project_root_on_path()
 
 
-# Profile override — MUST happen before any hermes module import: many modules
-# cache HERMES_HOME at import time. --profile/-p is pre-parsed from sys.argv,
-# HERMES_HOME set, and the flag stripped so argparse never sees it. Falls back
-# to ~/.hermes/active_profile for the sticky default.
+# Profile override — MUST happen before any aither module import: many modules
+# cache AITHER_HOME at import time. --profile/-p is pre-parsed from sys.argv,
+# AITHER_HOME set, and the flag stripped so argparse never sees it. Falls back
+# to ~/.aither/active_profile for the sticky default.
 # Set only when -p/--profile was on argv. Sticky active_profile must not count:
 # `aither desktop` with no flag must not overwrite Desktop's stored profile.
 _explicit_cli_profile: str | None = None
@@ -370,7 +370,7 @@ def _resolve_sudo_user_profile_env(name: str) -> str | None:
     """
     if name == "default":
         return None
-    from hermes_constants import named_profile_is_live, sudo_invoker_default_home
+    from aither_constants import named_profile_is_live, sudo_invoker_default_home
 
     sudo_home = sudo_invoker_default_home()
     if sudo_home is None:
@@ -383,30 +383,30 @@ def _under_gateway_supervisor(argv: list) -> bool:
     """A supervisor-launched gateway child must NOT follow the sticky active_profile.
 
     Each supervised slot has a fixed profile identity: named slots pass
-    ``-p <name>`` or pin HERMES_HOME to the profile dir; a bare invocation
-    means "the root HERMES_HOME profile". If a supervised default-profile
+    ``-p <name>`` or pin AITHER_HOME to the profile dir; a bare invocation
+    means "the root AITHER_HOME profile". If a supervised default-profile
     child read active_profile, switching the active profile (dashboard,
     ``aither profile use``) would silently redirect the default gateway into
     that profile — adopting its credentials and double-polling a Telegram
     token already owned by that profile's own gateway (#74872).
 
     Markers (see gateway/restart.py ``is_gateway_supervisor_process``):
-    HERMES_SUPERVISED_CHILD (systemd unit / launchd plist / Windows task),
-    HERMES_S6_SUPERVISED_CHILD (legacy s6 container), INVOCATION_ID (systemd
+    AITHER_SUPERVISED_CHILD (systemd unit / launchd plist / Windows task),
+    AITHER_S6_SUPERVISED_CHILD (legacy s6 container), INVOCATION_ID (systemd
     service children only — consulted ONLY for gateway commands because it is
     inherited by every descendant of a systemd-launched process, e.g.
-    self-hosted CI runners), HERMES_GATEWAY_EXTERNAL_SUPERVISOR (explicit
-    opt-in) and HERMES_GATEWAY_PROFILE_PIN (its tool children's copy, which is
+    self-hosted CI runners), AITHER_GATEWAY_EXTERNAL_SUPERVISOR (explicit
+    opt-in) and AITHER_GATEWAY_PROFILE_PIN (its tool children's copy, which is
     no supervisor claim). XPC_SERVICE_NAME is deliberately NOT consulted:
     interactive macOS terminals set it too.
     """
-    if os.environ.get("HERMES_SUPERVISED_CHILD") or os.environ.get("HERMES_S6_SUPERVISED_CHILD"):
+    if os.environ.get("AITHER_SUPERVISED_CHILD") or os.environ.get("AITHER_S6_SUPERVISED_CHILD"):
         return True
     is_gateway_cmd = next((a for a in argv if not a.startswith("-")), None) == "gateway"
     if is_gateway_cmd and os.environ.get("INVOCATION_ID"):
         return True
     return any(os.environ.get(name, "").strip().lower() in {"1", "true", "yes", "on"}
-               for name in ("HERMES_GATEWAY_EXTERNAL_SUPERVISOR", "HERMES_GATEWAY_PROFILE_PIN"))
+               for name in ("AITHER_GATEWAY_EXTERNAL_SUPERVISOR", "AITHER_GATEWAY_PROFILE_PIN"))
 
 
 def _s6_supervised_gateway_run(argv: list) -> bool:
@@ -422,7 +422,7 @@ def _s6_supervised_gateway_run(argv: list) -> bool:
     words = [a for a in argv if not a.startswith("-")]
     if words[:2] != ["gateway", "run"]:
         return False
-    if os.environ.get("HERMES_GATEWAY_NO_SUPERVISE", "").lower() in ("1", "true", "yes"):
+    if os.environ.get("AITHER_GATEWAY_NO_SUPERVISE", "").lower() in ("1", "true", "yes"):
         return False
     from aither_cli.service_manager import _s6_running
     if not _s6_running():
@@ -441,7 +441,7 @@ def explicit_cli_profile() -> str | None:
 
 
 def _apply_profile_override() -> None:
-    """Pre-parse --profile/-p and set HERMES_HOME before imports."""
+    """Pre-parse --profile/-p and set AITHER_HOME before imports."""
     global _explicit_cli_profile
     _explicit_cli_profile = None
     argv = sys.argv[1:]
@@ -450,22 +450,22 @@ def _apply_profile_override() -> None:
     profile_name, consume, profile_index = scan_profile_flag(argv)
     from_sticky_profile = False
 
-    # HERMES_HOME already set with no explicit flag: trust it only when it
+    # AITHER_HOME already set with no explicit flag: trust it only when it
     # points at a specific profile dir (<root>/profiles/<name>, ".." applied). If it
-    # points at the hermes root (systemd hardcodes HERMES_HOME=/root/.hermes)
+    # points at the aither root (systemd hardcodes AITHER_HOME=/root/.aither)
     # we must still read active_profile — the user may have run
     # `aither profile use` and the gateway should honour it (#22502).
-    from hermes_constants import get_default_hermes_root, profile_layout_root
-    hermes_home_env = os.environ.get("HERMES_HOME", "")
-    if (profile_name is None and hermes_home_env
-            and profile_layout_root(Path(hermes_home_env)) != Path(hermes_home_env)):
+    from aither_constants import get_default_aither_root, profile_layout_root
+    aither_home_env = os.environ.get("AITHER_HOME", "")
+    if (profile_name is None and aither_home_env
+            and profile_layout_root(Path(aither_home_env)) != Path(aither_home_env)):
         return
 
     if (profile_name is None and not _under_gateway_supervisor(argv)
             and not _startup_fast.is_desktop_ssh_backend_argv(argv)
             and not _s6_supervised_gateway_run(argv)):
         try:
-            active_path = get_default_hermes_root() / "active_profile"
+            active_path = get_default_aither_root() / "active_profile"
             if active_path.exists():
                 name = active_path.read_text(encoding="utf-8-sig").strip()
                 if name and name != "default":
@@ -479,15 +479,15 @@ def _apply_profile_override() -> None:
     try:
         from aither_cli.profiles import resolve_profile_env
 
-        hermes_home = resolve_profile_env(profile_name)
+        aither_home = resolve_profile_env(profile_name)
     except FileNotFoundError as exc:
-        hermes_home = _resolve_sudo_user_profile_env(profile_name)
+        aither_home = _resolve_sudo_user_profile_env(profile_name)
         error = str(exc)
-        if not hermes_home and from_sticky_profile:
+        if not aither_home and from_sticky_profile:
             from aither_cli.main_profile_recovery import is_stale_profile_recovery_command
 
             if is_stale_profile_recovery_command(argv):
-                hermes_home = resolve_profile_env("default")
+                aither_home = resolve_profile_env("default")
                 print(
                     f"Warning: saved profile '{profile_name}' no longer exists; "
                     "running this recovery command in the default profile.",
@@ -495,7 +495,7 @@ def _apply_profile_override() -> None:
                 )
             else:
                 error = f"Saved profile '{profile_name}' no longer exists. Switch back with: aither profile use default"
-        if not hermes_home:
+        if not aither_home:
             print(f"Error: {error}", file=sys.stderr)
             sys.exit(1)
     except ValueError as exc:
@@ -505,7 +505,7 @@ def _apply_profile_override() -> None:
         # A profile WAS requested: the default would read/write the wrong profile (#152716)
         print(f"Error: profile override failed ({exc})", file=sys.stderr)
         sys.exit(1)
-    os.environ["HERMES_HOME"] = hermes_home
+    os.environ["AITHER_HOME"] = aither_home
     if consume > 0:
         _explicit_cli_profile = profile_name
     # Strip the flag from argv so argparse doesn't choke
@@ -524,7 +524,7 @@ if sys.argv[1:3] == ["gateway", "service-status"]:  # read-only probe: answer be
     answer_service_status_early(sys.argv[1:])
 # ``-p``/active_profile re-homed the process: re-point temp vars at THIS home's scratch (a user TMPDIR stays).
 try:
-    from hermes_constants import export_scratch_tmp_env as _export_scratch_tmp_env
+    from aither_constants import export_scratch_tmp_env as _export_scratch_tmp_env
     _export_scratch_tmp_env()
 except Exception:
     pass  # an unwritable home leaves the system temp dir in place; never block startup
@@ -534,13 +534,13 @@ if sys.argv[1:2] == ["pm"]:
     from pm.cli import main as _pm_main
     raise SystemExit(_pm_main(sys.argv[2:]))
 
-# Windows launcher self-heal: the ``hermes`` command is a COPY of the venv console script staged into
+# Windows launcher self-heal: the ``aither`` command is a COPY of the venv console script staged into
 # the managed bin dir, outside the checkout because ``aither update``'s autostash (``git stash push
 # --include-untracked``) once swept ``<checkout>\bin`` copies off disk, the desktop updater's
-# ``--keep-stash`` never restored them, and ``hermes`` stopped resolving (venv\Scripts must stay off
+# ``--keep-stash`` never restored them, and ``aither`` stopped resolving (venv\Scripts must stay off
 # PATH: it shadows the user's ``python``, #83797). Re-staging at process start reaches already-broken
 # installs via the desktop app's ``python -m aither_cli.main`` spawn. Sits AFTER the profile override
-# on purpose (no hermes module may import before profiles resolve); the helper anchors on the DEFAULT
+# on purpose (no aither module may import before profiles resolve); the helper anchors on the DEFAULT
 # root, so profile sessions heal the same shared dir. A few stat calls when healthy; gates fail toward
 # inaction so source checkouts are untouched.
 if sys.platform == "win32":
@@ -551,17 +551,17 @@ if sys.platform == "win32":
     except Exception:
         pass
 
-# Load .env from ~/.hermes/.env first, then project root as dev fallback.
+# Load .env from ~/.aither/.env first, then project root as dev fallback.
 # User-managed env files should override stale shell exports on restart.
-from aither_cli.config import get_hermes_home
-from aither_cli.env_loader import load_hermes_dotenv
+from aither_cli.config import get_aither_home
+from aither_cli.env_loader import load_aither_dotenv
 
 # ``update`` must not resolve external secret sources (Windows self-lock via cryptography, slow
 # helpers inside the import probe) — ``_early_recovery._should_skip_external_secret_sources``
 # owns that argv check for every dotenv load in the process. See #73381.
-load_hermes_dotenv(project_env=PROJECT_ROOT / ".env")
+load_aither_dotenv(project_env=PROJECT_ROOT / ".env")
 
-# Bridge security.redact_secrets → HERMES_REDACT_SECRETS BEFORE hermes_logging
+# Bridge security.redact_secrets → AITHER_REDACT_SECRETS BEFORE aither_logging
 # imports agent.redact, which snapshots the flag exactly once at import. A
 # .env value still wins — this is config.yaml fallback only. network.force_ipv4
 # is read from the same parse to avoid a second full load_config() (~17ms).
@@ -569,19 +569,19 @@ _FORCE_IPV4_EARLY = False
 from aither_cli.config_backend import config_exists, user_config_ignored
 try:
     # The effective-config cache (shared raw parse with read_raw_config()) means this SAME parse
-    # serves hermes_logging, hermes_time and later raw reads: 3-4 config.yaml parses become one.
+    # serves aither_logging, aither_time and later raw reads: 3-4 config.yaml parses become one.
     # Managed overlay included: administrator-pinned redact_secrets / force_ipv4 win here too.
     from aither_cli.config_effective import load_user_config_effective as _load_effective_early
 
-    _cfg_path = get_hermes_home() / "config.yaml"
+    _cfg_path = get_aither_home() / "config.yaml"
     if config_exists(_cfg_path):
         _early_cfg_raw = _load_effective_early(_cfg_path)
-        if "HERMES_REDACT_SECRETS" not in os.environ:
+        if "AITHER_REDACT_SECRETS" not in os.environ:
             _early_sec_cfg = _early_cfg_raw.get("security", {})
             if isinstance(_early_sec_cfg, dict):
                 _early_redact = _early_sec_cfg.get("redact_secrets")
                 if _early_redact is not None:
-                    os.environ["HERMES_REDACT_SECRETS"] = str(_early_redact).lower()
+                    os.environ["AITHER_REDACT_SECRETS"] = str(_early_redact).lower()
         _early_net_cfg = _early_cfg_raw.get("network", {})
         if isinstance(_early_net_cfg, dict) and _early_net_cfg.get("force_ipv4"):
             _FORCE_IPV4_EARLY = True
@@ -598,7 +598,7 @@ if server_process_argv(sys.argv[1:]):
 # Centralized file logging for every subcommand (agent.log + errors.log).
 # Dashboard entrypoints use GUI mode so gui.log captures pre-dispatch failures.
 try:
-    from hermes_logging import setup_logging as _setup_logging
+    from aither_logging import setup_logging as _setup_logging
 
     _setup_logging(
         mode=(
@@ -614,11 +614,11 @@ except Exception:
 # Apply IPv4 preference before any HTTP client is created.
 if _FORCE_IPV4_EARLY:
     try:
-        from hermes_constants import apply_ipv4_preference as _apply_ipv4
+        from aither_constants import apply_ipv4_preference as _apply_ipv4
 
         _apply_ipv4(force=True)
     except Exception:
-        pass  # best-effort — don't crash if hermes_constants not importable yet
+        pass  # best-effort — don't crash if aither_constants not importable yet
 
 import logging
 import threading
@@ -700,12 +700,12 @@ from aither_cli.old_updater_main import (
     _desktop_stamp_path,
     _detect_broken_lazy_refresh_imports,
     _expected_windows_pe_machines,
-    _hermes_exe_shims,
+    _aither_exe_shims,
     _insert_python_pin,
     _interpreter_scripts_dir,
     _load_installable_optional_extras,
     _parse_pe_machine,
-    _quarantine_running_hermes_exe,
+    _quarantine_running_aither_exe,
     _repair_broken_lazy_refresh_imports,
     _resolve_install_target_python,
     _restore_quarantined_exes,
@@ -860,13 +860,13 @@ def _termux_bundled_skills_fingerprint() -> str:
 
 
 def _termux_bundled_skills_stamp_path() -> Path:
-    return get_hermes_home() / "skills" / ".termux_bundled_sync_stamp"
+    return get_aither_home() / "skills" / ".termux_bundled_sync_stamp"
 
 
 def _termux_bundled_skills_sync_needed() -> bool:
     if not _is_termux_startup_environment():
         return True
-    if os.environ.get("HERMES_TERMUX_FORCE_SKILLS_SYNC") == "1":
+    if os.environ.get("AITHER_TERMUX_FORCE_SKILLS_SYNC") == "1":
         return True
     try:
         stamp = _termux_bundled_skills_stamp_path()
@@ -906,11 +906,11 @@ def _sync_bundled_skills_for_startup() -> bool:
 def _termux_should_prefetch_update_check() -> bool:
     if not _is_termux_startup_environment():
         return True
-    return os.environ.get("HERMES_TERMUX_PREFETCH_UPDATES") == "1"
+    return os.environ.get("AITHER_TERMUX_PREFETCH_UPDATES") == "1"
 
 
 def _dotenv_has_provider_key(env_file: Path, provider_env_vars: set) -> bool:
-    """True if ~/.hermes/.env assigns a non-empty value to any provider key."""
+    """True if ~/.aither/.env assigns a non-empty value to any provider key."""
     from aither_cli.profile_env import load_env_file
 
     values = load_env_file(env_file)
@@ -944,7 +944,7 @@ def _has_any_provider_configured(*, strict_profile_scope: bool = False) -> bool:
     an answer for that profile only — launch-process env and host-wide fallbacks (gh auth, Claude
     Code credentials) must not make it appear ready. Unscoped callers keep the legacy behavior.
     """
-    from aither_cli.config import DEFAULT_CONFIG, get_env_path, get_hermes_home, load_config
+    from aither_cli.config import DEFAULT_CONFIG, get_env_path, get_aither_home, load_config
     from aither_cli.auth import PROVIDER_REGISTRY, get_auth_status
 
     cfg = load_config()
@@ -958,7 +958,7 @@ def _has_any_provider_configured(*, strict_profile_scope: bool = False) -> bool:
     _model_name = str(_model_name).strip()
     # "Explicitly configured" = model differs from the hardcoded default; gates
     # Claude Code credentials so they don't skip setup on a fresh install.
-    _has_hermes_config = _model_name and _model_name != DEFAULT_CONFIG.get("model", "")
+    _has_aither_config = _model_name and _model_name != DEFAULT_CONFIG.get("model", "")
 
     # Env vars (.env or shell). OPENAI_BASE_URL alone counts — local models
     # (vLLM, llama.cpp) often need no API key.
@@ -988,7 +988,7 @@ def _has_any_provider_configured(*, strict_profile_scope: bool = False) -> bool:
     # that desktop setup.status calls time out.
     from aither_cli.anon_auth import own_trial_active
     if own_trial_active(strict_profile_scope) or _auth_store_logged_in(
-            get_hermes_home() / "auth.json", PROVIDER_REGISTRY, strict_profile_scope):
+            get_aither_home() / "auth.json", PROVIDER_REGISTRY, strict_profile_scope):
         return True
 
     # model as a dict with provider/base_url/api_key means setup ran (fresh
@@ -1011,9 +1011,9 @@ def _has_any_provider_configured(*, strict_profile_scope: bool = False) -> bool:
         except Exception:
             pass
 
-    # Claude Code OAuth credentials count only once Hermes is explicitly
+    # Claude Code OAuth credentials count only once Aither is explicitly
     # configured — having Claude Code installed isn't consent to use its tokens.
-    if _has_hermes_config and not strict_profile_scope:
+    if _has_aither_config and not strict_profile_scope:
         try:
             from agent.anthropic_credentials import read_claude_code_credentials, is_claude_code_token_valid
 
@@ -1142,7 +1142,7 @@ def _session_db():
     reader, handles = None, contextlib.ExitStack()
     try:
         from persistence_assembly import open_persistence_reader
-        store = handles.enter_context(open_persistence_reader(get_hermes_home()))
+        store = handles.enter_context(open_persistence_reader(get_aither_home()))
         store.ready()
         # Gateway rows the CLI/TUI created are labelled ``local``; source-scoped lookups read main's labels.
         from aither_cli.gateway_session_store import SurfaceLabelReader
@@ -1173,7 +1173,7 @@ def _resolve_last_session(source: str | list[str] = "cli") -> Optional[str]:
     global MRU. Falls back to the unscoped MRU when no session matches the
     current workspace, preserving the old behaviour for fresh directories.
     """
-    # A finite `hermes -z`/`chat -q` run is CLI history too: `aither -z … --resume latest` chains on it.
+    # A finite `aither -z`/`chat -q` run is CLI history too: `aither -z … --resume latest` chains on it.
     if source == "cli":
         from agent.session_source import CLI_FAMILY_SOURCES
         source = sorted(CLI_FAMILY_SOURCES)
@@ -1308,7 +1308,7 @@ def _resolve_continue_arg(args, *, use_tui: bool) -> None:
                     kind = "TUI" if use_tui else "CLI"
                     print(
                         f"No previous {kind} session to continue. Start a new one with "
-                        "`hermes`, or list sessions with `aither sessions list`.",
+                        "`aither`, or list sessions with `aither sessions list`.",
                         file=sys.stderr,
                     )
                     sys.exit(1)
@@ -1386,7 +1386,7 @@ def _start_chat_background_prefetch() -> None:
     foreground and competes for CPU on single-core devices). The skills sync
     is idempotent and hash-gated (~120-170ms of rglob/hashing) so it normally
     runs in a daemon thread — skill loading happens at agent init, long after.
-    The ONE exception is an unseeded ~/.hermes/skills: there the banner
+    The ONE exception is an unseeded ~/.aither/skills: there the banner
     prefetch races the sync and caches an empty index ("No skills installed"
     on the very first launch), so the first run syncs in the foreground and
     drops the banner's skills cache.
@@ -1402,8 +1402,8 @@ def _start_chat_background_prefetch() -> None:
 
     def _skills_dir_is_unseeded() -> bool:
         try:
-            from aither_cli.config import get_hermes_home
-            skills_dir = Path(get_hermes_home()) / "skills"
+            from aither_cli.config import get_aither_home
+            skills_dir = Path(get_aither_home()) / "skills"
             if not skills_dir.is_dir():
                 return True
             return next(skills_dir.rglob("SKILL.md"), None) is None
@@ -1471,7 +1471,7 @@ def cmd_chat(args):
     """Run interactive chat CLI."""
     from aither_cli.stream_json import stream_json_requested
     # stream-json and the --safe-mode / --ignore-user-config bypass keep the transport client; the
-    # classic CLI (interactive, -q/-Q) is main's HermesCLI with a gateway-backed agent (gateway_agent.py).
+    # classic CLI (interactive, -q/-Q) is main's AitherCLI with a gateway-backed agent (gateway_agent.py).
     if stream_json_requested(args) or _bypass_chat_launch(args):
         from aither_cli.gateway_chat_startup import launch_gateway_chat
         sys.exit(launch_gateway_chat(args))
@@ -1553,7 +1553,7 @@ def cmd_chat(args):
         # Boot the session daemon NOW so its multi-second start overlaps the CLI's own imports.
         try:
             from aither_cli.gateway_runtime_attach import prewarm_gateway
-            from hermes_constants import get_hermes_home as _gh
+            from aither_constants import get_aither_home as _gh
             prewarm_gateway(_gh())
         except Exception:
             pass
@@ -1565,17 +1565,17 @@ def cmd_chat(args):
     # before tool imports freeze _YOLO_MODE_FROZEN. This is a safety net for
     # callers that invoke cmd_chat directly (e.g. subcommand dispatch).
     if getattr(args, "yolo", False):
-        os.environ["HERMES_YOLO_MODE"] = "1"
+        os.environ["AITHER_YOLO_MODE"] = "1"
     # --ignore-rules: skip AGENTS.md/SOUL.md/.cursorrules injection, memory
     # entries and preloaded skills (AIAgent(skip_context_files, skip_memory)).
     if getattr(args, "ignore_rules", False):
-        os.environ["HERMES_IGNORE_RULES"] = "1"
+        os.environ["AITHER_IGNORE_RULES"] = "1"
     # --source: tag session source for filtering (e.g. 'tool' for integrations)
     if getattr(args, "source", None):
-        os.environ["HERMES_SESSION_SOURCE"] = args.source
+        os.environ["AITHER_SESSION_SOURCE"] = args.source
         # Explicit flag, not a label inherited from a parent TUI/Desktop session — one-shot
         # runs must keep it (see agent.session_source.session_source_for).
-        os.environ["HERMES_SESSION_SOURCE_EXPLICIT"] = "1"
+        os.environ["AITHER_SESSION_SOURCE_EXPLICIT"] = "1"
 
     _pin_kanban_board_env()
     from aither_cli.observability.shared_metrics_consent import offer_consent_before_chat
@@ -1631,10 +1631,10 @@ def cmd_chat(args):
     except ImportError as e:
         # Mixed-version installs (new cli.py, older aither_cli.config) crash
         # here — e.g. missing resolve_turn_limit / split_model_config_default
-        # (#96900). The agent-setup mixin prints this hint too late: HermesCLI
+        # (#96900). The agent-setup mixin prints this hint too late: AitherCLI
         # construction already failed. Fast-chat launch also goes through
-        # cmd_chat, so this one catch covers `hermes` / `aither chat`.
-        from hermes_constants import emit_partial_update_hint
+        # cmd_chat, so this one catch covers `aither` / `aither chat`.
+        from aither_constants import emit_partial_update_hint
 
         if emit_partial_update_hint(e):
             sys.exit(1)
@@ -1662,7 +1662,7 @@ def cmd_proxy(args):
 
 
 def _forward_command(name: str, module: str, attr: str, *, forward_return: bool = False, doc: str = ""):
-    """A ``hermes <cmd>`` handler that hands ``args`` to ``<module>.<attr>``.
+    """A ``aither <cmd>`` handler that hands ``args`` to ``<module>.<attr>``.
 
     Imports at CALL time so fast paths never pay for it and
     ``patch("<module>.<attr>")`` keeps intercepting. ``forward_return``
@@ -1694,7 +1694,7 @@ cmd_doctor = _forward_command("cmd_doctor", "aither_cli.doctor", "run_doctor", f
 cmd_dump = _forward_command("cmd_dump", "aither_cli.dump", "run_dump", doc='Dump setup summary for support/debugging.')
 cmd_debug = _forward_command("cmd_debug", "aither_cli.debug", "run_debug", doc='Debug tools (share report, etc.).')
 cmd_skin = _forward_command("cmd_skin", "aither_cli.skin_cmd", "skin_command", doc='Skin management (list / use / set).')
-cmd_import = _forward_command("cmd_import", "aither_cli.backup", "run_import", forward_return=True, doc='Restore a Hermes backup from a zip file.')
+cmd_import = _forward_command("cmd_import", "aither_cli.backup", "run_import", forward_return=True, doc='Restore a Aither backup from a zip file.')
 cmd_dashboard_register = _forward_command("cmd_dashboard_register", "aither_cli.dashboard_register", "cmd_dashboard_register", doc='Register a self-hosted dashboard OAuth client with Nous Portal.')
 cmd_webapp = _forward_command("cmd_webapp", "aither_cli.webapp_launcher", "cmd_webapp", forward_return=True, doc='Open the browser-hosted Desktop the gateway serves.')
 cmd_gateway_enroll = _forward_command("cmd_gateway_enroll", "aither_cli.gateway_enroll", "cmd_gateway_enroll", doc='Enroll a self-hosted gateway with a relay connector.')
@@ -2108,7 +2108,7 @@ def select_provider_and_model(args=None):
     # Effective provider the same way the CLI resolves it at startup:
     # config.yaml model.provider > env var > auto-detect
     config_provider = model_cfg.get("provider") if isinstance(model_cfg, dict) else None
-    effective_provider = config_provider or os.getenv("HERMES_INFERENCE_PROVIDER") or "auto"
+    effective_provider = config_provider or os.getenv("AITHER_INFERENCE_PROVIDER") or "auto"
 
     # User-defined custom providers from config.yaml: key → {name, base_url, api_key}
     _custom_provider_map = _named_custom_provider_map(config)
@@ -2185,7 +2185,7 @@ def select_provider_and_model(args=None):
     _offer_reasoning_after_pick(current_model, saves_before)
 
     # Post-switch cleanup: switching to a named provider (anything except
-    # "custom") leaves a stale OPENAI_BASE_URL in ~/.hermes/.env that poisons
+    # "custom") leaves a stale OPENAI_BASE_URL in ~/.aither/.env that poisons
     # auxiliary clients using provider:auto — clear it proactively. (#5161)
     if selected_provider not in {
         "custom",
@@ -2205,7 +2205,7 @@ def _detect_venv_python_processes(*, exclude_pids: set[int] | None = None) -> li
 # before swapping code, but a historical caller may first resolve these afterward.
 # Frozen updater surface (PEP 562 ``__getattr__`` below): the frozen
 # ``aither_cli/update_cmd*.py`` files resolve these names via ``_m().<name>``
-# on aither_cli.main; importing update_cmd eagerly would cost every ``hermes``
+# on aither_cli.main; importing update_cmd eagerly would cost every ``aither``
 # invocation ~50-100ms, so they resolve on first read. Nothing else may be
 # added here — internal import paths are not a stable API.
 _FROZEN_UPDATER_SURFACE: dict[str, tuple[str, ...]] = {
@@ -2232,10 +2232,10 @@ _FROZEN_UPDATER_SURFACE: dict[str, tuple[str, ...]] = {
         "_stop_process_trees", "_write_update_incomplete_marker",
     ),
     "aither_cli.update_cmd_maint": (
-        "_purge_stale_hermes_modules", "_reload_updated_runtime_modules",
+        "_purge_stale_aither_modules", "_reload_updated_runtime_modules",
     ),
     "aither_cli.dashboard_procs": (
-        "_detect_concurrent_hermes_instances", "_kill_stale_dashboard_processes",
+        "_detect_concurrent_aither_instances", "_kill_stale_dashboard_processes",
     ),
 }
 _FROZEN_ATTR_SOURCES: dict[str, str] = {
@@ -2263,7 +2263,7 @@ def cmd_verify(args):
 
 
 def cmd_security(args):
-    """Dispatch `hermes security <subcmd>`."""
+    """Dispatch `aither security <subcmd>`."""
     sub = getattr(args, "security_command", None)
     if sub in ("audit", None):
         from aither_cli.security_audit import cmd_security_audit
@@ -2298,7 +2298,7 @@ def cmd_config(args):
         sys.exit(1)
 
 
-cmd_backup = _forward_command("cmd_backup", "aither_cli.backup", "cmd_backup", doc="Back up Hermes home directory to a zip file.")
+cmd_backup = _forward_command("cmd_backup", "aither_cli.backup", "cmd_backup", doc="Back up Aither home directory to a zip file.")
 
 
 def _print_version_info(*, check_updates: bool = True) -> None:
@@ -2312,7 +2312,7 @@ def cmd_version(args):
 
 
 def cmd_uninstall(args):
-    """Uninstall Hermes Agent (or run scoped source-to-bundle migration)."""
+    """Uninstall Aither (or run scoped source-to-bundle migration)."""
     from aither_cli.uninstall import dispatch_uninstall
 
     dispatch_uninstall(args, require_tty=_require_tty)
@@ -2363,7 +2363,7 @@ def _update_preflight_handled(args) -> bool:
     if handle_metadata_args(args, PROJECT_ROOT):
         sys.exit(0)
     if is_managed():
-        managed_error("update Hermes Agent")
+        managed_error("update Aither")
         if not any(getattr(args, flag, False) for flag in ("plan", "check", "list_venv_holders")):
             _record_stop("managed_install", without_receipt="refused")  # an update attempt: a metrics row only
         return True
@@ -2372,7 +2372,7 @@ def _update_preflight_handled(args) -> bool:
     # docker/nix/apt refusal gates: on an image/package-managed install the
     # plan itself reports "not updatable in place" plus the right mechanism.
     if getattr(args, "plan", False):
-        # Read-only plan phase (#91277 Phase 2): inventory every running Hermes runtime across profiles, its
+        # Read-only plan phase (#91277 Phase 2): inventory every running Aither runtime across profiles, its
         # supervisor, and its running code version — without mutating anything. Safe on a live fleet.
         from aither_cli.update_inventory import (
             collect_runtime_inventory,
@@ -2429,11 +2429,11 @@ from aither_cli.update_receipt import update_receipt_scope
 
 @update_receipt_scope()
 def cmd_update(args):
-    """Update Hermes Agent: hangup protection + update lock around ``_cmd_update_impl``."""
+    """Update Aither: hangup protection + update lock around ``_cmd_update_impl``."""
     # Marks this frame as the CURRENT updater for
     # _old_updater.in_historical_update(); historical on-disk updaters do not
     # declare this local, so only they hand off through retired shims.
-    _hermes_current_updater_frame = True
+    _aither_current_updater_frame = True
     from aither_cli.update_owning_install import retarget_to_owning_install
 
     retarget_to_owning_install(PROJECT_ROOT)
@@ -2521,7 +2521,7 @@ def _coalesce_session_name_args(argv: list) -> list:
         "guard", "shield", "router", "fusion", "solve", "bricks",
     }
     _SESSION_FLAGS = {"-c", "--continue", "-r", "--resume"}
-    if _SESSION_FLAGS.intersection(argv):  # the active memory provider registers ``hermes <name>``
+    if _SESSION_FLAGS.intersection(argv):  # the active memory provider registers ``aither <name>``
         from plugins.memory import active_memory_provider_commands
         _SUBCOMMANDS |= active_memory_provider_commands()
 
@@ -2561,9 +2561,9 @@ def _dashboard_lifecycle_flags(args, token_file) -> None:
     if getattr(args, "stop", False):
         # Scoped to the invoking home (`-p` applied by _apply_profile_override): another
         # install's or profile's backend on this machine is never a target (#113978).
-        from hermes_constants import get_hermes_home
+        from aither_constants import get_aither_home
 
-        own_home = str(get_hermes_home())
+        own_home = str(get_aither_home())
         if not _find_stale_dashboard_pids(scope_home=own_home):
             print("No aither dashboard processes running for this profile.")
             sys.exit(0)
@@ -2580,31 +2580,31 @@ def _dashboard_lifecycle_flags(args, token_file) -> None:
 def _dashboard_sanitize_desktop_env(headless_backend) -> None:
     """Strip Desktop-inherited env that hijacks a standalone launch.
 
-    Desktop Electron spawns its backend with HERMES_DESKTOP=1 plus
-    HERMES_WEB_DIST=<packaged app.asar[/unpacked]/dist> (and often
-    HERMES_SERVE_HEADLESS=1). A shell inheriting those then running
+    Desktop Electron spawns its backend with AITHER_DESKTOP=1 plus
+    AITHER_WEB_DIST=<packaged app.asar[/unpacked]/dist> (and often
+    AITHER_SERVE_HEADLESS=1). A shell inheriting those then running
     `aither dashboard` would serve the desktop renderer ("Desktop IPC bridge
     is unavailable", #52945) or disable the SPA. Only Electron-packaged
     WEB_DIST contamination is stripped from browser dashboards — caller-managed
     overrides (dev / custom builds) must still work, while headless `serve`
     keeps the packaged path used by the Desktop backend. Headless `serve`
-    re-sets HERMES_SERVE_HEADLESS itself.
+    re-sets AITHER_SERVE_HEADLESS itself.
 
     The Desktop's legacy fallback spawn (`dashboard --no-open`, taken when the
     `serve --help` probe times out on a cold host) is not headless yet must keep
     its packaged dist: it is told apart by the per-spawn
-    HERMES_DASHBOARD_SESSION_TOKEN, which the terminal pane never receives and
+    AITHER_DASHBOARD_SESSION_TOKEN, which the terminal pane never receives and
     the terminal tool's env policy strips from agent children.
     """
     desktop_owned_child = _is_desktop_owned_backend()
     if (
         not headless_backend
         and not desktop_owned_child
-        and _is_electron_packaged_web_dist(os.environ.get("HERMES_WEB_DIST", ""))
+        and _is_electron_packaged_web_dist(os.environ.get("AITHER_WEB_DIST", ""))
     ):
-        os.environ.pop("HERMES_WEB_DIST", None)
+        os.environ.pop("AITHER_WEB_DIST", None)
     if not headless_backend:
-        os.environ.pop("HERMES_SERVE_HEADLESS", None)
+        os.environ.pop("AITHER_SERVE_HEADLESS", None)
 
 
 def _require_dashboard_web_deps() -> None:
@@ -2635,9 +2635,9 @@ def _dashboard_prepare_runtime(args, headless_backend) -> bool:
     Returns ``start_mcp_discovery_after_bind`` for start_server.
     """
     # Attach gui.log early so dashboard startup/build failures are captured in
-    # the same logs directory as every other Hermes surface.
+    # the same logs directory as every other Aither surface.
     try:
-        from hermes_logging import setup_logging as _setup_logging_gui
+        from aither_logging import setup_logging as _setup_logging_gui
         _setup_logging_gui(mode="gui")
     except Exception:
         pass
@@ -2777,7 +2777,7 @@ def cmd_completion(args, parser=None):
 
 
 def cmd_logs(args):
-    """View and filter Hermes log files."""
+    """View and filter Aither log files."""
     from aither_cli.logs import tail_log, list_logs
 
     log_name = getattr(args, "log_name", "agent") or "agent"
@@ -2814,7 +2814,7 @@ def cmd_cockpit(args):
 
 
 def cmd_console(args):
-    """Open the safe Hermes command console."""
+    """Open the safe Aither command console."""
     from aither_cli.console_engine import run_console_repl
 
     return run_console_repl()
@@ -2865,7 +2865,7 @@ def _plugin_cli_discovery_needed() -> bool:
     first token could be a plugin command OR a chat prompt — either way
     discovery is needed; for a prompt its cost amortizes over the agent run.
     """
-    first = _first_positional_argv()  # None = bare ``hermes`` → chat
+    first = _first_positional_argv()  # None = bare ``aither`` → chat
     return first is not None and first not in _BUILTIN_SUBCOMMANDS
 
 
@@ -2874,12 +2874,12 @@ def _resolve_deferred_platform_cli_command(command_name: str | None) -> None:
 
     Bundled platforms are *deferred* entries (no gateway SDK imports at
     startup), so a platform's ``register_cli_command`` side effect only runs
-    on import; ``discover_plugins()`` alone leaves ``hermes photon`` failing
+    on import; ``discover_plugins()`` alone leaves ``aither photon`` failing
     with ``invalid choice``. Importing just the matching platform keeps
     startup cheap.
 
     On the unknown-top-level-command slow path, ``discover_plugins()`` records the deferred loader but does
-    not import it, so the CLI registration never happens and ``hermes photon`` fails with argparse ``invalid
+    not import it, so the CLI registration never happens and ``aither photon`` fails with argparse ``invalid
     choice`` (issue #54678).
     """
     if not command_name:
@@ -2904,11 +2904,11 @@ _AGENT_SUBCOMMANDS = {"cron": ("cron_command", {"run", "tick"}), "gateway": ("ga
 def _is_tui_chat_launch(args) -> bool:
     if _bypass_chat_launch(args):
         return False
-    if getattr(args, "tui", False) or os.environ.get("HERMES_TUI") == "1":
+    if getattr(args, "tui", False) or os.environ.get("AITHER_TUI") == "1":
         return True
     # The chat path decides TUI-vs-classic via _resolve_use_tui (--cli/--tui
-    # flags, TTY gate, HERMES_TUI env, display.interface config). Bare
-    # `hermes`/`aither chat` with a TUI display config was previously missed
+    # flags, TTY gate, AITHER_TUI env, display.interface config). Bare
+    # `aither`/`aither chat` with a TUI display config was previously missed
     # here, so the wrapper pre-warmed its own MCP discovery while the TUI
     # gateway (spawned moments later) ran a second one — an idle stdio MCP
     # server copy held dead for the whole session. Only chat commands can
@@ -2930,7 +2930,7 @@ def _should_background_mcp_startup(args) -> bool:
 
 
 def _chat_runs_at_gateway(args) -> bool:
-    """Every ``hermes`` / ``aither chat`` turn (classic view, ``-q``, ``-z``, TUI) executes in the
+    """Every ``aither`` / ``aither chat`` turn (classic view, ``-q``, ``-z``, TUI) executes in the
     gateway, which discovers and owns MCP servers itself. Discovery in this client only spawns a
     second copy of every server and holds the cross-process discovery lock the cold-starting gateway
     then waits on (measured 2.0 s with one stdio server) for tools nothing here ever calls."""
@@ -2939,13 +2939,13 @@ def _chat_runs_at_gateway(args) -> bool:
 
 def _prepare_agent_startup(args) -> None:
     """Discover plugins/MCP/hooks for commands that can run an agent turn."""
-    # --yolo chokepoint: HERMES_YOLO_MODE must be set before any discovery
+    # --yolo chokepoint: AITHER_YOLO_MODE must be set before any discovery
     # below imports approval.gate, which freezes _YOLO_MODE_FROZEN at import.
     # main() sets it earlier too, but other launchers (Termux fast-CLI) reach
     # here directly, so the guarantee lives where the import is triggered.
     # See #7994.
     if getattr(args, "yolo", False):
-        os.environ["HERMES_YOLO_MODE"] = "1"
+        os.environ["AITHER_YOLO_MODE"] = "1"
     if args.command in {None, "chat"} and _bypass_chat_launch(args):
         # Bypass launches are frozen by the gateway owner and executed out of process. This
         # client is a transport: no env mutation (it would ride into an authority spawn),
@@ -2961,7 +2961,7 @@ def _prepare_agent_startup(args) -> None:
     # EX_CONFIG, and the verdict in the profile's logs): in gateway.run_bootstrap it only comes after the discovery
     # below and run_gateway's host-gateway guards.
     from aither_cli.profiles_run_elsewhere import exit_if_profile_runs_elsewhere, run_elsewhere_for_home
-    if args.command == "gateway" and (_elsewhere := run_elsewhere_for_home(get_hermes_home())) is not None:
+    if args.command == "gateway" and (_elsewhere := run_elsewhere_for_home(get_aither_home())) is not None:
         logger.error("Refusing to start the gateway: %s", _elsewhere.message())
         print(_elsewhere.message(), file=sys.stderr)
         raise SystemExit(78)
@@ -2993,7 +2993,7 @@ def _prepare_agent_startup(args) -> None:
     # TUI launches background MCP discovery with a bounded join; acp/gateway/cron do their own.
     if _chat_runs_at_gateway(args):  # chat turns run in the gateway: it owns MCP, hooks, webhooks
         if _accept_hooks:  # rides session.create (env_launch_flags) and the classic CLI's consent check
-            os.environ["HERMES_ACCEPT_HOOKS"] = "1"
+            os.environ["AITHER_ACCEPT_HOOKS"] = "1"
         return
     if _should_background_mcp_startup(args):
         try:
@@ -3023,15 +3023,15 @@ def _prepare_agent_startup(args) -> None:
 def _apply_safe_mode(args) -> None:
     if not getattr(args, "safe_mode", False):
         return
-    os.environ["HERMES_SAFE_MODE"] = "1"
-    os.environ["HERMES_IGNORE_USER_CONFIG"] = "1"
-    os.environ["HERMES_IGNORE_RULES"] = "1"
+    os.environ["AITHER_SAFE_MODE"] = "1"
+    os.environ["AITHER_IGNORE_USER_CONFIG"] = "1"
+    os.environ["AITHER_IGNORE_RULES"] = "1"
 
 
 def _apply_user_config_bypass(args) -> None:
     """Apply the explicit config bypass before any startup config reads."""
     if getattr(args, "ignore_user_config", False):
-        os.environ["HERMES_IGNORE_USER_CONFIG"] = "1"
+        os.environ["AITHER_IGNORE_USER_CONFIG"] = "1"
 
 
 def _guard_noninteractive_user_config(args) -> None:
@@ -3130,7 +3130,7 @@ def _try_fast_serve_launch() -> bool:
     thousands of filesystem-backed lookups on Windows. Unknown or global
     arguments fall back to normal parsing so error reporting is unchanged.
     """
-    if os.environ.get("HERMES_DISABLE_FAST_SERVE_LAUNCH") == "1" or user_config_ignored():
+    if os.environ.get("AITHER_DISABLE_FAST_SERVE_LAUNCH") == "1" or user_config_ignored():
         return False
 
     argv = sys.argv[1:]
@@ -3171,7 +3171,7 @@ def _try_fast_chat_launch() -> bool:
     ``_try_termux_fast_cli_launch`` minus the Termux deferred startup; kept
     separate so phone-tuned behavior doesn't leak to desktops.
     """
-    if os.environ.get("HERMES_DISABLE_FAST_CHAT_LAUNCH") == "1":
+    if os.environ.get("AITHER_DISABLE_FAST_CHAT_LAUNCH") == "1":
         return False
     argv = sys.argv[1:]
     if "-h" in argv or "--help" in argv:
@@ -3203,7 +3203,7 @@ def _try_fast_chat_launch() -> bool:
 
     _enable_cpu_profile(args)
     if getattr(args, "yolo", False):
-        os.environ["HERMES_YOLO_MODE"] = "1"
+        os.environ["AITHER_YOLO_MODE"] = "1"
     _prepare_agent_startup(args)
 
     if getattr(args, "oneshot", None) is not None:
@@ -3219,7 +3219,7 @@ def _try_termux_fast_cli_launch() -> bool:
     """Run obvious Termux non-TUI chat/oneshot/version paths on a light parser."""
     if not _is_termux_startup_environment():
         return False
-    if os.environ.get("HERMES_TERMUX_DISABLE_FAST_CLI") == "1":
+    if os.environ.get("AITHER_TERMUX_DISABLE_FAST_CLI") == "1":
         return False
 
     argv = sys.argv[1:]
@@ -3258,10 +3258,10 @@ def _try_termux_fast_cli_launch() -> bool:
         if not getattr(args, "query", None) and not getattr(args, "image", None):  # interactive prompt
             # Reach the prompt first; agent-only discovery on the first turn.
             args.compact = True
-            os.environ["HERMES_DEFER_AGENT_STARTUP"] = "1"
-            os.environ["HERMES_FAST_STARTUP_BANNER"] = "1"
+            os.environ["AITHER_DEFER_AGENT_STARTUP"] = "1"
+            os.environ["AITHER_FAST_STARTUP_BANNER"] = "1"
             if getattr(args, "accept_hooks", False):
-                os.environ["HERMES_ACCEPT_HOOKS"] = "1"
+                os.environ["AITHER_ACCEPT_HOOKS"] = "1"
         else:
             _prepare_agent_startup(args)
         cmd_chat(args)
@@ -3311,15 +3311,15 @@ def _advertise_agent_env() -> None:
 
     ``AI_AGENT`` is the cross-agent standard (huggingface_hub reads it); the
     value must be our id in the public agent-harness registry
-    (``hermes-agent``) — matching is exact. ``HERMES_AGENT`` is the
-    Hermes-specific marker. setdefault: never clobber an outer harness.
+    (``aither-agent``) — matching is exact. ``AITHER_AGENT`` is the
+    Aither-specific marker. setdefault: never clobber an outer harness.
 
     ``AI_AGENT`` is the emerging cross-agent standard (huggingface_hub's agent detection reads it; pi and
     other agents set it — earendil-works/pi#7493) so generic tooling can attribute subprocesses to the
-    harness that spawned them. Hermes running inside another agent's terminal).
+    harness that spawned them. Aither running inside another agent's terminal).
     """
-    os.environ.setdefault("AI_AGENT", "hermes-agent")
-    os.environ.setdefault("HERMES_AGENT", "true")
+    os.environ.setdefault("AI_AGENT", "aither-agent")
+    os.environ.setdefault("AITHER_AGENT", "true")
 
 
 def _attach_plugin_cli_command(subparsers, cmd_info) -> None:
@@ -3367,9 +3367,9 @@ def _register_plugin_cli_commands(subparsers) -> None:
 
 
 def _build_cli_parser():
-    """Build the full ``hermes`` argparse tree -> ``(parser, subparsers)``.
+    """Build the full ``aither`` argparse tree -> ``(parser, subparsers)``.
 
-    Registration ORDER is the ``hermes --help`` order; keep it stable. Groups
+    Registration ORDER is the ``aither --help`` order; keep it stable. Groups
     live in ``aither_cli/subcommands/<group>.py`` with handlers injected so
     those modules never import main.
     """
@@ -3477,7 +3477,7 @@ def _build_cli_parser():
     build_dashboard_parser(
         subparsers, cmd_dashboard=cmd_dashboard, cmd_dashboard_register=cmd_dashboard_register)
     build_webapp_parser(subparsers, cmd_webapp=cmd_webapp)
-    # "desktop" is canonical (Hermes-Setup.exe tells users to run it, so it
+    # "desktop" is canonical (Aither-Setup.exe tells users to run it, so it
     # must be the name --help shows); "gui" is a deprecated alias.
     build_gui_parser(subparsers, cmd_gui=cmd_gui)
     build_logs_parser(subparsers, cmd_logs=cmd_logs)
@@ -3540,7 +3540,7 @@ def _default_to_chat(args) -> None:
 
 
 def main():
-    """Main entry point for hermes CLI."""
+    """Main entry point for aither CLI."""
     _set_process_title()
     _warn_if_unsupervised_pid1()
     _advertise_agent_env()
@@ -3564,7 +3564,7 @@ def main():
 
     install_truststore()
 
-    # Sweep stale ``hermes.exe.old.*`` quarantine files from previous Windows
+    # Sweep stale ``aither.exe.old.*`` quarantine files from previous Windows
     # updates. No-op elsewhere.
     try:
         _cleanup_quarantined_exes()
@@ -3631,7 +3631,7 @@ def main():
     # --yolo must be set *before* plugin discovery: approval.gate freezes
     # _YOLO_MODE_FROZEN at import; set later (inside cmd_chat) it does nothing.
     if getattr(args, "yolo", False):
-        os.environ["HERMES_YOLO_MODE"] = "1"
+        os.environ["AITHER_YOLO_MODE"] = "1"
 
     # Plugin discovery + shell hooks once, gated so introspection commands
     # (hooks list, cron list, gateway status, ...) pay no discovery cost and

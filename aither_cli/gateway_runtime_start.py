@@ -36,9 +36,9 @@ SUPERVISOR_MARKER_ENV = (
     "INVOCATION_ID", "JOURNAL_STREAM",
     # Same for any process below a launchd/--external-supervisor gateway (its agents' tools, scripts they
     # run): the daemon would identify as "launchd", never arm --idle-exit, and outlive every client.
-    # HERMES_S6_SUPERVISED_CHILD stays: without it `gateway run` in an s6 container redirects to s6.
-    "XPC_SERVICE_NAME", "LAUNCHD_SOCKET", "HERMES_LAUNCHD_LABEL",
-    "HERMES_GATEWAY_EXTERNAL_SUPERVISOR", "HERMES_SUPERVISED_CHILD",
+    # AITHER_S6_SUPERVISED_CHILD stays: without it `gateway run` in an s6 container redirects to s6.
+    "XPC_SERVICE_NAME", "LAUNCHD_SOCKET", "AITHER_LAUNCHD_LABEL",
+    "AITHER_GATEWAY_EXTERNAL_SUPERVISOR", "AITHER_SUPERVISED_CHILD",
     # systemd's notify socket and watchdog name the unit's main process: the daemon would feed them.
     "NOTIFY_SOCKET", "WATCHDOG_USEC", "WATCHDOG_PID",
 )
@@ -50,23 +50,23 @@ SUPERVISOR_MARKER_ENV = (
 # prefill file, provider request, project plugins) ride each session's ``client_env`` instead
 # (agent.session_client_env); an operator-started gateway keeps its own environment.
 DAEMON_STRIPPED_ENV = (
-    "HERMES_PROFILE", "HERMES_YOLO_MODE", "HERMES_IGNORE_RULES", "HERMES_SAFE_MODE",
-    "HERMES_IGNORE_USER_CONFIG", "HERMES_ACCEPT_HOOKS", "HERMES_SESSION_SOURCE", "TERMINAL_CWD",
-    "HERMES_KANBAN_TASK", "HERMES_KANBAN_WORKSPACE", "HERMES_KANBAN_BRANCH", "HERMES_KANBAN_RUN_ID",
-    "HERMES_KANBAN_CLAIM_LOCK", "HERMES_KANBAN_CLAIM_TTL_SECONDS", "HERMES_KANBAN_GOAL_MODE",
-    "HERMES_KANBAN_GOAL_MAX_TURNS", "HERMES_KANBAN_DB", "HERMES_KANBAN_WORKSPACES_ROOT",
-    "HERMES_KANBAN_BOARD", "HERMES_TENANT", "HERMES_SESSION_SOURCE_EXPLICIT", "HERMES_TURN_AUTHOR",
+    "AITHER_PROFILE", "AITHER_YOLO_MODE", "AITHER_IGNORE_RULES", "AITHER_SAFE_MODE",
+    "AITHER_IGNORE_USER_CONFIG", "AITHER_ACCEPT_HOOKS", "AITHER_SESSION_SOURCE", "TERMINAL_CWD",
+    "AITHER_KANBAN_TASK", "AITHER_KANBAN_WORKSPACE", "AITHER_KANBAN_BRANCH", "AITHER_KANBAN_RUN_ID",
+    "AITHER_KANBAN_CLAIM_LOCK", "AITHER_KANBAN_CLAIM_TTL_SECONDS", "AITHER_KANBAN_GOAL_MODE",
+    "AITHER_KANBAN_GOAL_MAX_TURNS", "AITHER_KANBAN_DB", "AITHER_KANBAN_WORKSPACES_ROOT",
+    "AITHER_KANBAN_BOARD", "AITHER_TENANT", "AITHER_SESSION_SOURCE_EXPLICIT", "AITHER_TURN_AUTHOR",
     # Human-presence/one-shot markers: inherited, every messaging/cron turn would read as attended or -q.
-    "HERMES_INTERACTIVE", "HERMES_GATEWAY_SESSION", "HERMES_SINGLE_QUERY_SESSION",
-    "HERMES_EPHEMERAL_SYSTEM_PROMPT", "HERMES_PREFILL_MESSAGES_FILE", "HERMES_INFERENCE_PROVIDER",
-    "HERMES_ENABLE_PROJECT_PLUGINS", "HERMES_TUI_CLIENT_ENV", "HERMES_SERVE_HEADLESS", *SUPERVISOR_MARKER_ENV,
+    "AITHER_INTERACTIVE", "AITHER_GATEWAY_SESSION", "AITHER_SINGLE_QUERY_SESSION",
+    "AITHER_EPHEMERAL_SYSTEM_PROMPT", "AITHER_PREFILL_MESSAGES_FILE", "AITHER_INFERENCE_PROVIDER",
+    "AITHER_ENABLE_PROJECT_PLUGINS", "AITHER_TUI_CLIENT_ENV", "AITHER_SERVE_HEADLESS", *SUPERVISOR_MARKER_ENV,
 )
 
 
 def strip_supervisor_markers(env: dict) -> dict:
     """Drop :data:`SUPERVISOR_MARKER_ENV` and process-private flags from a detached gateway's env, in place."""
     from terminal_backends.local_env_policy import GATEWAY_PROFILE_PIN_ENV, strip_supervised_process_identity
-    strip_supervised_process_identity(env)  # preserves profile pin; drops HERMES_SERVE_HEADLESS + supervisor identity
+    strip_supervised_process_identity(env)  # preserves profile pin; drops AITHER_SERVE_HEADLESS + supervisor identity
     if env.get("INVOCATION_ID"):
         # A `gateway run` under INVOCATION_ID skips the sticky active_profile (_under_gateway_supervisor):
         # without the pin a default respawn (no --profile) would boot the active named profile instead.
@@ -80,8 +80,8 @@ def strip_supervisor_markers(env: dict) -> dict:
 # Installing the task is not offered: registered through the UAC hand-off it can start the gateway
 # elevated too (#152218).
 CLIENT_ELEVATED_REMEDY = (
-    "Hermes is running as administrator, and a gateway it started would run as administrator too, "
-    "which locks every normal Hermes window out of it. Start Hermes from a normal (non-administrator) window")
+    "Aither is running as administrator, and a gateway it started would run as administrator too, "
+    "which locks every normal Aither window out of it. Start Aither from a normal (non-administrator) window")
 
 
 def _daemon_python(root: Path, home: Path) -> str:
@@ -93,7 +93,7 @@ def _daemon_python(root: Path, home: Path) -> str:
     interpreter). get_python_path() falls back to sys.executable when the store records no Python.
 
     The client's own interpreter in the two cases where the bare store Python would exit with
-    nothing to import. A launcher that named an install state (HERMES_INSTALL_STATE_DIR, inherited
+    nothing to import. A launcher that named an install state (AITHER_INSTALL_STATE_DIR, inherited
     by the child) chose this interpreter itself: under it bootstrap selects no recorded
     environment. And an install with nothing committed under the daemon's home has no environment
     to select: a checkout that runs on its own environment, on a computer whose tool store records
@@ -109,8 +109,8 @@ def _daemon_python(root: Path, home: Path) -> str:
             venv = committed_under(root, home)
         else:
             # v0.23.6 processes cache pm.environments at boot before committed_venv_under existed.
-            from hermes_constants import get_default_hermes_root
-            state = get_default_hermes_root(home=home) / "installs" / pm_env.install_key(root)
+            from aither_constants import get_default_aither_root
+            state = get_default_aither_root(home=home) / "installs" / pm_env.install_key(root)
             venv = pm_env._read_recorded_venv(state) or pm_env.payload_venv(root)
         if venv is None:
             return sys.executable
@@ -149,7 +149,7 @@ def spawn_unmanaged_gateway(profile_home: Path, *, deadline: float, idle_exit: b
     ``sessions_only``: with ``idle_exit``, the daemon starts no messaging platform and no cron ticker
     (the dashboard's session relay; ``gateway.run_sessions_only``).
     """
-    from hermes_dir_acl import TOKEN_ELEVATION_TYPE_DEFAULT, process_elevation_type, process_is_elevated
+    from aither_dir_acl import TOKEN_ELEVATION_TYPE_DEFAULT, process_elevation_type, process_is_elevated
     # Only a split (UAC) token has a normal twin to lock out. With none (UAC off, the built-in
     # Administrator) every window of this user is elevated and attaches to this gateway.
     if process_is_elevated() and process_elevation_type() != TOKEN_ELEVATION_TYPE_DEFAULT:
@@ -173,7 +173,7 @@ def spawn_unmanaged_gateway(profile_home: Path, *, deadline: float, idle_exit: b
             raise RuntimeStartError("windows_interpreter_unavailable")
         env.update(overlay)
         env[_WINDOWS_GATEWAY_BREAKAWAY_ENV] = "1"
-    env.update(HERMES_HOME=str(home), HERMES_GATEWAY_DETACHED="1", PYTHONIOENCODING="utf-8")
+    env.update(AITHER_HOME=str(home), AITHER_GATEWAY_DETACHED="1", PYTHONIOENCODING="utf-8")
     # Profile selection is the explicit home, not the invoking client's display
     # name. Launch-only approval/context/config flags ride the launching session's frozen
     # policy, not the shared daemon or every later session.

@@ -34,7 +34,7 @@ drop_stale_root_modules()
 from agent.redact_approval_display import sanitize_command_for_display
 from aither_cli.archive_safe import normalize_archive_parts
 from aither_cli.home_data_layout import external_lands_on_proxy_token
-from hermes_constants import get_default_hermes_root, get_hermes_home, profile_name_for_home
+from aither_constants import get_default_aither_root, get_aither_home, profile_name_for_home
 from persistence.core.admin import AdminUnsupported
 from persistence_assembly import open_store_admin
 from sqlite_support import read_only_db_uri
@@ -377,7 +377,7 @@ def _restore_db_pages(src: Path, dst: Path) -> bool:
         except LiveConnectionError as exc2:
             logger.error(
                 "Refusing unlink+move restore of %s: %s Close the in-process "
-                "database handles (or restart Hermes) and retry.",
+                "database handles (or restart Aither) and retry.",
                 dst, exc2,
             )
             return False
@@ -420,7 +420,7 @@ def _restore_snapshot_entry(rel: str, src: Path, dst: Path) -> bool:
 
 
 def _validate_backup_zip(zf: zipfile.ZipFile) -> tuple[bool, str]:
-    """Check that a zip looks like a Hermes backup.
+    """Check that a zip looks like a Aither backup.
 
     Returns (ok, reason).
     """
@@ -439,7 +439,7 @@ def _validate_backup_zip(zf: zipfile.ZipFile) -> tuple[bool, str]:
 
     if not found:
         return False, (
-            "zip does not appear to be a Hermes backup "
+            "zip does not appear to be a Aither backup "
             "(no config.yaml, .env, or state databases found)"
         )
 
@@ -449,7 +449,7 @@ def _validate_backup_zip(zf: zipfile.ZipFile) -> tuple[bool, str]:
 def _detect_prefix(zf: zipfile.ZipFile) -> str:
     """Detect if the zip has a common directory prefix wrapping all entries.
 
-    Some tools zip as `.hermes/config.yaml` instead of `config.yaml`.
+    Some tools zip as `.aither/config.yaml` instead of `config.yaml`.
     Returns the prefix to strip (empty string if none).
     """
     names = [n for n in zf.namelist() if not n.endswith("/")]
@@ -463,8 +463,8 @@ def _detect_prefix(zf: zipfile.ZipFile) -> str:
     first_parts = {p[0] for p in parts_list if len(p) > 1}
     if len(first_parts) == 1:
         prefix = first_parts.pop()
-        # Only strip if it looks like a hermes dir name
-        if prefix in {".hermes", "hermes"}:
+        # Only strip if it looks like a aither dir name
+        if prefix in {".aither", "aither"}:
             return prefix + "/"
 
     return ""
@@ -491,23 +491,23 @@ def display_text(text: str) -> str:
 
 
 def _profile_reproduces(home: Path) -> bool:
-    """Whether a profile name alone reaches ``home`` from a shell that sets no ``HERMES_HOME``: its
+    """Whether a profile name alone reaches ``home`` from a shell that sets no ``AITHER_HOME``: its
     root is the platform default (``home=""`` asks for the root without that variable)."""
-    return get_default_hermes_root(home=home).resolve() == get_default_hermes_root(home="").resolve()
+    return get_default_aither_root(home=home).resolve() == get_default_aither_root(home="").resolve()
 
 
 def rerun_lines(args: Any, archive: Path) -> list[str]:
     """How to run this import again: a POSIX command naming the home it restored into by profile
     (``default`` too, so a saved profile choice cannot redirect it), its flags, and the archive by
     absolute path after ``--``. On Windows, for a home a profile name alone does not reach (under a
-    root ``HERMES_HOME`` set), or when an operand would not show as typed, the instruction and the
+    root ``AITHER_HOME`` set), or when an operand would not show as typed, the instruction and the
     archive path instead."""
     from aither_platform.host.facts import os_family
-    home = get_hermes_home()
+    home = get_aither_home()
     profile = profile_name_for_home(home) if _profile_reproduces(home) else None
     flags = [flag for attr, flag in (("keep_host", "--keep-host"), ("messaging_off", "--messaging-off"),
                                      ("routines_paused", "--routines-paused")) if getattr(args, attr, False)]
-    argv = ["hermes", "-p", profile or "", "import", "--force", *flags, "--", str(archive)]
+    argv = ["aither", "-p", profile or "", "import", "--force", *flags, "--", str(archive)]
     if profile and os_family() != "win32" and all(display_text(arg) == arg for arg in argv):
         return [shlex.join(argv)]
     return ["the same `aither import` command again, adding --force; the archive:", display_text(str(archive))]
@@ -521,7 +521,7 @@ class ExternalRestoreRoots:
 
     home: Path
     roots: frozenset[Path]  # resolved, under ``home``
-    hermes_root: Path  # the Hermes home the import restores into; its installation's proxy tokens are never written
+    aither_root: Path  # the Aither home the import restores into; its installation's proxy tokens are never written
     installed: frozenset[str] = frozenset()  # the memory providers installed when the import started
 
     def target(self, rel: str) -> Path:
@@ -532,7 +532,7 @@ class ExternalRestoreRoots:
             lexical = self.home.joinpath(*normalize_archive_parts(rel))
             target = lexical.parent.resolve() / lexical.name
             inside = target.resolve().is_relative_to(self.home)
-            token = inside and external_lands_on_proxy_token(target, self.hermes_root)
+            token = inside and external_lands_on_proxy_token(target, self.aither_root)
         except OSError as exc:  # a folder that cannot be resolved: reported with its own error
             raise ValueError(str(exc)) from exc
         except (RuntimeError, ValueError):
@@ -677,7 +677,7 @@ def external_restore_roots(has_external: bool) -> ExternalRestoreRoots:
             roots |= _declared_roots(provider.backup_paths(), home) if provider else set()
         except Exception as exc:  # one broken plugin must not block the rest of the restore
             logger.warning("backup_paths() of memory provider %r is not used: %s", name, exc, exc_info=True)
-    return ExternalRestoreRoots(home, frozenset(roots), get_hermes_home(), frozenset(names))
+    return ExternalRestoreRoots(home, frozenset(roots), get_aither_home(), frozenset(names))
 
 
 def _default_new_file_mode() -> Optional[int]:
@@ -806,7 +806,7 @@ def _restored_file_metadata(
     # Carrying the elevated bits across would let archive-controlled bytes
     # take over an existing setuid/setgid file, so ``aither import`` would
     # hand whoever produced the zip the identity that file runs as.  Nothing
-    # constrains that to Hermes' own state either: the ``_external/`` branch
+    # constrains that to Aither' own state either: the ``_external/`` branch
     # of ``run_import`` publishes members under ``$HOME`` (provider paths).  The
     # sticky bit is kept — it is inert on a regular file.
     return owner, mode & ~(stat.S_ISUID | stat.S_ISGID)
@@ -826,7 +826,7 @@ def _count_session_rows(path: Path) -> Optional[tuple[int, int]]:
     """Return ``(sessions, messages)`` stored in the session database *path*.
 
     Read-only and best effort.  ``None`` means "unknown" — a missing file, a
-    database that is not a Hermes session store, or one that cannot be read.
+    database that is not a Aither session store, or one that cannot be read.
     Callers must never read ``None`` as "zero rows": acting on an unreadable
     database would mask the very loss this count exists to surface.  Same
     contract as :func:`_count_cron_jobs`.

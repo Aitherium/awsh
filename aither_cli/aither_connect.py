@@ -1,6 +1,6 @@
 """Native Aitherium Platform Gateway, AitherMesh, and On-Device connector (awsh v4).
 
-Replaces raw IP/model guessing and upstream Hermes's standalone ``hermes-gateway.service``
+Replaces raw IP/model guessing and upstream Aither's standalone ``aither-gateway.service``
 with live Aitherium platform integration:
 
 - Authenticates via ``adk login`` (RFC 8628 device flow -> ``~/.aither/auth.json``).
@@ -833,8 +833,8 @@ def _stop_stale_local_daemon() -> None:
     import os
     import signal
     try:
-        from aither_cli.config import get_hermes_home
-        home = get_hermes_home()
+        from aither_cli.config import get_aither_home
+        home = get_aither_home()
     except Exception:
         home = Path.home() / ".aither" / "tui"
     pid_file = home / "gateway.pid"
@@ -897,8 +897,8 @@ def _evict_provider_models_cache_for_url(base_url: str) -> None:
     if not target:
         return
     try:
-        from aither_cli.config import get_hermes_home
-        cache_path = Path(get_hermes_home()) / "provider_models_cache.json"
+        from aither_cli.config import get_aither_home
+        cache_path = Path(get_aither_home()) / "provider_models_cache.json"
     except Exception:
         cache_path = Path.home() / ".aither" / "tui" / "provider_models_cache.json"
     if not cache_path.is_file():
@@ -985,7 +985,7 @@ def reconcile_unavailable_default_model(
     if os.environ.get("AITHER_AUTO_RECONCILE_MODEL", "").strip().lower() in {"0", "false", "no", "off"}:
         return None
     if not allow_in_tests and (
-        os.environ.get("HERMES_TEST_ISOLATION") == "1" or os.environ.get("PYTEST_CURRENT_TEST")
+        os.environ.get("AITHER_TEST_ISOLATION") == "1" or os.environ.get("PYTEST_CURRENT_TEST")
     ):
         return None
     try:
@@ -1745,7 +1745,7 @@ def sync_aitherium_settings(
         except OSError:
             pass
 
-    # Merge into ~/.aither/tui/config.yaml ($HERMES_HOME/config.yaml)
+    # Merge into ~/.aither/tui/config.yaml ($AITHER_HOME/config.yaml)
     try:
         from aither_cli.config import load_config, save_config
         tui_cfg = load_config()

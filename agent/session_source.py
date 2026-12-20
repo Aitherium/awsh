@@ -9,14 +9,14 @@ from typing import Any, Optional
 from gateway.session_context import get_session_env
 
 # Sources that label the human conversation an interactive UI transport hosts. A finite ``aither chat -q`` /
-# one-shot child spawned from such a session inherits HERMES_SESSION_SOURCE (the terminal tool bridges the
+# one-shot child spawned from such a session inherits AITHER_SESSION_SOURCE (the terminal tool bridges the
 # session env into child processes) but is NOT that conversation: labelling it ``tui``/``desktop`` lists it
 # in the TUI/WebUI pickers as a resumable chat and lets ``aither -c`` in the TUI continue it (#112550).
 # Automation sources (tool, a2a, ...) are inherited on purpose; a Kanban worker's descendants drop its
 # gateway-only ``kanban`` label (delegation_context.scrub_kanban_env).
 UI_TRANSPORT_SOURCES = frozenset({"tui", "desktop"})
 
-# Finite non-interactive CLI runs (``aither chat -q``/``--oneshot``, ``hermes -z``) get their own source so human
+# Finite non-interactive CLI runs (``aither chat -q``/``--oneshot``, ``aither -z``) get their own source so human
 # pickers hide them without title/cwd heuristics; ``aither -c`` still treats them as CLI history.
 ONESHOT_SOURCE = "oneshot"
 CLI_FAMILY_SOURCES = frozenset({"cli", ONESHOT_SOURCE})
@@ -37,9 +37,9 @@ def create_surface(source: str) -> str:
 
 
 def session_source_for(platform: Optional[str]) -> str:
-    source = str(get_session_env("HERMES_SESSION_SOURCE", "") or "").strip()
-    single_query = get_session_env("HERMES_SINGLE_QUERY_SESSION", "") == "1"
-    explicit = get_session_env("HERMES_SESSION_SOURCE_EXPLICIT", "") == "1"
+    source = str(get_session_env("AITHER_SESSION_SOURCE", "") or "").strip()
+    single_query = get_session_env("AITHER_SINGLE_QUERY_SESSION", "") == "1"
+    explicit = get_session_env("AITHER_SESSION_SOURCE_EXPLICIT", "") == "1"
     if single_query and not explicit and source in UI_TRANSPORT_SOURCES:
         source = ""
     if single_query and not source and (platform or "cli") == "cli":
@@ -65,7 +65,7 @@ def is_attended(agent: Any) -> bool:
     if not platform or platform == "subagent":
         return False
     # A gateway-admitted ``aither chat -q`` / ``-z`` turn carries its one-shot fact on the admission,
-    # not in HERMES_SINGLE_QUERY_SESSION (the daemon never had that env).
+    # not in AITHER_SINGLE_QUERY_SESSION (the daemon never had that env).
     from gateway.session_finite import finite_turn_required
     if finite_turn_required() is True:
         return False

@@ -18,10 +18,10 @@ if TYPE_CHECKING:
 # otherwise resolve every later chat's, Desktop window's and cron job's board to this terminal's
 # launch-time board instead of the profile's `kanban/current`.
 CLIENT_LAUNCH_ENV = (
-    "HERMES_MODEL", "HERMES_INFERENCE_MODEL", "HERMES_TUI_PROVIDER", "HERMES_INFERENCE_PROVIDER",
-    "HERMES_TUI_TOOLSETS", "HERMES_TUI_SKILLS", "HERMES_CWD", "TERMINAL_CWD", "HERMES_YOLO",
-    "HERMES_ACCEPT_HOOKS", "HERMES_TUI_CHECKPOINTS", "HERMES_TUI_PASS_SESSION_ID", "HERMES_KANBAN_BOARD",
-    "HERMES_TUI_CLIENT_ENV",
+    "AITHER_MODEL", "AITHER_INFERENCE_MODEL", "AITHER_TUI_PROVIDER", "AITHER_INFERENCE_PROVIDER",
+    "AITHER_TUI_TOOLSETS", "AITHER_TUI_SKILLS", "AITHER_CWD", "TERMINAL_CWD", "AITHER_YOLO",
+    "AITHER_ACCEPT_HOOKS", "AITHER_TUI_CHECKPOINTS", "AITHER_TUI_PASS_SESSION_ID", "AITHER_KANBAN_BOARD",
+    "AITHER_TUI_CLIENT_ENV",
 )
 # A plain attach only asks the control socket; it never waits for a start.
 DISCOVER_TIMEOUT = 5.0
@@ -70,8 +70,8 @@ def await_prewarm(timeout: float) -> None:
 # can start the gateway elevated (#152218), which trades gateway_other_session for gateway_elevated.
 SERVICE_SESSION_START_WARNING = (
     "warning: this is an elevated Windows session-0 login (e.g. an administrator OpenSSH login); unless a "
-    "registered Hermes Scheduled Task starts it, a gateway started here refuses the user's normal Hermes windows "
-    "(gateway_other_session). Start Hermes from a normal (non-administrator) window on this machine's desktop, "
+    "registered Aither Scheduled Task starts it, a gateway started here refuses the user's normal Aither windows "
+    "(gateway_other_session). Start Aither from a normal (non-administrator) window on this machine's desktop, "
     "then attach without --start")
 
 
@@ -81,7 +81,7 @@ def windows_service_session() -> bool:
     with ``gateway_other_session``. A registered Scheduled Task (InteractiveToken, LeastPrivilege) runs in
     the signed-in user's session instead. It can still attach to a gateway the user's session started.
     False off Windows and whenever either fact cannot be read."""
-    from hermes_dir_acl import process_is_elevated
+    from aither_dir_acl import process_is_elevated
     from aither_platform.host import windows_session_id
     try:
         return windows_session_id() == 0 and process_is_elevated()
@@ -132,7 +132,7 @@ def attach_gateway(home: str | Path, *, start: bool, recover: bool = False, time
 
     ``start`` ensures the owner (a client's first launch); otherwise this only discovers it, except
     ``recover``, which re-ensures whenever the owner is not ready: crashed, ended by its idle exit,
-    stopped with ``aither gateway stop``, or an older Hermes's gateway (ensure replaces that one). A
+    stopped with ``aither gateway stop``, or an older Aither's gateway (ensure replaces that one). A
     restart's after-turn wait is attachable as it is (#139041). ``timeout`` bounds an ensure; a
     discovery waits at most ``DISCOVER_TIMEOUT`` of it. A daemon this starts ends itself once idle.
     A failed mint (control socket I/O, a refused or changed grant) raises ``TicketUnavailable``.

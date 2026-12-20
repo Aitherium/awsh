@@ -3,7 +3,7 @@
 Entering ``_profile_runtime_scope`` costs a config.yaml load, a ``.env`` parse, secret hydration and a
 terminal-policy build; on a multiplex gateway the pollers paid that per profile per tick with nothing
 to do. Each gate answers "does this profile's store hold work?" from the goals-cached store handle with
-ONLY the HERMES_HOME contextvar installed. Every gate fails OPEN: an unavailable store, a failing
+ONLY the AITHER_HOME contextvar installed. Every gate fails OPEN: an unavailable store, a failing
 read or a corrupt row is "cannot prove emptiness", never "idle".
 """
 from __future__ import annotations
@@ -18,16 +18,16 @@ logger = logging.getLogger("gateway.run")
 def _profile_session_db_probe(profile_home: Path) -> Optional[Any]:
     """The goals-cached store handle for *profile_home*; None when unavailable."""
     from aither_cli.goals import _get_session_db
-    from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+    from aither_constants import reset_aither_home_override, set_aither_home_override
 
-    token = set_hermes_home_override(str(profile_home))
+    token = set_aither_home_override(str(profile_home))
     try:
         return _get_session_db()
     except Exception:
         logger.debug("session-db probe failed for %s", profile_home, exc_info=True)
         return None
     finally:
-        reset_hermes_home_override(token)
+        reset_aither_home_override(token)
 
 
 def _gate(profile_home: Path, store_has_work: Callable[[Any], bool]) -> bool:

@@ -2,7 +2,7 @@
 webhook server for inbound, ``App.send()`` for proactive sends.
 
 Requires the ``teams`` extra (auto-installed by the gateway on first start, or
-``<hermes-venv>/bin/pip install microsoft-teams-apps aiohttp``) and credentials via env
+``<aither-venv>/bin/pip install microsoft-teams-apps aiohttp``) and credentials via env
 (TEAMS_CLIENT_ID / TEAMS_CLIENT_SECRET / TEAMS_TENANT_ID, optional TEAMS_PORT) or
 ``platforms.teams.extra`` in config.yaml (``client_id`` / ``client_secret`` / ``tenant_id`` / ``port``).
 """
@@ -482,7 +482,7 @@ _SDK_IMPORTS = {
 @contextmanager
 def _suppress_third_party_dotenv() -> Iterator[None]:
     """No-op ``dotenv.load_dotenv`` while importing the Teams SDK: ``microsoft_teams.apps.app`` loads a
-    cwd-discovered ``.env`` at import, mutating process-global ``os.environ``. Hermes owns dotenv loading.
+    cwd-discovered ``.env`` at import, mutating process-global ``os.environ``. Aither owns dotenv loading.
 
     See #62935.
     """
@@ -628,7 +628,7 @@ class TeamsAdapter(BasePlatformAdapter):
             self._app = App(
                 client_id=self._client_id, client_secret=self._client_secret, tenant_id=self._tenant_id,
                 http_server_adapter=bridge,
-                client=ClientOptions(headers={"User-Agent": "Hermes"}))
+                client=ClientOptions(headers={"User-Agent": "Aither"}))
             # Handlers (ours, then plugin on_* decorators) must be wired before initialize(),
             # which registers POST /api/messages on aiohttp_app via the bridge's register_route().
             @self._app.on_message
@@ -671,7 +671,7 @@ class TeamsAdapter(BasePlatformAdapter):
         """Bot Framework bearer token (client credentials), cached until ~5 min before expiry; connector
         attachments are NOT pre-authenticated, unlike SharePoint downloadUrls. The lock is created lazily
         because ``asyncio.Lock()`` in __init__ may bind the wrong loop."""
-        from hermes_time import deadline_clock
+        from aither_time import deadline_clock
         import httpx
         if self._bf_token_lock is None:
             self._bf_token_lock = asyncio.Lock()
@@ -701,7 +701,7 @@ class TeamsAdapter(BasePlatformAdapter):
         from gateway.platforms.base import ssrf_redirect_guard, read_httpx_body_with_limit
         if not is_safe_url(url):
             raise ValueError("Blocked unsafe attachment URL (SSRF protection)")
-        headers = {"User-Agent": "Mozilla/5.0 (compatible; HermesAgent/1.0)"}
+        headers = {"User-Agent": "Mozilla/5.0 (compatible; AitherAgent/1.0)"}
         if _is_botframework_attachment_url(url):
             try:
                 headers["Authorization"] = f"Bearer {await self._get_botframework_token()}"
@@ -868,14 +868,14 @@ class TeamsAdapter(BasePlatformAdapter):
         from approval.gate import has_blocking_approval, resolve_gateway_approval_card
 
         data = ctx.activity.value.action.data or {}
-        hermes_action = data.get("hermes_action", "")
+        aither_action = data.get("aither_action", "")
         session_key = data.get("session_key", "")
-        if not hermes_action or not session_key:
+        if not aither_action or not session_key:
             return self._invoke_message(t("platform.teams.approval.unknown_action"))
         denied = self._card_action_denied(ctx.activity.from_)
         if denied:
             return self._invoke_message(denied)
-        choice = _APPROVAL_CHOICES.get(hermes_action)
+        choice = _APPROVAL_CHOICES.get(aither_action)
         if not choice:
             return self._invoke_message(t("platform.teams.approval.unknown_action"))
         from gateway.approval_actor import approval_refusal, refusal_text
@@ -936,8 +936,8 @@ class TeamsAdapter(BasePlatformAdapter):
         for label, choice, style in prompt.actions:
             kw = {"style": self._EA_CARD_STYLES[style]} if style else {}
             actions.append(ExecuteAction(
-                title=label, verb="hermes_approve",
-                data={**btn_data_base, "hermes_action": self._EA_CARD_ACTIONS[choice]}, **kw))
+                title=label, verb="aither_approve",
+                data={**btn_data_base, "aither_action": self._EA_CARD_ACTIONS[choice]}, **kw))
         body = _approval_body(cmd, prompt.description, always=True)
         if cmd != prompt.command:  # the shared shortened-preview notice: where the rest is, or why Deny only
             body.append(TextBlock(wrap=True, text=t("gateway.exec_approval.truncated_" + (
@@ -1043,7 +1043,7 @@ _SETUP_CREDENTIALS = (
 _SETUP_INTRO = (  # "" → blank line
     "You'll need the Teams CLI. If you haven't already:", "  npm install -g @microsoft/teams.cli@preview",
     "  teams login", "", "Then expose port 3978 publicly (devtunnel / ngrok / cloudflared),", "and create your bot:",
-    '  teams app create --name "Hermes" --endpoint "https://<tunnel>/api/messages"', "",
+    '  teams app create --name "Aither" --endpoint "https://<tunnel>/api/messages"', "",
     "The CLI will print CLIENT_ID, CLIENT_SECRET, and TENANT_ID. Paste them below.", "")
 
 
@@ -1074,7 +1074,7 @@ def interactive_setup() -> None:
         save_env_value("TEAMS_ALLOW_ALL_USERS", "true")
         print_warning("⚠️  Open access — anyone who can message the bot can command it.")
     print()
-    print_success("Teams configuration saved to ~/.hermes/.env")
+    print_success("Teams configuration saved to ~/.aither/.env")
     print_info("Install the app in Teams:  teams app install --id <teamsAppId>")
     print_info("Restart the gateway:       aither gateway restart")
 
@@ -1087,7 +1087,7 @@ def _install_hint() -> str:
 def register(ctx) -> None:
     ctx.register_platform(
         name="teams", label="Microsoft Teams", adapter_factory=lambda cfg: TeamsAdapter(cfg),
-        dashboard_description="Connect Hermes to Microsoft Teams chats via the Bot Framework.",
+        dashboard_description="Connect Aither to Microsoft Teams chats via the Bot Framework.",
         docs_url="https://aitherium.io/docs/awsh",
         check_fn=check_requirements,  # PASSIVE probe — never installs
         ensure_deps_fn=check_teams_requirements,  # ACTIVE lazy-installer, run by create_adapter()

@@ -9,10 +9,10 @@
 - ``ansi_c``: rewrites bash/zsh ANSI-C quoting into plain single quotes.
 - ``env_split``: the GNU ``env -S`` projection.
 - ``deny_projection``: the executable projections the ``approvals.deny`` matcher reads.
-- ``home_fold``: folds the user home and ``HERMES_HOME`` to ``~/`` and ``~/.hermes/``.
-- ``hermes_store``: shell-path patterns for the Hermes home and its protected stores.
+- ``home_fold``: folds the user home and ``AITHER_HOME`` to ``~/`` and ``~/.aither/``.
+- ``aither_store``: shell-path patterns for the Aither home and its protected stores.
 - ``grep_spans``: quoted grep operand spans (inert data, not commands).
-- ``config_set``: the ``hermes config set|unset`` approval-policy pattern.
+- ``config_set``: the ``aither config set|unset`` approval-policy pattern.
 - ``fetch_exec``: download-then-run detection.
 - ``pipe_launchers``: the launcher option table for the pipe-to-shell rule.
 - ``git_options``: git global-option grammar for the destructive-git rules.

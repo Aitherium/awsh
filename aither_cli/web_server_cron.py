@@ -162,7 +162,7 @@ def _cron_default_profile() -> str:
 
     A desktop pool backend runs one process per profile, but these endpoints route storage through
     the profiles tree via ``_cron_profile_home`` — a hardcoded "default" would write a non-default
-    profile's job into ~/.hermes. ``custom`` (HERMES_HOME outside the profiles tree) has no
+    profile's job into ~/.aither. ``custom`` (AITHER_HOME outside the profiles tree) has no
     profile-dir equivalent, so it keeps the legacy "default" fallback.
     """
     try:
@@ -174,7 +174,7 @@ def _cron_default_profile() -> str:
 
 
 def _cron_profile_home(profile: Optional[str]) -> tuple[str, Path]:
-    """Resolve a profile query value to (profile_name, HERMES_HOME). A profile a plugin runs
+    """Resolve a profile query value to (profile_name, AITHER_HOME). A profile a plugin runs
     elsewhere answers 409 to every request that resolves its profile here: each cron request (an
     omitted profile is the backend's own), and a session or file request that names the profile.
     A session or file request with no profile uses the backend's own home and does not ask here."""
@@ -201,7 +201,7 @@ def _annotate_cron_job(
         **job,
         "profile": profile,
         "profile_name": profile,
-        "hermes_home": str(home),
+        "aither_home": str(home),
         "is_default_profile": profile == "default",
         # Seconds since this profile's ticker last iterated (None = never/unknown): a
         # `next_run_at` parked in the past is only explained by a scheduler that stopped
@@ -211,19 +211,19 @@ def _annotate_cron_job(
 
 @contextlib.contextmanager
 def _cron_store_scope(home: Path):
-    """Point HERMES_HOME and the cron.jobs store at one profile's home for the block.
+    """Point AITHER_HOME and the cron.jobs store at one profile's home for the block.
 
     The dashboard is a single process inspecting many profiles; cron.jobs' execution-context
     override keeps these calls from retargeting a concurrent desktop ticker's load/save.
     """
     from cron import jobs as cron_jobs
-    from hermes_constants import reset_hermes_home_override, set_hermes_home_override
-    token = set_hermes_home_override(str(home))
+    from aither_constants import reset_aither_home_override, set_aither_home_override
+    token = set_aither_home_override(str(home))
     try:
         with cron_jobs.use_cron_store(home):
             yield cron_jobs
     finally:
-        reset_hermes_home_override(token)
+        reset_aither_home_override(token)
 
 
 def _call_cron_for_profile(target_profile: Optional[str], func_name: str, *args, **kwargs):
@@ -411,11 +411,11 @@ def _gateway_listener(profile: str, home: Path) -> tuple[bool, str, Path]:
         except Exception:  # health: allow BLE001 -- standalone check must never break listener resolution
             _log.debug("gateway api_server: standalone check failed for %s", profile, exc_info=True)
         if not standalone:
-            from hermes_constants import get_default_hermes_root
+            from aither_constants import get_default_aither_root
             _log.info(
                 "gateway api_server: multiplex gateway; %s is served by the default profile's "
                 "listener", profile)
-            return True, "default", get_default_hermes_root()
+            return True, "default", get_default_aither_root()
         return False, profile, home
     return multiplex, profile, home
 
@@ -426,12 +426,12 @@ def _listener_api_server_extra(listener_home: Path) -> dict:
     try:
         # Profile-scoped read through the CANONICAL loader (managed-scope overlay, ${ENV_VAR}
         # expansion) — never a raw yaml.safe_load (tests/aither_cli/test_config_read_guard.py).
-        from hermes_constants import reset_hermes_home_override, set_hermes_home_override
-        token = set_hermes_home_override(str(listener_home))
+        from aither_constants import reset_aither_home_override, set_aither_home_override
+        token = set_aither_home_override(str(listener_home))
         try:
             profile_cfg = load_config()
         finally:
-            reset_hermes_home_override(token)
+            reset_aither_home_override(token)
         extra = cfg_get(profile_cfg, "platforms", "api_server", "extra", default=None)
         return extra if isinstance(extra, dict) else {}
     except Exception:  # health: allow BLE001 -- moved from _gateway_fire_endpoint; unreadable config falls back to env

@@ -1,4 +1,4 @@
-"""Approval gate for the default sandbox image change (nikolaik base → hermes-sandbox:desktop).
+"""Approval gate for the default sandbox image change (nikolaik base → aither-sandbox:desktop).
 
 A persisted Docker sandbox is state the user built up; a default flip must not replace it under
 them. ``DockerEnvironment`` keeps a container whose image differs from an UNPINNED default and
@@ -48,8 +48,8 @@ def pending() -> Optional[PendingSwitch]:
     if not docker or not target:
         return None
     listing = _docker_query(
-        [docker, "ps", "-a", "--filter", "label=hermes-agent=1",
-         "--filter", f"label=hermes-profile={_container_identity(str(terminal.get('docker_shared_container_key') or ''))}",
+        [docker, "ps", "-a", "--filter", "label=aither-agent=1",
+         "--filter", f"label=aither-profile={_container_identity(str(terminal.get('docker_shared_container_key') or ''))}",
          "--format", "{{.Names}}\t{{.Image}}"],
         timeout=10, fail="sandbox image switch probe failed: %s", nonzero="docker ps exited %s: %s")
     if listing is None:

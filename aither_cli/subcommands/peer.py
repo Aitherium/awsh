@@ -1,12 +1,12 @@
 """``aither peer`` — bot-to-bot DMs across machines/gateways.
 
-A *peer* is another Hermes gateway running the ``api_server`` platform; its stock
+A *peer* is another Aither gateway running the ``api_server`` platform; its stock
 API is the transport (no new server surface). ``dm`` resolves the remote canonical
 "Bot Chat" session (creating it when missing) and runs ONE synchronous turn — the
 cross-machine twin of ``aither -p <bot> chat --in ~ -c "Bot Chat"``. ``run``/``status``
 /``stop`` do the same turn through the async Runs API. Peer labels/URLs live in
-config.yaml (``bot_peers``); the key lives in ``~/.hermes/.env`` as
-``HERMES_PEER_<NAME>_KEY``. ``<peer>/<profile>`` targets the ``/p/<profile>/`` mirror.
+config.yaml (``bot_peers``); the key lives in ``~/.aither/.env`` as
+``AITHER_PEER_<NAME>_KEY``. ``<peer>/<profile>`` targets the ``/p/<profile>/`` mirror.
 """
 
 from __future__ import annotations
@@ -28,8 +28,8 @@ _PROFILE_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$")
 
 # The @handle Bot Mode shows for a host's default profile, and the 404 a peer returns for a
 # /p/<profile>/ prefix naming no profile it has (UNKNOWN_PROFILE_CODE / UNKNOWN_PROFILE_ERROR in
-# gateway/platforms/api_server_profile_prefix.py; a 'hermes' profile it has but does not serve differs).
-DEFAULT_PROFILE_HANDLE = "hermes"
+# gateway/platforms/api_server_profile_prefix.py; a 'aither' profile it has but does not serve differs).
+DEFAULT_PROFILE_HANDLE = "aither"
 _UNKNOWN_PROFILE_CODE = "profile_unknown"
 _UNKNOWN_PROFILE_ERROR = "Unknown or unconfigured profile"
 
@@ -39,7 +39,7 @@ LIST_TIMEOUT_S = 30
 
 
 def _peer_key_env(name: str) -> str:
-    return f"HERMES_PEER_{name.upper().replace('-', '_')}_KEY"
+    return f"AITHER_PEER_{name.upper().replace('-', '_')}_KEY"
 
 
 def _load_peers() -> dict:
@@ -78,7 +78,7 @@ def _request(
     data = json.dumps(body).encode("utf-8") if body is not None else None
     request_headers = {
         "Authorization": f"Bearer {key}", "Content-Type": "application/json",
-        "User-Agent": "hermes-peer-dm"}
+        "User-Agent": "aither-peer-dm"}
     if headers:
         request_headers.update(headers)
     req = urllib.request.Request(url, data=data, method=method, headers=request_headers)
@@ -132,11 +132,11 @@ def _peer_lacks_profile(exc: Exception) -> bool:
 
 
 def _resolve_base(peer: dict, profile: str | None, key: str, peer_name: str = "") -> str:
-    """The mirror a target addresses. Bot Mode shows a peer's default profile as @hermes
-    (#118076); an upgraded peer aliases ``/p/hermes`` to its default itself, unless it has a real
-    pre-reservation profile named ``hermes``, which keeps the handle. The client never reroutes on
+    """The mirror a target addresses. Bot Mode shows a peer's default profile as @aither
+    (#118076); an upgraded peer aliases ``/p/aither`` to its default itself, unless it has a real
+    pre-reservation profile named ``aither``, which keeps the handle. The client never reroutes on
     its own: an older peer answers the same generic 404 for "no such profile" and for a real
-    ``hermes`` profile it does not serve (parked, standalone), so guessing ``/p/default`` there
+    ``aither`` profile it does not serve (parked, standalone), so guessing ``/p/default`` there
     delivers into the wrong agent. That ambiguous answer becomes an error naming the explicit
     ``<peer>/default`` address instead."""
     base = _base_url(peer, profile)
@@ -191,10 +191,10 @@ def _ensure_bot_chat(base: str, key: str) -> str:
             raise RuntimeError(
                 f"Peer already has a '{BOT_CHAT_TITLE}' session but it is hidden and the "
                 f"peer's gateway is too old to expose hidden sessions to this lookup "
-                f"(HTTP 400: {detail}). Update the peer's hermes-agent, or unhide the "
+                f"(HTTP 400: {detail}). Update the peer's aither-agent, or unhide the "
                 f"session there: PATCH /api/sessions/<id> {{\"hidden\": false}}.") from exc
         raise
-    # Real api_server wraps the row: {"object": "hermes.session", "session": {...}}.
+    # Real api_server wraps the row: {"object": "aither.session", "session": {...}}.
     session = created.get("session") if isinstance(created.get("session"), dict) else created
     session_id = str(session.get("id") or session.get("session_id") or "")
     if not session_id:
@@ -213,8 +213,8 @@ def _parse_target(target: str) -> tuple[str, str | None]:
     if profile and not _PROFILE_RE.match(profile):
         raise ValueError(f"Invalid agent/profile name: {profile!r}")
     if profile:
-        # Profile ids are lowercase (normalize_profile_name); 'box/Hermes' must address the
-        # peer's real 'hermes' profile on every peer, including those that compare prefixes exactly.
+        # Profile ids are lowercase (normalize_profile_name); 'box/Aither' must address the
+        # peer's real 'aither' profile on every peer, including those that compare prefixes exactly.
         from aither_cli.profiles import normalize_profile_name
         profile = normalize_profile_name(profile)
     return peer, profile
@@ -240,7 +240,7 @@ def _resolve_peer_target(target: str) -> tuple[str, str | None, dict, str]:
     if not key:
         raise PermissionError(
             f"No API key for peer '{peer_name}'. Set it: aither peer add {peer_name} "
-            f"--url <url> --key <key> (or add {_peer_key_env(peer_name)}=<key> to ~/.hermes/.env)")
+            f"--url <url> --key <key> (or add {_peer_key_env(peer_name)}=<key> to ~/.aither/.env)")
     return peer_name, profile, peer, key
 
 
@@ -303,12 +303,12 @@ def _peer_add(args) -> int:
         from aither_cli.config import save_env_value
 
         save_env_value(_peer_key_env(name), key)
-        print(f"Peer '{name}' saved ({url}) — key stored as {_peer_key_env(name)} in ~/.hermes/.env")
+        print(f"Peer '{name}' saved ({url}) — key stored as {_peer_key_env(name)} in ~/.aither/.env")
     else:
         print(
             f"Peer '{name}' saved ({url}). No key given — set the peer's API_SERVER_KEY with:\n"
             f"  aither peer add {name} --url {url} --key <key>\n"
-            f"  (or add {_peer_key_env(name)}=<key> to ~/.hermes/.env)")
+            f"  (or add {_peer_key_env(name)}=<key> to ~/.aither/.env)")
     return 0
 
 
@@ -363,7 +363,7 @@ def _peer_run_ctl(args, action: str, peer_name: str, profile: str | None, base: 
 
 
 def _turn_body(message: str, *, message_key: str, **extra) -> dict:
-    """Request body for one turn. ``author`` is added only when a dispatcher set HERMES_TURN_AUTHOR."""
+    """Request body for one turn. ``author`` is added only when a dispatcher set AITHER_TURN_AUTHOR."""
     from agent.turn_author import turn_author_from_env
 
     body = {message_key: message, **extra}
@@ -430,7 +430,7 @@ def _peer_dm(args, message: str, peer_name: str, profile: str | None, base: str,
                   file=sys.stderr)
             return 1
         return _peer_failure(peer_name, exc)
-    if result.get("object") == "hermes.session.chat.queued":
+    if result.get("object") == "aither.session.chat.queued":
         # The peer's Bot Chat is open in its Desktop and that turn outlasted the peer's wait: the
         # message is in the open chat and is answered there, so a resend would run it twice.
         queued_in = result.get("session_id") or session_id
@@ -491,13 +491,13 @@ def cmd_peer(args) -> int:
 def build_peer_parser(subparsers) -> None:
     """Attach the ``peer`` subcommand to ``subparsers``."""
     parser = subparsers.add_parser(
-        "peer", help="Bot-to-bot DMs across machines (peer Hermes gateways)",
-        description="Register other Hermes gateways as peers and message their agents. "
+        "peer", help="Bot-to-bot DMs across machines (peer Aither gateways)",
+        description="Register other Aither gateways as peers and message their agents. "
             "'aither peer dm <peer>[/<agent>] \"...\"' delivers into the remote "
             "agent's canonical Bot Chat over the peer's API server and prints "
             "the reply — the cross-machine twin of 'aither -p <bot> chat'. "
             "The peer must run the api_server platform; its API_SERVER_KEY is "
-            "stored locally as a credential in ~/.hermes/.env.",
+            "stored locally as a credential in ~/.aither/.env.",
         epilog=(
             "Examples:\n"
             "  aither peer add spark --url http://spark.lan:8377 --key <API_SERVER_KEY>\n"
@@ -516,7 +516,7 @@ def build_peer_parser(subparsers) -> None:
     add_p = peer_sub.add_parser("add", aliases=["set"], help="Register (or update) a peer gateway")
     add_p.add_argument("name", help="Peer name (lowercase slug, e.g. spark, homelab)")
     add_p.add_argument("--url", required=True, help="Peer gateway base URL, e.g. http://spark.lan:8377")
-    add_p.add_argument("--key", default="", help="The peer's API_SERVER_KEY (stored in ~/.hermes/.env)")
+    add_p.add_argument("--key", default="", help="The peer's API_SERVER_KEY (stored in ~/.aither/.env)")
     add_p.add_argument("--note", default="", help="Optional description")
 
     peer_sub.add_parser("list", aliases=["ls"], help="List registered peers")

@@ -56,7 +56,7 @@ class ProfileGateway:
     services: list[tuple[str, bool]] = field(default_factory=list)
     run_as_user: Optional[str] = None  # User= recorded by a system-scope systemd unit
     uid: Optional[int] = None  # owner of the gateway process/unit; None = unknown (never "different")
-    runtime_home: Optional[Path] = None  # HERMES_HOME the installed unit pins, when it differs from ``home``
+    runtime_home: Optional[Path] = None  # AITHER_HOME the installed unit pins, when it differs from ``home``
 
     @property
     def is_default(self) -> bool:
@@ -205,43 +205,43 @@ class MigrationPlan:
 
 @contextlib.contextmanager
 def _home_env(home: Path) -> Iterator[None]:
-    """Run service-manager helpers as if ``home`` were the active HERMES_HOME. Both the contextvar
-    override (``get_hermes_home``) and ``os.environ`` (``gateway.status`` identity files, unit
+    """Run service-manager helpers as if ``home`` were the active AITHER_HOME. Both the contextvar
+    override (``get_aither_home``) and ``os.environ`` (``gateway.status`` identity files, unit
     generation) are switched, then restored.
 
-    The process keeps its LAUNCH identity while swapped (``pin_process_hermes_home``): ``os.environ``
+    The process keeps its LAUNCH identity while swapped (``pin_process_aither_home``): ``os.environ``
     still holds the launch profile's ``.env``, so a child spawned in here for ``home`` must see it as
     a routed home and take only ``home``'s own secrets — with the env var swapped, the routed-home
     checks read ``home`` as the launch profile and handed the launch profile's credentials to the
     default gateway."""
-    from hermes_constants import (
-        get_routing_process_hermes_home, pin_process_hermes_home, process_hermes_home_is_pinned,
-        reset_hermes_home_override, set_hermes_home_override,
+    from aither_constants import (
+        get_routing_process_aither_home, pin_process_aither_home, process_aither_home_is_pinned,
+        reset_aither_home_override, set_aither_home_override,
     )
-    import hermes_constants
-    previous = os.environ.get("HERMES_HOME")
-    pinned_here = not process_hermes_home_is_pinned()
+    import aither_constants
+    previous = os.environ.get("AITHER_HOME")
+    pinned_here = not process_aither_home_is_pinned()
     if pinned_here:
-        pin_process_hermes_home(get_routing_process_hermes_home())
-    token = set_hermes_home_override(str(home))
-    os.environ["HERMES_HOME"] = str(home)
-    hermes_constants._default_hermes_root_memo = None
+        pin_process_aither_home(get_routing_process_aither_home())
+    token = set_aither_home_override(str(home))
+    os.environ["AITHER_HOME"] = str(home)
+    aither_constants._default_aither_root_memo = None
     try:
         yield
     finally:
         if pinned_here:
-            pin_process_hermes_home(None)
-        reset_hermes_home_override(token)
+            pin_process_aither_home(None)
+        reset_aither_home_override(token)
         if previous is None:
-            os.environ.pop("HERMES_HOME", None)
+            os.environ.pop("AITHER_HOME", None)
         else:
-            os.environ["HERMES_HOME"] = previous
-        hermes_constants._default_hermes_root_memo = None
+            os.environ["AITHER_HOME"] = previous
+        aither_constants._default_aither_root_memo = None
 
 
 def _default_home() -> Path:
-    from hermes_constants import get_default_hermes_root
-    return get_default_hermes_root()
+    from aither_constants import get_default_aither_root
+    return get_default_aither_root()
 
 
 def _profile_homes() -> list[tuple[str, Path]]:
@@ -286,8 +286,8 @@ def _own_gateway_pid(home: Path, owner) -> Optional[int]:
     if pid is None or owner is None or pid != owner.pid:
         return pid
     with contextlib.suppress(Exception):
-        from gateway.status import _same_hermes_home
-        return pid if _same_hermes_home(Path(owner.home), Path(home)) else None
+        from gateway.status import _same_aither_home
+        return pid if _same_aither_home(Path(owner.home), Path(home)) else None
     return None
 
 
@@ -307,7 +307,7 @@ def _installed_services(home: Path) -> list[tuple[str, bool]]:
     if gw._running_under_s6():
         from aither_cli.gateway_multiplex_s6 import named_slot_name, slot_is_up
         from aither_cli.service_manager import S6ServiceManager
-        from hermes_constants import profile_name_for_home
+        from aither_constants import profile_name_for_home
         name = profile_name_for_home(home) or "default"
         slot_dir = S6ServiceManager().scandir / named_slot_name(name)
         if slot_dir.is_dir() and (name == "default" or slot_is_up(name)):
@@ -324,7 +324,7 @@ def _installed_services(home: Path) -> list[tuple[str, bool]]:
 
 
 def _windows_task_installed() -> bool:
-    """Is a per-profile Windows gateway installed for the ACTIVE ``HERMES_HOME``?
+    """Is a per-profile Windows gateway installed for the ACTIVE ``AITHER_HOME``?
 
     ``get_task_name()`` is home-suffixed, so this answers per profile exactly the way the systemd
     unit path does. Either half counts: ``aither gateway install`` falls back to a Startup-folder
@@ -393,7 +393,7 @@ def _s6_slot_op(verb: str, home: Path) -> None:
     registered DOWN (``down`` file) as the target of a later ``aither -p X gateway start``, exactly
     the shape the container's boot produces. The root slot is (re)started so it re-reads its config."""
     from aither_cli.gateway_multiplex_s6 import bring_root_slot_up, park_named_slot
-    from hermes_constants import profile_name_for_home
+    from aither_constants import profile_name_for_home
     name = profile_name_for_home(home) or "default"
     if name == "default":
         if verb in ("start", "restart"):
@@ -421,7 +421,7 @@ def set_multiplex_flag(cfg_path: Path, value: bool, write: Callable[[Path, dict]
     """Set ``gateway.multiplex_profiles`` in *cfg_path* through the config API (same read-guard +
     nested-set ``aither config set`` uses; no raw YAML edits), published by *write*. The only writer of
     the key's bytes: the gateway's write and the backend move's replay of it (on a private copy, with a
-    writer that touches no Hermes home) must stay byte-identical."""
+    writer that touches no Aither home) must stay byte-identical."""
     user_config = require_readable_config_before_write(cfg_path)
     # A stale top-level alias would shadow the nested key the docs describe.
     user_config.pop("multiplex_profiles", None)
@@ -431,7 +431,7 @@ def set_multiplex_flag(cfg_path: Path, value: bool, write: Callable[[Path, dict]
 
 def _write_multiplex_flag(default_home: Path, value: bool) -> None:
     """Set ``gateway.multiplex_profiles`` in the DEFAULT profile's config.yaml with the user-config writer
-    (Hermes home skeleton and write metrics included)."""
+    (Aither home skeleton and write metrics included)."""
     set_multiplex_flag(default_home / "config.yaml", value, _write_user_config)
 
 
@@ -1344,7 +1344,7 @@ def maybe_auto_migrate_after_update() -> None:
     """``aither update`` hook: with >= 2 profiles, per-profile gateways present and multiplex off,
     migrate automatically when unblocked (deterministic, never prompts) or print the blocker block.
     ``gateway.auto_multiplex_migration: false`` on the default profile opts out; a secondary behind a
-    service-domain / UNIX-user / HERMES_HOME boundary blocks this path only (the explicit command decides)."""
+    service-domain / UNIX-user / AITHER_HOME boundary blocks this path only (the explicit command decides)."""
     from aither_cli.gateway_migrate_guards import auto_migration_blockers, auto_migration_opted_out
     if _host_supports_migration() is not None or auto_migration_opted_out(_default_home()):
         return

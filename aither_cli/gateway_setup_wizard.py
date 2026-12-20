@@ -26,7 +26,7 @@ _PLATFORMS = [
         "setup_instructions": [
             "1. In Mattermost: Integrations → Bot Accounts → Add Bot Account",
             "   (System Console → Integrations → Bot Accounts must be enabled)",
-            "2. Give it a username (e.g. hermes) and copy the bot token",
+            "2. Give it a username (e.g. aither) and copy the bot token",
             "3. Works with any self-hosted Mattermost instance — enter your server URL",
             "4. Find your user ID (the profile dialog does not show it):",
             "   Admins: System Console → User Management → Users → open your user.",
@@ -46,7 +46,7 @@ _PLATFORMS = [
              "help": "Your user ID from step 4 above (26 characters, not your @username)."},
             {"name": "MATTERMOST_HOME_CHANNEL",
              "prompt": "Home channel ID (for cron/notification delivery, or empty to set later with /sethome)",
-             "password": False, "help": "Channel ID where Hermes delivers cron results and notifications."},
+             "password": False, "help": "Channel ID where Aither delivers cron results and notifications."},
             {"name": "MATTERMOST_REPLY_MODE",
              "prompt": "Reply mode — 'off' for flat messages, 'thread' for threaded replies (default: off)",
              "password": False,
@@ -373,7 +373,7 @@ def _configure_platform(platform: dict) -> None:
     print_setup_header(f"{platform.get('emoji', '🔌')} {label}")
     required = entry.required_env if entry else []
     if required:
-        _gw().print_info(f"  Set these env vars in ~/.hermes/.env: {', '.join(required)}")
+        _gw().print_info(f"  Set these env vars in ~/.aither/.env: {', '.join(required)}")
     else:
         _gw().print_info(f"  Configure {label} in config.yaml under gateway.platforms.{platform['key']}")
     if platform.get("install_hint"):
@@ -393,7 +393,7 @@ def _install_catalog_pick(row) -> list[dict]:
         _gw().print_warning(f"  {row.title} is not installed. {BLOCKED_SENTENCES[row.blocked]}")
         _gw().print_info(f"  Install it with: {row.install_command}")
         return []
-    question = f"  {row.title} is a plugin from the Hermes catalog. Install and enable it now?"
+    question = f"  {row.title} is a plugin from the Aither catalog. Install and enable it now?"
     if not _gw().prompt_yes_no(question, True):
         _gw().print_info(f"  Skipped. Install it later with: {row.install_command}")
         return []
@@ -461,7 +461,7 @@ _WIZARD_BACKEND_LABELS = {"systemd": "systemd", "launchd": "launchd", "windows":
 _WIZARD_NO_SERVICE_LINES = {
     "wsl": (
         "  WSL detected but systemd is not running.", "  Run in foreground: aither gateway run",
-        "  For persistence:   tmux new -s hermes 'aither gateway run'",
+        "  For persistence:   tmux new -s aither 'aither gateway run'",
         "  To enable systemd: add systemd=true to /etc/wsl.conf, then 'wsl --shutdown'",
     ),
     "termux": (
@@ -484,7 +484,7 @@ def _wizard_service_status_block() -> None:
         _gw().print_systemd_scope_conflict_warning()
         print()
 
-    if _gw().supports_systemd_services() and _gw().has_legacy_hermes_units():
+    if _gw().supports_systemd_services() and _gw().has_legacy_aither_units():
         _gw().print_legacy_unit_warning()
         print()
 
@@ -579,14 +579,14 @@ def _wizard_post_setup() -> None:
         if _gw().is_wsl():
             reason, home = "wsl", ""
         elif _gw().is_termux():
-            from hermes_constants import display_hermes_home as _dhh
+            from aither_constants import display_aither_home as _dhh
             reason, home = "termux", _dhh()
         else:
             reason, home = "unsupported", ""
         _gw()._print_info_lines(*(line.format(home=home) for line in _WIZARD_NO_SERVICE_LINES[reason]))
 
 
-# A system unit's start/install adopts its HERMES_HOME; the platform loop and post-setup checks after
+# A system unit's start/install adopts its AITHER_HOME; the platform loop and post-setup checks after
 # it must run for this home, so each service call restores it on return, not at the dispatcher's end.
 @separate_service_operations()
 def gateway_setup():

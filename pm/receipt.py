@@ -1,15 +1,15 @@
 """Receipt engine for PM and update operations.
 
 Every pm venv sync — startup, plugin install, update rebuild — and every
-``hermes update`` writes its receipt through this module into
-``<HERMES_HOME>/logs/update_receipts/`` (root home for updates) under one
+``aither update`` writes its receipt through this module into
+``<AITHER_HOME>/logs/update_receipts/`` (root home for updates) under one
 shared lock (``.pm-write.lock``) and one atomic writer/rotator.
 
 Two pointer files separate general PM status from update history:
 - ``latest.json`` — the newest operation of ANY kind (PM sync, plugin check,
-  ``pm update``, or ``hermes update``), read by ``hermes pm status`` and
-  Desktop ``hermes:sync-status``.
-- ``latest-update.json`` — the newest ``hermes update`` receipt ONLY, read by
+  ``pm update``, or ``aither update``), read by ``aither pm status`` and
+  Desktop ``aither:sync-status``.
+- ``latest-update.json`` — the newest ``aither update`` receipt ONLY, read by
   the dashboard, fleet catch-up, and serve-obligation readers. PM syncs and
   plugin checks never touch ``latest-update.json``.
 
@@ -137,9 +137,9 @@ def _utc_now_iso() -> str:
 def _receipt_dir() -> Path:
     """The receipts dir — a pure path computation, NO mkdir side
     effect: readers (latest()) must not create state."""
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
-    return get_hermes_home() / "logs" / "update_receipts"
+    return get_aither_home() / "logs" / "update_receipts"
 
 
 def begin(kind: str) -> contextvars.Token:
@@ -149,7 +149,7 @@ def begin(kind: str) -> contextvars.Token:
     outer receipt survives the inner finalize.
 
     The receipt is stamped with the ambient update correlation id (the
-    ``hermes update`` this sync belongs to), or None for a standalone
+    ``aither update`` this sync belongs to), or None for a standalone
     sync — the id is what makes the updater's embed selective."""
     return _current.set(
         {
@@ -370,7 +370,7 @@ def publish_receipt(
 
 def latest() -> Optional[dict[str, Any]]:
     """The newest receipt (any kind) — the reader surface for
-    ``hermes pm status`` + the desktop. Pure read: never creates the
+    ``aither pm status`` + the desktop. Pure read: never creates the
     receipts dir."""
     return read_receipt_file(_receipt_dir() / LATEST_FILENAME)
 

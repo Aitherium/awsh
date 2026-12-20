@@ -54,13 +54,13 @@ def _preflight_service_removability(
                 warnings.append(f"Service definition {svc.path} is in a read-only or unwritable directory.")
                 blockers.append(f"{svc.kind}:{svc.identifier}")
             continue
-        if svc.kind == "windows_task" and platform == "win32" and svc.hermes_home:
-            conflict = check_windows_task_ownership(svc.identifier, Path(svc.hermes_home))
+        if svc.kind == "windows_task" and platform == "win32" and svc.aither_home:
+            conflict = check_windows_task_ownership(svc.identifier, Path(svc.aither_home))
             if conflict is not None:
                 _, foreign_home = conflict
                 warnings.append(
                     f"Refusing to remove Scheduled Task {svc.identifier}: live task belongs to another "
-                    f"Hermes home ({foreign_home})."
+                    f"Aither home ({foreign_home})."
                 )
                 blockers.append(f"{svc.kind}:{svc.identifier}")
     return blockers
@@ -183,13 +183,13 @@ def _windows_task_exists(task_name: str) -> bool | None:
 
 def _remove_windows_service_checked(svc: SourceServiceRef, warnings: list[str]) -> tuple[bool, bool]:
     if svc.kind == "windows_task":
-        if svc.hermes_home:
-            conflict = check_windows_task_ownership(svc.identifier, Path(svc.hermes_home))
+        if svc.aither_home:
+            conflict = check_windows_task_ownership(svc.identifier, Path(svc.aither_home))
             if conflict is not None:
                 _, foreign_home = conflict
                 warnings.append(
                     f"Refusing to remove Scheduled Task {svc.identifier}: live task belongs to another "
-                    f"Hermes home ({foreign_home})."
+                    f"Aither home ({foreign_home})."
                 )
                 return (False, True)
         try:
@@ -245,10 +245,10 @@ def _remove_windows_service(svc: SourceServiceRef, warnings: list[str]) -> bool:
     return removed_ok
 
 
-def _write_planned_stop_markers(pid: int, start_time: float | None, hermes_home: Path) -> None:
+def _write_planned_stop_markers(pid: int, start_time: float | None, aither_home: Path) -> None:
     from gateway.status import _PLANNED_STOP_MARKER_FILENAME, _utc_now_iso, _write_marker
 
-    for _, home in _profile_homes(hermes_home):
+    for _, home in _profile_homes(aither_home):
         if (home / "gateway.lock").exists() or (home / "gateway.pid").exists():
             with suppress(OSError):
                 _write_marker(
@@ -265,17 +265,17 @@ def _write_planned_stop_markers(pid: int, start_time: float | None, hermes_home:
 def _verify_live_pid_matches_any_source(
     pid: int,
     source_roots: Sequence[Path],
-    hermes_home: Path,
+    aither_home: Path,
     platform: str,
 ) -> bool | None:
     """Return True if live PID matches any root in *source_roots*, False if unrelated, None if unreadable."""
     argv = _process_argv(pid, platform)
     if argv:
-        return any(_argv_references_source(argv, root, hermes_home, platform=platform) for root in source_roots)
+        return any(_argv_references_source(argv, root, aither_home, platform=platform) for root in source_roots)
     cmd = _process_cmdline(pid, platform)
     if not cmd:
         return None
-    return any(_text_references_source(cmd, root, hermes_home, platform=platform) for root in source_roots)
+    return any(_text_references_source(cmd, root, aither_home, platform=platform) for root in source_roots)
 
 
 def _classify_live_gateway_pid(
@@ -283,7 +283,7 @@ def _classify_live_gateway_pid(
     *,
     roots_to_check: tuple[Path, ...],
     expected_start_times: Mapping[int, float | None] | None,
-    hermes_home: Path,
+    aither_home: Path,
     plat: str,
     warnings: list[str],
 ) -> tuple[str, float | None]:
@@ -300,7 +300,7 @@ def _classify_live_gateway_pid(
             # Original gateway exited and the PID was reused by a newer process; do not signal it.
             return ("already_exited", None)
     if roots_to_check:
-        matches_source = _verify_live_pid_matches_any_source(pid, roots_to_check, hermes_home, plat)
+        matches_source = _verify_live_pid_matches_any_source(pid, roots_to_check, aither_home, plat)
         if matches_source is None:
             # Fail closed: live PID whose cmdline cannot be read must NOT be treated as stopped.
             warnings.append(
@@ -318,7 +318,7 @@ def _classify_live_gateway_pid(
 
 def _stop_source_gateway_pids(
     pids: tuple[int, ...],
-    hermes_home: Path,
+    aither_home: Path,
     warnings: list[str],
     *,
     source_root: Path | None = None,
@@ -350,7 +350,7 @@ def _stop_source_gateway_pids(
             pid,
             roots_to_check=roots_to_check,
             expected_start_times=expected_start_times,
-            hermes_home=hermes_home,
+            aither_home=aither_home,
             plat=plat,
             warnings=warnings,
         )
@@ -360,7 +360,7 @@ def _stop_source_gateway_pids(
         if action != "signal":
             continue
         targets.append((pid, start_time))
-        _write_planned_stop_markers(pid, start_time, hermes_home)
+        _write_planned_stop_markers(pid, start_time, aither_home)
         if os.name != "nt":
             try:
                 terminate_pid(pid, expected_start_time=start_time)
@@ -398,7 +398,7 @@ def _stop_source_gateway_pids(
     return sorted(set(stopped))
 
 
-def _default_reregister_service(profile: str, *, system: bool, hermes_home: Path) -> bool:
+def _default_reregister_service(profile: str, *, system: bool, aither_home: Path) -> bool:
     """Re-register a gateway service using the currently running bundled runtime.
 
     Explicitly passes ``--profile <profile>`` (including ``default``) so a sticky
@@ -420,8 +420,8 @@ def _default_reregister_service(profile: str, *, system: bool, hermes_home: Path
     ]
     if system:
         cmd.append("--system")
-    env = dict(os.environ, HERMES_HOME=str(hermes_home))
-    env.pop("HERMES_PROFILE", None)
+    env = dict(os.environ, AITHER_HOME=str(aither_home))
+    env.pop("AITHER_PROFILE", None)
     try:
         proc = subprocess.run(
             cmd,
@@ -527,7 +527,7 @@ def _reregister_bundled_services(
         return [], clear_failures
     plat = platform or sys.platform
     rereg = reregister_service_fn or (
-        lambda prof, is_sys, h: _default_reregister_service(prof, system=is_sys, hermes_home=h)
+        lambda prof, is_sys, h: _default_reregister_service(prof, system=is_sys, aither_home=h)
     )
     reregistered: list[str] = []
     for profile, is_system in services_to_reregister:
@@ -535,7 +535,7 @@ def _reregister_bundled_services(
         if foreign is not None:
             svc_path, foreign_home = foreign
             warnings.append(
-                f"Refusing to overwrite {svc_path}: it belongs to another Hermes home ({foreign_home}); "
+                f"Refusing to overwrite {svc_path}: it belongs to another Aither home ({foreign_home}); "
                 f"keeping pending registration for profile '{profile}'."
             )
             continue

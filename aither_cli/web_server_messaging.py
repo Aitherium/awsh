@@ -15,7 +15,7 @@ from aither_cli.config_provider_env import core_declared_env_names
 from aither_cli.config import (
     OPTIONAL_ENV_VARS, _manifest_env_info, _platform_plugin_manifests, write_platform_config_field)
 from aither_cli.setup_hidden_env import is_setup_hidden_env as _is_setup_hidden_env
-from aither_cli.version_info import hermes_user_agent
+from aither_cli.version_info import aither_user_agent
 
 # Same logger the code used before extraction (record parity).
 _log = logging.getLogger("aither_cli.web_server")
@@ -28,7 +28,7 @@ _log = logging.getLogger("aither_cli.web_server")
 _PLATFORM_OVERRIDES: dict[str, dict[str, Any]] = {
     "api_server": {
         "name": "API server",
-        "description": "Expose Hermes as an OpenAI-compatible HTTP API for tools like Open WebUI.",
+        "description": "Expose Aither as an OpenAI-compatible HTTP API for tools like Open WebUI.",
         "docs_url": "https://aitherium.io/docs/awsh",
         "env_vars": (
             "API_SERVER_ENABLED", "API_SERVER_KEY", "API_SERVER_PORT", "API_SERVER_HOST",
@@ -50,7 +50,7 @@ _PLATFORM_OVERRIDES: dict[str, dict[str, Any]] = {
     },
     "relay": {
         "name": "Relay (experimental)",
-        "description": "Generic relay adapter fronted by the Hermes Relay connector.",
+        "description": "Generic relay adapter fronted by the Aither Relay connector.",
         "docs_url": "", "required_env": (),
     },
 }
@@ -236,8 +236,8 @@ _whatsapp_onboarding_sessions: dict[str, _WhatsAppOnboardingSession] = {}
 
 
 def _whatsapp_session_path() -> Path:
-    from hermes_constants import get_hermes_dir
-    return get_hermes_dir("platforms/whatsapp/session", "whatsapp/session")
+    from aither_constants import get_aither_dir
+    return get_aither_dir("platforms/whatsapp/session", "whatsapp/session")
 
 
 _WHATSAPP_PAYLOAD_FIELDS = (
@@ -295,7 +295,7 @@ def _telegram_onboarding_request_sync(
     method: str, path: str, *, body: dict[str, Any] | None = None, bearer_token: str | None = None
 ) -> dict[str, Any]:
     import httpx
-    headers = {"Accept": "application/json", "User-Agent": hermes_user_agent("HermesDashboard")}
+    headers = {"Accept": "application/json", "User-Agent": aither_user_agent("AitherDashboard")}
     request_kwargs: dict[str, Any] = {}
     if body is not None:
         headers["Content-Type"] = "application/json"

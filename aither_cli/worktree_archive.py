@@ -1,4 +1,4 @@
-"""Restorable snapshots of git worktrees: ``refs/hermes/archive/<tree>``.
+"""Restorable snapshots of git worktrees: ``refs/aither/archive/<tree>``.
 
 A snapshot is two commits built with a TEMPORARY index (the tree's real index and working files
 are only read): ``I`` = the staged state (tree of a copy of the real index, parent ``HEAD``) and
@@ -35,11 +35,11 @@ from aither_cli._subprocess_compat import WorkspaceGit
 
 logger = logging.getLogger(__name__)
 
-ARCHIVE_PREFIX = "refs/hermes/archive/"
+ARCHIVE_PREFIX = "refs/aither/archive/"
 _SUBJECT = "aither worktree archive: "
 _IDENTITY = {
-    "GIT_AUTHOR_NAME": "Hermes worktree archive", "GIT_AUTHOR_EMAIL": "hermes-archive@localhost",
-    "GIT_COMMITTER_NAME": "Hermes worktree archive", "GIT_COMMITTER_EMAIL": "hermes-archive@localhost",
+    "GIT_AUTHOR_NAME": "Aither worktree archive", "GIT_AUTHOR_EMAIL": "aither-archive@localhost",
+    "GIT_COMMITTER_NAME": "Aither worktree archive", "GIT_COMMITTER_EMAIL": "aither-archive@localhost",
 }
 # Raw bytes in, raw bytes out: no line-ending conversion on either side of the round trip.
 _RAW_CONFIG = (("core.autocrlf", "false"), ("core.safecrlf", "false"), ("core.eol", "lf"))
@@ -281,7 +281,7 @@ def snapshot_worktree(repo_root: str, wt_path, *, reason: str, max_untracked_mb:
         raise ArchiveError(f"untracked embedded repository {embedded[0].rstrip('/')} cannot be archived")
     skipped = _split_oversized(wt, untracked, max_untracked_mb)
 
-    token = f"hermes-archive-{os.getpid()}-{uuid.uuid4().hex[:8]}"
+    token = f"aither-archive-{os.getpid()}-{uuid.uuid4().hex[:8]}"
     tmp_index, pathspec = git_dir / f"{token}.index", git_dir / f"{token}.pathspec"
     try:
         tenv = _env(wt, index=str(tmp_index))

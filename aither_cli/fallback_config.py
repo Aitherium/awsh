@@ -163,9 +163,9 @@ def _warn_dropped_once(dropped: list[str]) -> None:
     """Warn about dropped entries once per profile home per distinct set of rejections (see
     ``_WARNED_DROPPED_FINGERPRINTS``): one process serving several profiles warns each of them.
     The descriptions carry no entry values, so neither the log nor the set holds a credential."""
-    from hermes_constants import hermes_home_key
+    from aither_constants import aither_home_key
 
-    fingerprint = hashlib.sha256("\n".join([hermes_home_key(), *dropped]).encode()).hexdigest()
+    fingerprint = hashlib.sha256("\n".join([aither_home_key(), *dropped]).encode()).hexdigest()
     if fingerprint in _WARNED_DROPPED_FINGERPRINTS:
         return
     _WARNED_DROPPED_FINGERPRINTS.add(fingerprint)

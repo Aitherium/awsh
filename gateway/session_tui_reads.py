@@ -1,7 +1,7 @@
 """Main's TUI text for the session reads its sidecar answered itself: /status, /context.
 
 On main the TUI's ``slash.exec`` never reached the messaging gateway's handlers: ``/status`` was
-``session.status`` (``Hermes TUI Status``), ``/context`` was ``_format_live_context_output`` (the
+``session.status`` (``Aither TUI Status``), ``/context`` was ``_format_live_context_output`` (the
 conversation counts, then the desktop gauge's category table). A TUI session on the shared owner
 gets the same lines here, read from the owner's live agent and stored row; every other surface keeps
 the gateway's own handlers (``gateway/session_commands.py``). ``/cron``, the classic CLI's handler
@@ -76,7 +76,7 @@ def _status(authority, ref, live, policy, agent, arg) -> str:
     with _profile_runtime_scope(Path(authority.profile_id)):  # /egress's section reads the owner's profile
         egress = egress_status_lines()
     return '\n'.join([
-        'Hermes TUI Status', '', *status_lines(fields, 'session_id', 'path'),
+        'Aither TUI Status', '', *status_lines(fields, 'session_id', 'path'),
         *([f"Project: {project['name']}"] if project else []),
         *status_lines(fields, 'title', 'model', 'created', 'last_activity', 'tokens', 'agent_running'), *egress])
 
@@ -331,7 +331,7 @@ def _provider_url(provider: str, config: dict) -> str:
     session switched to a named endpoint persists only the provider name. OpenRouter is the one built-in
     the registry leaves out."""
     from aither_cli.auth import PROVIDER_REGISTRY
-    from hermes_constants import OPENROUTER_BASE_URL
+    from aither_constants import OPENROUTER_BASE_URL
     if not provider:
         return ''
     if named := _named_entry_url(provider, config):

@@ -1,6 +1,6 @@
 """Pure, stateless, side-effect-free ``.env`` tokenizer and ``${VAR}`` resolver.
 
-This module is the single owner of ``python-dotenv`` parsing in Hermes:
+This module is the single owner of ``python-dotenv`` parsing in Aither:
 
 * **Zero ``os.environ`` reads or writes.** Every variable-expansion API takes an explicit
   *lookup_env* mapping so launch-profile secrets can never leak into a routed profile.

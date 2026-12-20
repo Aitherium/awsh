@@ -1,4 +1,4 @@
-"""Offline, non-destructive recovery for a damaged Hermes session database.
+"""Offline, non-destructive recovery for a damaged Aither session database.
 
 The source is never opened by SQLite: it and its WAL/SHM/journal sidecars are copied to a disposable
 work dir first. Canonical rows are copied into a fresh current-schema database; derived FTS tables and
@@ -315,16 +315,16 @@ def _snapshot_and_inspect(
     source: Path, work_root: Path,
 ) -> tuple[tempfile.TemporaryDirectory[str], Path, dict[str, Any]]:
     before = _source_fingerprint(source)
-    temp_dir = tempfile.TemporaryDirectory(prefix="hermes-session-recovery-", dir=str(work_root))
+    temp_dir = tempfile.TemporaryDirectory(prefix="aither-session-recovery-", dir=str(work_root))
     try:
         snapshot_source, copied = _copy_source_bundle(source, Path(temp_dir.name))
         if _source_fingerprint(source) != before:
             raise SessionRecoverySafetyError(
-                "The source database bundle changed while it was being copied. Stop every Hermes process using this "
-                "profile and retry. This includes the interactive `hermes` CLI session this command may have been "
+                "The source database bundle changed while it was being copied. Stop every Aither process using this "
+                "profile and retry. This includes the interactive `aither` CLI session this command may have been "
                 "launched from: a running parent CLI writes session bookkeeping (compression ticks, context "
-                "tracking) to state.db in the background and counts as a Hermes process even after the gateway is "
-                "stopped. Run the recovery from a fresh shell with no `hermes` session open, or point --source at an "
+                "tracking) to state.db in the background and counts as a Aither process even after the gateway is "
+                "stopped. Run the recovery from a fresh shell with no `aither` session open, or point --source at an "
                 "immutable snapshot copy of the database."
             )
         conn = _connect(snapshot_source)
@@ -414,7 +414,7 @@ def _salvage_rowid_bounds(source: sqlite3.Connection, table: str) -> dict[str, A
         return result
 
     # An ordered LIMIT 1 walks the table b-tree and dies on a damaged edge leaf, while the
-    # aggregate lets the planner answer from any covering index (every Hermes table has at
+    # aggregate lets the planner answer from any covering index (every Aither table has at
     # least a PRIMARY KEY autoindex). Ask it before falling back to the synthetic domain:
     # bisecting from INT64_MIN burns the whole query budget on a 4-row table.
     missing = [edge for edge in ("low", "high") if rows[edge] is None]

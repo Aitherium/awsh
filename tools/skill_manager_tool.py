@@ -2,7 +2,7 @@
 """Skill Manager Tool — agent-managed skill creation & editing.
 
 Skills are the agent's procedural memory (narrow "how to do X"; MEMORY.md/USER.md are
-broad, declarative). New skills land in ~/.hermes/skills/ (or ``skills.create_dir``);
+broad, declarative). New skills land in ~/.aither/skills/ (or ``skills.create_dir``);
 existing skills (bundled, hub, user) are modified in place. Layout:
 ``<skills>/[category/]<skill>/SKILL.md`` + optional ``references/ templates/ scripts/ assets/``.
 """
@@ -19,10 +19,10 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-import hermes_yaml as yaml
+import aither_yaml as yaml
 
 from utils import atomic_write_text, is_truthy_value
-from hermes_constants import get_default_hermes_root
+from aither_constants import get_default_aither_root
 from aither_cli.config import cfg_get
 from agent.skill_utils import (
     extract_skill_description,
@@ -94,7 +94,7 @@ def _skill_lock_path(name: str) -> Path:
 
 
 def _skill_target_lock_path(name: str) -> Optional[Path]:
-    """Lock keyed on an existing skill dir's real path under the shared Hermes root, so profiles
+    """Lock keyed on an existing skill dir's real path under the shared Aither root, so profiles
     whose skills roots symlink one shared skill serialize on it. None for a not-yet-created skill."""
     try:
         found = _find_skill(name)
@@ -104,7 +104,7 @@ def _skill_target_lock_path(name: str) -> Optional[Path]:
     if real is None:
         return None
     digest = hashlib.sha256(real.encode("utf-8", "surrogatepass")).hexdigest()
-    return get_default_hermes_root() / "skills" / ".locks" / "targets" / f"{digest}.lock"
+    return get_default_aither_root() / "skills" / ".locks" / "targets" / f"{digest}.lock"
 
 
 def _skill_mutation_lock(name: str):
@@ -338,8 +338,8 @@ def _find_skill_in_other_profiles(name: str) -> list[tuple[str, Path]]:
     error can explain a wrong-profile mistake). Fail-quiet."""
     matches: list[tuple[str, Path]] = []
     try:
-        from hermes_constants import get_default_hermes_root
-        root = get_default_hermes_root()
+        from aither_constants import get_default_aither_root
+        root = get_default_aither_root()
     except Exception:
         return matches
     _active = _skills_dir()
@@ -447,8 +447,8 @@ def _guarded_write(name: str, skill_dir: Path, target: Path, action: str, label:
     scope, baseline, scan_error = _scan_baseline(skill_dir, target)
     if scan_error:
         return _err(scan_error)
-    from hermes_constants import mkdir_under_hermes_home
-    mkdir_under_hermes_home(target.parent)
+    from aither_constants import mkdir_under_aither_home
+    mkdir_under_aither_home(target.parent)
     atomic_write_text(target, content, preserve_mode=True, create_mode=0o644)
     scan_error = _security_scan_skill(skill_dir, baseline, scope)
     if not scan_error:
@@ -488,7 +488,7 @@ def _attach_lint_findings(result: dict[str, Any], skill_md: Path, before: Option
         {"severity": f.severity, "rule": f.rule, "message": f.message} for f in findings]
     result["lint_hint"] = (
         "The write succeeded. These are advisory authoring-convention findings (not blockers) "
-        "— fix them with skill_manage(action='patch') to match Hermes skill standards.")
+        "— fix them with skill_manage(action='patch') to match Aither skill standards.")
 
 
 def _clip(text: str, n: int, ellipsis: str) -> str:
@@ -504,8 +504,8 @@ def _create_skill(name: str, content: str, category: str | None = None) -> dict[
     if existing := _find_skill(name):
         return _err(f"A skill named '{name}' already exists at {existing['path']}.")
     skill_dir = _resolve_skill_dir(name, category)
-    from hermes_constants import mkdir_under_hermes_home
-    mkdir_under_hermes_home(skill_dir.parent)
+    from aither_constants import mkdir_under_aither_home
+    mkdir_under_aither_home(skill_dir.parent)
     try:
         skill_dir.mkdir(exist_ok=False)
     except FileExistsError:
@@ -803,7 +803,7 @@ def _record_success(action, name, result, *, file_path, absorbed_into, task_id,
     with suppress(Exception):
         from tools.skill_usage import bump_patch, forget, record_created
         # During the curator consolidation pass, a verified consolidation must be RECOVERABLE: archival into
-        # ~/.hermes/skills/.archive/ is documented as the maximum destructive action the curator may take,
+        # ~/.aither/skills/.archive/ is documented as the maximum destructive action the curator may take,
         # and `aither curator restore` promises the skill can be brought back. Route through the recoverable
         # archive primitive instead of permanent rmtree so a misjudged consolidation can be undone (#29912).
         # Foreground, user-directed deletes keep their existing hard-delete semantics.

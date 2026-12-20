@@ -2,7 +2,7 @@
 
 ``cmd_sessions`` routes ``args.sessions_action`` through ``_PRE_DB_HANDLERS`` (repair / recover /
 import — must run without opening the session store, which a malformed schema prevents) and
-``_DB_HANDLERS`` (everything else, sharing one storage interface handle). ``get_hermes_home`` is resolved through
+``_DB_HANDLERS`` (everything else, sharing one storage interface handle). ``get_aither_home`` is resolved through
 ``aither_cli.main`` at call time so monkeypatches keep working. Picker: :mod:`aither_cli.sessions_cmd_browse`.
 """
 
@@ -20,13 +20,13 @@ from persistence.core.errors import PersistenceError, PermanentStoreError, Autho
 from persistence.housekeeping.maintenance import PruneCriteria
 
 
-def get_hermes_home():
+def get_aither_home():
     from aither_cli import main
-    return main.get_hermes_home()
+    return main.get_aither_home()
 
 
 def _sessions_dir() -> Path:
-    return get_hermes_home() / "sessions"
+    return get_aither_home() / "sessions"
 
 
 def _size_mb(path) -> float:
@@ -120,8 +120,8 @@ def _any_filter_args(args) -> bool:
 
 
 def _export_dir(output) -> Path:
-    """``--output`` dir for multi-file exports; ``~/.hermes/session-exports`` when empty or ``-``."""
-    return Path(output).expanduser() if output and output != "-" else get_hermes_home() / "session-exports"
+    """``--output`` dir for multi-file exports; ``~/.aither/session-exports`` when empty or ``-``."""
+    return Path(output).expanduser() if output and output != "-" else get_aither_home() / "session-exports"
 
 
 def _output_file_in_dir(output, default_name: str):
@@ -542,7 +542,7 @@ def _export_flat(kind, args, collect):
     if sessions is not None:
         from aither_cli.session_export import default_save_filename
         name = (default_save_filename(sessions[0].get("id", ""), args.format) if len(sessions) == 1
-                else f"hermes_sessions.{args.format}")
+                else f"aither_sessions.{args.format}")
         args.output = _output_file_in_dir(args.output, name)
         _write_output(args.output, *render(args, sessions))
 
@@ -1495,7 +1495,7 @@ def cmd_sessions(args, sessions_parser=None):
     pre = _PRE_DB_HANDLERS.get(action)
     if pre is not None:
         return pre(args)
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
     # Verified deletion is an explicit mutation, not a read-only export.
     deleting_export = (
         action == "export" and getattr(args, "delete_after_verified", False)
@@ -1510,7 +1510,7 @@ def cmd_sessions(args, sessions_parser=None):
         args.owner_endpoint = live_owner()
         observational = args.owner_endpoint is not None
     # A served-profile process has no single default home: pass the store path explicitly.
-    path = get_hermes_home() / "state.db"
+    path = get_aither_home() / "state.db"
     from contextlib import ExitStack
 
     from persistence_assembly import open_persistence, open_persistence_reader, profile_scope
@@ -1553,7 +1553,7 @@ def cmd_sessions(args, sessions_parser=None):
             if not observational or not schema_not_built(e):
                 raise
             # A read-only opener skips schema migration, so a store from an older release can lack a column.
-            print(f"Error: session database needs migration — run any writing hermes command first ({e})")
+            print(f"Error: session database needs migration — run any writing aither command first ({e})")
             return 1
     finally:
         handles.close()

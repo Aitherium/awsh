@@ -182,7 +182,7 @@ def resolve_provider_secret(env_var: str, provider_id: str, config_value: str = 
             if key:
                 return key
         # The Add-provider screen stores the key under ``providers.<name>.key_env``
-        # (``HERMES_PROVIDER_<NAME>_<HASH>_API_KEY``), never the canonical var (#166980).
+        # (``AITHER_PROVIDER_<NAME>_<HASH>_API_KEY``), never the canonical var (#166980).
         from agent.custom_entry_pool import (  # health: allow PLC0415 -- same lazy credential_pool load as above
             builtin_pool_address,
             named_custom_entry,
@@ -310,7 +310,7 @@ def selection_exists(section: str) -> bool:
 
 def selection_error(section: str, selection_name: str, failure: str) -> str:
     """The uniform honest-error contract for a selected-but-broken provider."""
-    return (f"{section} is configured to use {selection_name} (set via hermes "
+    return (f"{section} is configured to use {selection_name} (set via aither "
             f"tools), but {failure}. Run 'aither tools' to change it.")
 
 

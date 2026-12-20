@@ -17,9 +17,9 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-#: After the profile-qualified ``hermes`` (``aither -p NAME``), the way the migration prints its own steps.
+#: After the profile-qualified ``aither`` (``aither -p NAME``), the way the migration prints its own steps.
 PLAN_ARGS = "gateway migrate --backends --apply --dry-run"
-#: Backends Hermes Desktop owns are its own business, never offered for migration.
+#: Backends Aither Desktop owns are its own business, never offered for migration.
 _DESKTOP_OWNED = frozenset({"desktop-ssh", "desktop-local"})
 #: Overall wall-clock budget for waiting on the post-update old-backend scan; on timeout the notice is skipped.
 _SCAN_TIMEOUT_SECONDS = 5.0
@@ -39,14 +39,14 @@ def _serves_this_home(item, home: Path, host) -> bool:
             return False
     if item.this_home is not None:
         return bool(item.this_home)
-    # A user unit that is not running and names no HERMES_HOME would run this user's own default home; a
+    # A user unit that is not running and names no AITHER_HOME would run this user's own default home; a
     # system unit's user is not known here.
     if item.running or item.scope != "user":
         return False
     from aither_cli.dashboard_procs import _normalized_home_for_compare
-    from hermes_constants import _get_platform_default_hermes_home
+    from aither_constants import _get_platform_default_aither_home
     return (_normalized_home_for_compare(str(home))
-            == _normalized_home_for_compare(str(_get_platform_default_hermes_home())))
+            == _normalized_home_for_compare(str(_get_platform_default_aither_home())))
 
 
 def backends_serving_home(items, home: Path) -> list:
@@ -66,7 +66,7 @@ def backends_serving_home(items, home: Path) -> list:
 def _describe(item) -> str:
     from aither_cli.main_dashboard import _parse_dashboard_runtime
     runtime = _parse_dashboard_runtime(shlex.join(item.argv)) if item.argv else None
-    command = f"hermes {runtime[0]}" if runtime else "aither dashboard / aither serve"
+    command = f"aither {runtime[0]}" if runtime else "aither dashboard / aither serve"
     where = []
     if item.unit:
         where.append(f"{item.supervisor} {item.scope + ' ' if item.scope else ''}unit {item.unit}")
@@ -79,10 +79,10 @@ def _describe(item) -> str:
 
 
 def plan_command(home: Path) -> str:
-    """The dry-run command for *home*, typed the way the migration prints its steps (``hermes_command``:
+    """The dry-run command for *home*, typed the way the migration prints its steps (``aither_command``:
     ``aither -p NAME``, with the root pinned when it is not the standard one; PowerShell on Windows)."""
-    from aither_cli.gateway_migrate_backends_plan import hermes_command
-    return f"{hermes_command(str(home), powershell=os.name == 'nt')} {PLAN_ARGS}"
+    from aither_cli.gateway_migrate_backends_plan import aither_command
+    return f"{aither_command(str(home), powershell=os.name == 'nt')} {PLAN_ARGS}"
 
 
 def _chats_relayed_to_gateway(home: Path) -> bool:
@@ -108,23 +108,23 @@ def old_backend_notice(home: Path | None = None) -> str | None:
     runs its profile elsewhere."""
     from aither_cli.gateway_migrate_backends import collect_backends
     from aither_cli.profiles_run_elsewhere import run_elsewhere_for_home
-    from hermes_constants import get_hermes_home
-    home = Path(home) if home is not None else get_hermes_home()
+    from aither_constants import get_aither_home
+    home = Path(home) if home is not None else get_aither_home()
     if run_elsewhere_for_home(home) is not None:
         return None  # a plugin runs this profile elsewhere: a backend of its home is not one to move
     found = backends_serving_home(collect_backends(), home)
     if not found:
         return None
     what = "; ".join(_describe(item) for item in found)
-    noun = "an old Hermes backend" if len(found) == 1 else f"{len(found)} old Hermes backends"
+    noun = "an old Aither backend" if len(found) == 1 else f"{len(found)} old Aither backends"
     if _chats_relayed_to_gateway(home):
         chats = ("Chats from phones and browsers connected to it already run in the gateway: this old backend "
                  "only passes them through, so moving it mainly changes which address serves what.")
     else:
         chats = ("Phones and browsers connected to it use a second copy "
-                 "of Hermes that runs its own chats, apart from the gateway.")
+                 "of Aither that runs its own chats, apart from the gateway.")
     return (f"Found {noun} for this profile: {what}. {chats} Moving it to the gateway makes its "
-            "address serve the Webapp (the browser version of Hermes Desktop); the Web Dashboard's pages are "
+            "address serve the Webapp (the browser version of Aither Desktop); the Web Dashboard's pages are "
             "not served at that address. The dry run lists what changes. To see what moving it to the gateway "
             f"would do (this changes nothing): {plan_command(home)}")
 
@@ -151,7 +151,7 @@ def update_saw_old_backend(plan, restart) -> bool:
     )
     runtimes = [runtime for runtime in getattr(plan, "runtimes", None) or ()
                 if runtime.kind in _SERVE_KINDS and runtime.supervisor not in CLIENT_OWNED_SERVE_SUPERVISORS]
-    # A scope-qualified name (``user/hermes-dashboard``) is the same unit.
+    # A scope-qualified name (``user/aither-dashboard``) is the same unit.
     units = [name for name in (str(unit).rsplit("/", 1)[-1].removesuffix(".service") for unit in (
         *getattr(restart, "restarted_services", ()), *getattr(restart, "failed_or_stale_units", ())))
         if _is_serve_or_dashboard_unit(f"{name}.service")]

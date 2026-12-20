@@ -12,7 +12,7 @@ from pathlib import Path
 from aither_cli.doctor_platform import _system_package_install_cmd
 from aither_cli.doctor_report import Finding, _fail_and_issue, check_bool, check_info, check_ok, check_warn, doctor_check
 from aither_cli.vercel_auth import describe_vercel_auth
-from hermes_constants import is_termux as _is_termux
+from aither_constants import is_termux as _is_termux
 from aither_platform.resolver.git import inspect_git
 from terminal_backends.docker import docker_runtime_name, docker_runtime_start_hint, find_docker
 
@@ -112,7 +112,7 @@ def _pm_staged_command(name: str) -> Path | None:
 
 
 def _doctor_tool(name: str) -> tuple[str | None, str]:
-    """Resolve the tool Hermes would actually run: the pm store first
+    """Resolve the tool Aither would actually run: the pm store first
     (pinned installs run tools out of the store, which nothing puts on
     PATH), then PATH. *name* is the command ("rg"); its pm package
     ("ripgrep") is resolved from pm's own definitions. Returns
@@ -132,7 +132,7 @@ def _run_ok(cmd: list[str], timeout: int, **kw) -> bool:
 
 
 _TERMUX_INSTALL_ALL_FALLBACK_NOTES = (
-    "Termux uses the Hermes APT package: pkg install hermes-agent.",
+    "Termux uses the Aither APT package: pkg install aither-agent.",
     "Matrix E2EE extra is excluded on Termux (python-olm currently fails to build).",
     "Local faster-whisper extra is excluded on Termux (ctranslate2/av build path unavailable).",
     "STT fallback: use Groq Whisper (set GROQ_API_KEY) or OpenAI Whisper (set VOICE_TOOLS_OPENAI_KEY).",
@@ -142,13 +142,13 @@ _TERMUX_INSTALL_ALL_FALLBACK_NOTES = (
 def _is_kanban_worker_env_gate(item: dict) -> bool:
     """Return True when Kanban is unavailable only because this is not a worker process."""
     tools = item.get("tools") or []
-    return (item.get("name") == "kanban" and not os.environ.get("HERMES_KANBAN_TASK")
+    return (item.get("name") == "kanban" and not os.environ.get("AITHER_KANBAN_TASK")
             and bool(tools) and all(str(tool).startswith("kanban_") for tool in tools))
 
 
 def _doctor_tool_availability_detail(toolset: str) -> str:
     """Optional explanatory suffix for toolsets whose doctor status needs context."""
-    if toolset == "kanban" and not os.environ.get("HERMES_KANBAN_TASK"):
+    if toolset == "kanban" and not os.environ.get("AITHER_KANBAN_TASK"):
         return "(runtime-gated; loaded only for dispatcher-spawned workers)"
     return ""
 
@@ -360,7 +360,7 @@ def _check_terminal_backend(should_fix: bool, f: Finding) -> None:
     """Docker/SSH/Daytona/Vercel/plugin terminal backends, gated on TERMINAL_ENV."""
     terminal_env = os.getenv("TERMINAL_ENV", "local")
     try:
-        from hermes_constants import is_container as _is_container
+        from aither_constants import is_container as _is_container
         running_in_container = _is_container()
     except Exception:
         running_in_container = False
@@ -468,10 +468,10 @@ def _audit_one(tool: str, cwd, label: str, audit_extra: list[str], manual_issues
     never prescribes a local mutating fix command. See #116774.
     """
     import json
-    from hermes_constants import with_hermes_node_path
+    from aither_constants import with_aither_node_path
     from pm.packages import pnpm_env
-    env = with_hermes_node_path()
-    if audit_extra:  # pnpm rows: its state and metadata cache stay Hermes-owned, not in the user's XDG dirs
+    env = with_aither_node_path()
+    if audit_extra:  # pnpm rows: its state and metadata cache stay Aither-owned, not in the user's XDG dirs
         env = pnpm_env(env)
     try:
         # Resolved absolute path so Windows can execute npm.cmd (CreateProcessW can't run bare .cmd names).
@@ -510,7 +510,7 @@ def _check_npm_audit(should_fix: bool, f: Finding) -> None:
     """pnpm audit per installed workspace (root, web, ui-tui); npm audit for the WhatsApp bridge.
 
     The workspaces are audited one --filter each, so the desktop app's tree (Electron, node-pty, ...) is
-    never part of a routine check (#38772). The WhatsApp bridge may live under a writable HERMES_HOME
+    never part of a routine check (#38772). The WhatsApp bridge may live under a writable AITHER_HOME
     mirror rather than the (possibly read-only) Docker install tree, hence the shared resolver.
     """
     from aither_cli.doctor import PROJECT_ROOT
@@ -519,7 +519,7 @@ def _check_npm_audit(should_fix: bool, f: Finding) -> None:
     # Termux has no pnpm: nothing installs the JS workspaces on device.
     pnpm_bin = _pm_tool_path("pnpm")
     try:
-        # Read-only lookup: doctor must not write-probe a sealed bundle or mirror scripts into HERMES_HOME.
+        # Read-only lookup: doctor must not write-probe a sealed bundle or mirror scripts into AITHER_HOME.
         from gateway.platforms.whatsapp_common import locate_whatsapp_bridge_dir
         whatsapp_bridge_dir = locate_whatsapp_bridge_dir(project_root=PROJECT_ROOT)
     except Exception:
@@ -527,7 +527,7 @@ def _check_npm_audit(should_fix: bool, f: Finding) -> None:
     for tool, tree, label, audit_extra in (
         # The root package.json itself (js-yaml, semver, eslint tooling). See #122223.
         (pnpm_bin, PROJECT_ROOT, "Root npm package", ["--filter", "."]),
-        # `{./X}...`: the workspace and the sibling workspaces it depends on (apps/shared, hermes-ink).
+        # `{./X}...`: the workspace and the sibling workspaces it depends on (apps/shared, aither-ink).
         (pnpm_bin, PROJECT_ROOT / "web", "web workspace", ["--filter", "{./web}..."]),
         (pnpm_bin, PROJECT_ROOT / "ui-tui", "ui-tui workspace", ["--filter", "{./ui-tui}..."]),
         (npm_bin, whatsapp_bridge_dir, "WhatsApp bridge", []),

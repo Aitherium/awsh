@@ -32,8 +32,8 @@ _rebuild_holder = threading.local()
 
 
 def _record_path() -> Path:
-    from hermes_constants import get_hermes_home
-    return get_hermes_home() / _RECORD_NAME
+    from aither_constants import get_aither_home
+    return get_aither_home() / _RECORD_NAME
 
 
 def _key(path) -> str:
@@ -65,8 +65,8 @@ def record_tui_worktree(wt_info: dict) -> None:
         logger.debug("TUI worktree record failed for %s", wt_info.get("path"), exc_info=True)
 
 
-def _hermes_tree(candidate: Path, tree, repo, branch) -> Optional[dict]:
-    """*tree* on *branch* when it is *candidate* and a direct child of *repo*'s Hermes worktree dir
+def _aither_tree(candidate: Path, tree, repo, branch) -> Optional[dict]:
+    """*tree* on *branch* when it is *candidate* and a direct child of *repo*'s Aither worktree dir
     (as ``_setup_worktree`` and the Desktop app make them) of a repo that still exists, else None."""
     repo, tree, branch = Path(str(repo or "")), Path(str(tree or "")), str(branch or "")
     if (branch and (repo / ".git").exists()
@@ -108,10 +108,10 @@ def recorded_tree_for(cwd: str) -> Optional[dict]:
     for candidate in (probe, *probe.parents):
         entry = trees.get(_key(candidate))
         if isinstance(entry, dict):
-            return _hermes_tree(candidate, entry.get("path"), entry.get("repo_root"), entry.get("branch"))
+            return _aither_tree(candidate, entry.get("path"), entry.get("repo_root"), entry.get("branch"))
         repo = candidate.parent.parent
         if candidate.parent.name == ".worktrees" and (repo / ".git").exists():
-            return _hermes_tree(candidate, candidate, repo, _registered_branch(repo, candidate))
+            return _aither_tree(candidate, candidate, repo, _registered_branch(repo, candidate))
     return None
 
 
@@ -174,7 +174,7 @@ def _rebuild(repo_root: str, tree: Path, branch: str, git: str, env) -> Optional
     """Under the tree's rebuild lock: clear what an earlier tree left in git, then check it out
     again -> the branch used, or None."""
     from aither_cli.worktree_ops import _git_quiet
-    # A deleted tree keeps its admin entry, locked when Hermes retained it for a session (an
+    # A deleted tree keeps its admin entry, locked when Aither retained it for a session (an
     # earlier recovery did): unlock it so the prune drops it and the path can be added again.
     _git_quiet(["worktree", "unlock", str(tree)], repo_root, timeout=15, stdin=subprocess.DEVNULL, env=env, executable=git)
     # A staging tree an interrupted rebuild left behind still holds the branch: drop it (the

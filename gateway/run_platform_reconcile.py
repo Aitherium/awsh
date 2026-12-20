@@ -556,8 +556,8 @@ class GatewayPlatformReconcileMixin:
         return {*(self._profile_adapters.get(profile_name) or {}), *queued}
 
     def _primary_platform_home(self) -> Path:
-        from hermes_constants import get_default_hermes_root, get_process_hermes_home
-        return Path(get_default_hermes_root() if self._multiplex_on() else get_process_hermes_home())
+        from aither_constants import get_default_aither_root, get_process_aither_home
+        return Path(get_default_aither_root() if self._multiplex_on() else get_process_aither_home())
 
     def _primary_platform_wanted(self, platform, platform_config) -> bool:
         """Boot's and the reconcile's one filter: enabled, and under multiplex only with a credential in
@@ -571,7 +571,7 @@ class GatewayPlatformReconcileMixin:
 
     def _primary_build_print(self, platform, platform_config) -> BuildPrint:
         """Blocking. Under multiplex, runs inside the primary profile's runtime scope so ``check_fn``
-        sees that profile's ``get_hermes_home()`` and secrets at boot and on reconcile alike."""
+        sees that profile's ``get_aither_home()`` and secrets at boot and on reconcile alike."""
         home = self._primary_platform_home()
         if self._multiplex_on():  # ty: ignore[missing-attribute]
             from gateway.run import _profile_runtime_scope
@@ -613,14 +613,14 @@ class GatewayPlatformReconcileMixin:
         plugin recovery for it (a platform whose credentials just arrived gets its catalog plugin, loaded
         in this process), so the reconcile below starts it. Returns the installed plugin names."""
         from gateway.run_startup import recover_left_core_in
-        from hermes_constants import get_process_hermes_home, hermes_home_key
+        from aither_constants import get_process_aither_home, aither_home_key
         credentials = _credential_print(home)
         if credentials == self._primary_credential_print:
             return []
         self._primary_installing = True
         try:
             # The launch home's secret sources were hydrated at boot (as recover_left_core_at_gateway_start).
-            launch = hermes_home_key(home) == hermes_home_key(get_process_hermes_home())
+            launch = aither_home_key(home) == aither_home_key(get_process_aither_home())
             installed = recover_left_core_in(home, hydrate_secrets=not launch)
         finally:
             self._primary_installing = False
@@ -676,7 +676,7 @@ class GatewayPlatformReconcileMixin:
         ``.env`` never named is not the ``.env``'s to remove. Returns the undo for a reconcile that
         cannot go on (its config is unreadable): the environment and the last read, as they were."""
         import os
-        from hermes_constants import is_launch_only_env_key
+        from aither_constants import is_launch_only_env_key
         current = _read_dotenv(home)
         previous = self._primary_dotenv
         before = {}
@@ -926,15 +926,15 @@ def reconcile_platforms_verb(runner: Any, loop: asyncio.AbstractEventLoop):
         return answer
 
     def _handler(params: Optional[dict] = None) -> dict:
-        from hermes_constants import get_process_hermes_home, hermes_home_key
-        requested = Path(str((params or {}).get("home") or get_process_hermes_home())).expanduser()
-        key = hermes_home_key(requested)
+        from aither_constants import get_process_aither_home, aither_home_key
+        requested = Path(str((params or {}).get("home") or get_process_aither_home())).expanduser()
+        key = aither_home_key(requested)
         primary_home = runner._primary_platform_home()
-        if key in (hermes_home_key(primary_home), hermes_home_key(get_process_hermes_home())):
+        if key in (aither_home_key(primary_home), aither_home_key(get_process_aither_home())):
             name = None
         else:
             served = (getattr(runner, "_served_profile_homes", None) or {}).items()
-            name = next((str(n) for n, h in served if hermes_home_key(h) == key), None)
+            name = next((str(n) for n, h in served if aither_home_key(h) == key), None)
             if name is None:
                 return {"applied": False, "error": "home is not served by this gateway", "home": str(requested)}
         future = asyncio.run_coroutine_threadsafe(runner.answer_platform_reconcile(name), loop)

@@ -7,7 +7,7 @@ Keys match exactly except ``details_mode.<section>`` (prefix) and ``_DISPLAY_TOG
 import os
 
 from aither_cli.config_backend import ConfigWriteError
-from hermes_constants import INDICATOR_STYLES
+from aither_constants import INDICATOR_STYLES
 
 from .method_ctx import HandlerRegistry, bind_module
 
@@ -42,7 +42,7 @@ def _refuse_managed_model_pick(reasoning_effort: str = "", result=None) -> None:
     is switched or persisted. Without ``result`` (before resolution, or a pick queued mid-turn): the
     always-written keys. With the resolved ``result``: its exact plan, conditional clears included."""
     from aither_cli import managed_scope
-    from hermes_constants import parse_reasoning_effort
+    from aither_constants import parse_reasoning_effort
     if not managed_scope.managed_config_keys():
         return
     plan = ["default", "provider", "base_url", "api_mode"]
@@ -368,11 +368,11 @@ def _set_yolo(rid, params, key, value, session):
         enable = toggle_session_yolo(session["session_key"], _BOOL_WORDS.get(raw), persist=persist)
         _emit_session_info(params.get("session_id", ""), session)
     else:
-        enable = _BOOL_WORDS.get(raw, not is_truthy_value(os.environ.get("HERMES_YOLO_MODE")))
+        enable = _BOOL_WORDS.get(raw, not is_truthy_value(os.environ.get("AITHER_YOLO_MODE")))
         if enable:
-            os.environ["HERMES_YOLO_MODE"] = "1"
+            os.environ["AITHER_YOLO_MODE"] = "1"
         else:
-            os.environ.pop("HERMES_YOLO_MODE", None)
+            os.environ.pop("AITHER_YOLO_MODE", None)
     return _kv(rid, key, "1" if enable else "0", scope=scope if scope == "global" else "session")
 
 
@@ -387,7 +387,7 @@ _REASONING_DISPLAY_WORDS = (
 
 @_cfgset_guarded
 def _set_reasoning(rid, params, key, value, session):
-    from hermes_constants import parse_reasoning_effort
+    from aither_constants import parse_reasoning_effort
     arg = _word(value)
     scope = _word(params.get("scope"))
     for words, reported, fields, thinking, show in _REASONING_DISPLAY_WORDS:
@@ -508,7 +508,7 @@ def _set_cwd(rid, params, key, value, session):
     _write_config_key("terminal.cwd", cwd)
     # ``TERMINAL_CWD`` belongs to the launch process. Keep launch-profile updates live, but never
     # publish an explicit or session-bound secondary profile's cwd into that process-wide carrier.
-    if Path(get_hermes_home()).resolve() == Path(_hermes_home).resolve():
+    if Path(get_aither_home()).resolve() == Path(_aither_home).resolve():
         os.environ["TERMINAL_CWD"] = cwd
     return _kv(rid, "terminal.cwd", cwd, cwd=cwd, branch=git_probe.branch(cwd))
 

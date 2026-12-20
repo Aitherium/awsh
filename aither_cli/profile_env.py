@@ -13,7 +13,7 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Optional
 
-import hermes_constants
+import aither_constants
 from aither_cli import dotenv_parser as _dotenv_parser
 from aither_cli import profiles_run_elsewhere
 
@@ -23,20 +23,20 @@ from aither_cli import profiles_run_elsewhere
 # fail-closed path would wrongly crash). Keep this tight — when in doubt a
 # value is a profile secret. Membership is exact name OR prefix.
 _GLOBAL_ENV_EXACT = frozenset({
-    # Hermes runtime / deployment
-    "HERMES_HOME", "HERMES_PROFILE", "HERMES_GATEWAY_LOCK_DIR",
-    "HERMES_MAX_ITERATIONS", "HERMES_API_TIMEOUT",
-    "HERMES_REDACT_SECRETS", "HERMES_NOUS_TIMEOUT_SECONDS",
-    "_HERMES_GATEWAY",
-    # Managed-scope bootstrap: launch-only (see hermes_constants.LAUNCH_ONLY_ENV_KEYS) —
+    # Aither runtime / deployment
+    "AITHER_HOME", "AITHER_PROFILE", "AITHER_GATEWAY_LOCK_DIR",
+    "AITHER_MAX_ITERATIONS", "AITHER_API_TIMEOUT",
+    "AITHER_REDACT_SECRETS", "AITHER_NOUS_TIMEOUT_SECONDS",
+    "_AITHER_GATEWAY",
+    # Managed-scope bootstrap: launch-only (see aither_constants.LAUNCH_ONLY_ENV_KEYS) —
     # every process must resolve the SAME directory or a routed child silently loses
     # administrator policy, so it is never residue and never profile-scoped (#135200).
-    "HERMES_MANAGED_DIR",
+    "AITHER_MANAGED_DIR",
     # OS / interpreter
     "PATH", "HOME", "USER", "LANG", "LC_ALL", "TZ", "PWD", "SHELL", "TMPDIR",
     "VIRTUAL_ENV", "PYTHONPATH", "SSL_CERT_FILE",
     # Kanban paths (per-board, not per-profile-secret)
-    "HERMES_KANBAN_DB", "HERMES_KANBAN_WORKSPACES_ROOT", "HERMES_KANBAN_BOARD",
+    "AITHER_KANBAN_DB", "AITHER_KANBAN_WORKSPACES_ROOT", "AITHER_KANBAN_BOARD",
     # API-server LISTENER settings — deployment config (compose/systemd env),
     # which the scoped runner reload must keep seeing or containers silently
     # lose the api_server platform. API_SERVER_KEY is a credential: NOT here.
@@ -55,8 +55,8 @@ _GLOBAL_ENV_EXACT = frozenset({
     "GATEWAY_RELAY_WAKE_URL", "GATEWAY_RELAY_DISPLAY_NAME",
 })
 _GLOBAL_ENV_PREFIXES = (
-    "HERMES_KANBAN_",
-    "HERMES_TELEGRAM_",   # tuning knobs (batch delays, fallback toggles) — NOT the token
+    "AITHER_KANBAN_",
+    "AITHER_TELEGRAM_",   # tuning knobs (batch delays, fallback toggles) — NOT the token
     "TERMINAL_",          # terminal/sandbox backend settings
 )
 
@@ -65,20 +65,20 @@ def is_global_env(name: str) -> bool:
     """True for genuinely process-global (non-profile-secret) env vars."""
     # is_launch_only_env_key case-folds: Windows env names (#135200).
     return (name in _GLOBAL_ENV_EXACT or name.startswith(_GLOBAL_ENV_PREFIXES)
-            or hermes_constants.is_launch_only_env_key(name))
+            or aither_constants.is_launch_only_env_key(name))
 
 
-def is_process_home(hermes_home: Path) -> bool:
-    """Is *hermes_home* the profile this process serves as its own? Same launch-home identity as
-    ``serves_routed_profile()``: a host that mirrors a served profile into ``HERMES_HOME`` would
+def is_process_home(aither_home: Path) -> bool:
+    """Is *aither_home* the profile this process serves as its own? Same launch-home identity as
+    ``serves_routed_profile()``: a host that mirrors a served profile into ``AITHER_HOME`` would
     otherwise seed the launch profile's bridged allow-all grant into that profile's scope.
-    Both sides compare through ``hermes_home_key`` (the resolved-key cache the registry overlays
+    Both sides compare through ``aither_home_key`` (the resolved-key cache the registry overlays
     and MCP trust already key on), not a raw ``Path.resolve()`` per call: this runs on the gateway
     event loop for every admitted turn, and Windows watchdog dumps caught that resolve stalling it
-    (#145022). A moved home goes through ``reset_hermes_home_key_cache()``."""
+    (#145022). A moved home goes through ``reset_aither_home_key_cache()``."""
     try:
-        own = hermes_constants.get_routing_process_hermes_home()
-        return hermes_constants.hermes_home_key(hermes_home) == hermes_constants.hermes_home_key(own)
+        own = aither_constants.get_routing_process_aither_home()
+        return aither_constants.aither_home_key(aither_home) == aither_constants.aither_home_key(own)
     except OSError:
         return False
 
@@ -94,13 +94,13 @@ def is_process_home(hermes_home: Path) -> bool:
 # 39146191939). The open keeps close-to-open revalidation on NFS, and a vanished/unreadable file
 # fails the open and is never cached (a transient EACCES must not become "this profile has no
 # secrets"). ``invalidate_env_file_cache()`` is the explicit knob; ``aither_cli.config.
-# invalidate_env_cache()`` calls it for Hermes's own .env writers.
+# invalidate_env_cache()`` calls it for Aither's own .env writers.
 # Decoding and tokenizing belong to ``aither_cli.dotenv_parser``; this module keeps only the cache.
 
 _ENV_FILE_CACHE: OrderedDict[str, tuple[bytes, dict[str, str]]] = OrderedDict()
 _ENV_FILE_CACHE_LOCK = threading.Lock()
 _ENV_FILE_CACHE_MAX = 64  # one entry per profile home in practice
-# Bumped by every invalidation: a scope prepared before a Hermes ``.env`` write is stale after it.
+# Bumped by every invalidation: a scope prepared before a Aither ``.env`` write is stale after it.
 _ENV_FILE_GENERATION = 0
 
 
@@ -108,7 +108,7 @@ def global_env_snapshot(home: Optional[Path] = None) -> dict[str, str]:
     """Process-global environment variables safe for a routed/satellite profile's ``${VAR}`` lookup."""
     snap = {k: v for k, v in os.environ.items() if is_global_env(k)}
     if home is not None:
-        snap["HERMES_HOME"] = str(home)
+        snap["AITHER_HOME"] = str(home)
     return snap
 
 
@@ -137,7 +137,7 @@ def load_env_file(env_path: Path, *, for_overwrite_check: bool = False) -> dict[
     """THE ``.env`` tokenizer: every reader (profile scope, ``aither_cli.config.load_env``, the dashboard
     scrub, skill secret capture, managed .env, setup prompts) parses through here so no two boundaries
     disagree on which keys/values a file defines. Dict only — never touches ``os.environ``. The text is
-    tokenized by ``dotenv_parser.parse_dotenv_text``, the parser ``load_hermes_dotenv`` publishes through:
+    tokenized by ``dotenv_parser.parse_dotenv_text``, the parser ``load_aither_dotenv`` publishes through:
     ``export`` prefix, ``#`` comments and quoted or multi-line values read the same in both. ``${VAR}``
     templates stay literal here; ``build_profile_secret_scope`` resolves them. A BOM is stripped so it
     doesn't prefix the first key. Invalid UTF-8 decodes as latin-1, exactly like
@@ -145,7 +145,7 @@ def load_env_file(env_path: Path, *, for_overwrite_check: bool = False) -> dict[
 
     A file in the home of a profile a plugin runs elsewhere (``aither_cli.profiles_run_elsewhere``) also
     reads as ``{}`` and is not opened: that backend writes the file, so no reader on this host takes a
-    value from it. Hermes's own ``.env`` writers do not read through here and still write it.
+    value from it. Aither's own ``.env`` writers do not read through here and still write it.
     *for_overwrite_check* is for a writer that asks what a file holds before it replaces the file: it
     reads a marked home's file too, because "not read here" must not pass for "holds nothing".
 

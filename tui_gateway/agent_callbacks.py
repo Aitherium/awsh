@@ -244,7 +244,7 @@ def _wire_callbacks(sid: str):
         # record whose profile scope the value is saved into. No bound owner: skip.
         from gateway.session_context import get_session_env
 
-        owner_sid = get_session_env("HERMES_UI_SESSION_ID")
+        owner_sid = get_session_env("AITHER_UI_SESSION_ID")
         # Credential admission is fenced to a live runtime. owner_sid is a ContextVar copied onto
         # the worker's thread at spawn: a background/btw/preview worker outlives its session, and
         # the close path's `_clear_pending` cancels only requests ALREADY open — it cannot fence
@@ -373,7 +373,7 @@ def _cfg_max_turns(cfg: dict, default: int | None = None) -> int:
     if default is None:
         default = _resolve_turn_limit(cfg_get(DEFAULT_CONFIG, "agent", "max_turns"))
     # Env override wins; resolve_turn_limit makes "none"/"unlimited"/0 first-class spellings.
-    if env_val := os.environ.get("HERMES_TUI_MAX_TURNS"):
+    if env_val := os.environ.get("AITHER_TUI_MAX_TURNS"):
         return _resolve_turn_limit(env_val, default=default)
     raw = (cfg.get("agent") or {}).get("max_turns")
     if raw is None:
@@ -382,13 +382,13 @@ def _cfg_max_turns(cfg: dict, default: int | None = None) -> int:
 
 
 def _parse_tui_skills_env() -> list[str]:
-    raw = os.environ.get("HERMES_TUI_SKILLS", "")
+    raw = os.environ.get("AITHER_TUI_SKILLS", "")
     return list(dict.fromkeys(p.strip() for p in raw.replace("\n", ",").split(",") if p.strip()))
 
 
 def _load_fallback_model():
     """Configured fallback chain via the shared ``get_fallback_chain`` (parity with
-    HermesCLI/gateway: ``fallback_providers`` first, legacy ``fallback_model`` merged after)."""
+    AitherCLI/gateway: ``fallback_providers`` first, legacy ``fallback_model`` merged after)."""
     from aither_cli.fallback_config import get_fallback_chain
     return get_fallback_chain(_load_cfg())
 
@@ -398,8 +398,8 @@ def _load_prefill_messages() -> list:
     ``agent.*``). Desktop/TUI agents never run the CLI bootstrap, so without this the setting was
     ignored there (#60456). Relative paths resolve against the active profile home, per call."""
     from aither_cli.cli_config_load import _load_prefill_messages as _load, _resolve_prefill_messages_file
-    from hermes_constants import get_hermes_home
-    return _load(_resolve_prefill_messages_file(_load_cfg()), get_hermes_home())
+    from aither_constants import get_aither_home
+    return _load(_resolve_prefill_messages_file(_load_cfg()), get_aither_home())
 
 
 def _sync_agent_fallback_with_config(sid: str, session: dict) -> None:

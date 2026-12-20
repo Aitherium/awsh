@@ -155,7 +155,7 @@ _CONTROL_WRAPPERS = tuple(
                 "local-command-stdout", "task-notification", "system-reminder", "ide_opened_file", "ide_selection")
 )
 
-# Hermes' own machine-authored openers: a compaction handoff or resumed session must not be titled after them.
+# Aither' own machine-authored openers: a compaction handoff or resumed session must not be titled after them.
 _MACHINE_PREFIXES = (
     "[CONTEXT COMPACTION", LEGACY_SUMMARY_PREFIX, "[Runtime note:", "[System note:", "[SYSTEM]",
     # tui_gateway.server._MODEL_SWITCH_MARKER_PREFIX (keep in sync); persisted as role="user" because
@@ -849,7 +849,7 @@ def auto_title_session(
             _notify_title(title_callback, persisted, source, "Auto-title")
     except Exception as e:
         # WARNING so operators see it in agent.log; names the likely cause.
-        logger.warning("Auto-title failed (harmless; if this started after an update, restart the running Hermes process): %s", e)
+        logger.warning("Auto-title failed (harmless; if this started after an update, restart the running Aither process): %s", e)
         logger.debug("Auto-title traceback", exc_info=True)
         _report_failure(failure_callback, e, "Auto-title")
 
@@ -863,7 +863,7 @@ def _upgrade_holding_store(hold, *args, **kwargs) -> None:
 
 
 def _is_real_user_turn(message: Any) -> bool:
-    """A question a person actually asked (Hermes persists machinery under ``role="user"``)."""
+    """A question a person actually asked (Aither persists machinery under ``role="user"``)."""
     if not isinstance(message, dict) or message.get("role") != "user":
         return False
     content = message.get("content")
@@ -883,7 +883,7 @@ def _session_is_untitled(session_db, session_id: str, *, persistence=None) -> bo
 def _kanban_task_title() -> Optional[str]:
     """Kanban worker: the card's title, or ``Kanban task <id>`` when the board can't be read; None elsewhere
     (including delegate_task children of the worker, which inherit the env var but are not the card)."""
-    task_id = (os.environ.get("HERMES_KANBAN_TASK") or "").strip()
+    task_id = (os.environ.get("AITHER_KANBAN_TASK") or "").strip()
     if not task_id or not is_dispatcher_owned_worker_context():
         return None
     try:

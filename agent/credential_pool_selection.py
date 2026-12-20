@@ -13,7 +13,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, Callable, Iterator, Optional, TYPE_CHECKING, TypeVar
 
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 
 
 def _unavailable_probe_atomic_write(_path: str | Path, _size: int = 0) -> None:
@@ -138,7 +138,7 @@ class CredentialPoolSelectionMixin:
 
         A single-use refresh POST spends the stored token; if the save then fails, every reader replays the spent one
         and the provider revokes the login. Probe every file the save targets (root's for a borrowed row, plus the
-        ``.anthropic_oauth.json`` a hermes_pkce rotation also commits: root's when borrowed, this home's otherwise) first.
+        ``.anthropic_oauth.json`` a aither_pkce rotation also commits: root's when borrowed, this home's otherwise) first.
         claude_code commits to the external CLI's file and Nous refreshes through its own store path: not probed.
         """
         from agent.credential_pool import _singleton_target_for_entry
@@ -149,13 +149,13 @@ class CredentialPoolSelectionMixin:
         root = borrowed_pool_root(self.provider)
         singleton = _singleton_target_for_entry(self, entry)
         if singleton is None and self.provider == "anthropic" and entry.source == "hermes_pkce":
-            from agent.anthropic_credentials import _get_hermes_oauth_file
-            singleton = _get_hermes_oauth_file()  # where _write_hermes_oauth_credentials writes with no target
+            from agent.anthropic_credentials import _get_aither_oauth_file
+            singleton = _get_aither_oauth_file()  # where _write_aither_oauth_credentials writes with no target
         for target in (root or auth_mod._auth_file_path(), *([singleton] if singleton is not None else [])):
             try:
                 probe_atomic_write(target, 4096)  # room for the rotated pair, too
             except OSError as exc:
-                login = f"aither -p {get_hermes_home().name} auth add {self.provider}"
+                login = f"aither -p {get_aither_home().name} auth add {self.provider}"
                 hint = f", or give this profile its own login with '{login}'" if root else ""
                 logger.warning(
                     "%s: not refreshing OAuth credential %s: its refresh token is single-use and the rotated one could "

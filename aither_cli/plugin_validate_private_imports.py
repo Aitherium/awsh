@@ -1,4 +1,4 @@
-"""Admission lint: name a plugin's imports of private Hermes core modules (a warning, never a refusal).
+"""Admission lint: name a plugin's imports of private Aither core modules (a warning, never a refusal).
 
 Catalog rule 9 ("public surfaces only") is enforced for runtime rebinds by
 ``plugin_validate_core_override``; an import of a core internal (``tools.tirith_security``,
@@ -19,7 +19,7 @@ from pathlib import Path
 
 from aither_agent.compat.moves import MOVES
 from aither_agent.compat.paths import current_globs, current_module, original_module
-from aither_cli.plugin_validate_core_override import _hermes_top_level, _python_files
+from aither_cli.plugin_validate_core_override import _aither_top_level, _python_files
 from aither_cli._startup_fast import project_root_str
 
 _PLUGIN_API = Path(__file__).resolve().parent / "data" / "plugin_api.json"
@@ -38,15 +38,15 @@ _SHOWN = 10
 
 
 @lru_cache(maxsize=1)
-def _hermes_packages() -> frozenset:
-    """Hermes-owned top-level names: pyproject's ``packages.find`` includes plus the root modules
+def _aither_packages() -> frozenset:
+    """Aither-owned top-level names: pyproject's ``packages.find`` includes plus the root modules
     setup.py ships as ``py-modules`` (every root ``*.py``)."""
     root = Path(project_root_str())
     try:
         pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8-sig"))
         packages = {name.split(".")[0] for name in pyproject["tool"]["setuptools"]["packages"]["find"]["include"]}
     except (OSError, KeyError, ValueError):
-        packages = set(_hermes_top_level()) - {"hermes_plugins", "tests", "evals"}
+        packages = set(_aither_top_level()) - {"aither_plugins", "tests", "evals"}
     moved = {name.split(".")[0] for name in MOVES}
     return frozenset((packages | moved | {p.stem for p in root.glob("*.py")}) - {"setup", "conftest"})
 
@@ -89,15 +89,15 @@ def _core_module_exists(module: str) -> bool:
 
 
 def _is_own_module_path(module: str, local: set[str]) -> bool:
-    """A Hermes-shaped path that core does not ship but whose tail is one of the plugin's own modules:
+    """A Aither-shaped path that core does not ship but whose tail is one of the plugin's own modules:
     the fallback spelling of the plugin's install location (``plugins.memory.openltm._db`` beside
     ``from . import _db``). A path core DOES ship stays a core import."""
     parts = module.split(".")
     return any(".".join(parts[i:]) in local for i in range(1, len(parts))) and not _core_module_exists(module)
 
 
-def _is_hermes_import(module: str, name: str, core: frozenset, local: set[str]) -> bool:
-    """True when ``module`` (with ``name`` from it) is a Hermes core import, not the plugin's own module."""
+def _is_aither_import(module: str, name: str, core: frozenset, local: set[str]) -> bool:
+    """True when ``module`` (with ``name`` from it) is a Aither core import, not the plugin's own module."""
     own = _is_own_module_path(module, local) or bool(name) and _is_own_module_path(f"{module}.{name}", local)
     return module.split(".")[0] in core and module not in local and not own
 
@@ -114,13 +114,13 @@ def is_public_import(module: str, name: str, public_api: frozenset | None = None
 
 
 def _private_target(module: str, name: str, core: frozenset, local: set[str]) -> str:
-    """The dotted target to report, or "" when the import is public, local or not Hermes's."""
+    """The dotted target to report, or "" when the import is public, local or not Aither's."""
     target = f"{module}.{name}" if name else module
-    return target if _is_hermes_import(module, name, core, local) and not is_public_import(module, name) else ""
+    return target if _is_aither_import(module, name, core, local) and not is_public_import(module, name) else ""
 
 
 def _parsed_files(plugin_dir: Path) -> list[tuple[Path, ast.AST]]:
-    """``(rel, tree)`` for every plugin module that can load inside Hermes. Hidden dirs (``.github/``
+    """``(rel, tree)`` for every plugin module that can load inside Aither. Hidden dirs (``.github/``
     CI helpers) never do; tests and vendored envs are skipped by ``_python_files``."""
     parsed = []
     for path, rel in _python_files(plugin_dir):
@@ -138,7 +138,7 @@ _IMPORT_ERRORS = frozenset({"ImportError", "ModuleNotFoundError", "Exception", "
 
 @dataclass(frozen=True)
 class ImportSite:
-    """One Hermes core import in a plugin: ``from module import name`` (``name`` "" for ``import module``)."""
+    """One Aither core import in a plugin: ``from module import name`` (``name`` "" for ``import module``)."""
 
     rel: str
     line: int
@@ -148,7 +148,7 @@ class ImportSite:
 
 @dataclass(frozen=True)
 class ImportBranch:
-    """One block of a ``try`` (its body or one handler): the Hermes imports it makes and the ``try`` blocks
+    """One block of a ``try`` (its body or one handler): the Aither imports it makes and the ``try`` blocks
     nested in it. The block runs when every site resolves and no nested ``try`` fails as a whole."""
 
     sites: tuple[ImportSite, ...]
@@ -181,10 +181,10 @@ class _Block:
 
 
 class _ImportCollector:
-    """Walks one file, filing each Hermes import under the innermost catching ``try`` block it sits in."""
+    """Walks one file, filing each Aither import under the innermost catching ``try`` block it sits in."""
 
-    def __init__(self, rel: str, skipped: set[int], is_hermes) -> None:
-        self.rel, self.skipped, self.is_hermes = rel, skipped, is_hermes
+    def __init__(self, rel: str, skipped: set[int], is_aither) -> None:
+        self.rel, self.skipped, self.is_aither = rel, skipped, is_aither
 
     def block(self, nodes) -> _Block:
         found = _Block(set(), [])
@@ -200,7 +200,7 @@ class _ImportCollector:
                 stack += reversed([*node.orelse, *node.finalbody])
                 continue
             found.sites |= {ImportSite(self.rel, getattr(node, "lineno", 0), module, name)
-                            for module, name in _imported(node) if self.is_hermes(module, name)}
+                            for module, name in _imported(node) if self.is_aither(module, name)}
             stack += reversed(list(ast.iter_child_nodes(node)))
         return found
 
@@ -212,18 +212,18 @@ class _ImportCollector:
                                                tuple(b.choices)) for b in blocks))
 
 
-def hermes_import_sites(plugin_dir: Path) -> CoreImports:
-    """Every import of a Hermes core module, public or not: unconditional ones in file/line order, and each
+def aither_import_sites(plugin_dir: Path) -> CoreImports:
+    """Every import of a Aither core module, public or not: unconditional ones in file/line order, and each
     outermost ``try`` that catches import errors as an :class:`ImportChoice` (nested ones stay inside the
     branch that holds them). ``TYPE_CHECKING`` imports never load, so they are left out."""
     files = _parsed_files(Path(plugin_dir))
     local = _local_modules(rel for rel, _tree in files)
-    core = _hermes_packages()
+    core = _aither_packages()
     plain: set[ImportSite] = set()
     choices: list[ImportChoice] = []
     for rel, tree in files:
         collector = _ImportCollector(rel.as_posix(), _type_checking_nodes(tree),
-                                     lambda module, name: _is_hermes_import(module, name, core, local))
+                                     lambda module, name: _is_aither_import(module, name, core, local))
         found = collector.block(tree.body)
         plain |= found.sites
         choices += found.choices
@@ -231,12 +231,12 @@ def hermes_import_sites(plugin_dir: Path) -> CoreImports:
 
 
 def private_import_findings(plugin_dir: Path) -> list[str]:
-    """``["<rel>:<line> <module>[.<name>]", ...]`` for every import of a private Hermes core module:
+    """``["<rel>:<line> <module>[.<name>]", ...]`` for every import of a private Aither core module:
     the first site of each distinct module first (so a truncated list still shows the breadth),
     then the rest, each group in file/line order."""
     files = _parsed_files(Path(plugin_dir))
     local = _local_modules(rel for rel, _tree in files)
-    core = _hermes_packages()
+    core = _aither_packages()
     found: set[tuple[str, int, str, str]] = set()
     for rel, tree in files:
         skipped = _type_checking_nodes(tree)
@@ -260,8 +260,8 @@ def private_import_findings(plugin_dir: Path) -> list[str]:
 # import, but no import names it, so the import pass above cannot see it.
 _CORE_HANDLE_SOURCES = ("run_agent.py", "agent/turn_*.py", "gateway/run.py", "gateway/run_*.py",
                         "aither_cli/plugins.py")
-# The removed session store's private method names (main's ``hermes_state.py`` and ``hermes_state_*.py``); they go
-# with the ``hermes_state`` stand-in.
+# The removed session store's private method names (main's ``aither_state.py`` and ``aither_state_*.py``); they go
+# with the ``aither_state`` stand-in.
 _REMOVED_STORE_PRIVATE_METHODS = (
     "_acquire_path_permit", "_acquire_process_permit", "_active_clause", "_active_transcript_counts",
     "_advance_message_uid_backfill", "_append_detached_result", "_append_messages_in_transaction",
@@ -394,7 +394,7 @@ def _warn_sites(report, label: str, hits: list[str]) -> None:
 
 
 def check_private_imports(report, plugin_dir: Path) -> None:
-    """Warn (never fail) when the plugin imports private Hermes core modules or calls private
+    """Warn (never fail) when the plugin imports private Aither core modules or calls private
     methods on the core objects it is handed."""
     if hits := private_import_findings(plugin_dir):
         _warn_sites(report, "private core imports", hits)

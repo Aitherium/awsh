@@ -25,7 +25,7 @@ from agent.secret_sources.base import (
     SECRET_SOURCE_API_VERSION, ErrorKind, FetchResult, SecretSource, is_valid_env_name,
     reset_source_environment, set_source_environment,
 )
-from hermes_constants import hermes_home_key, is_launch_only_env_key, normalize_scope, profile_layout_name
+from aither_constants import aither_home_key, is_launch_only_env_key, normalize_scope, profile_layout_name
 
 logger = logging.getLogger(__name__)
 
@@ -108,7 +108,7 @@ def _validate_source(source: SecretSource) -> Optional[str]:
         return f"Ignoring secret source with invalid name {name!r}"
     if source.api_version != SECRET_SOURCE_API_VERSION:
         return (f"Ignoring secret source '{name}': built against secret-source API "
-                f"v{source.api_version}, this Hermes speaks v{SECRET_SOURCE_API_VERSION}")
+                f"v{source.api_version}, this Aither speaks v{SECRET_SOURCE_API_VERSION}")
     if source.shape not in ("mapped", "bulk"):
         return f"Ignoring secret source '{name}': shape must be 'mapped' or 'bulk', got {source.shape!r}"
     return None
@@ -180,7 +180,7 @@ def list_plugin_sources() -> list[SecretSource]:
     _ensure_builtin_sources()
     with _REGISTRY_LOCK:
         merged = {n: s for n, s in _SOURCES.items() if _SOURCE_ORIGINS.get(n) == "plugin"}
-        merged.update(_SCOPED_SOURCES.get(hermes_home_key(), {}))
+        merged.update(_SCOPED_SOURCES.get(aither_home_key(), {}))
         return list(merged.values())
 
 
@@ -318,16 +318,16 @@ def enabled_source_names(secrets_cfg: dict, home_path: Path) -> frozenset:
     and enabled). A source missing here was removed or disabled, so a value it injected earlier
     is no longer backed by anything and must be revoked, not kept as process residue."""
     secrets_cfg = secrets_cfg if isinstance(secrets_cfg, dict) else {}
-    return frozenset(s.name for s in _ordered_enabled_sources(secrets_cfg, scope=hermes_home_key(home_path)))
+    return frozenset(s.name for s in _ordered_enabled_sources(secrets_cfg, scope=aither_home_key(home_path)))
 
 
 def _active_profile_name(home_path: Optional[Path]) -> str:
-    """Active profile name (``~/.hermes/profiles/<name>``); "" for the default profile."""
+    """Active profile name (``~/.aither/profiles/<name>``); "" for the default profile."""
     if home_path is not None:
         name = profile_layout_name(Path(home_path))
         if name:
             return name
-    for env_name in ("HERMES_PROFILE_NAME", "HERMES_PROFILE"):
+    for env_name in ("AITHER_PROFILE_NAME", "AITHER_PROFILE"):
         value = os.environ.get(env_name, "").strip()
         if value and value != "default":
             return value
@@ -439,7 +439,7 @@ def apply_all(secrets_cfg: dict, home_path: Path,
     env = environ if environ is not None else os.environ
     report = ApplyReport()
     secrets_cfg = secrets_cfg if isinstance(secrets_cfg, dict) else {}
-    enabled = _ordered_enabled_sources(secrets_cfg, scope=hermes_home_key(home_path))
+    enabled = _ordered_enabled_sources(secrets_cfg, scope=aither_home_key(home_path))
     if not enabled:
         return report
 

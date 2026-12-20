@@ -33,7 +33,7 @@ load_config = late("load_config", "aither_cli.config")
 # sync with create_source_router()'s source list.
 _SKILL_HUB_SOURCE_LABELS = {
     "official": "Official catalog",
-    "hermes-index": "Hermes Index",
+    "aither-index": "Aither Index",
     "skills-sh": "skills.sh",
     "well-known": "Well-Known",
     "url": "Direct URL",
@@ -62,7 +62,7 @@ def _resolve_hub_skill(ident: str, profile: Optional[str]):
         return _resolve_source_meta_and_bundle(ident, sources)
 
 
-# Sources subsumed by an available hermes-index (progressive per-source fan-out
+# Sources subsumed by an available aither-index (progressive per-source fan-out
 # skips them: ~70 GitHub calls per keystroke saved). Keep in sync with
 # parallel_search_sources' _api_source_ids.
 _API_SOURCE_IDS = frozenset({"github", "skills-sh", "clawhub", "lobehub", "well-known"})
@@ -184,7 +184,7 @@ async def list_skills_hub_sources(profile: Optional[str] = None):
             # GitHub exposes a rate-limit flag; the index an availability flag.
             if sid == "github":
                 entry["rate_limited"] = _flag(src, "is_rate_limited")
-            if sid == "hermes-index":
+            if sid == "aither-index":
                 index_available = _flag(src, "is_available")
                 entry["available"] = index_available
                 # Empty-query search on the index returns featured/popular skills.
@@ -299,7 +299,7 @@ async def scan_skill_hub(identifier: str = "", profile: Optional[str] = None):
 
         from aither_cli.skills_hub import _scan_source_for_install
 
-        # Config scope, not _profile_scope: quarantine + scan resolve through get_hermes_home(),
+        # Config scope, not _profile_scope: quarantine + scan resolve through get_aither_home(),
         # and holding _SKILLS_PROFILE_LOCK across the fetch would stall every dashboard request.
         with _config_profile_scope(profile):
             meta, bundle, matched_source = _resolve_hub_skill(ident, profile)

@@ -140,7 +140,7 @@ def validate_config_seed(plugin_id: str, seed: Any) -> dict[str, Any]:
 
 def parse_pack(text: str, *, source: str = "<pack>") -> PluginPack:
     """Parse and validate a pack YAML document."""
-    import hermes_yaml as yaml
+    import aither_yaml as yaml
     try:
         raw = yaml.safe_load(text)
     except yaml.YAMLError as exc:
@@ -453,10 +453,10 @@ def _sanitized_entry_config(plugin_id: str) -> dict[str, Any]:
     return _strip_forbidden_keys(entry)
 
 
-def export_pack(*, enabled_only: bool = False, pack_name: str = "my-hermes-pack") -> tuple[str, list[str]]:
+def export_pack(*, enabled_only: bool = False, pack_name: str = "my-aither-pack") -> tuple[str, list[str]]:
     """Build pack YAML from the current install; returns ``(yaml_text, warnings)``. Plugins with
     unknown Git provenance (no install metadata) become warnings + YAML comments, never entries."""
-    import hermes_yaml as yaml
+    import aither_yaml as yaml
     from aither_cli.plugins_cmd import _get_enabled_set, _plugins_dir, _read_install_metadata
     metadata = _read_install_metadata()
     enabled = _get_enabled_set()
@@ -555,7 +555,7 @@ def cmd_pack_install(source: str, *, force: bool = False) -> None:
         sys.exit(1)
 
 
-def cmd_pack_export(*, enabled_only: bool = False, name: str = "my-hermes-pack") -> None:
+def cmd_pack_export(*, enabled_only: bool = False, name: str = "my-aither-pack") -> None:
     """``aither plugins pack export [--enabled-only]`` — pack YAML on stdout."""
     from rich.console import Console
     console = Console(stderr=True)
@@ -582,6 +582,6 @@ _PACK_ACTIONS = {
     "install": lambda args: cmd_pack_install(args.source, force=getattr(args, "force", False)),
     "export": lambda args: cmd_pack_export(
         enabled_only=getattr(args, "enabled_only", False),
-        name=getattr(args, "name", None) or "my-hermes-pack"),
+        name=getattr(args, "name", None) or "my-aither-pack"),
     "show": lambda args: cmd_pack_show(args.source),
 }

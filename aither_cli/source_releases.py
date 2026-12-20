@@ -197,7 +197,7 @@ def _describe_release_failure(failure: BaseException) -> str:
         from aither_cli.github_api import describe_github_failure
 
         # The request that failed, not the configuration: a rejected token retries anonymously.
-        return describe_github_failure(failure, authenticated=getattr(failure, "hermes_authenticated", False))
+        return describe_github_failure(failure, authenticated=getattr(failure, "aither_authenticated", False))
     return f"No published stable release could be verified: {failure}"
 
 
@@ -261,7 +261,7 @@ def _refuse_retirement_downgrade(request: dict, terminal: dict, git_cmd, cwd) ->
 
 def _read(url: str, *, missing_ok: bool = False) -> str | None:
     request = urllib.request.Request(url, headers={
-        "User-Agent": "hermes-update", "Cache-Control": "no-cache",
+        "User-Agent": "aither-update", "Cache-Control": "no-cache",
         "Accept": "application/json, text/html",
     })
     try:
@@ -280,7 +280,7 @@ class _BuildMetadata(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         fields = dict(attrs)
-        if tag == "meta" and fields.get("name") == "hermes-build":
+        if tag == "meta" and fields.get("name") == "aither-build":
             self.tags.append(fields.get("content"))
 
 

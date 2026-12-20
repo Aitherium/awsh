@@ -83,7 +83,7 @@ async def config_get(connection, ref, params):
         from aither_cli.config import load_config
         from aither_cli.config_backend import config_version_or_none, version_token
         from aither_cli.config_effective import load_user_config_effective
-        from hermes_constants import DEFAULT_INDICATOR_STYLE
+        from aither_constants import DEFAULT_INDICATOR_STYLE
         from approval.context import _get_approval_mode
         home = Path(connection.authority.profile_id)
         with _profile_runtime_scope(home):
@@ -172,7 +172,7 @@ def local_voice_transition(source, mode):
 
 def _voice(connection, ref):
     """The session's own ``/voice`` mode, so Ink mirrors the gateway's per-session state instead of
-    the sidecar's process-global ``HERMES_VOICE`` (T9)."""
+    the sidecar's process-global ``AITHER_VOICE`` (T9)."""
     if not ref.session_id:
         raise AuthorityRefusal('invalid_params')
     return {'value': session_voice_mode(connection, ref)}
@@ -198,7 +198,7 @@ def _service_tier(connection, ref, policy):
 
 
 def _reasoning(agent, policy, cfg, connection=None, ref=None):
-    from hermes_constants import resolve_reasoning_config
+    from aither_constants import resolve_reasoning_config
     value = getattr(agent, 'reasoning_config', None)
     if not isinstance(value, dict) and policy is not None:
         # The next turn's level: a typed session /reasoning, else the frozen (or followed) one.

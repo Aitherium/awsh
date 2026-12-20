@@ -3,13 +3,13 @@
 
 from typing import Any
 
-from aither_cli.version_info import hermes_user_agent
+from aither_cli.version_info import aither_user_agent
 from providers import register_provider
 from providers.base import LazyHeaders, ProviderProfile
 
 
 class FireworksProfile(ProviderProfile):
-    """Map Hermes reasoning controls onto Fireworks' OpenAI-compatible wire."""
+    """Map Aither reasoning controls onto Fireworks' OpenAI-compatible wire."""
 
     def build_api_kwargs_extras(
         self, *, reasoning_config: dict | None = None, **context: Any
@@ -31,12 +31,12 @@ fireworks = FireworksProfile(
     description="Fireworks AI — OpenAI-compatible direct model API",
     signup_url="https://app.fireworks.ai/settings/users/api-keys", env_vars=("FIREWORKS_API_KEY",),
     base_url="https://api.fireworks.ai/inference/v1", auth_type="api_key",
-    # Attribution headers (canonical Hermes set); via default_headers so they
+    # Attribution headers (canonical Aither set); via default_headers so they
     # survive switch_model and credential rotation.
     default_headers=LazyHeaders({
         "HTTP-Referer": "https://awsh.aitherium.com",
-        "X-Title": "Hermes Agent",
-        "User-Agent": lambda: hermes_user_agent("HermesAgent"),
+        "X-Title": "Aither",
+        "User-Agent": lambda: aither_user_agent("AitherAgent"),
     }),
     default_aux_model="accounts/fireworks/models/glm-5p2",
     # Picker safety net when the live catalog fetch fails.

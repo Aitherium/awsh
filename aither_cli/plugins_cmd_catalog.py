@@ -29,7 +29,7 @@ from pm.filesystem import is_junction
 
 logger = logging.getLogger(__name__)
 
-CATALOG_SIDECAR = ".hermes-catalog.json"
+CATALOG_SIDECAR = ".aither-catalog.json"
 
 # ── Resolution / provenance ──────────────────────────────────────────────────
 
@@ -50,7 +50,7 @@ def raise_if_removed(*candidates: str) -> None:
             if removed.date:
                 detail += f" (removed {removed.date})"
             raise PluginOperationError(
-                f"Plugin '{removed.name}' was removed from the Hermes plugin catalog and is blocked from "
+                f"Plugin '{removed.name}' was removed from the Aither plugin catalog and is blocked from "
                 f"installation: {detail}", failure_class="removed_from_catalog")
 
 
@@ -60,14 +60,14 @@ def resolve_catalog_name(identifier: str, console) -> PluginCatalogEntry:
     entry = find_catalog_entry_for_user(identifier)
     if entry is None:
         _fail(console, (
-            f"[red]Error:[/red] '{identifier}' is not in the Hermes plugin catalog and is not a Git URL or "
+            f"[red]Error:[/red] '{identifier}' is not in the Aither plugin catalog and is not a Git URL or "
             "owner/repo shorthand. Browse entries with `aither plugins search`."))
         raise SystemExit(1)  # _fail exits; keeps type-checkers honest
     return entry
 
 
 def write_catalog_sidecar_record(target: Path, catalog: dict, sha: str) -> None:
-    """Human/Desktop-readable ``.hermes-catalog.json`` inside the install dir. It is a CONVENIENCE COPY:
+    """Human/Desktop-readable ``.aither-catalog.json`` inside the install dir. It is a CONVENIENCE COPY:
     the authoritative provenance is the ``catalog`` block on the ``.install-metadata.json`` record (see
     :func:`read_catalog_sidecar`), because anything inside the tree is under the repo's control."""
     sidecar = {
@@ -168,7 +168,7 @@ def _adopt_handoff_install(plugin_dir: Path, record: dict) -> Optional[dict]:
 def read_catalog_sidecar(plugin_dir) -> Optional[dict]:
     """Catalog provenance of an installed plugin (``catalog_name``/``repo``/``sha``/``tier``/``pin``), or
     ``None`` for a non-catalog install. Read from the installer-owned metadata record, never from the
-    tree: a URL-installed repo that ships its own ``.hermes-catalog.json`` must not render as a reviewed
+    tree: a URL-installed repo that ships its own ``.aither-catalog.json`` must not render as a reviewed
     catalog install nor mark the real entry installed."""
     if not plugin_dir:
         return None
@@ -215,14 +215,14 @@ def catalog_install_record(plugin_dir) -> Optional[dict]:
 
 
 LOGIN_BACKEND_TIERS = frozenset({"official", "verified"})
-LOGIN_BACKEND_RULE = ("password-manager login backends are accepted only from plugins bundled with Hermes or "
-                      "installed from the Hermes plugin catalog at tier verified or official (published by the "
+LOGIN_BACKEND_RULE = ("password-manager login backends are accepted only from plugins bundled with Aither or "
+                      "installed from the Aither plugin catalog at tier verified or official (published by the "
                       "password-manager vendor itself or by Nous)")
-_NON_CATALOG_SOURCES = {"project": "a project .hermes/plugins directory", "entrypoint": "a pip entry point"}
+_NON_CATALOG_SOURCES = {"project": "a project .aither/plugins directory", "entrypoint": "a pip entry point"}
 
 
 BROWSER_PAGE_BACKEND_RULE = ("browser page backends (which carry browser_vault fill scripts) are accepted only from "
-                             "plugins bundled with Hermes or installed from the Hermes plugin catalog at tier "
+                             "plugins bundled with Aither or installed from the Aither plugin catalog at tier "
                              "verified or official")
 
 
@@ -236,8 +236,8 @@ def login_backend_provenance_error(manifest, rule: str = LOGIN_BACKEND_RULE) -> 
     """Why *manifest*'s plugin may not register a login backend, or "" when it may.
 
     Read from the installer-owned ``.install-metadata.json`` record of the CURRENT home's plugins dir, never
-    from the tree (a repo can commit a ``.hermes-catalog.json``). No config key relaxes it. This decides
-    which plugins Hermes offers the seam to; code already running in-process is not sandboxed by it."""
+    from the tree (a repo can commit a ``.aither-catalog.json``). No config key relaxes it. This decides
+    which plugins Aither offers the seam to; code already running in-process is not sandboxed by it."""
     if manifest.source == "bundled":
         return ""
     if manifest.source in _NON_CATALOG_SOURCES:
@@ -245,7 +245,7 @@ def login_backend_provenance_error(manifest, rule: str = LOGIN_BACKEND_RULE) -> 
     record = _install_record(Path(manifest.path)) if manifest.source == "user" and manifest.path else None
     block = (record or {}).get("catalog")
     if not isinstance(block, dict) or not block.get("name"):
-        return (f"{rule}; this plugin was not installed from the Hermes plugin catalog "
+        return (f"{rule}; this plugin was not installed from the Aither plugin catalog "
                 "(a local directory or Git URL install)")
     if record.get("allow_removed"):
         return f"{rule}; this plugin was installed with --allow-removed"
@@ -304,26 +304,26 @@ def _refuse_unsupported_catalog_platform(entry: PluginCatalogEntry) -> None:
         )
 
 
-def catalog_hermes_error(entry: PluginCatalogEntry) -> Optional[str]:
-    """``<name> needs Hermes <spec>; this is <version>.`` when the entry's ``requires_hermes`` rejects the
-    running Hermes, else ``None``. The verdict IS the plugin.yaml gate's
-    (:func:`~aither_cli.plugins_manifest.requires_hermes_error`): same version source, same comparison, so
+def catalog_aither_error(entry: PluginCatalogEntry) -> Optional[str]:
+    """``<name> needs Aither <spec>; this is <version>.`` when the entry's ``requires_aither`` rejects the
+    running Aither, else ``None``. The verdict IS the plugin.yaml gate's
+    (:func:`~aither_cli.plugins_manifest.requires_aither_error`): same version source, same comparison, so
     a dev checkout or canary build is judged the same by both, and an unknown version never blocks."""
-    from aither_cli.plugins_manifest import requires_hermes_error, running_hermes_version
-    if not requires_hermes_error({"requires_hermes": entry.requires_hermes}):
+    from aither_cli.plugins_manifest import requires_aither_error, running_aither_version
+    if not requires_aither_error({"requires_aither": entry.requires_aither}):
         return None
-    return f"{entry.name} needs Hermes {entry.requires_hermes}; this is {running_hermes_version()}."
+    return f"{entry.name} needs Aither {entry.requires_aither}; this is {running_aither_version()}."
 
 
 def refuse_incompatible_catalog_entry(entry: PluginCatalogEntry) -> None:
     """``PluginOperationError`` when the catalog says *entry* cannot run here: a platform it does not list,
-    or a ``requires_hermes`` the running version fails. Every install by catalog name passes through here."""
+    or a ``requires_aither`` the running version fails. Every install by catalog name passes through here."""
     from aither_cli.config import recommended_update_command
     from aither_cli.plugins_cmd import PluginOperationError
     _refuse_unsupported_catalog_platform(entry)
-    reason = catalog_hermes_error(entry)
+    reason = catalog_aither_error(entry)
     if reason:
-        raise PluginOperationError(f"{reason} Update Hermes (`{recommended_update_command()}`) and install again.",
+        raise PluginOperationError(f"{reason} Update Aither (`{recommended_update_command()}`) and install again.",
                                    failure_class="incompatible")
 
 
@@ -378,7 +378,7 @@ def refuse_if_installed_removed(name: str, plugin_dir) -> None:
     removed = installed_plugin_removal(name, plugin_dir)
     if removed is not None:
         raise PluginOperationError(
-            f"Plugin '{name}' was removed from the Hermes plugin catalog: "
+            f"Plugin '{name}' was removed from the Aither plugin catalog: "
             f"{removed.reason or 'no reason recorded'}. Remove it with `aither plugins remove {name}`, "
             "or reinstall with `aither plugins install <source> --force --allow-removed` if you trust it.")
 
@@ -654,7 +654,7 @@ def repin_catalog_plugin(
 
     Publication stays PM-owned and recoverable. Untracked/ignored user files are copied into the
     staged replacement before publication; tracked edits are backed up under
-    ``<HERMES_HOME>/plugins-backup/<name>-<sha8>/``. A manifest rename moves the selection and removes
+    ``<AITHER_HOME>/plugins-backup/<name>-<sha8>/``. A manifest rename moves the selection and removes
     the stale directory.
 
     A pin that widens the plugin (new tools, hooks, Python deps, host capabilities or a Desktop half)
@@ -682,14 +682,14 @@ def repin_catalog_plugin(
     refuse_if_installed_removed(catalog_name, target)
     if at_catalog_pin(sidecar, entry.sha):
         return RepinResult(entry.sha, False, target.name, [])
-    held = catalog_hermes_error(entry)
+    held = catalog_aither_error(entry)
     if held:
-        # The pin moved past what this Hermes can run: keep the installed tree, name the way forward.
+        # The pin moved past what this Aither can run: keep the installed tree, name the way forward.
         from aither_cli.config import recommended_update_command
         raise PluginOperationError(
             f"Update of {catalog_name} to {entry.sha[:8]} not applied: {held} {catalog_name} stays at "
             f"{str(sidecar.get('sha') or '')[:8] or 'its installed version'}; the update is available after "
-            f"you update Hermes (`{recommended_update_command()}`).", failure_class="incompatible")
+            f"you update Aither (`{recommended_update_command()}`).", failure_class="incompatible")
 
     local, modified = _local_changes(target)
     old_sha8 = str(sidecar.get("sha") or "old")[:8]
@@ -825,13 +825,13 @@ def pin_label(entry: PluginCatalogEntry) -> str:
 def _render_entries(entries: list[PluginCatalogEntry], console) -> None:
     from aither_cli.plugins_cmd import _table
     table = _table(((("Name", "bold")), ("Category", None), ("Tier", None), ("Description", None),
-                    ("Pinned", "dim"), ("Capabilities", "dim")), title="Hermes Plugin Catalog (curated)")
+                    ("Pinned", "dim"), ("Capabilities", "dim")), title="Aither Plugin Catalog (curated)")
     rank = {name: i for i, name in enumerate(CATALOG_TIERS)}
     style = {"official": "cyan", "verified": "green", "community": "magenta"}
     for e in sorted(entries, key=lambda e: (e.category, rank.get(e.tier, len(rank)), e.name)):
         tier = f"[{style.get(e.tier, 'magenta')}]{e.tier}[/{style.get(e.tier, 'magenta')}]"
         desc = e.description if len(e.description) <= 60 else e.description[:57] + "..."
-        name = e.name + (f"\n[yellow]needs Hermes {e.requires_hermes}[/yellow]" if catalog_hermes_error(e) else "")
+        name = e.name + (f"\n[yellow]needs Aither {e.requires_aither}[/yellow]" if catalog_aither_error(e) else "")
         table.add_row(name, e.category, tier, desc, pin_label(e), _capability_counts(e))
     console.print()
     console.print(table)
@@ -845,7 +845,7 @@ def cmd_search(term: str = "", *, json_output: bool = False) -> None:
     matches = filter_entries(load_catalog_live(), term)
     if json_output:
         print(json.dumps({"query": term, "results": [
-            {**e.to_dict(), "needs_newer_hermes": catalog_hermes_error(e)} for e in matches]}, indent=2))
+            {**e.to_dict(), "needs_newer_aither": catalog_aither_error(e)} for e in matches]}, indent=2))
         return
     console = _console()
     if not matches:
@@ -871,7 +871,7 @@ def cmd_info(name: str) -> None:
     console.print()
     rows = [("Repo", entry.repo), ("Subdir", entry.subdir), ("Version", entry.version), ("Pinned SHA", entry.sha),
             ("Image", entry.image),
-            ("Maintainer", entry.maintainer), ("Requires", f"hermes {entry.requires_hermes}" if entry.requires_hermes else ""),
+            ("Maintainer", entry.maintainer), ("Requires", f"aither {entry.requires_aither}" if entry.requires_aither else ""),
             ("Platforms", ", ".join(entry.platforms)), ("Docs", entry.docs_url)]
     for label, value in rows:
         if value:
@@ -886,10 +886,10 @@ def cmd_info(name: str) -> None:
         console.print(f"[red bold]✗ REMOVED from catalog: {removed.reason or 'no reason recorded'}"
                       f"{f' ({removed.date})' if removed.date else ''}[/red bold]")
         console.print()
-    held = catalog_hermes_error(entry)
+    held = catalog_aither_error(entry)
     if held:
         from aither_cli.config import recommended_update_command
-        console.print(f"[yellow]⚠ {held} Update Hermes (`{recommended_update_command()}`) to install it.[/yellow]")
+        console.print(f"[yellow]⚠ {held} Update Aither (`{recommended_update_command()}`) to install it.[/yellow]")
         console.print()
     console.print(f"[dim]Install:[/dim]     aither plugins install {entry.name}")
     console.print()
@@ -897,7 +897,7 @@ def cmd_info(name: str) -> None:
 
 def _entry_from_file(path: str) -> PluginCatalogEntry:
     """The catalog entry YAML at *path*, parsed as installs parse it; exits 2 when it is not one."""
-    import hermes_yaml as yaml
+    import aither_yaml as yaml
     try:
         entry = entry_from_mapping(yaml.safe_load(Path(path).read_text(encoding="utf-8-sig")), path)
     except (OSError, yaml.YAMLError, UnicodeDecodeError) as exc:
@@ -961,7 +961,7 @@ def cmd_validate(path: str, as_json: bool = False, install_deps: bool = False,
 def installed_catalog_state(installed: dict[str, dict[str, Any]]) -> dict[str, Any]:
     """Catalog entries merged with local state for the dashboard. *installed* maps every alias (name
     and registry key) of a discovered plugin to ``{"dir", "runtime_status"}``. A catalog name rarely
-    equals the manifest name (``hermes-plugin-x`` vs ``x``), so installs are matched through the
+    equals the manifest name (``aither-plugin-x`` vs ``x``), so installs are matched through the
     sidecar's ``catalog_name`` first and by name only as a fallback."""
     by_catalog_name: dict[str, dict[str, Any]] = {}
     for local in installed.values():

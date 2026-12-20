@@ -117,7 +117,7 @@ async def transcribe_audio_upload(
     try:
         with http_failure("Desktop voice transcription failed", 500, "Transcription failed"):
             with tempfile.NamedTemporaryFile(
-                prefix="hermes-desktop-voice-", suffix=_audio_extension_for_mime(mime_type),
+                prefix="aither-desktop-voice-", suffix=_audio_extension_for_mime(mime_type),
                 delete=False,
             ) as tmp:
                 tmp.write(audio_bytes)
@@ -196,7 +196,7 @@ async def create_voice_live_session(payload: VoiceLiveSessionRequest, profile: O
 
     The project API key stays on this host; the renderer only receives the session id and the
     SDP answer. Client delegation is fixed at creation: every ``session.delegation.created`` the
-    renderer receives becomes a Hermes turn on the session it belongs to.
+    renderer receives becomes a Aither turn on the session it belongs to.
     """
     from speech.voice.live import create_webrtc_session
     # Validate emptiness only: the vendor's SDP parser needs the offer byte-exact, including the
@@ -543,10 +543,10 @@ async def transcribe_stream_ws(ws: WebSocket) -> None:
     if not _ws_request_is_allowed(ws):
         await ws.close(code=4403)
         return
-    await ws.accept(subprotocol=getattr(ws, "_hermes_ws_subprotocol", None))
+    await ws.accept(subprotocol=getattr(ws, "_aither_ws_subprotocol", None))
 
     profile = (ws.query_params.get("profile") or "").strip() or None
-    grant = getattr(ws, "_hermes_native_grant", None)
+    grant = getattr(ws, "_aither_native_grant", None)
     loop = asyncio.get_running_loop()
     partials: asyncio.Queue = asyncio.Queue()
 
@@ -635,14 +635,14 @@ async def speak_stream_ws(ws: WebSocket) -> None:
     if not _ws_request_is_allowed(ws):
         await ws.close(code=4403)
         return
-    await ws.accept(subprotocol=getattr(ws, "_hermes_ws_subprotocol", None))
+    await ws.accept(subprotocol=getattr(ws, "_aither_ws_subprotocol", None))
 
     # Profile via query param, like /api/pty and /api/console: the provider
     # chain + API keys must resolve from the requesting profile's config, not
     # the dashboard's own — at resolve time AND in the synthesis thread. A
     # native grant's home owns the implicit selector (its explicit ones match it).
     profile = (ws.query_params.get("profile") or "").strip() or None
-    grant = getattr(ws, "_hermes_native_grant", None)
+    grant = getattr(ws, "_aither_native_grant", None)
 
     loop = asyncio.get_running_loop()
 

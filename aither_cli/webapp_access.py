@@ -13,7 +13,7 @@ callback); a gated bind without it would keep the Webapp off. Two shapes:
 
 Of the config it writes only the ``webapp:`` block; ``dashboard.public_url`` belongs to the standalone
 dashboard, which may sit behind its own tunnel or proxy. Nous sign-in uses a portal client of Web
-Access's own, never the dashboard's ``HERMES_DASHBOARD_OAUTH_CLIENT_ID``, so registering the Webapp's
+Access's own, never the dashboard's ``AITHER_DASHBOARD_OAUTH_CLIENT_ID``, so registering the Webapp's
 callback cannot change the redirect URI the dashboard's sign-in needs. Its id is kept in a user-only
 file under the gateway home, which the gateway reads when it serves the Webapp; ``.env`` is untouched.
 """
@@ -68,9 +68,9 @@ def _public_url(raw: Optional[str]) -> str:
 def gateway_home() -> Path:
     """The home whose gateway serves the current one; its config holds the Webapp's settings."""
     from aither_cli.webapp_launcher import _gateway_home
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
-    return _gateway_home(get_hermes_home())
+    return _gateway_home(get_aither_home())
 
 
 def nous_signed_in() -> bool:
@@ -180,14 +180,14 @@ def _register_nous_sign_in(
         _register_self_hosted_client,
         _resolve_portal_base_url,
     )
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
     from utils import atomic_write_text
 
-    home = Path(target_home) if target_home is not None else get_hermes_home()
+    home = Path(target_home) if target_home is not None else get_aither_home()
     portal_arg = (
         portal_override.strip()
         if isinstance(portal_override, str) and portal_override.strip()
-        else get_secret("HERMES_DASHBOARD_PORTAL_URL")
+        else get_secret("AITHER_DASHBOARD_PORTAL_URL")
     )
     portal = _resolve_portal_base_url(portal_arg)
     own = sign_in_client(home)
@@ -289,7 +289,7 @@ def _shown_address(host: str) -> Optional[str]:
 
 #: How many ports above the default Start tries for a standalone profile's Webapp.
 _PORT_SEARCH = 100
-#: Under the Hermes root every profile shares: one standalone profile's gateway at a time chooses and
+#: Under the Aither root every profile shares: one standalone profile's gateway at a time chooses and
 #: saves its Webapp port, so a Start in another gateway's process sees that claim before it chooses.
 _PORT_CLAIM_LOCK = Path("webapp") / "port-claim.lock"
 _PORT_CLAIM_HOLDER = threading.local()
@@ -302,7 +302,7 @@ def _port_to_serve(home: Path, host: str) -> tuple[int, Optional[int]]:
     A ``webapp.port`` in *home*'s config is the user's, and so is the default profile's gateway, which
     serves the documented address (9120 unless set): both keep it, and Start writes no port. A standalone
     profile's gateway with no ``webapp.port`` would find the default port taken by the default gateway's
-    Webapp, so it gets the first port above it that no other Hermes home on this machine claims and
+    Webapp, so it gets the first port above it that no other Aither home on this machine claims and
     nothing listens on now (for a specific address, on loopback too), and Start writes it to that profile's ``webapp.port``: the profile keeps that
     address across restarts, and the gateway, the launcher and the sign-in callback all use it.
 
@@ -312,7 +312,7 @@ def _port_to_serve(home: Path, host: str) -> tuple[int, Optional[int]]:
     the home in scope, whose config :func:`save_config` writes (Start runs in its gateway's scope)."""
     from gateway.webapp_listener import DEFAULT_PORT, loopback_companion, webapp_settings
     from aither_cli.auth import _file_lock
-    from hermes_constants import named_profile_home
+    from aither_constants import named_profile_home
 
     profile = named_profile_home(home)
     if _own_port(home) is not None or profile is None:
@@ -321,7 +321,7 @@ def _port_to_serve(home: Path, host: str) -> tuple[int, Optional[int]]:
     _create_user_only(lock)
     try:
         with _file_lock(lock, _PORT_CLAIM_HOLDER, _PORT_CLAIM_TIMEOUT_SECONDS,
-                        "Timed out waiting for another Hermes profile to choose its Webapp port"):
+                        "Timed out waiting for another Aither profile to choose its Webapp port"):
             claimed = _claimed_ports(home)
             # A specific address also takes the port on loopback (its loopback socket).
             hosts = [host, *filter(None, [loopback_companion(host)])]
@@ -378,7 +378,7 @@ def _claimed_port(home: Path) -> Optional[int]:
     from gateway.webapp_listener import configured_port
     from aither_cli.env_loader import _DOTENV_LOCK, _dotenv_lookup_env, resolve_home_dotenv
     from aither_cli.profiles_run_elsewhere import home_runs_elsewhere
-    from hermes_scope import BoundSecrets, push_state
+    from aither_scope import BoundSecrets, push_state
 
     with _DOTENV_LOCK:
         env = _dotenv_lookup_env(None)
@@ -396,11 +396,11 @@ def _claimed_port(home: Path) -> Optional[int]:
 
 
 def _claimed_ports(home: Path) -> set[int]:
-    """The Webapp ports the other Hermes homes beside *home* claim: the default profile's (9120 unless
+    """The Webapp ports the other Aither homes beside *home* claim: the default profile's (9120 unless
     set) and every other profile's own ``webapp.port``, whether or not its gateway runs now. Only that
     setting is read from their configs."""
     from gateway.webapp_listener import DEFAULT_PORT
-    from hermes_constants import named_profile_home
+    from aither_constants import named_profile_home
 
     profile = named_profile_home(home)
     if profile is None:
@@ -570,7 +570,7 @@ def _validate_cli_public_url(raw: Optional[str]) -> str:
         raise WebappAccessError("--public-url cannot carry credentials, a query or a fragment.")
     if not url:
         raise WebappAccessError(
-            "--public-url must be an http:// or https:// address (e.g. https://hermes.example.com)."
+            "--public-url must be an http:// or https:// address (e.g. https://aither.example.com)."
         )
     if _is_loopback_host(urlsplit(url).hostname or ""):
         raise WebappAccessError("--public-url must be a non-loopback address other devices can reach.")
@@ -597,7 +597,7 @@ def _validate_redirect_uri(raw: Optional[str]) -> str:
 
 def _raw_webapp_has_key(target: Path, key: str) -> bool:
     from aither_cli.config import read_user_config_raw
-    from hermes_yaml import YAMLError
+    from aither_yaml import YAMLError
 
     try:
         raw = read_user_config_raw(target / "config.yaml")
@@ -679,7 +679,7 @@ def _validate_cli_config_plan(target: Path, updates: dict[str, Any], clears: lis
     from gateway.webapp_listener import _config_document, webapp_settings
     from aither_cli.config import require_writable_config
     from aither_cli.webapp_launcher import _managed_refusal
-    from hermes_yaml import YAMLError
+    from aither_yaml import YAMLError
 
     touched = {**updates, **{key: None for key in clears}}
     if not touched:
@@ -712,7 +712,7 @@ def _save_cli_webapp_config(target: Path, updates: dict[str, Any], clears: list[
     comments and formatting."""
     from aither_cli.config import atomic_config_replace, atomic_config_write, read_user_config_raw
     from aither_cli.config_backend import refusing_locked_omissions
-    from hermes_yaml import YAMLError
+    from aither_yaml import YAMLError
 
     if not updates and not clears:
         return []
@@ -779,9 +779,9 @@ def _target_home_scope(target: Path):
     from contextlib import nullcontext
 
     from agent.runtime_scope import bind_profile_scope
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
-    if Path(target).resolve() == get_hermes_home().resolve():
+    if Path(target).resolve() == get_aither_home().resolve():
         return nullcontext()
     return bind_profile_scope(target)
 
@@ -792,13 +792,13 @@ def cmd_webapp_register(args) -> int:
 
     from aither_cli.config import is_managed
     from aither_cli.webapp_launcher import _deleted_profile_refusal, _gateway_home
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
     if is_managed():
         print("✗ `aither webapp register` is not available in a managed/hosted install.\n"
               "  The Webapp OAuth client is provisioned by the hosting platform.")
         return 1
-    home = get_hermes_home()
+    home = get_aither_home()
     if (refusal := _deleted_profile_refusal(home)) is not None:
         print(f"Error: {refusal}", file=sys.stderr)
         return 1

@@ -18,19 +18,19 @@ from typing import Callable
 #: starts for itself) and in --help. The one place to change their wording; the docs and the dashboard's banner
 #: say the same.
 DASHBOARD_DEPRECATION = (
-    "`aither dashboard` is deprecated: the gateway's Webapp (`aither webapp`) and Hermes Desktop replace it. "
+    "`aither dashboard` is deprecated: the gateway's Webapp (`aither webapp`) and Aither Desktop replace it. "
     "See what a move would do with `aither gateway migrate --backends --apply --dry-run`.")
 SERVE_DEPRECATION = (
-    "`aither serve` is deprecated as a way to host chats: the gateway is the supported backend for Hermes "
+    "`aither serve` is deprecated as a way to host chats: the gateway is the supported backend for Aither "
     "Desktop, the Webapp and the mobile apps.")
 
 
 def print_deprecation_notice(*, headless: bool, isolated: bool) -> None:
     """One line on a terminal's stderr, called once the ready sentinel is out (so a program reading the merged
     output still sees the sentinel first, and a refusal prints nothing new). A backend an app starts for itself
-    (``--isolated``, ``HERMES_DESKTOP`` set) gets no line. Never raises."""
+    (``--isolated``, ``AITHER_DESKTOP`` set) gets no line. Never raises."""
     with contextlib.suppress(Exception):
-        if not isolated and not os.environ.get("HERMES_DESKTOP") and sys.stderr.isatty():
+        if not isolated and not os.environ.get("AITHER_DESKTOP") and sys.stderr.isatty():
             print(f"⚠ {SERVE_DEPRECATION if headless else DASHBOARD_DEPRECATION}", file=sys.stderr, flush=True)
 
 
@@ -62,9 +62,9 @@ def _add_server_runtime_args(parser) -> None:
     # manager / PID file: they scan the process table for `aither dashboard|serve`
     # cmdlines and SIGTERM them — the same path `aither update` uses.
     parser.add_argument(
-        "--stop", action="store_true", help="Stop all running Hermes web server processes and exit")
+        "--stop", action="store_true", help="Stop all running Aither web server processes and exit")
     parser.add_argument(
-        "--status", action="store_true", help="List running Hermes web server processes and exit")
+        "--status", action="store_true", help="List running Aither web server processes and exit")
 
 
 def _configure_serve_parser(parser, *, cmd_dashboard: Callable) -> None:
@@ -89,7 +89,7 @@ def build_serve_parser(
 
     parser = argparse.ArgumentParser(
         prog=f"{resolve_cli_prog()} serve",
-        description="Run the awsh / Hermes backend server - the JSON-RPC/WebSocket gateway the "
+        description="Run the awsh / Aither backend server - the JSON-RPC/WebSocket gateway the "
             "desktop app and remote clients connect to. Headless: it never opens "
             "a browser UI.",
         epilog=SERVE_DEPRECATION, add_help=add_help, exit_on_error=exit_on_error)
@@ -109,7 +109,7 @@ def build_dashboard_parser(
     """Attach ``dashboard`` (browser UI) and ``serve`` (headless backend the desktop spawns)."""
     dashboard_parser = subparsers.add_parser(
         "dashboard", help="Start the web UI dashboard (deprecated)",
-        description="Launch the Hermes Agent web dashboard for managing config, API keys, and sessions",
+        description="Launch the Aither web dashboard for managing config, API keys, and sessions",
         epilog=DASHBOARD_DEPRECATION,
     )
     _add_server_runtime_args(dashboard_parser)
@@ -129,8 +129,8 @@ def build_dashboard_parser(
     # surfaces that merely share this server.
     serve_parser = subparsers.add_parser(
         "serve",
-        help="Start the Hermes backend server (headless; powers the desktop app and remote backends)",
-        description="Run the Hermes backend server — the JSON-RPC/WebSocket gateway the "
+        help="Start the Aither backend server (headless; powers the desktop app and remote backends)",
+        description="Run the Aither backend server — the JSON-RPC/WebSocket gateway the "
             "desktop app and remote clients connect to. Headless: it never opens "
             "a browser UI.",
         epilog=SERVE_DEPRECATION)
@@ -143,7 +143,7 @@ def build_dashboard_parser(
         help="Register a self-hosted dashboard with Nous Portal (writes the OAuth client ID to .env)",
         description="Register this install as a self-hosted dashboard with your Nous "
             "Portal account. Creates an OAuth client, writes "
-            "HERMES_DASHBOARD_OAUTH_CLIENT_ID into ~/.hermes/.env, and prints "
+            "AITHER_DASHBOARD_OAUTH_CLIENT_ID into ~/.aither/.env, and prints "
             "how to engage the login gate. Requires being logged in (aither setup).")
     dashboard_register_parser.add_argument(
         "--name", default=None,
@@ -151,12 +151,12 @@ def build_dashboard_parser(
     dashboard_register_parser.add_argument(
         "--redirect-uri", dest="redirect_uri", default=None,
         help="Optional public HTTPS OAuth redirect URI for the dashboard, e.g. "
-            "https://hermes.example.com/auth/callback. Omit for localhost-only use.")
+            "https://aither.example.com/auth/callback. Omit for localhost-only use.")
     dashboard_register_parser.add_argument(
         "--portal-url", dest="portal_url", default=None,
         help="Override the Nous Portal base URL for registration (default: the "
             "portal you logged into). The access token must be valid at this "
-            "portal. Also settable via HERMES_DASHBOARD_PORTAL_URL. Mainly for "
+            "portal. Also settable via AITHER_DASHBOARD_PORTAL_URL. Mainly for "
             "testing against a staging/preview portal.")
     dashboard_register_parser.set_defaults(func=cmd_dashboard_register)
 

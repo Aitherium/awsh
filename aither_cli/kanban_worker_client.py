@@ -1,10 +1,10 @@
 """Dispatcher subprocess: submit one claim to its profile owner; never run an agent."""
 # Spawned as a bare ``sys.executable -m``: in a PM install that interpreter carries no dependencies
-# until hermes_bootstrap selects the committed environment, so it must be the first import.
+# until aither_bootstrap selects the committed environment, so it must be the first import.
 try:
-    import hermes_bootstrap
+    import aither_bootstrap
 except ModuleNotFoundError as exc:
-    if exc.name != "hermes_bootstrap" and not "hermes_bootstrap".startswith(f"{exc.name}."):
+    if exc.name != "aither_bootstrap" and not "aither_bootstrap".startswith(f"{exc.name}."):
         raise
 
 import asyncio
@@ -52,7 +52,7 @@ async def run(params, board_db):
     from aither_cli.gateway_client import connect_gateway, GatewayClientError, outside_restart_wait
     from aither_cli.gateway_owner_restart import restartable
     from websockets.exceptions import WebSocketException
-    if os.environ.get('HERMES_TUI_GATEWAY_URL'):
+    if os.environ.get('AITHER_TUI_GATEWAY_URL'):
         raise GatewayClientError('Kanban requires the assigned local profile owner')
     # A lost socket is not a lost attempt, and exiting here would let ``_watch_submitter`` end the
     # owner's in-flight turn, so the next connection resumes whatever the last one reached. The
@@ -180,9 +180,9 @@ def main():
 
 def _submit() -> Optional[int]:
     try:
-        params = {'board': os.environ['HERMES_KANBAN_BOARD'], 'task_id': os.environ['HERMES_KANBAN_TASK'],
-            'run_id': int(os.environ['HERMES_KANBAN_RUN_ID']), 'claim_lock': os.environ['HERMES_KANBAN_CLAIM_LOCK']}
-        board_db = os.environ['HERMES_KANBAN_DB']
+        params = {'board': os.environ['AITHER_KANBAN_BOARD'], 'task_id': os.environ['AITHER_KANBAN_TASK'],
+            'run_id': int(os.environ['AITHER_KANBAN_RUN_ID']), 'claim_lock': os.environ['AITHER_KANBAN_CLAIM_LOCK']}
+        board_db = os.environ['AITHER_KANBAN_DB']
         if not _register_worker(params, board_db):
             # No exit trailer: the task log now belongs to the run that replaced this one.
             print("kanban: this worker's run was reclaimed before it started; exiting", file=sys.stderr)
@@ -190,9 +190,9 @@ def _submit() -> Optional[int]:
         # Owner startup must never inherit this worker's task/tool/goal identity.
         for key in list(os.environ):
             # The busy timeout is a host tuning knob, not task identity: the answer budget reads it.
-            if key.startswith('HERMES_KANBAN_') and key not in ('HERMES_KANBAN_HOME', 'HERMES_KANBAN_BUSY_TIMEOUT_MS'):
+            if key.startswith('AITHER_KANBAN_') and key not in ('AITHER_KANBAN_HOME', 'AITHER_KANBAN_BUSY_TIMEOUT_MS'):
                 os.environ.pop(key)
-        for key in ('HERMES_SESSION_SOURCE', 'HERMES_TENANT', 'TERMINAL_CWD'):
+        for key in ('AITHER_SESSION_SOURCE', 'AITHER_TENANT', 'TERMINAL_CWD'):
             os.environ.pop(key, None)
         return asyncio.run(run(params, board_db))
     except (KeyError, ValueError, OSError, sqlite3.Error) as exc:

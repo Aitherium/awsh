@@ -8,8 +8,8 @@ the name and one-shot CLI readers never bridge, so the two copies diverged silen
 
 The routing rule is the key's SHAPE, not a registry: a bare ``UPPER_SNAKE`` name is an environment
 setting and goes to ``.env`` — the file every runtime reader (``os.getenv``, the gateway's
-``platform_gate_env``) resolves against — whether or not Hermes enumerates it anywhere. Roughly 290
-of the ~700 documented variables (``TELEGRAM_GROUP_ALLOWED_USERS``, ``HERMES_TIMEZONE``, ...) are
+``platform_gate_env``) resolves against — whether or not Aither enumerates it anywhere. Roughly 290
+of the ~700 documented variables (``TELEGRAM_GROUP_ALLOWED_USERS``, ``AITHER_TIMEZONE``, ...) are
 read straight from the environment without being registered in ``OPTIONAL_ENV_VARS``, so a registry
 check alone kept landing them in ``config.yaml``. Provider credentials keep their own rotation
 lifecycle in ``aither_cli.credential_lifecycle``.
@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 from typing import Optional
 
-from hermes_constants import hermes_home_key
+from aither_constants import aither_home_key
 
 # Environment-variable shape: what every shell and ``os.getenv`` caller treats as a variable name.
 # Case-sensitive on purpose: a lowercase bare name (``my_flag``) stays a config.yaml top-level key.
@@ -35,7 +35,7 @@ _LOADED_PLUGIN_ENV: dict[str, set[str]] = {}
 
 def note_loaded_plugin_env(manifest) -> None:
     """Record a loading platform plugin's declared env names for the profile loading it."""
-    names = _LOADED_PLUGIN_ENV.setdefault(hermes_home_key(), set())
+    names = _LOADED_PLUGIN_ENV.setdefault(aither_home_key(), set())
     for entry in (*manifest.requires_env, *manifest.optional_env):
         name = entry.get("name") if isinstance(entry, dict) else entry
         if isinstance(name, str) and name:
@@ -44,11 +44,11 @@ def note_loaded_plugin_env(manifest) -> None:
 
 def loaded_plugin_env() -> frozenset[str]:
     """Env names the active profile's loaded platform plugins declare."""
-    return frozenset(_LOADED_PLUGIN_ENV.get(hermes_home_key(), ()))
+    return frozenset(_LOADED_PLUGIN_ENV.get(aither_home_key(), ()))
 
 
 def is_registered_env_name(name: str) -> bool:
-    """True when Hermes itself enumerates ``name``: ``OPTIONAL_ENV_VARS`` / ``_EXTRA_ENV_KEYS``, or a
+    """True when Aither itself enumerates ``name``: ``OPTIONAL_ENV_VARS`` / ``_EXTRA_ENV_KEYS``, or a
     self-configuring platform suffix so plugin adapters nobody listed (``IRC_HOME_CHANNEL``) count."""
     from aither_cli.config import _EXTRA_ENV_KEYS, OPTIONAL_ENV_VARS
     from aither_cli.setup_hidden_env import is_setup_hidden_env

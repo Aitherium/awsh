@@ -3,7 +3,7 @@
 Every set here is something Nous itself publishes (slash-command registry, bundled and optional
 skills and plugin-catalog/ entries, built-in auxiliary tasks, shipped locales).
 A name outside its set is reported as ``custom`` so user-defined identities never leave the machine.
-Loaders are cached: the catalogs only change with the installed Hermes version.
+Loaders are cached: the catalogs only change with the installed Aither version.
 """
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ def slash_command_names() -> frozenset[str]:
 
 @functools.cache
 def bundled_skill_names() -> frozenset[str]:
-    from hermes_constants import get_bundled_skills_dir, get_optional_skills_dir
+    from aither_constants import get_bundled_skills_dir, get_optional_skills_dir
 
     return _skill_dir_names(get_bundled_skills_dir(_REPO_ROOT / "skills")) | _skill_dir_names(
         get_optional_skills_dir(_REPO_ROOT / "optional-skills")
@@ -71,13 +71,13 @@ def display_languages() -> frozenset[str]:
 
 @functools.cache
 def provider_names() -> frozenset[str]:
-    """Provider ids Hermes itself ships: built-in auth rows, overlays, alias tables and the
+    """Provider ids Aither itself ships: built-in auth rows, overlays, alias tables and the
     in-tree ``plugins/model-providers`` profiles. Never the live registries (``PROVIDER_REGISTRY``,
-    picker labels): ``$HERMES_HOME`` and pip provider plugins add their user-chosen names there."""
+    picker labels): ``$AITHER_HOME`` and pip provider plugins add their user-chosen names there."""
     import providers
     from aither_cli.auth import _PROVIDER_ALIASES, BUILTIN_PROVIDER_IDS
     from aither_cli.models_catalog_static import _PROVIDER_ALIASES as _CATALOG_ALIASES
-    from aither_cli.providers import ALIASES, HERMES_OVERLAYS
+    from aither_cli.providers import ALIASES, AITHER_OVERLAYS
 
     providers.list_providers()  # runs discovery; bundled profiles land in the process-wide layer
     bundled = {
@@ -85,7 +85,7 @@ def provider_names() -> frozenset[str]:
         for alias in (name, *profile.aliases)
     }
     return BUILTIN_PROVIDER_IDS.union(
-        HERMES_OVERLAYS, ALIASES, _PROVIDER_ALIASES, _CATALOG_ALIASES, bundled, ("openrouter", CUSTOM)
+        AITHER_OVERLAYS, ALIASES, _PROVIDER_ALIASES, _CATALOG_ALIASES, bundled, ("openrouter", CUSTOM)
     )
 
 
@@ -110,7 +110,7 @@ def user_named_model_providers() -> frozenset[str]:
 
 @functools.cache
 def custom_provider_aliases() -> frozenset[str]:
-    """Provider ids Hermes routes through the generic ``custom`` provider (``ollama``, ``vllm``,
+    """Provider ids Aither routes through the generic ``custom`` provider (``ollama``, ``vllm``,
     ``llamacpp``...): shipped names, but the server and its model ids are the user's own."""
     from aither_cli import auth, models, providers
 
@@ -121,7 +121,7 @@ def custom_provider_aliases() -> frozenset[str]:
 # ---- v4 gateway ----
 @functools.cache
 def bundled_platform_names() -> frozenset[str]:
-    """Messaging platforms Hermes ships as ``plugins/platforms/<name>`` (the dir is the registered name)."""
+    """Messaging platforms Aither ships as ``plugins/platforms/<name>`` (the dir is the registered name)."""
     from aither_cli.plugins import get_bundled_plugins_dir
 
     root = get_bundled_plugins_dir() / "platforms"
@@ -148,9 +148,9 @@ def platform_metric_name(raw: object, core: frozenset[str]) -> str:
         return name
     if not name:
         return "plugin"
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
-    return _catalog_platform_owner(str(get_hermes_home()), name) or "plugin"
+    return _catalog_platform_owner(str(get_aither_home()), name) or "plugin"
 
 
 @functools.lru_cache(maxsize=64)
@@ -183,7 +183,7 @@ def _catalog_platform_owner(home: str, platform: str) -> str | None:
 
 
 def config_setting_paths() -> frozenset[str]:
-    """Shipped DEFAULT_CONFIG key paths (``hermes.config.off_default``'s setting vocabulary)."""
+    """Shipped DEFAULT_CONFIG key paths (``aither.config.off_default``'s setting vocabulary)."""
     from .shared_metrics_config_off_default import setting_paths
 
     return setting_paths()
@@ -298,7 +298,7 @@ def model_metric_name(raw: object, provider: str, *, max_length: int) -> str:
 
 @functools.cache
 def public_model_ids() -> frozenset[str]:
-    """Model ids Hermes ships in its static catalogs plus every id in the local models.dev cache
+    """Model ids Aither ships in its static catalogs plus every id in the local models.dev cache
     (never a network call), with and without a ``vendor/`` prefix."""
     from agent.models_dev import fetch_models_dev
     from aither_cli.models_catalog_static import _PROVIDER_MODELS

@@ -22,7 +22,7 @@ import os
 import time
 
 from gateway.run_watchers_idle import any_buffered_input
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 
 logger = logging.getLogger("gateway.run")
 
@@ -287,7 +287,7 @@ def request_restart(runner, *, detached: bool, via_service: bool) -> bool:
                 runner._scale_to_zero_status(runner._serving_state(), "restart failure: status restore failed")
             if chat_restart:  # nor is its notice; best-effort, after the recovery (a read-only home)
                 try:
-                    (get_hermes_home() / ".restart_notify.json").unlink(missing_ok=True)
+                    (get_aither_home() / ".restart_notify.json").unlink(missing_ok=True)
                 except OSError:
                     logger.warning("Could not remove the failed /restart's notice", exc_info=True)
 

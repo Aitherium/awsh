@@ -112,7 +112,7 @@ def get_provider_config_schema(name: str) -> ProviderConfigSchema | None:
         if host is not None:  # plugins.isolation: host — a user schema file is user code too
             schema = _schema_from_record(host.config_schema(path))
         else:
-            spec = importlib.util.spec_from_file_location(f"_hermes_memory_config_schema.{name}", path)
+            spec = importlib.util.spec_from_file_location(f"_aither_memory_config_schema.{name}", path)
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
             schema = getattr(module, "CONFIG_SCHEMA", None)

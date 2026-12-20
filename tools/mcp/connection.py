@@ -18,7 +18,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Set
 import psutil
 
 from agent.secret_scope import reset_secret_scope
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 from tools.mcp import elicitation as _sampling
 from tools.mcp import errors as _errors
 from tools.mcp import events as _events
@@ -27,7 +27,7 @@ from tools.mcp import models as _models
 from tools.mcp import runtime as _lifecycle
 from tools.mcp import transport as _mcp_config
 from tools.mcp import transport as _transport
-from tools.mcp.auth import HermesTokenStorage, _oauth_interactive_enabled
+from tools.mcp.auth import AitherTokenStorage, _oauth_interactive_enabled
 from tools.mcp.auth.flows import contextvar_set
 from tools.mcp.elicitation import ElicitationHandler, SamplingHandler
 from tools.mcp.structured_output import install_lenient_output_validation
@@ -169,7 +169,7 @@ class MCPServerTask:
         self._rpc_lock = asyncio.Lock()
         self._pending_refresh_tasks: set[asyncio.Task] = set()
         # contextvars snapshot inside session.call_tool(): the SDK runs elicitation/create on a
-        # task that does not inherit HERMES_SESSION_PLATFORM, so the callback replays this.
+        # task that does not inherit AITHER_SESSION_PLATFORM, so the callback replays this.
         self._pending_call_context: Optional[contextvars.Context] = None
         self._pending_call_callbacks: tuple = ()
         self._lifecycle_started_at = self._last_tool_call_at = time.monotonic()
@@ -940,7 +940,7 @@ class MCPServerTask:
 
     def _arm_auth_park(self, root: BaseException) -> None:
         if self._auth_type == "oauth" and _errors._is_auth_error(root):
-            storage = HermesTokenStorage(self.name, hermes_home=get_hermes_home())
+            storage = AitherTokenStorage(self.name, aither_home=get_aither_home())
             self._auth_park = (storage, storage.credential_stamp())
 
     def _arm_header_auth_park(self, root: BaseException) -> None:
@@ -1026,7 +1026,7 @@ class MCPServerTask:
         from mcp.types import Implementation  # health: allow PLC0415 -- keep mcp SDK lazy on startup
 
         kwargs: dict = {
-            "client_info": Implementation(name="hermes-agent", version=get_version_info().base_version),
+            "client_info": Implementation(name="aither-agent", version=get_version_info().base_version),
             "message_handler": self._make_message_handler(),
             "logging_callback": self._make_logging_callback(),
         }
@@ -1066,7 +1066,7 @@ class MCPServerTask:
         offered = LATEST_HANDSHAKE_VERSION
         build_caps = getattr(session, "_build_capabilities", None)
         capabilities = build_caps(offered) if callable(build_caps) else types.ClientCapabilities()
-        client_info = getattr(session, "_client_info", None) or types.Implementation(name="hermes-agent", version="0")
+        client_info = getattr(session, "_client_info", None) or types.Implementation(name="aither-agent", version="0")
         result = await session.send_request(
             types.InitializeRequest(params=types.InitializeRequestParams.model_validate({
                 "protocolVersion": offered, "capabilities": capabilities, "clientInfo": client_info,
@@ -1385,7 +1385,7 @@ async def _preflight_stdio_command(server_name: str, command: str, args: list) -
         raise ValueError(f"MCP server '{server_name}': {malware_error}")
 
     # npx resolves the package and then FORKS, staying resident as the real server's parent for
-    # nothing (~48 MB per server, measured). Hermes already supervises the child (shared death
+    # nothing (~48 MB per server, measured). Aither already supervises the child (shared death
     # supervisor), so a cached package is spawned directly; a cache miss leaves npx untouched.
     if os.path.basename(command).lower().startswith("npx"):
         # A sealed Windows payload's own npx cannot start its node through cmd.exe.

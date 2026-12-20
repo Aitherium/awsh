@@ -9,7 +9,7 @@ the socket with a named reason: in the log and the close frame, and on ``/api/st
 home only (a named profile's refusal is logged and sent to that client, not shown on status).
 
 Switch: config ``dashboard.sessions`` (``gateway`` | ``legacy``; a runtime-read key, ``config_runtime_keys``;
-unset = ``gateway``, or ``legacy`` on an agent Hermes Cloud runs; false/off/no = ``legacy``). ``legacy`` keeps the in-process dispatcher. An old Desktop shell's local pool backend
+unset = ``gateway``, or ``legacy`` on an agent Aither Cloud runs; false/off/no = ``legacy``). ``legacy`` keeps the in-process dispatcher. An old Desktop shell's local pool backend
 always keeps it.
 """
 
@@ -42,7 +42,7 @@ _MAX_EARLY_FRAMES = 64
 def sessions_mode(load: Callable[[], dict[str, Any]] | None = None) -> str:
     """``gateway`` or ``legacy`` from ``dashboard.sessions`` of this home's config (or of the config *load*
     returns, for a caller that asks about another home or may only read). Absent or null is ``gateway``, except on an
-    agent Hermes Cloud runs (``hosting.hosted_by_nous_cloud``), whose Portal talks to this process: there the
+    agent Aither Cloud runs (``hosting.hosted_by_nous_cloud``), whose Portal talks to this process: there the
     default stays ``legacy`` and only an explicit ``gateway`` relays. An explicit
     false/off/no/0 is ``legacy``, as is any other value (with a warning) and a config read that raises. A
     ``config.yaml`` the loader cannot parse is set aside by the loader, which returns defaults: unset."""
@@ -67,12 +67,12 @@ def sessions_mode(load: Callable[[], dict[str, Any]] | None = None) -> str:
 
 
 def desktop_pool_backend() -> bool:
-    """The local backend an old Desktop shell spawned on its own machine (``HERMES_DESKTOP=1`` plus the
-    per-spawn ``HERMES_DASHBOARD_SESSION_TOKEN``): its renderer may speak only the legacy wire, so it
+    """The local backend an old Desktop shell spawned on its own machine (``AITHER_DESKTOP=1`` plus the
+    per-spawn ``AITHER_DASHBOARD_SESSION_TOKEN``): its renderer may speak only the legacy wire, so it
     keeps today's path. Desktop's SSH backend (``serve --isolated --ssh-session-token-file``, no token
     env var) is relayed like any other standalone process (``process_identity.is_desktop_owned_backend``
     covers both)."""
-    return os.environ.get("HERMES_DESKTOP") == "1" and os.environ.get("HERMES_DASHBOARD_SESSION_TOKEN", "") != ""
+    return os.environ.get("AITHER_DESKTOP") == "1" and os.environ.get("AITHER_DASHBOARD_SESSION_TOKEN", "") != ""
 
 
 def _relay_wanted(app: Any) -> bool:
@@ -95,8 +95,8 @@ def start_session_relay(app: Any) -> SessionRelay | None:
     """Called by the standalone lifespan: build the relay when ``_relay_wanted``."""
     if not _relay_wanted(app):
         return None
-    from hermes_constants import get_hermes_home
-    relay = app.state.session_relay = SessionRelay(Path(get_hermes_home()))
+    from aither_constants import get_aither_home
+    relay = app.state.session_relay = SessionRelay(Path(get_aither_home()))
     relay.start()
     return relay
 
@@ -209,19 +209,19 @@ def attach_only_reason(home: Path | None = None) -> str | None:
       service, a boot task) would start the gateway in session 0, and the user's own desktop windows
       are then refused with ``gateway_other_session`` (``gateway_runtime_attach.windows_service_session``);
     - ``managed_install``: ``home`` or the root it belongs to is a NixOS/Home Manager install, which runs
-      the gateway as its own unit (``hermes-agent``) that ``ensure`` does not know; a gateway started here
+      the gateway as its own unit (``aither-agent``) that ``ensure`` does not know; a gateway started here
       would hold the lock against that unit when it comes back. Read from the dialed home, not the launch
       home: a profile-launched serve may dial the managed root.
     """
     from aither_cli.gateway_runtime_attach import windows_service_session
     if windows_service_session():
         return "windows_service_session"
-    from hermes_constants import get_default_hermes_root, get_managed_system
+    from aither_constants import get_default_aither_root, get_managed_system
     homes: list[Path | None] = [None]
     if home is not None:
         homes = [Path(home)]
         with contextlib.suppress(Exception):  # health: allow BLE001 -- an unresolvable root reads only the home itself
-            homes.append(Path(get_default_hermes_root(home=home)))
+            homes.append(Path(get_default_aither_root(home=home)))
     if any(get_managed_system(candidate) in {"nixos", "home-manager"} for candidate in homes):
         return "managed_install"
     return None
@@ -321,7 +321,7 @@ async def dial_gateway(home: Path, subject: str | None, *, start: bool = True):
     if gateway.subprotocol != GATEWAY_WS_PROTOCOL:
         await gateway.close()
         raise GatewayUnavailable("protocol_mismatch")
-    gateway.hermes_api_origin = found.endpoint.api_origin  # a display ticket it mints is dialed here
+    gateway.aither_api_origin = found.endpoint.api_origin  # a display ticket it mints is dialed here
     return gateway
 
 
@@ -499,7 +499,7 @@ class SessionRelay:
 
     def _home_for(self, ws: Any) -> Path:
         profile = (ws.query_params.get("profile") or "").strip()
-        raw_ticket_home = getattr(ws, "_hermes_ticket_profile_home", None)
+        raw_ticket_home = getattr(ws, "_aither_ticket_profile_home", None)
         query_home = self._query_profile_home(profile) if profile else None
         if raw_ticket_home:
             # Dial the ticket's own path: run-elsewhere markers are checked against the root it
@@ -522,7 +522,7 @@ class SessionRelay:
         found = await asyncio.to_thread(_resolve_gateway, home, 0.0)
         if not _local_owner(found):
             return False
-        ticket_home = getattr(ws, "_hermes_ticket_profile_home", None)
+        ticket_home = getattr(ws, "_aither_ticket_profile_home", None)
         is_launch = self._is_launch_home(home)
         if ticket_home and not is_launch:
             await ws.close(code=1013)
@@ -530,7 +530,7 @@ class SessionRelay:
         if is_launch:  # a named profile's fallback is its own, not the launch home's status
             self._note(f"gateway_{found.state}:{found.reason_code}", found.detail, "local")
         if ticket_home:
-            ws._hermes_ticket_profile_home = None
+            ws._aither_ticket_profile_home = None
         self._local_sockets += 1  # live in-process sockets, released when each one ends
         try:
             await local()
@@ -583,7 +583,7 @@ class SessionRelay:
         (gateway, early, reader), dialed = dialed, None
         if is_launch:
             self._note(None)
-        watch = self.display_admissions.watch(getattr(gateway, "hermes_api_origin", None), admitted)
+        watch = self.display_admissions.watch(getattr(gateway, "aither_api_origin", None), admitted)
         try:
             # The pipe owns the early frames and the pending read from here: an upload forwarded from
             # either is not held for the life of the socket.

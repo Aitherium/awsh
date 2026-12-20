@@ -4,7 +4,7 @@ Sandboxes (Docker/Modal/SSH) hold only opaque proxy tokens; iron-proxy — a TLS
 default-deny egress firewall — swaps them for real credentials on the way out, so a leaked
 token is useless outside the trusted proxy boundary.  The pinned binary is auto-installed
 into the PM tool store; CA, ``proxy.yaml``, ``mappings.json``, pidfile and logs live in
-``<hermes_home>/proxy``.  Failures warn and never block agent startup.
+``<aither_home>/proxy``.  Failures warn and never block agent startup.
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ _STARTUP_GRACE_SECONDS = 5
 
 # Management API (v0.39): loopback POST /v1/reload hot-swaps the ruleset.  Bearer key minted at
 # setup (0600 at <proxy>/management.token), injected under this env name; empty => daemon refuses to start.
-_MGMT_API_KEY_ENV = "HERMES_IRON_PROXY_MGMT_KEY"
+_MGMT_API_KEY_ENV = "AITHER_IRON_PROXY_MGMT_KEY"
 _MGMT_PORT_OFFSET = 2  # tunnel_port is CONNECT/MITM, +1 is plain-HTTP forward, +2 is management
 _MGMT_RELOAD_TIMEOUT = 15
 
@@ -67,7 +67,7 @@ _BEARER_PROVIDERS: dict[str, tuple[str, ...]] = {
 # ``secrets.replace.match_headers`` targets arbitrary header names (case-insensitive; confirmed by the
 # iron-proxy author on PR #30179 and verified in the pinned v0.39.0 source — ``swapHeaders`` +
 # ``parseHeaderMatchers``), so these are first-class swapped providers, not "uncovered". ``aliases`` are
-# interchangeable env-var names for the SAME upstream credential (Hermes' auth.py keys Google on both
+# interchangeable env-var names for the SAME upstream credential (Aither' auth.py keys Google on both
 # GEMINI_API_KEY and GOOGLE_API_KEY). The sandbox receives the minted token under the canonical name AND
 # every alias so SDKs reading either work.
 _HEADER_AUTH_PROVIDERS: dict[str, dict[str, tuple[str, ...]]] = {
@@ -110,7 +110,7 @@ _VERSION_CACHE: dict[str, str] = {}
 
 # Nonce planted in the daemon env so ``_pid_alive`` can prove a PID is still *our* binary across
 # PID recycling (a fresh process can't inherit our arbitrary env value).
-_HERMES_IRON_PROXY_NONCE_ENV = "HERMES_IRON_PROXY_NONCE"
+_AITHER_IRON_PROXY_NONCE_ENV = "AITHER_IRON_PROXY_NONCE"
 _proxy_nonce: Optional[str] = None
 
 
@@ -147,8 +147,8 @@ class TokenMapping:
 
 
 def _proxy_state_dir_ro() -> Path:  # without creating it (status probes, pidfile reads)
-    from hermes_constants import get_hermes_home
-    return get_hermes_home() / "proxy"
+    from aither_constants import get_aither_home
+    return get_aither_home() / "proxy"
 
 
 def _proxy_state_dir() -> Path:
@@ -197,7 +197,7 @@ def _verify_checksums_signature(tmp: Path, checksum_path: Path) -> bool:
     if not sig_path.is_file() or not pubkey_path.is_file():
         logger.warning("iron-proxy release signature assets unavailable — skipping GPG verification (SHA-256 checksum check still enforced).")
         return False
-    with tempfile.TemporaryDirectory(prefix="hermes-iron-signature-") as gnupg_home:
+    with tempfile.TemporaryDirectory(prefix="aither-iron-signature-") as gnupg_home:
         gpg_base = [gpg, "--homedir", gnupg_home, "--batch", "--no-tty"]
         if (imp := _run([*gpg_base, "--import", str(pubkey_path)], timeout=60)).returncode != 0:
             logger.warning("Could not import iron-proxy signing key — skipping GPG verification (SHA-256 still enforced): %s", imp.stderr.decode("utf-8", "replace")[:200])
@@ -264,10 +264,10 @@ def ensure_ca_cert(*, force: bool = False) -> tuple[Path, Path]:
         return ca_crt, ca_key
     if shutil.which("openssl") is None:
         raise RuntimeError("openssl not found on PATH. Install OpenSSL (apt: `openssl`, brew: `openssl`) to generate the iron-proxy CA cert.")
-    with tempfile.TemporaryDirectory(prefix="hermes-proxy-ca-") as tmpdir:
+    with tempfile.TemporaryDirectory(prefix="aither-proxy-ca-") as tmpdir:
         tmp_key, tmp_crt = Path(tmpdir) / "ca.key", Path(tmpdir) / "ca.crt"
         _run(["openssl", "genrsa", "-out", str(tmp_key), "4096"], timeout=60, check=True)
-        _run(["openssl", "req", "-x509", "-new", "-nodes", "-key", str(tmp_key), "-sha256", "-days", "3650", "-subj", "/CN=hermes iron-proxy CA",
+        _run(["openssl", "req", "-x509", "-new", "-nodes", "-key", str(tmp_key), "-sha256", "-days", "3650", "-subj", "/CN=aither iron-proxy CA",
               "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign", "-out", str(tmp_crt)], timeout=60, check=True)
         # Key: stage 0o600 against a fresh inode, then atomically rename into place.
         key_staged = ca_key.with_suffix(ca_key.suffix + ".staged")
@@ -281,7 +281,7 @@ def ensure_ca_cert(*, force: bool = False) -> tuple[Path, Path]:
     return ca_crt, ca_key
 
 
-def mint_proxy_token(prefix: str = "hermes-proxy") -> str:
+def mint_proxy_token(prefix: str = "aither-proxy") -> str:
     """Opaque token: recognizable prefix + 128-bit random hex suffix (iron-proxy matches exactly)."""
     return f"{prefix}-{hashlib.sha256(os.urandom(32)).hexdigest()[:32]}"
 
@@ -303,7 +303,7 @@ def ensure_management_token(*, force: bool = False) -> str:
     """Return the management-API bearer key, minting it on first call.
 
     Stored at the path from :func:`_management_token_path` with 0600 perms.
-    The daemon receives it via the ``HERMES_IRON_PROXY_MGMT_KEY`` env var
+    The daemon receives it via the ``AITHER_IRON_PROXY_MGMT_KEY`` env var
     (named in the generated config's ``management.api_key_env``);
     ``aither egress reload`` reads the same file to authenticate.
     """
@@ -312,7 +312,7 @@ def ensure_management_token(*, force: bool = False) -> str:
     p = _management_token_path()
     if not force and (existing := _read_text_or_none(p)):
         return existing
-    token = mint_proxy_token(prefix="hermes-mgmt")
+    token = mint_proxy_token(prefix="aither-mgmt")
     _write_private_file(p, token.encode("utf-8"))
     return token
 
@@ -321,7 +321,7 @@ def _yaml():
     """Shared YAML helpers or None (not a hard requirement for proxy discovery)."""
 
     try:
-        import hermes_yaml as yaml
+        import aither_yaml as yaml
         return yaml
     except ImportError:
         return None
@@ -502,7 +502,7 @@ def ensure_audit_log(audit_path: Path) -> None:
 
 
 def write_proxy_config(config: dict) -> Path:
-    """Serialize the config dict to ``<hermes_home>/proxy/proxy.yaml`` (safe_dump, no Python tags).
+    """Serialize the config dict to ``<aither_home>/proxy/proxy.yaml`` (safe_dump, no Python tags).
 
     The file holds proxy tokens: written 0600 from creation, never at process umask."""
     if (yaml := _yaml()) is None:
@@ -634,7 +634,7 @@ def _pid_alive(pid: int) -> bool:
     if nonce_candidates:
         with suppress(OSError):
             env_bytes = Path(f"/proc/{pid}/environ").read_bytes()
-            if any(f"{_HERMES_IRON_PROXY_NONCE_ENV}={n}".encode() in env_bytes for n in nonce_candidates):
+            if any(f"{_AITHER_IRON_PROXY_NONCE_ENV}={n}".encode() in env_bytes for n in nonce_candidates):
                 return True
     if Path("/proc/self/cmdline").exists():  # Linux: /proc answers for every pid
         try:
@@ -673,7 +673,7 @@ def start_proxy(
         env[_MGMT_API_KEY_ENV] = ensure_management_token()
     # Per-start nonce for PID-recycling defense; module-global is fine (one proxy per process).
     _proxy_nonce = hashlib.sha256(os.urandom(16)).hexdigest()
-    env[_HERMES_IRON_PROXY_NONCE_ENV] = _proxy_nonce
+    env[_AITHER_IRON_PROXY_NONCE_ENV] = _proxy_nonce
     log_path = _proxy_state_dir() / "iron-proxy.log"
     proc = _spawn_daemon(bin_path, cfg, env, log_path)
     # Pidfile BEFORE the listening poll so `aither egress stop` can clean an orphan if the parent dies mid-poll.

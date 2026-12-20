@@ -24,7 +24,7 @@ from aither_cli.update_inventory import _gateway_service_matches_profile
 # Log-record parity with the origin module.
 logger = logging.getLogger("aither_cli.update_cmd")
 
-# Under HERMES_HOME (not next to the venv): records the fleet-restart obligation
+# Under AITHER_HOME (not next to the venv): records the fleet-restart obligation
 # after a pull advanced HEAD; cleared only when the restart completes or nothing ran.
 # The existing ``.update-incomplete`` / ``.lazy-refresh-incomplete`` markers gate dependency/venv repair;
 # this one is the fleet-restart obligation after a git pull that advanced HEAD (#95294).
@@ -34,34 +34,34 @@ _FRESH_RESTART_SUPERVISORS = frozenset({"systemd", "launchd", "service", "s6"})
 
 _SYSTEMD_SCOPES = (("user", ["systemctl", "--user"]), ("system", ["systemctl"]))
 _LIST_GATEWAY_UNITS = [
-    "list-units", "hermes-gateway*", "hermes-serve*", "hermes-dashboard*",
+    "list-units", "aither-gateway*", "aither-serve*", "aither-dashboard*",
     "--plain", "--no-legend", "--no-pager",
 ]
 
 
 def _write_gateway_update_exit_code(ok: bool) -> None:
-    from aither_cli.update_cmd import get_hermes_home
+    from aither_cli.update_cmd import get_aither_home
     from aither_cli.update_receipt import committed_success
     from pm.filesystem import durable_write_bytes
 
     # A run whose receipt already closed as a success is never reported failed (C3, review
     # regression 3): the command boundary's catch-alls call this with False.
     ok = ok or committed_success()
-    path = get_hermes_home() / ".update_exit_code"
+    path = get_aither_home() / ".update_exit_code"
     with suppress(OSError):
         # Atomic: the gateway watcher polls this file and reads an empty one as exit 1.
         durable_write_bytes(path, b"0" if ok else b"1")
 
 
 def _fleet_restart_pending_marker_path() -> Path:
-    """LEGACY per-``HERMES_HOME`` breadcrumb. Read-compat only — nothing writes it any more.
+    """LEGACY per-``AITHER_HOME`` breadcrumb. Read-compat only — nothing writes it any more.
 
     One host runs one multiplexing gateway, so the pull→restart obligation is host-scoped
     (``aither_cli/update_host_obligation.py``). An obligation armed by the old per-profile code
     is still read and cleared here so an in-flight update is discharged after the upgrade.
     """
-    from aither_cli.update_cmd import get_hermes_home
-    return get_hermes_home() / _FLEET_RESTART_PENDING_NAME
+    from aither_cli.update_cmd import get_aither_home
+    return get_aither_home() / _FLEET_RESTART_PENDING_NAME
 
 
 def _write_fleet_restart_pending_marker(*, expected_sha: str = "", runtimes: list[dict] | None = None, owner: str = "") -> bool:
@@ -564,10 +564,10 @@ def _unit_main_pid(scope_cmd: list, svc_name: str) -> int:
 
 
 def _restart_systemd_gateway_units_best_effort(failed: list, listings) -> None:
-    """Restart every hermes-gateway/serve unit ONCE PER LIVE HOST PROCESS.
+    """Restart every aither-gateway/serve unit ONCE PER LIVE HOST PROCESS.
 
     One host runs one multiplexing gateway, so leftover per-profile units
-    (``hermes-gateway-<profile>.service``) all point at the SAME live ``MainPID``; restarting
+    (``aither-gateway-<profile>.service``) all point at the SAME live ``MainPID``; restarting
     each in turn restarts the host gateway N times — a self-inflicted N-fold outage triggered
     by one update. Units that share a live main PID are collapsed to one representative and the
     others are named as LEGACY units to migrate, never silently dropped.
@@ -711,15 +711,15 @@ def _systemctl_reset_and_restart(manage_cmd: list, svc_name: str, *, scope_cmd: 
 def _systemd_unit_owned_by_update(scope_cmd: list, svc_name: str) -> bool:
     """Gate a unit restart on the unit's home being one this update owns (#93349).
 
-    ``hermes-gateway*`` is an account-wide namespace: a second install's ``aither update`` used
-    to drain and restart the account's real ``hermes-gateway.service`` because the unit was
+    ``aither-gateway*`` is an account-wide namespace: a second install's ``aither update`` used
+    to drain and restart the account's real ``aither-gateway.service`` because the unit was
     listed, not because it ran the updated code. Foreign or unreadable ownership prints a notice
     and leaves the unit alone; it is not a failed restart.
     """
     from aither_cli.update_fleet_scope import (
-        announce_skipped_runtime, home_in_update_scope, systemd_unit_foreign_checkout, systemd_unit_hermes_home,
+        announce_skipped_runtime, home_in_update_scope, systemd_unit_foreign_checkout, systemd_unit_aither_home,
     )
-    home = systemd_unit_hermes_home(scope_cmd, svc_name)
+    home = systemd_unit_aither_home(scope_cmd, svc_name)
     checkout = systemd_unit_foreign_checkout(scope_cmd, svc_name) if home is not None else None
     if home is not None and checkout is None and home_in_update_scope(home):
         return True
@@ -746,32 +746,32 @@ def _scoped_manual_gateway_pids(pids, *, keep=(), quiet: bool = False) -> list[i
 
 
 def _is_serve_or_dashboard_unit(unit: str) -> bool:
-    """``hermes-serve*``/``hermes-dashboard*`` (``.service``) by the same exact-or-hyphenated shape."""
+    """``aither-serve*``/``aither-dashboard*`` (``.service``) by the same exact-or-hyphenated shape."""
     return (
-        unit == "hermes-serve.service"
-        or unit.startswith("hermes-serve-")
-        # #125297: ``hermes-dashboard*`` units are systemd-supervised dashboard backends — the
+        unit == "aither-serve.service"
+        or unit.startswith("aither-serve-")
+        # #125297: ``aither-dashboard*`` units are systemd-supervised dashboard backends — the
         # same fleet this pass restarts. Leaving them out meant a successful update reported
         # the dashboard ``deferred`` (still on pre-update code) while nothing ever restarted it.
-        or unit == "hermes-dashboard.service"
-        or unit.startswith("hermes-dashboard-")
+        or unit == "aither-dashboard.service"
+        or unit.startswith("aither-dashboard-")
     )
 
 
-def _is_hermes_gateway_unit(unit: str) -> bool:
-    """Exact base unit or hyphenated profile family only: ``startswith("hermes-serve")``
-    would accept ``hermes-server.service``."""
+def _is_aither_gateway_unit(unit: str) -> bool:
+    """Exact base unit or hyphenated profile family only: ``startswith("aither-serve")``
+    would accept ``aither-server.service``."""
     return (
         # list-units is already pattern-filtered, but keep the name gate so a stray non-gateway/serve line
         # cannot enter the restart path. See #83595.
-        unit == "hermes-gateway.service"
-        or unit.startswith("hermes-gateway-")
+        unit == "aither-gateway.service"
+        or unit.startswith("aither-gateway-")
         or _is_serve_or_dashboard_unit(unit)
     )
 
 
 def _for_each_systemd_gateway_unit(list_units_stdout: str, *, process_unit, on_unit_timeout) -> None:
-    """Process each hermes-gateway*/hermes-serve* unit from ``systemctl list-units``.
+    """Process each aither-gateway*/aither-serve* unit from ``systemctl list-units``.
 
     ``TimeoutExpired`` from ``process_unit`` is isolated per unit via ``on_unit_timeout``
     so one wedged systemctl call cannot abort the rest of the fleet.
@@ -783,7 +783,7 @@ def _for_each_systemd_gateway_unit(list_units_stdout: str, *, process_unit, on_u
         if not parts:
             continue
         unit = parts[0]
-        if not unit.endswith(".service") or not _is_hermes_gateway_unit(unit):
+        if not unit.endswith(".service") or not _is_aither_gateway_unit(unit):
             continue
         svc_name = unit.removesuffix(".service")
         try:
@@ -795,14 +795,14 @@ def _for_each_systemd_gateway_unit(list_units_stdout: str, *, process_unit, on_u
 def _service_unit_supports_graceful_sigusr1_restart(svc_name: str) -> bool:
     """Whether *svc_name* wires SIGUSR1 to a graceful drain-then-restart.
 
-    Only ``hermes-gateway*`` runs ``gateway/run.py`` (the handler); SIGUSR1 would just
-    kill ``hermes-serve*`` and burn the drain budget, so those go straight to the blunt
+    Only ``aither-gateway*`` runs ``gateway/run.py`` (the handler); SIGUSR1 would just
+    kill ``aither-serve*`` and burn the drain budget, so those go straight to the blunt
     restart. Same exact/hyphenated shape as ``_for_each_systemd_gateway_unit`` so a
-    near-prefix unit like ``hermes-gatewayd`` is never signalled.
+    near-prefix unit like ``aither-gatewayd`` is never signalled.
 
     See #83438.
     """
-    return svc_name == "hermes-gateway" or svc_name.startswith("hermes-gateway-")
+    return svc_name == "aither-gateway" or svc_name.startswith("aither-gateway-")
 
 
 def _warn_incomplete_gateway_fleet_restart(failed_units: list, left_running: Collection[str] = ()) -> None:
@@ -829,12 +829,12 @@ def _warn_incomplete_gateway_fleet_restart(failed_units: list, left_running: Col
     print("  Skipped units may still be running pre-update code (mixed")
     print("  sys.modules). Restart them manually, then verify:")
     print("    aither gateway status")
-    if any(not name.startswith("ai.hermes.") for name in ordered):
+    if any(not name.startswith("ai.aither.") for name in ordered):
         print("    systemctl --user restart <unit>   # user-scope")
         not_system = sorted(set(left_running) & set(ordered))
         exception = f" (not {', '.join(not_system)}: use the root command above)" if not_system else ""
         print(f"    sudo systemctl restart <unit>     # system-scope{exception}")
-    if any(name.startswith("ai.hermes.") for name in ordered):
+    if any(name.startswith("ai.aither.") for name in ordered):
         print("    launchctl kickstart -k gui/$UID/<label>   # macOS (or user/$UID)")
 
 
@@ -867,7 +867,7 @@ def _restart_launchd_gateway_after_update(
         if not get_launchd_plist_path().exists():
             return [], []  # not a launchd install — nothing to do or warn
         # The label is account-global and the plist path follows the REAL account home, so a
-        # scratch HERMES_HOME shaped like the native default derives the live install's label.
+        # scratch AITHER_HOME shaped like the native default derives the live install's label.
         # Same ownership rule as the sibling loop (#93349): never refresh or restart another
         # home's job.
         from aither_cli.update_fleet_scope import launchd_label_skip_notice
@@ -933,7 +933,7 @@ def _restart_macos_launchd_gateways(
 ) -> None:
     """Restart every launchd-managed gateway after an update (macOS).
 
-    The pull is shared across profiles, so every ``ai.hermes.gateway*`` LaunchAgent
+    The pull is shared across profiles, so every ``ai.aither.gateway*`` LaunchAgent
     must reload it or siblings stay on pre-update ``sys.modules`` (systemd parity).
     Invoking profile uses ``launchd_restart()``; siblings get the same drain-first
     sequence with their domain (``gui/<uid>`` vs ``user/<uid>``) resolved per label so
@@ -963,7 +963,7 @@ def _restart_macos_launchd_gateways(
     failed_or_stale_units.extend(_failed)
 
     derived_labels = launchd_gateway_labels_for_install()
-    # Units labelled before the profile-name suffix scheme (ai.hermes.gateway-<hash>) are invisible
+    # Units labelled before the profile-name suffix scheme (ai.aither.gateway-<hash>) are invisible
     # to the derivation; legacy_launchd_labels_for_install() credits one only when its plist is
     # provably this install's, so the #41403 boundary (never touch another install's fleet) holds.
     # See #115254.
@@ -975,7 +975,7 @@ def _restart_macos_launchd_gateways(
         if label == current_label or label in resumed:
             continue
         # Labels are account-global: root B's default profile derives the same bare label root A
-        # installed. A plist pinning a foreign HERMES_HOME, or launching another checkout, is another
+        # installed. A plist pinning a foreign AITHER_HOME, or launching another checkout, is another
         # install's job (#93349).
         if (notice := launchd_label_skip_notice(label)) is not None:
             print(notice)
@@ -1053,7 +1053,7 @@ _DESKTOP_SERVE_SKIP_REASON = (
 # survivors reported by _surviving_pre_update_serve_runtimes.
 _SERVE_SKIP_REASON = (
     "no per-profile relaunch command reaches a serve/dashboard runtime; recovered by the fresh"
-    " systemd unit pass when a hermes-serve*/hermes-dashboard* unit owns it, else left running for explicit"
+    " systemd unit pass when a aither-serve*/aither-dashboard* unit owns it, else left running for explicit"
     " operator restart"
 )
 # A launchd-owned backend (#116503): the fresh child has no per-label kickstart for serve/dashboard
@@ -1073,7 +1073,7 @@ def _gateway_recovery_partition(plan, *, skip_profiles: set[str] | None = None) 
     ``(candidates, skipped)``: profile → supervisor for supervised gateways the fresh
     process may restart; every other inventoried runtime with an explicit reason so
     nothing vanishes silently. Skipped serve/dashboard is NOT unrecoverable: the fresh
-    child's ``hermes-serve*`` systemd pass enumerates units from systemd; leftovers are
+    child's ``aither-serve*`` systemd pass enumerates units from systemd; leftovers are
     caught by :func:`_surviving_pre_update_serve_runtimes`.
     """
     skip_profiles = skip_profiles or set()
@@ -1207,7 +1207,7 @@ def _restart_left_pending(pid: int, label: str, pending: set | None, born, *, su
 
 
 def _gateway_home_for_pid(pid: int):
-    """HERMES_HOME of the gateway ``pid`` per the fleet inventory, else None (own profile's file)."""
+    """AITHER_HOME of the gateway ``pid`` per the fleet inventory, else None (own profile's file)."""
     with suppress(Exception):
         from aither_cli.update_receipt import _profile_homes
         from gateway.status import read_runtime_status
@@ -1241,7 +1241,7 @@ def _resolve_manage_cmd(cache: dict, scope_: str, scope_cmd_: list, svc_name_: s
     Manage-units verbs on a *system* service trigger a polkit prompt for non-root
     users, which flashes and dies inside our captured 10-15s subprocess. Root → plain
     systemctl; else ``sudo -n`` blanket probe, then a targeted ``reset-failed`` probe
-    so a least-privilege sudoers entry scoped to hermes-gateway* qualifies (idempotent
+    so a least-privilege sudoers entry scoped to aither-gateway* qualifies (idempotent
     no-op we run before every privileged restart anyway). On None the caller must SKIP
     the restart (without draining first!). ``--no-ask-password`` prevents polkit hangs.
     """
@@ -1275,16 +1275,16 @@ def _repair_unit_without_fatal_exit_park(svc_name: str, scope: str) -> None:
     from aither_cli.update_cmd_commit import past_commit_point
     # Past the move the generator would load the new tree's plugins into this process; the hint stays.
     if system and not _needs_sudo(scope) and svc_name == get_service_name() and not past_commit_point():
-        # The refresh adopts the unit's HERMES_HOME into os.environ (sudo strips it); the rest of the
+        # The refresh adopts the unit's AITHER_HOME into os.environ (sudo strips it); the rest of the
         # update keeps running for the invoking profile.
-        launch_home = os.environ.get("HERMES_HOME")
+        launch_home = os.environ.get("AITHER_HOME")
         try:
             refresh_systemd_unit_if_needed(system=True)
         finally:
             if launch_home is None:
-                os.environ.pop("HERMES_HOME", None)
+                os.environ.pop("AITHER_HOME", None)
             else:
-                os.environ["HERMES_HOME"] = launch_home
+                os.environ["AITHER_HOME"] = launch_home
         return
     print(
         f"  ⚠ {svc_name} lacks RestartPreventExitStatus={GATEWAY_FATAL_CONFIG_EXIT_CODE}: a permanent refusal "
@@ -1323,7 +1323,7 @@ def _restart_one_systemd_gateway_unit(
     _manage_cmd = _resolve_manage_cmd(_manage_cmd_cache, scope, scope_cmd, svc_name)
 
     # Graceful SIGUSR1 first so in-flight runs drain: handler → request_restart(via_service=True)
-    # → drain → exit, Restart=always respawns. hermes-serve has no handler → blunt restart below.
+    # → drain → exit, Restart=always respawns. aither-serve has no handler → blunt restart below.
     _main_pid = 0
     if _service_unit_supports_graceful_sigusr1_restart(svc_name):
         try:
@@ -1416,7 +1416,7 @@ def _restart_systemd_gateway_units(
     restarted_services, failed_or_stale_units, restarted_scoped_units, drain_budget, self_restart_pending=None,
     left_running=None,
 ):
-    """Restart every active hermes-gateway*/hermes-serve* systemd unit (user + system).
+    """Restart every active aither-gateway*/aither-serve* systemd unit (user + system).
 
     Settled units → ``restarted_services`` (bare) and ``restarted_scoped_units``
     (``scope/name``); failures → ``failed_or_stale_units``. Per-unit timeouts isolated.
@@ -1447,7 +1447,7 @@ def _restart_systemd_gateway_units(
             f"continuing with remaining gateways"
         )
 
-    # Enumerate every scope first: leftover per-profile units (``hermes-gateway-<profile>``)
+    # Enumerate every scope first: leftover per-profile units (``aither-gateway-<profile>``)
     # all point at the SAME live MainPID on a multiplexed host, and restarting each in turn
     # is an N-fold outage from one update. Units sharing a live PID collapse to one restart;
     # the others are named as legacy units to migrate, never silently dropped.
@@ -1812,7 +1812,7 @@ def _restart_gateway_fleet_after_update(_pre_update_plan, gateway_mode: bool):
     from aither_cli.update_cmd import _m
     from aither_cli.update_stage import publish_stage
 
-    publish_stage("Restarting Hermes services")  # also after a failed build: the code is committed
+    publish_stage("Restarting Aither services")  # also after a failed build: the code is committed
     # All bookkeeping is declared before the try so abort recovery and fleet reconciliation
     # can read it even if the phase raises early. ``pre_restart_gateway_pids`` stays empty
     # until we are about to stop/drain, so an early exception has nothing to fail closed on,
@@ -1821,7 +1821,7 @@ def _restart_gateway_fleet_after_update(_pre_update_plan, gateway_mode: bool):
         incomplete=False, phase_errors=[], pre_restart_gateway_pids=[], restarted_services=[], failed_or_stale_units=[],
         relaunched_profiles=[], externally_supervised_profiles=[], killed_pids=set(),
     )
-    # Scope-qualified twin (``user/hermes-serve`` vs ``system/hermes-serve`` are different
+    # Scope-qualified twin (``user/aither-serve`` vs ``system/aither-serve`` are different
     # processes; abort recovery needs WHICH settled). Bare names stay in
     # ``restarted_services`` for the fleet probe, receipt and summary.
     # Snapshot of gateways running before we touch anything. Stays empty until we successfully import the
@@ -1863,7 +1863,7 @@ def _restart_gateway_fleet_after_update(_pre_update_plan, gateway_mode: bool):
             out.self_restart_pending_pids, out.left_running_units,
         )
 
-        # macOS: EVERY ai.hermes.gateway* LaunchAgent (systemd parity).
+        # macOS: EVERY ai.aither.gateway* LaunchAgent (systemd parity).
         if is_macos():
             with suppress(FileNotFoundError, ImportError):
                 _restart_macos_launchd_gateways(

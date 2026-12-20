@@ -1,6 +1,6 @@
-"""Per-plugin persistent storage: ``<hermes home>/plugin-data/<name>/``.
+"""Per-plugin persistent storage: ``<aither home>/plugin-data/<name>/``.
 
-Plugins must NOT park state in ``<hermes home>/plugins/<name>/`` (the install dir, deleted by
+Plugins must NOT park state in ``<aither home>/plugins/<name>/`` (the install dir, deleted by
 ``remove`` and git-pulled by ``update``). Secrets are deliberately NOT part of this convention —
 credential reads go through ``agent.secret_scope`` / ``.env``.
 Usage: ``plugin_data_dir("my-plugin") / "state.json"``; ``plugin_db("my-plugin")`` → ``data.db``.
@@ -25,13 +25,13 @@ def _validate_name(name: str) -> str:
 
 
 def plugin_data_dir(name: str) -> Path:
-    """Return (and create) ``<hermes home>/plugin-data/<name>/``; resolves ``get_hermes_home()`` on
+    """Return (and create) ``<aither home>/plugin-data/<name>/``; resolves ``get_aither_home()`` on
     every call so it follows the active profile — don't cache across profile switches.
 
     Raises ``FileNotFoundError`` when the active named profile was deleted or renamed (a session
     still bound to it) instead of recreating that profile's home."""
-    from hermes_constants import get_hermes_home, mkdir_under_hermes_home
-    return mkdir_under_hermes_home(get_hermes_home() / "plugin-data" / _validate_name(name))
+    from aither_constants import get_aither_home, mkdir_under_aither_home
+    return mkdir_under_aither_home(get_aither_home() / "plugin-data" / _validate_name(name))
 
 
 def plugin_db(name: str, filename: str = "data.db") -> sqlite3.Connection:

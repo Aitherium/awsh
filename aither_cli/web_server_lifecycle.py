@@ -208,12 +208,12 @@ def _read_bound_port(server: "uvicorn.Server", fallback: int) -> int:
 
 
 def _write_dashboard_ready_file(actual_port: int) -> None:
-    """Publish the port through an atomic ready file when ``HERMES_DESKTOP_READY_FILE`` is set.
+    """Publish the port through an atomic ready file when ``AITHER_DESKTOP_READY_FILE`` is set.
 
     Windows Desktop launches via ``pythonw.exe`` (no console flash) cannot use
     stdout for the port announcement, so Electron waits for this JSON instead.
     """
-    target = os.environ.get("HERMES_DESKTOP_READY_FILE")
+    target = os.environ.get("AITHER_DESKTOP_READY_FILE")
     if not target:
         return
 
@@ -286,7 +286,7 @@ def _announce_launch_link(state, host: str, actual_port: int, open_browser: bool
     from aither_cli.url_utils import format_url_host
     from aither_cli.web_routers.webapp import LAUNCH_TICKET_TTL_SECONDS, launch_url
     from aither_cli.webapp_launcher import _open, _open_privately
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
     origin = f"http://{format_url_host(host if host not in ('0.0.0.0', '::') else '127.0.0.1')}:{actual_port}"
     query = f"?profile={quote(initial_profile)}" if initial_profile else ""
@@ -299,12 +299,12 @@ def _announce_launch_link(state, host: str, actual_port: int, open_browser: bool
             print("  Run `aither dashboard` in a terminal on this computer for a one-use link that opens it.",
                   file=sys.__stdout__ or sys.stderr, flush=True)
         else:
-            print(f"  Open Hermes with this one-use link (valid for {LAUNCH_TICKET_TTL_SECONDS} seconds; "
+            print(f"  Open Aither with this one-use link (valid for {LAUNCH_TICKET_TTL_SECONDS} seconds; "
                   "run `aither dashboard` again for a new one):", file=out, flush=True)
             print(f"  {launch_url(state, origin, query, checked=checked)}", file=out, flush=True)
     if open_browser:
         url = launch_url(state, origin, query, checked=checked)
-        spawn_context_thread(lambda: _open(url) if checked else _open_privately(get_hermes_home(), url),
+        spawn_context_thread(lambda: _open(url) if checked else _open_privately(get_aither_home(), url),
                              name="dashboard-launch-open").start()
 
 
@@ -317,8 +317,8 @@ def _is_serve_orphaned(
 ) -> bool:
     """True when the exact Desktop process that owns this backend is gone.
 
-    ``HERMES_PARENT_PID`` is the Electron PID, not necessarily our PPID (the
-    Windows ``hermes.exe`` launcher adds shims), so never compare getppid().
+    ``AITHER_PARENT_PID`` is the Electron PID, not necessarily our PPID (the
+    Windows ``aither.exe`` launcher adds shims), so never compare getppid().
     The start marker (newer Desktops) defeats PID recycling; PID-only probing
     stays for older ones. Any inconclusive failure keeps serving (fail-safe).
     """
@@ -351,7 +351,7 @@ def _is_serve_orphaned(
 #: Ceiling on the post-orphan graceful unwind before the hard exit takes over.
 #: The desktop is already gone, so nothing escalates for us and this is the
 #: whole budget: comfortably past the 5s exit-flush budget
-#: (``HERMES_TUI_EXIT_FLUSH_BUDGET_S``), still short enough to keep the reap prompt.
+#: (``AITHER_TUI_EXIT_FLUSH_BUDGET_S``), still short enough to keep the reap prompt.
 _ORPHAN_EXIT_CEILING_S = 10.0
 
 
@@ -384,10 +384,10 @@ def _start_parent_death_watchdog() -> None:
     reuse) plus a per-spawn nonce (makes mixed-version plumbing fail safe:
     marker without nonce or vice versa disables the watchdog).
     """
-    raw_pid = os.environ.get("HERMES_PARENT_PID")
+    raw_pid = os.environ.get("AITHER_PARENT_PID")
     # Empty inherited values mean "absent", not "marker present but blank".
-    start_marker = os.environ.get("HERMES_PARENT_START_MARKER") or None
-    nonce = os.environ.get("HERMES_PARENT_NONCE") or None
+    start_marker = os.environ.get("AITHER_PARENT_START_MARKER") or None
+    nonce = os.environ.get("AITHER_PARENT_NONCE") or None
 
     try:
         desktop_pid = int(raw_pid or "")
@@ -403,7 +403,7 @@ def _start_parent_death_watchdog() -> None:
         # Disarming is fail-safe (the backend keeps serving) but must not be
         # traceless: this backend will never reap itself if the Desktop dies.
         _log.warning(
-            "Parent-death watchdog disabled: unusable HERMES_PARENT_START_MARKER=%r / nonce; "
+            "Parent-death watchdog disabled: unusable AITHER_PARENT_START_MARKER=%r / nonce; "
             "falling back to no parent tracking for desktop PID %s.",
             start_marker,
             desktop_pid,
@@ -411,7 +411,7 @@ def _start_parent_death_watchdog() -> None:
         return
 
     try:
-        poll = max(0.5, float(os.environ.get("HERMES_SERVE_WATCHDOG_POLL_S", "2.0")))
+        poll = max(0.5, float(os.environ.get("AITHER_SERVE_WATCHDOG_POLL_S", "2.0")))
     except (TypeError, ValueError):
         poll = 2.0
 
@@ -528,7 +528,7 @@ def _report_port_in_use(host: str, port: int, *, headless: Optional[bool] = None
         return GATEWAY_FATAL_CONFIG_EXIT_CODE
     print(
         f"  Port {port} on {host} is already in use — likely another "
-        "'aither serve' / 'aither dashboard' backend or the Hermes gateway. "
+        "'aither serve' / 'aither dashboard' backend or the Aither gateway. "
         "Stop the other process, or pass --port <other> "
         "(--port 0 picks a free ephemeral port).",
         flush=True,
@@ -601,7 +601,7 @@ def _uvicorn_console_logging() -> None:
     ``logging.shutdown()`` on every live handler: a multiplexed gateway's profile log routers are
     already installed when its listener is built, and a closed router stays closed. The listeners
     pass ``log_config=None`` and get uvicorn's handlers here instead: ``uvicorn`` to stderr,
-    ``uvicorn.access`` to stdout, neither propagating into the Hermes log files.
+    ``uvicorn.access`` to stdout, neither propagating into the Aither log files.
     """
     from uvicorn.config import LOGGING_CONFIG
     from uvicorn.logging import AccessFormatter, DefaultFormatter

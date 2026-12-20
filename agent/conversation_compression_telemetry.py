@@ -111,7 +111,7 @@ def _emit_compression_attempt_telemetry(
             telemetry = {**seed, "method": "none"}
         payload = dict(telemetry)
         payload.setdefault("event", "compression_attempt")
-        payload.setdefault("route", "hermes")
+        payload.setdefault("route", "aither")
         payload.setdefault("attempt_id", seed["attempt_id"])
         payload.setdefault("session_id", seed["session_id"])
         payload.update(
@@ -168,7 +168,7 @@ def _emit_aborted_attempt_telemetry(
 
 def _emit_bypassed_attempt_telemetry(
     agent: Any, started_at: float, *, commit_status: str, failure_class: str | None, approx_tokens: Any,
-    route: str = "hermes", method: str = "none", attempt_seed: dict[str, Any] | None = None,
+    route: str = "aither", method: str = "none", attempt_seed: dict[str, Any] | None = None,
 ) -> None:
     """Log one attempt that never reached the local compressor: an automatic gate blocked it, Codex owns the
     thread, or the session lease showed another path already owns the work. The compressor's telemetry still

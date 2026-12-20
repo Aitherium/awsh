@@ -4,9 +4,9 @@ OSC 9 (``ESC ] 9 ; <body> BEL``): Ghostty, iTerm2, Kitty and WezTerm raise an OS
 others drop it. OSC 777 (``ESC ] 777 ; notify ; warp://cli-agent ; <json> BEL``): Warp's
 structured CLI-agent protocol (tab status + notification mailbox). OSC 7501 reports live
 turn/prompt status. OSC 7577 reports an authenticated resume command so supporting terminals
-can bring Hermes back across terminal/server restarts.
+can bring Aither back across terminal/server restarts.
 
-Inside the running CLI, ``HermesCLI._ring_bell`` sends ``notification_sequence()`` through the
+Inside the running CLI, ``AitherCLI._ring_bell`` sends ``notification_sequence()`` through the
 prompt_toolkit output on the app loop (a second writer on the tty would splice into an in-flight kitty
 pet frame). ``write_tty`` is the no-app path: ``/dev/tty`` because ``patch_stdout``'s wrapper strips raw
 escapes, falling back to ``sys.stdout`` when ``/dev/tty`` can't be opened (Windows, no controlling
@@ -65,13 +65,13 @@ def osc9(body: str) -> str:
 
 
 def program_status_sequence(state: str, *, kind: str = "", message: str = "") -> str:
-    """Encode one OSC 7501 Program Status Protocol report for Hermes' root record."""
+    """Encode one OSC 7501 Program Status Protocol report for Aither' root record."""
     if state not in _PROGRAM_STATES:
         raise ValueError(f"unsupported program status state: {state}")
     # The spec treats a kind on any other state, or an unknown kind, as absent; the TUI encoder agrees.
     if state != "blocked" or kind not in _PROGRAM_KINDS:
         kind = ""
-    pairs = [f"state={state}", "app=hermes"]
+    pairs = [f"state={state}", "app=aither"]
     if kind:
         pairs.append(f"kind={kind}")
     clean_message = " ".join(_PROGRAM_MSG_CONTROLS.sub(" ", message).split())
@@ -216,7 +216,7 @@ def warp_osc777(event: str, detail: str, session_id: str = "") -> str:
     except ValueError:
         advertised = 1
     cwd = os.getcwd()
-    payload = {"v": min(advertised, _WARP_PROTOCOL_VERSION), "agent": "hermes", "event": event,
+    payload = {"v": min(advertised, _WARP_PROTOCOL_VERSION), "agent": "aither", "event": event,
                "session_id": session_id, "cwd": cwd, "project": os.path.basename(cwd)}
     payload["summary" if event == "permission_request" else "response"] = detail[:200]
     return f"\x1b]777;notify;warp://cli-agent;{json.dumps(payload, separators=(',', ':'))}\x07"

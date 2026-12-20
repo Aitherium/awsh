@@ -35,7 +35,7 @@ STARTED_BEFORE_ON = f"The gateway started before the Webapp was turned on. Resta
 # A gateway answers a verb it does not know this way; the Webapp's are registered before its control
 # socket answers, so the gateway running predates them (an upgrade it has not restarted onto).
 OLDER_GATEWAY = ("The running gateway is older than the Webapp and does not know its commands. Restart it "
-                 f"onto this version of Hermes: {RESTART_COMMAND}")
+                 f"onto this version of Aither: {RESTART_COMMAND}")
 # Browsers keep secure-context APIs (crypto.subtle, mediaDevices, navigator.clipboard, Notification) from a
 # plain-HTTP origin that is not loopback.
 PLAIN_HTTP_NOTE = ("This address is plain HTTP, so the browser turns off what needs a secure connection: the bot "
@@ -61,10 +61,10 @@ def _gateway_home(home: Path) -> Path:
 
 def _deleted_profile_refusal(home: Path) -> str | None:
     """What ``-p <name>`` says when *home* is a named profile that was deleted or never created, else
-    None. ``HERMES_HOME`` set to such a home skips that check, and its gateway would be the default
+    None. ``AITHER_HOME`` set to such a home skips that check, and its gateway would be the default
     one, so the command refuses it the same way rather than act on the default profile."""
     from aither_cli.profiles import _missing_profile_error
-    from hermes_constants import named_profile_home, named_profile_is_live
+    from aither_constants import named_profile_home, named_profile_is_live
     profile = named_profile_home(home)
     if profile is None or named_profile_is_live(profile):
         return None
@@ -112,8 +112,8 @@ def _open(url: str) -> bool:
 # else, so the referrer and any script stay out of it.
 _LAUNCH_PAGE = ('<!doctype html><meta charset="utf-8"><meta name="referrer" content="no-referrer">'
                 '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'">'
-                '<meta http-equiv="refresh" content="0;url={url}"><title>Opening Hermes</title>'
-                '<p><a href="{url}">Open Hermes Webapp</a></p>\n')
+                '<meta http-equiv="refresh" content="0;url={url}"><title>Opening Aither</title>'
+                '<p><a href="{url}">Open Aither Webapp</a></p>\n')
 
 
 def _open_privately(target: Path, url: str) -> bool:
@@ -126,10 +126,10 @@ def _open_privately(target: Path, url: str) -> bool:
     URL to ``osascript`` on stdin, never in argv, so the page mainly protects the BSDs and illumos, where
     ``xdg-open`` or ``firefox`` gets the URL in argv."""
     from gateway.webapp_listener import TOKEN_PATH, _close_to_other_users, _readable_by_other_users
-    from hermes_constants import is_wsl
+    from aither_constants import is_wsl
     if os.name == "nt" or is_wsl():
         return False
-    folder = Path(target).absolute() / TOKEN_PATH.parent  # HERMES_HOME may be relative; a file: URI is not
+    folder = Path(target).absolute() / TOKEN_PATH.parent  # AITHER_HOME may be relative; a file: URI is not
     try:
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         _close_to_other_users(folder)
@@ -152,7 +152,7 @@ def _open_privately(target: Path, url: str) -> bool:
 def _profile_choice(home: Path, target: Path) -> dict:
     """``{"profile": name}`` when the gateway serves *home* as one of its named profiles, so the
     Webapp opens on the profile this command ran for."""
-    from hermes_constants import profile_name_for_home
+    from aither_constants import profile_name_for_home
     if Path(home).resolve() == Path(target).resolve():
         return {}
     name = profile_name_for_home(home)
@@ -167,7 +167,7 @@ def _rerun_command(*flags: str) -> str:
     from aither_cli.profiles import get_active_profile
     name = explicit_cli_profile()
     profile = ["-p", shlex.quote(name)] if name and name != get_active_profile() else []
-    return " ".join(["hermes", *profile, "webapp", *flags])
+    return " ".join(["aither", *profile, "webapp", *flags])
 
 
 def older_gateway(response: dict) -> bool:
@@ -297,7 +297,7 @@ def _signed_out_summary(result: dict) -> str:
         return ("The gateway is not serving the Webapp, so no browser is connected to it. Replaced its stored "
                 "browser credential: every browser must sign in again once it serves the Webapp.")
     if "connections_closed" not in result:
-        # A gateway started before this Hermes: it replaced the credential and closed the sockets that
+        # A gateway started before this Aither: it replaced the credential and closed the sockets that
         # credential opened, but logins behind the sign-in gate outlive it.
         return (f"Replaced the Webapp's browser credential. Restart the gateway ({RESTART_COMMAND}) to sign "
                 "out browsers that signed in with a password or an account too.")
@@ -413,8 +413,8 @@ def _config_changes(target: Path, host: str | None, port: int | None) -> tuple[d
     if (managed := _managed_refusal(changes)) is not None:
         return {}, managed
     if hosted_by_nous_cloud():
-        # The Hermes Cloud Portal runs this agent and uses its dashboard: its config is not this command's.
-        return {}, ("This agent is run by Hermes Cloud, so aither webapp does not change its config. "
+        # The Aither Cloud Portal runs this agent and uses its dashboard: its config is not this command's.
+        return {}, ("This agent is run by Aither Cloud, so aither webapp does not change its config. "
                     f"Set the webapp: block in {target / 'config.yaml'} yourself if you mean to.")
     if not settings.enabled and (served := _still_served(target)) is not None:
         # Turned off on purpose while it runs: say so rather than turn it back on.
@@ -442,7 +442,7 @@ def _save_config(target: Path, changes: dict) -> str | None:
     halfway)."""
     from aither_cli.config import atomic_config_write, read_user_config_raw
     from aither_cli.config_backend import refusing_locked_omissions
-    from hermes_yaml import YAMLError
+    from aither_yaml import YAMLError
 
     path = target / "config.yaml"
     try:
@@ -469,7 +469,7 @@ def _restart_gateway(target: Path) -> str | None:
     it would only repeat what this command says next."""
     from aither_cli._launchers import runtime_command
     from aither_cli.config import get_project_root
-    from hermes_constants import profile_name_for_home
+    from aither_constants import profile_name_for_home
     from terminal_backends.local import gateway_child_env
 
     name = profile_name_for_home(target)
@@ -587,8 +587,8 @@ def _launch(target: Path, home: Path, *, moved: bool, asked: bool = False) -> di
 
 def _restart_hint(target: Path) -> str:
     """The restart command for *target*'s gateway, naming its profile as the automatic restart does: a bare
-    one follows the sticky profile, or an exported ``HERMES_HOME``, to another gateway."""
-    from hermes_constants import profile_name_for_home
+    one follows the sticky profile, or an exported ``AITHER_HOME``, to another gateway."""
+    from aither_constants import profile_name_for_home
     name = profile_name_for_home(target)
     return f"aither -p {name} gateway restart" if name else RESTART_COMMAND
 
@@ -617,9 +617,9 @@ def _save_and_launch(target: Path, home: Path, changes: dict, *, asked: bool) ->
 
 def cmd_webapp(args) -> int:
     from aither_cli.webapp import WebappBuildError, packaged_webapp_dist
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
-    home = get_hermes_home()
+    home = get_aither_home()
     if (refusal := _deleted_profile_refusal(home)) is not None:
         print(f"Error: {refusal}", file=sys.stderr)
         return 1
@@ -642,7 +642,7 @@ def cmd_webapp(args) -> int:
         _build(args)
     except WebappBuildError as exc:
         print(f"✗ {exc}")
-        # A packaged bundle (HERMES_WEBAPP_DIST) is never built here, so no build can fix it.
+        # A packaged bundle (AITHER_WEBAPP_DIST) is never built here, so no build can fix it.
         if packaged_webapp_dist() is None:
             print("  Build it explicitly:")
             print("    aither webapp --build-only")

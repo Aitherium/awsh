@@ -30,7 +30,7 @@ from aither_cli.bundle_migration.services import (
 
 
 def detect_source_root(
-    hermes_home: Path,
+    aither_home: Path,
     *,
     running_bundle_root: Path | None = None,
     explicit_source_root: Path | None = None,
@@ -44,23 +44,23 @@ def detect_source_root(
     if explicit_source_root is not None:
         # Never fall back to default/auto-discovered checkouts when the caller named a path explicitly.
         if is_valid_source_checkout(
-            explicit_source_root, hermes_home=hermes_home, running_bundle_root=running_bundle_root
+            explicit_source_root, aither_home=aither_home, running_bundle_root=running_bundle_root
         ):
             return explicit_source_root.resolve(), ("explicit",), ()
         return None, (), ()
 
-    default_checkout = hermes_home / "hermes-agent"
+    default_checkout = aither_home / "aither-agent"
     if default_checkout.exists():
         candidates.append((default_checkout, "default-root"))
 
-    for shim in _candidate_shim_paths(hermes_home, plat):
-        ref_root, is_dangling = _source_root_from_shim(shim, hermes_home)
+    for shim in _candidate_shim_paths(aither_home, plat):
+        ref_root, is_dangling = _source_root_from_shim(shim, aither_home)
         if is_dangling and ref_root is not None:
             dangling_shims.append(shim)
         elif ref_root is not None:
             candidates.append((ref_root, f"cli-shim:{shim}"))
 
-    gw_root, _ = _source_root_from_active_gateways(hermes_home, plat)
+    gw_root, _ = _source_root_from_active_gateways(aither_home, plat)
     if gw_root is not None:
         candidates.append((gw_root, "active-gateway"))
 
@@ -68,7 +68,7 @@ def detect_source_root(
     via: list[str] = []
     for candidate, reason in candidates:
         if not is_valid_source_checkout(
-            candidate, hermes_home=hermes_home, running_bundle_root=running_bundle_root
+            candidate, aither_home=aither_home, running_bundle_root=running_bundle_root
         ):
             continue
         resolved = candidate.resolve()
@@ -82,7 +82,7 @@ def detect_source_root(
 
 
 def inspect_source_install(
-    hermes_home: Path | None = None,
+    aither_home: Path | None = None,
     *,
     explicit_source_root: Path | None = None,
     running_bundle_root: Path | None = None,
@@ -95,9 +95,9 @@ def inspect_source_install(
 ) -> SourceInstallInspection:
     """Read-only inspection of any managed source install (or dangling source shims) on this machine."""
     from aither_cli._startup_fast import project_root_str
-    from hermes_constants import get_default_hermes_root
+    from aither_constants import get_default_aither_root
 
-    home = Path(hermes_home).expanduser().resolve() if hermes_home is not None else get_default_hermes_root().resolve()
+    home = Path(aither_home).expanduser().resolve() if aither_home is not None else get_default_aither_root().resolve()
     bundle_root = (
         Path(running_bundle_root).expanduser().resolve()
         if running_bundle_root is not None
@@ -165,7 +165,7 @@ def inspect_source_install(
             found=False,
             source_root=None,
             detected_via=(),
-            hermes_home=str(home),
+            aither_home=str(home),
             git=None,
             downgrade_risk=risk,
             running_gateway_pids=dangling_pids,
@@ -180,7 +180,7 @@ def inspect_source_install(
             running_gateway_allowed_roots=dangling_allowed_roots,
         )
 
-    git_state = inspect_git_state(source_root, hermes_home=home, git_cmd=git_cmd)
+    git_state = inspect_git_state(source_root, aither_home=home, git_cmd=git_cmd)
     risk = assess_downgrade_risk(
         source_root,
         home,
@@ -231,7 +231,7 @@ def inspect_source_install(
         found=True,
         source_root=str(source_root),
         detected_via=detected_via,
-        hermes_home=str(home),
+        aither_home=str(home),
         git=git_state,
         downgrade_risk=risk,
         running_gateway_pids=running_pids,

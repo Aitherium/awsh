@@ -125,8 +125,8 @@ _last_skin_sig: tuple[str, float | None] | None = None
 
 def _watcher_home() -> Path:
     """Active profile home for the change watcher's signature probes."""
-    override = get_hermes_home_override()
-    return Path(override if isinstance(override, str) and override else _hermes_home)
+    override = get_aither_home_override()
+    return Path(override if isinstance(override, str) and override else _aither_home)
 
 
 def _watcher_mtime_ns(path: Path):
@@ -203,24 +203,24 @@ def _skin_home_for(profile_id) -> str | None:
     """The profile home a peer's skin follows, or None for the launch home (the ambient scope)."""
     with contextlib.suppress(Exception):
         home = Path(str(profile_id))
-        if home.is_absolute() and home.is_dir() and home.resolve() != Path(_hermes_home).resolve():
+        if home.is_absolute() and home.is_dir() and home.resolve() != Path(_aither_home).resolve():
             return str(home)
     return None
 
 
 def _under_home(home: str, fn):
-    token = set_hermes_home_override(home)
+    token = set_aither_home_override(home)
     try:
         return fn()
     finally:
-        reset_hermes_home_override(token)
+        reset_aither_home_override(token)
 
 
 def _note_skin_broadcast() -> None:
     """Sync the baseline after the /skin RPC emits so the watcher doesn't re-broadcast it."""
     global _last_skin_sig
     with contextlib.suppress(Exception):
-        if home := _skin_home_for(get_hermes_home_override()):
+        if home := _skin_home_for(get_aither_home_override()):
             sig = _skin_sig()
             key = _skin_sig_key(home)
             with _skin_seed_lock:
@@ -726,7 +726,7 @@ def _pairing_roots(home: Path) -> list:
     cached = _pairing_roots_cache
     if cached is not None and cached[0] == home and cached[1] == dir_mtime and now - cached[2] < _PAIRING_ROOTS_TTL_S:
         return cached[3]
-    from hermes_constants import named_profile_is_live
+    from aither_constants import named_profile_is_live
     roots = [home / "pairing", home / "platforms" / "pairing"]
     with contextlib.suppress(OSError):
         for profile_dir in profiles_dir.iterdir():
@@ -1067,7 +1067,7 @@ def _ensure_skin_watcher() -> None:
             _broadcast_watched_changes()
             with contextlib.suppress(Exception):  # health: allow BLE001 -- the driver's own idle poll still runs
                 _wake_room_drivers()
-    threading.Thread(target=_loop, name="hermes-change-watcher", daemon=True).start()
+    threading.Thread(target=_loop, name="aither-change-watcher", daemon=True).start()
 
 
 def register(server) -> None:

@@ -1,4 +1,4 @@
-"""Plugin catalog — curated, Nous-approved Hermes plugins shipped with the repo.
+"""Plugin catalog — curated, Nous-approved Aither plugins shipped with the repo.
 
 One YAML file per entry under the in-tree ``plugin-catalog/`` directory, pinned to an exact
 40-character commit SHA. Presence in the directory IS the human-merged approval gate; SHA bumps are
@@ -7,7 +7,7 @@ with the recorded reason). Full policy: ``plugin-catalog/README.md``.
 
 Live refresh: the docs build publishes the same data as ONE JSON document
 (``apps/docs/scripts/extract-plugins.py`` → ``/docs/api/plugin-catalog.json``, like the skills index), so
-an installed Hermes sees new entries and removals without updating. The doc is built from the same merged
+an installed Aither sees new entries and removals without updating. The doc is built from the same merged
 directory on ``main``, so it is trusted only as served over HTTPS by the docs host or its GitHub Pages
 origin (redirects elsewhere are refused). A fetch failure reuses the last valid
 cached copy regardless of age, then falls back to the in-tree copy when no valid cache exists.
@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-import hermes_yaml as yaml
+import aither_yaml as yaml
 from datetime import UTC
 from aither_cli._startup_fast import project_root_str
 
@@ -38,7 +38,7 @@ DEFAULT_TIERS = frozenset({"official", "verified"})
 # Browse taxonomy for the catalog page / picker. Entries without one land on the Desktop shelf
 # (the common case for community submissions); "general" is for plugins that fit no shelf.
 CATALOG_CATEGORIES = ("desktop", "memory", "platform", "web", "tools", "voice", "automation", "models", "general")
-LIVE_CATALOG_URL = "https://hermes-agent.nousresearch.com/docs/api/plugin-catalog.json"
+LIVE_CATALOG_URL = "https://aitherium.io/docs/awsh/api/plugin-catalog.json"
 LIVE_CATALOG_TTL_SECONDS = 6 * 60 * 60
 # Offline pins expire, but cached removals remain a permanent kill list.
 LIVE_CATALOG_MAX_STALE_SECONDS = 24 * 60 * 60
@@ -51,7 +51,7 @@ _MAX_LIVE_BYTES = 16 * 1024 * 1024
 # The docs host 301s the document to GitHub Pages. A redirect anywhere else (or to plain http) is
 # refused: the document names the repo + sha every catalog install clones, so its integrity rests on
 # HTTPS to hosts Nous publishes to, and an open redirect must not extend that trust to a third host.
-_LIVE_CATALOG_HOSTS = frozenset({"hermes-agent.nousresearch.com", "nousresearch.github.io"})
+_LIVE_CATALOG_HOSTS = frozenset({"aitherium.io/docs/awsh", "nousresearch.github.io"})
 _MAX_LIVE_REDIRECTS = 5
 
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -78,12 +78,12 @@ def is_https_url(url: str) -> bool:
         return False
     return parts.scheme == "https" and bool((parts.hostname or "").strip())
 _NAME_RE = re.compile(r"^[a-z0-9_-]{1,64}$")
-# One clause of a ``default: ">=X"`` spec: the validator's requires_hermes comparator, so a typo is no default.
+# One clause of a ``default: ">=X"`` spec: the validator's requires_aither comparator, so a typo is no default.
 _DEFAULT_SPEC_CLAUSE_RE = re.compile(r"^\s*(>=|<=|==|!=|>|<)\s*\d+(\.\d+)*\s*$")
 
 
 def _default_here(raw: Any) -> bool:
-    """``default: true``, or ``default: ">=X"``: a default from Hermes X on, judged like ``requires_hermes`` (an
+    """``default: true``, or ``default: ">=X"``: a default from Aither X on, judged like ``requires_aither`` (an
     unknown version passes). Cores before the spec form read only ``true``, so they skip the entry: that is how a
     plugin replacing a platform those cores still bundle becomes a default only on the release that drops it."""
     if raw is True:
@@ -91,8 +91,8 @@ def _default_here(raw: Any) -> bool:
     if not isinstance(raw, str) or not raw.strip() or not all(
             _DEFAULT_SPEC_CLAUSE_RE.match(clause) for clause in raw.split(",")):
         return False
-    from aither_cli.plugins_manifest import requires_hermes_error
-    return requires_hermes_error({"requires_hermes": raw}) is None
+    from aither_cli.plugins_manifest import requires_aither_error
+    return requires_aither_error({"requires_aither": raw}) is None
 
 
 @dataclass
@@ -135,7 +135,7 @@ class PluginCatalogEntry:
     maintainer: str
     tier: str = "community"
     category: str = "desktop"
-    requires_hermes: str = ""
+    requires_aither: str = ""
     subdir: str = ""
     docs_url: str = ""
     version: str = ""            # human label for the pinned sha ("1.4.0"); cosmetic, never parsed
@@ -146,7 +146,7 @@ class PluginCatalogEntry:
     title: str = ""              # human name ("NVIDIA App"); empty = derived from ``name``
     onboarding: bool = False     # curated: offered on the desktop onboarding card
     default: bool = False        # installed and enabled once in every home (official/verified only); a
-    #                              ``default: ">=X"`` spec is resolved against the running Hermes here
+    #                              ``default: ">=X"`` spec is resolved against the running Aither here
     capabilities: CatalogCapabilities = field(default_factory=CatalogCapabilities)
     known_issues: list[str] = field(default_factory=list)  # #124058: informational; drivers come from plugin-catalog/*.yaml
     # Maintainer-set: scanner findings reviewed at ``sha`` that stop counting toward the scan verdict there.
@@ -162,7 +162,7 @@ class PluginCatalogEntry:
         return {
             "name": self.name, "repo": self.repo, "sha": self.sha, "description": self.description,
             "maintainer": self.maintainer, "tier": self.tier, "category": self.category,
-            "requires_hermes": self.requires_hermes,
+            "requires_aither": self.requires_aither,
             "subdir": self.subdir, "docs_url": self.docs_url, "version": self.version, "image": self.image,
             "screenshots": list(self.screenshots), "readme": self.readme,
             "platforms": list(self.platforms), "title": self.title, "onboarding": self.onboarding,
@@ -268,7 +268,7 @@ def entry_from_mapping(data: Any, label: str) -> Optional[PluginCatalogEntry]:
         name=name, repo=repo, sha=sha,
         description=str(data.get("description") or "").strip(),
         maintainer=str(data.get("maintainer") or "").strip(), tier=tier, category=category,
-        requires_hermes=str(data.get("requires_hermes") or "").strip(),
+        requires_aither=str(data.get("requires_aither") or "").strip(),
         subdir=str(data.get("subdir") or "").strip(), docs_url=docs_url,
         version=version, image=image, screenshots=screenshots, readme=data.get("readme") is not False,
         platforms=_str_list(data.get("platforms")),
@@ -437,8 +437,8 @@ def match_removed(
 # ── Live catalog ─────────────────────────────────────────────────────────────
 
 def _live_cache_path() -> Path:
-    from hermes_constants import get_hermes_home
-    return get_hermes_home() / "cache" / "plugin-catalog.json"
+    from aither_constants import get_aither_home
+    return get_aither_home() / "cache" / "plugin-catalog.json"
 
 
 def invalidate_live_cache_for_home(home: Path) -> None:
@@ -536,7 +536,7 @@ def _read_capped(resp: Any) -> bytes:
 
 def fetch_live_catalog(*, force: bool = False) -> Optional[dict[str, Any]]:
     """The published ``plugin-catalog.json`` (``{"entries": [...], "removed": [...]}``), cached under
-    ``HERMES_HOME/cache`` for :data:`LIVE_CATALOG_TTL_SECONDS`. ``None`` on ANY failure — callers fall
+    ``AITHER_HOME/cache`` for :data:`LIVE_CATALOG_TTL_SECONDS`. ``None`` on ANY failure — callers fall
     back to the in-tree catalog. A failed network attempt is remembered for
     :data:`LIVE_CATALOG_FAILURE_TTL_SECONDS` so a dead host costs one timeout per TTL window, not one
     per call (``force`` bypasses both caches)."""
@@ -553,13 +553,13 @@ def fetch_live_catalog(*, force: bool = False) -> Optional[dict[str, Any]]:
         return _stale_live_cache(cache)
     try:
         import httpx
-        from hermes_constants import mkdir_under_hermes_home
+        from aither_constants import mkdir_under_aither_home
         from utils import atomic_write_text
 
         data = json.loads(_download_live_catalog(httpx))
         if not isinstance(data, dict) or not isinstance(data.get("entries"), list):
             raise ValueError("unexpected live catalog payload")
-        mkdir_under_hermes_home(cache.parent)
+        mkdir_under_aither_home(cache.parent)
         # Atomic: a concurrent reader (gateway, TUI, a second CLI) must never see a half-written
         # document, which would read as a fetch failure and start its own 60 s failure window.
         atomic_write_text(cache, json.dumps(data), tmp_prefix=f"{cache.name}.tmp-")
@@ -753,8 +753,8 @@ def entry_capability_summary(entry: PluginCatalogEntry) -> str:
     bits.append(f"This plugin {'; '.join(parts) if parts else 'declares no tools, hooks, middleware, or env vars'}.")
     if entry.platforms:
         bits.append(f"Platforms: {', '.join(entry.platforms)}.")
-    if entry.requires_hermes:
-        bits.append(f"Requires Hermes {entry.requires_hermes}.")
+    if entry.requires_aither:
+        bits.append(f"Requires Aither {entry.requires_aither}.")
     if entry.known_issues:
         # #124058: informational — the catalog documents traps (unsupported
         # install-method/mode combinations); surface them at install prompts

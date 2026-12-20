@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 from urllib.parse import urljoin
 
-from aither_cli.version_info import hermes_user_agent
+from aither_cli.version_info import aither_user_agent
 from utils import is_truthy_value
 from speech.transcription.audio import _transcode_audio_for_stt
 from speech.transcription.settings import (
@@ -166,7 +166,7 @@ def _transcribe_openai(
                 create_kwargs["prompt"] = prompt
             with open(path, "rb") as audio_file:
                 return client.audio.transcriptions.create(file=audio_file, **create_kwargs)
-        with tempfile.TemporaryDirectory(prefix="hermes-stt-") as work_dir:
+        with tempfile.TemporaryDirectory(prefix="aither-stt-") as work_dir:
             try:
                 transcription = _create_transcription(file_path)
             except APIStatusError as exc:
@@ -262,16 +262,16 @@ def _transcribe_xai(
         _log_prompt_unsupported("STT provider 'xai'")
     # STT is API-billed: prefer the explicit XAI_API_KEY over the xAI OAuth/Grok-subscription
     # credential, which may be valid for Grok yet hit spending-limit errors on /v1/stt.
-    # The shared HERMES_XAI_BASE_URL/XAI_BASE_URL pair stays origin-pinned for the key;
+    # The shared AITHER_XAI_BASE_URL/XAI_BASE_URL pair stays origin-pinned for the key;
     # stt.xai.base_url / XAI_STT_BASE_URL remain the deliberate per-endpoint overrides below.
     direct_api_key = str(get_env_value("XAI_API_KEY") or "").strip()
-    shared_override = str(get_env_value("HERMES_XAI_BASE_URL") or get_env_value("XAI_BASE_URL") or "")
+    shared_override = str(get_env_value("AITHER_XAI_BASE_URL") or get_env_value("XAI_BASE_URL") or "")
     creds = {"provider": "xai", "api_key": direct_api_key,
              "base_url": _xai_validate_inference_base_url(shared_override, fallback=XAI_STT_BASE_URL, allow_grok_proxy=False)
              } if direct_api_key else resolve_xai_http_credentials()
     api_key = str(creds.get("api_key") or "").strip()
     if not api_key:
-        return _error_result("No xAI credentials found. Configure xAI OAuth in `hermes model` or set XAI_API_KEY")
+        return _error_result("No xAI credentials found. Configure xAI OAuth in `aither model` or set XAI_API_KEY")
     stt_config = _load_stt_config()
     xai_config = stt_config.get("xai") or {}
 
@@ -288,7 +288,7 @@ def _transcribe_xai(
 
     def _post() -> Any:
         # Always name the model: xAI moved the server default from 1.0 to 2.0 mid-September and
-        # will retire 1.0, so an omitted field silently changes what Hermes runs.
+        # will retire 1.0, so an omitted field silently changes what Aither runs.
         resolved_model = normalize_xai_stt_model(model_name)
         data: dict[str, str] = {"model": resolved_model}
         if language:
@@ -300,7 +300,7 @@ def _transcribe_xai(
         data.update({flag: "true" for flag, default in flags if is_truthy_value(xai_config.get(flag, default))})
 
         def _post_transcription(bearer: str, endpoint_base_url: str):
-            headers = {"Authorization": f"Bearer {bearer}", "User-Agent": hermes_user_agent("Hermes-Agent")}
+            headers = {"Authorization": f"Bearer {bearer}", "User-Agent": aither_user_agent("Aither-Agent")}
             return _post_audio_multipart(f"{endpoint_base_url}/stt", headers, file_path, data)
 
         response = _post_transcription(api_key, _resolve_base_url(creds))

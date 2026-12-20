@@ -58,8 +58,8 @@ def _restore_agent_model_runtime(agent, snapshot: dict | None) -> None:
 
 
 def _profile_runtime_scope_tokens(profile_home, *, hydrate_secrets: bool = True):
-    """Bind HERMES_HOME + secret + terminal scope for ``profile_home`` (None = launch profile) as one
-    change and return its token (``hermes_scope.StateToken``). The launch profile's SECRET scope is always bound — its ``.env`` over
+    """Bind AITHER_HOME + secret + terminal scope for ``profile_home`` (None = launch profile) as one
+    change and return its token (``aither_scope.StateToken``). The launch profile's SECRET scope is always bound — its ``.env`` over
     the launch env (live while single-profile, frozen at activation afterwards; never live
     ``os.environ`` once a secondary context may have written to it, #107422) — so the credential
     source is fixed at entry and an in-flight launch body survives a concurrent first-secondary
@@ -80,7 +80,7 @@ def _profile_runtime_scope_tokens(profile_home, *, hydrate_secrets: bool = True)
         # never resolve the launch process's pinned env. Failure -> refusal scope.
         bound = bind_state(scope_for_profile(profile_home), hydrate_secrets=hydrate_secrets)
     else:
-        # The launch home IS get_hermes_home() (``_profile_home`` answers None for "already the
+        # The launch home IS get_aither_home() (``_profile_home`` answers None for "already the
         # launch profile"); single-profile, only its secrets need binding. Once multiplexing is
         # active the override and terminal policy are bound too: an unset override is the
         # "unbound context" signal plugin runtime bindings and per-home slots fail closed on
@@ -211,7 +211,7 @@ def _switch_away_provider(agent, explicit_provider: str, current_provider: str) 
     ``custom``."""
     if agent or not explicit_provider:
         return current_provider
-    if env_provider := os.environ.get("HERMES_TUI_PROVIDER", "").strip():
+    if env_provider := os.environ.get("AITHER_TUI_PROVIDER", "").strip():
         return env_provider
     if _env_model_seed():
         return None
@@ -349,7 +349,7 @@ def _apply_model_switch(
                 session.pop("composer_override_profile", None)
         raise
     # PER-SESSION override so a rebuild of THIS session (/new, resume) re-derives the model.
-    # Deliberately NOT written to process-global env (HERMES_MODEL & co.): the desktop hosts
+    # Deliberately NOT written to process-global env (AITHER_MODEL & co.): the desktop hosts
     # every same-profile session in one process, so os.environ would leak the switch to all.
     if pin_session_override and isinstance(session, dict) and not one_turn:
         session["model_override"] = {
@@ -408,7 +408,7 @@ def _apply_switch_reasoning(sid: str, session, agent, effort: str, *, persist_gl
     AFTER ``agent.switch_model`` (which re-resolves ``reasoning_config`` from config.yaml, so an
     earlier write would be clobbered). ``--once`` restores through ``one_turn_model_restore`` —
     the snapshot's ``primary_runtime`` carries the pre-switch ``reasoning_config``."""
-    from hermes_constants import parse_reasoning_effort
+    from aither_constants import parse_reasoning_effort
     parsed = parse_reasoning_effort(effort)
     if parsed is None:
         return
@@ -457,7 +457,7 @@ def _sync_bot_capabilities(sid: str, session: dict) -> None:
         # Turn preparation already owns this scope when the session key is bound. clear_session_vars()
         # is deliberately non-nestable, so opening and clearing another scope would erase the outer
         # routing context from the remainder of the first post-capability-change turn.
-        tokens = [] if get_session_env("HERMES_SESSION_KEY", "") == session["session_key"] else (
+        tokens = [] if get_session_env("AITHER_SESSION_KEY", "") == session["session_key"] else (
             _set_session_context(session["session_key"], cwd=_session_cwd(session), ui_session_id=sid))
         try:
             new_agent = _rebuild_session_agent(sid, session, session_id=session["session_key"],

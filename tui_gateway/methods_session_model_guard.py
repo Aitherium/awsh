@@ -3,7 +3,7 @@
 A composer, script or older client can pin a model the selected provider cannot serve
 (``gpt-5.5`` on ``anthropic``); the session used to be minted fine and the FIRST turn died with
 the provider's 404, leaving a dead chat. The gate is offline (curated catalogs only) and stays
-permissive wherever Hermes cannot know better — see ``models_validate.static_model_provider_conflict``.
+permissive wherever Aither cannot know better — see ``models_validate.static_model_provider_conflict``.
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ def create_overrides(params: dict) -> tuple:
     reasoning_override = None
     if effort := str(params.get("reasoning_effort") or "").strip():
         with contextlib.suppress(Exception):
-            from hermes_constants import parse_reasoning_effort
+            from aither_constants import parse_reasoning_effort
             reasoning_override = parse_reasoning_effort(effort)
     service_tier_override = None
     if params.get("service_tier") is not None:

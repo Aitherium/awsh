@@ -11,12 +11,12 @@ from __future__ import annotations
 import re
 from typing import Any, Optional
 
-from hermes_constants import display_hermes_home
+from aither_constants import display_aither_home
 
 
 def cron_output_dir_display(job_id: str) -> str:
     """User-facing path of a job's saved run output (profile-aware)."""
-    return f"{display_hermes_home()}/cron/output/{job_id}/"
+    return f"{display_aither_home()}/cron/output/{job_id}/"
 
 
 _HTTP_STATUS_IN_TEXT = re.compile(r"(?:\bHTTP\b|\bError code\b|\bstatus(?: code)?\b)\W{0,3}(\b[45]\d\d\b)", re.IGNORECASE)
@@ -110,7 +110,7 @@ def _inherited_discontinued_login() -> tuple[str, str]:
     from agent.turn_failure_copy import discontinued_login_remedy
     from cron.scheduler_preflight import cron_default_provider
     from aither_cli.config import load_config_readonly
-    from hermes_constants import profile_cli_selector
+    from aither_constants import profile_cli_selector
 
     cfg = load_config_readonly() or {}
     model = cfg.get("model") if isinstance(cfg.get("model"), dict) else {}
@@ -118,9 +118,9 @@ def _inherited_discontinued_login() -> tuple[str, str]:
     slug = cron_slug or str(model.get("provider") or "").strip()
     if not discontinued_login_remedy(slug):
         return "", ""
-    hermes = f"hermes {profile_cli_selector()}"
-    return slug, (f"{hermes}config set cron.model_provider <provider>` and its model with "
-                  f"`{hermes}config set cron.model <model>" if cron_slug else "")
+    aither = f"aither {profile_cli_selector()}"
+    return slug, (f"{aither}config set cron.model_provider <provider>` and its model with "
+                  f"`{aither}config set cron.model <model>" if cron_slug else "")
 
 
 def provider_failure_notice(
@@ -297,7 +297,7 @@ def blocked_config_notice(job_name: str, reason: str) -> str:
     if reason and reason[-1] not in ".!?":
         reason += "."
     return (
-        f"⛔ Cron '{job_name}' did not run: {reason} Nothing was charged. Hermes will try again at "
+        f"⛔ Cron '{job_name}' did not run: {reason} Nothing was charged. Aither will try again at "
         "the next scheduled time and will not repeat this alert; check with "
         "`aither cron doctor`."
     )

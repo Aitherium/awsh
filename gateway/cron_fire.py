@@ -84,8 +84,8 @@ def _answer(http_status: int, **body: Any) -> dict:
 def _served_profile(runner: Any, home: Optional[str]) -> tuple[bool, Optional[str]]:
     """``(served, profile name)`` for a fire aimed at *home*: name None for this gateway's own home
     (or no home given), served False when this gateway does not serve *home*."""
-    from hermes_constants import get_routing_process_hermes_home, hermes_home_key
-    if not home or hermes_home_key(Path(home)) == hermes_home_key(get_routing_process_hermes_home()):
+    from aither_constants import get_routing_process_aither_home, aither_home_key
+    if not home or aither_home_key(Path(home)) == aither_home_key(get_routing_process_aither_home()):
         return True, None
     name = runner._served_profile_for_home(Path(home))
     return name is not None, name
@@ -156,7 +156,7 @@ def _admit(runner: Any, loop: Any, params: dict, profile: Optional[str], receive
             return _answer(400, error="missing job_id")
         from agent.estop import check_paused
         if check_paused("cron-webhook", logger):
-            return _answer(503, error="hermes is paused (ESTOP)", job_id=job_id)
+            return _answer(503, error="aither is paused (ESTOP)", job_id=job_id)
         # Parity with the built-in ticker: E2EE / relay-fronted platforms need the LIVE adapters.
         run_kwargs = {"adapters": _delivery_adapters(runner, profile), "loop": loop}
         if not provider_supports_split_fire(provider):

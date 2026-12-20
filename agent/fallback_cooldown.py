@@ -3,7 +3,7 @@ fallback walk (chat_completion_helpers) and restore_primary_runtime (agent_runti
 import logging
 import math
 import time
-import hermes_time
+import aither_time
 
 from agent.error_classifier import FailoverReason
 
@@ -25,7 +25,7 @@ def _fallback_chain_exhausted(agent, reason: FailoverReason | None) -> bool:
     context across every provider again."""
     if agent._fallback_chain and reason not in _RATE_LIMIT_FAILOVER_REASONS:
         agent._rate_limited_until = max(
-            getattr(agent, "_rate_limited_until", 0) or 0, hermes_time.deadline_clock() + _FALLBACK_EXHAUSTED_COOLDOWN_S)
+            getattr(agent, "_rate_limited_until", 0) or 0, aither_time.deadline_clock() + _FALLBACK_EXHAUSTED_COOLDOWN_S)
     return False
 
 
@@ -100,7 +100,7 @@ def _arm_rate_limit_cooldown(
     else:
         backoff_seconds = min(60 * (2 ** backoff_count), 14400)
         source = "exponential fallback"
-    agent._rate_limited_until = hermes_time.deadline_clock() + backoff_seconds
+    agent._rate_limited_until = aither_time.deadline_clock() + backoff_seconds
     logging.info(
         "Rate-limit backoff level %d: cooldown %d s (%.1f min, backoff#%d, %s)",
         backoff_count, backoff_seconds, backoff_seconds / 60, backoff_count + 1, source,
@@ -158,7 +158,7 @@ def primary_still_benched(agent) -> bool:
     rt = getattr(agent, "_primary_runtime", None)
     if getattr(agent, "_fallback_activated", False) is not True or not isinstance(rt, dict):
         return False
-    if (getattr(agent, "_rate_limited_until", 0) or 0) > hermes_time.deadline_clock():
+    if (getattr(agent, "_rate_limited_until", 0) or 0) > aither_time.deadline_clock():
         return True
     provider, model = str(rt.get("provider") or "").strip().lower(), str(rt.get("model") or "").strip()
     from aither_cli.chat_catalog import is_known_non_chat_model

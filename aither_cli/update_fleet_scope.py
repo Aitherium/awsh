@@ -1,15 +1,15 @@
 """Home scoping for ``aither update``'s fleet restart (#93349).
 
-The restart phase enumerates ``hermes-gateway*``/``hermes-serve*`` units, ``ai.hermes.gateway*``
+The restart phase enumerates ``aither-gateway*``/``aither-serve*`` units, ``ai.aither.gateway*``
 LaunchAgents and every ``gateway run`` process on the host. Those are HOST-wide namespaces: a
-second Hermes install (another ``HERMES_HOME`` root under the same account, its own checkout and
+second Aither install (another ``AITHER_HOME`` root under the same account, its own checkout and
 venv) shares them, and the update used to restart that install's gateway too — including the
-account's real ``hermes-gateway.service`` when a scratch home ran ``aither update``.
+account's real ``aither-gateway.service`` when a scratch home ran ``aither update``.
 
 The fleet an update owns is the set of homes its plan inventories: the updating root plus every
 ``<root>/profiles/<name>``. Ownership is judged from what a runtime actually runs on — the live
-process environment (``HERMES_HOME``/``HOME``, via ``_hermes_home_for_pid``), the unit's declared
-``Environment=`` or the plist's pinned ``HERMES_HOME`` — never from a unit label or an argv
+process environment (``AITHER_HOME``/``HOME``, via ``_aither_home_for_pid``), the unit's declared
+``Environment=`` or the plist's pinned ``AITHER_HOME`` — never from a unit label or an argv
 substring. Unknown ownership is left alone: a restart we cannot prove is ours is somebody else's
 outage.
 
@@ -38,12 +38,12 @@ def _resolved(path) -> Path | None:
 def update_scope_homes() -> set[Path]:
     """Resolved homes the running update owns: the invoking home, the install root and its profiles.
 
-    A home NESTED inside an inventoried home (a scratch ``HERMES_HOME`` under ``~/.hermes/cache``
+    A home NESTED inside an inventoried home (a scratch ``AITHER_HOME`` under ``~/.aither/cache``
     resolves the account's root) is not that install: it owns only itself."""
     invoking: Path | None = None
     with suppress(Exception):
-        from hermes_constants import get_hermes_home
-        invoking = _resolved(get_hermes_home())
+        from aither_constants import get_aither_home
+        invoking = _resolved(get_aither_home())
     inventory: set[Path] = set()
     with suppress(Exception):
         from aither_cli.update_receipt import _profile_homes
@@ -73,7 +73,7 @@ def _ledger_gateway_home(pid: int) -> str | None:
         from aither_cli.process_identity import ledger_entries
         for entry in ledger_entries(verified_only=True):
             if entry.get("pid") == pid and entry.get("purpose") == "gateway":
-                return entry.get("hermes_home") or None
+                return entry.get("aither_home") or None
     return None
 
 
@@ -81,9 +81,9 @@ def gateway_pid_home(pid: int) -> str | None:
     """The home gateway *pid* runs on: its live environment, else the exact-birth ledger witness;
     ``None`` when neither proves one. Discovery, the Windows pause record and its readiness check
     share it, so the home discovery proved is the home the restart debt keeps."""
-    from aither_cli.dashboard_procs import _hermes_home_for_pid
+    from aither_cli.dashboard_procs import _aither_home_for_pid
     try:
-        home = _hermes_home_for_pid(pid)
+        home = _aither_home_for_pid(pid)
     except Exception:  # health: allow BLE001 -- tri-state resolver: any environment-read failure is "unknown" and the ledger witness decides
         home = None
     return home or _ledger_gateway_home(pid)
@@ -110,23 +110,23 @@ def partition_gateway_pids_by_scope(pids, scope: set[Path] | None = None) -> tup
             home = None
             if verdict is False:
                 with suppress(Exception):
-                    from aither_cli.dashboard_procs import _hermes_home_for_pid
-                    home = _hermes_home_for_pid(pid)
+                    from aither_cli.dashboard_procs import _aither_home_for_pid
+                    home = _aither_home_for_pid(pid)
             foreign.append((pid, home))
     return owned, foreign
 
 
-def systemd_unit_hermes_home(scope_cmd: list, svc_name: str) -> str | None:
+def systemd_unit_aither_home(scope_cmd: list, svc_name: str) -> str | None:
     """Home the systemd unit *svc_name* runs on: its live MainPID's environment first, then the
-    unit's declared ``Environment=HERMES_HOME``; for a user-scope unit that declares none, the
+    unit's declared ``Environment=AITHER_HOME``; for a user-scope unit that declares none, the
     user's own default home. ``None`` when nothing readable names a home."""
     from aither_cli.update_cmd_fleet import _systemctl, _unit_main_pid
 
     pid = _unit_main_pid(scope_cmd, svc_name)
     if pid > 0:
         with suppress(Exception):
-            from aither_cli.dashboard_procs import _hermes_home_for_pid
-            if (home := _hermes_home_for_pid(pid)) is not None:
+            from aither_cli.dashboard_procs import _aither_home_for_pid
+            if (home := _aither_home_for_pid(pid)) is not None:
                 return home
     try:
         shown = _systemctl(list(scope_cmd) + ["show", svc_name, "--property=Environment", "--value"], timeout=10)
@@ -141,25 +141,25 @@ def systemd_unit_hermes_home(scope_cmd: list, svc_name: str) -> str | None:
         tokens = env_line.split()
     for token in tokens:
         key, sep, value = token.partition("=")
-        if sep and key == "HERMES_HOME" and value.strip():
+        if sep and key == "AITHER_HOME" and value.strip():
             return value.strip()
     if "--user" in scope_cmd:
-        return str(Path.home() / ".hermes")
+        return str(Path.home() / ".aither")
     return None
 
 
 def systemd_unit_in_update_scope(scope_cmd: list, svc_name: str, scope: set[Path] | None = None) -> bool | None:
     """Does unit *svc_name* belong to this update? ``None`` = ownership unreadable (leave it alone)."""
-    home = systemd_unit_hermes_home(scope_cmd, svc_name)
+    home = systemd_unit_aither_home(scope_cmd, svc_name)
     if home is None:
         return None
     return home_in_update_scope(home, scope)
 
 
 def launchd_label_foreign_home(label: str, scope: set[Path] | None = None) -> str | None:
-    """The HERMES_HOME a derived launchd label's installed plist pins when that home is NOT one of
+    """The AITHER_HOME a derived launchd label's installed plist pins when that home is NOT one of
     this update's — labels are account-global, so root B's default profile derives the same bare
-    ``ai.hermes.gateway`` root A installed. ``None`` = ours, or no/unreadable plist (the locate step
+    ``ai.aither.gateway`` root A installed. ``None`` = ours, or no/unreadable plist (the locate step
     decides whether a job exists; only a proven foreign home is refused)."""
     import plistlib
     with suppress(Exception):
@@ -168,7 +168,7 @@ def launchd_label_foreign_home(label: str, scope: set[Path] | None = None) -> st
         if not plist_path.exists():
             return None
         data = plistlib.loads(plist_path.read_bytes())
-        pinned = str(data["EnvironmentVariables"]["HERMES_HOME"])
+        pinned = str(data["EnvironmentVariables"]["AITHER_HOME"])
         return None if home_in_update_scope(pinned, scope) else pinned
     return None
 
@@ -179,7 +179,7 @@ _EMBEDDED_PATH = re.compile(r"""'(/[^']+)'|"(/[^"]+)"|(/[^\s'"]+)""")
 
 
 def _checkouts_named(strings) -> set[Path]:
-    """Every Hermes checkout an argv names: as an argument, or as a path inside one (the
+    """Every Aither checkout an argv names: as an argument, or as a path inside one (the
     ``python -I -c "...sys.path.insert(0, '<root>')..."`` launcher form)."""
     from aither_cli.update_receipt import _code_root_for_path
     roots: set[Path] = set()
@@ -289,10 +289,10 @@ def describe_skipped_runtime(kind: str, name: str, home: str | None, *, checkout
     """One notice line for a runtime the update leaves alone (foreign home or checkout, or
     unreadable ownership)."""
     if checkout is not None:
-        return f"  ↷ {name}: {kind} of another Hermes checkout ({checkout}) — left alone (not restarted)"
+        return f"  ↷ {name}: {kind} of another Aither checkout ({checkout}) — left alone (not restarted)"
     if home is None:
-        return f"  ↷ {name}: {kind} whose Hermes home could not be read — left alone (not restarted)"
-    return f"  ↷ {name}: {kind} of another Hermes home ({home}) — left alone (not restarted)"
+        return f"  ↷ {name}: {kind} whose Aither home could not be read — left alone (not restarted)"
+    return f"  ↷ {name}: {kind} of another Aither home ({home}) — left alone (not restarted)"
 
 
 def announce_skipped_runtime(kind: str, name: str, home: str | None, *, checkout: str | None = None) -> None:

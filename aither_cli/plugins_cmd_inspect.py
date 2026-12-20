@@ -19,7 +19,7 @@ from concurrent.futures import Future
 from pathlib import Path
 from typing import Any, Optional
 
-import hermes_yaml as yaml
+import aither_yaml as yaml
 
 #: A manifest is a few hundred bytes; never read a hostile multi-megabyte one into memory.
 _MANIFEST_MAX_BYTES = 256 * 1024
@@ -115,12 +115,12 @@ def inspect_plugin_source(identifier: str, *, catalog_name: Optional[str] = None
     stops waiting before a slow clone can finish (``plugins.clone_timeout_seconds`` reaches an hour per
     Git step); its Retry must collect that clone's answer, not start another under the same deadline.
     A failed read is never kept, so a Retry after one inspects afresh."""
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
     try:
         revision = _pc()._normalize_exact_revision(ref) if ref is not None and not catalog_name else None
     except _pc().PluginOperationError as exc:
         return _failure(str(exc), [], False)
-    key = (str(get_hermes_home()), catalog_name or "", identifier, revision or "")
+    key = (str(get_aither_home()), catalog_name or "", identifier, revision or "")
     now = time.monotonic()
     with _inspections_lock:
         for stale in [k for k, (_, done) in _inspections.items()
@@ -160,10 +160,10 @@ def forget_inspection(identifier: str, *, catalog_name: Optional[str] = None) ->
     """Drop the kept answer for this source in the current profile home once an install consumed it: a
     source that moved since must be read afresh when the dialog re-opens, not served for the rest of
     :data:`_RESULT_TTL_SECONDS`. A read still running is left for the requests joined to it."""
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
     with _inspections_lock:
         for key in list(_inspections):
-            if key[:3] == (str(get_hermes_home()), catalog_name or "", identifier) and _inspections[key][1] is not None:
+            if key[:3] == (str(get_aither_home()), catalog_name or "", identifier) and _inspections[key][1] is not None:
                 del _inspections[key]
 
 
@@ -174,7 +174,7 @@ def _inspect(identifier: str, catalog_name: Optional[str], revision: Optional[st
         from aither_cli import plugins_cmd_catalog as catalog
         entry = catalog.get_live_catalog_entry(catalog_name)
         if entry is None:
-            return _failure(f"'{catalog_name}' is not in the Hermes plugin catalog.", [], False)
+            return _failure(f"'{catalog_name}' is not in the Aither plugin catalog.", [], False)
         identifier, revision, names = entry.install_identifier, entry.sha or None, (entry.name,)
     try:
         git_url, subdir = pc._resolve_git_url(identifier)
@@ -186,7 +186,7 @@ def _inspect(identifier: str, catalog_name: Optional[str], revision: Optional[st
     try:
         from aither_cli.plugins_cmd_catalog import raise_if_removed
         raise_if_removed(identifier, git_url, *names)
-        with tempfile.TemporaryDirectory(prefix="hermes-plugin-inspect-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="aither-plugin-inspect-") as tmp:
             clone = Path(tmp) / "plugin"
             sha = pc._clone_plugin_repo(clone, git_url, revision, subdir)
             root = pc._resolve_subdir_within(clone, subdir) if subdir else clone

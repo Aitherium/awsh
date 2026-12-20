@@ -25,7 +25,7 @@ import time
 from pathlib import Path
 from typing import Any, Optional
 
-from hermes_constants import get_default_hermes_root, get_hermes_home
+from aither_constants import get_default_aither_root, get_aither_home
 
 _ACTION_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,128}$")
 _CANCEL = "cancel"
@@ -39,14 +39,14 @@ class CancelGateError(OSError):
 
 
 def _resolve_action_id(action_id: Optional[str]) -> Optional[str]:
-    raw = (action_id if action_id is not None else os.environ.get("HERMES_ACTION_ID", "")).strip()
+    raw = (action_id if action_id is not None else os.environ.get("AITHER_ACTION_ID", "")).strip()
     if not raw or not _ACTION_ID_RE.fullmatch(raw):
         return None
     return raw
 
 
 def _gate_base(log_dir: Optional[Path] = None) -> Path:
-    return log_dir if log_dir is not None else (get_default_hermes_root(home=get_hermes_home()) / "logs")
+    return log_dir if log_dir is not None else (get_default_aither_root(home=get_aither_home()) / "logs")
 
 
 def gate_path(action_id: Optional[str] = None, *, log_dir: Optional[Path] = None) -> Optional[Path]:

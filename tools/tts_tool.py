@@ -24,7 +24,7 @@ from typing import Callable, Dict, Any, List, Optional
 
 import copy
 
-from hermes_constants import display_hermes_home, get_hermes_dir
+from aither_constants import display_aither_home, get_aither_dir
 
 logger = logging.getLogger(__name__)
 
@@ -115,9 +115,9 @@ DEFAULT_PROVIDER = "edge"
 def _default_output_dir() -> str:
     """The active profile's audio output dir, resolved per call: long-lived multi-profile runtimes
     (dashboard console, TUI/Desktop backend, cron, kanban workers) import this module once under the
-    launch HERMES_HOME and later scope requests to another profile via
-    ``hermes_constants.set_hermes_home_override()`` (#98749)."""
-    return str(get_hermes_dir("cache/audio", "audio_cache"))
+    launch AITHER_HOME and later scope requests to another profile via
+    ``aither_constants.set_aither_home_override()`` (#98749)."""
+    return str(get_aither_dir("cache/audio", "audio_cache"))
 
 
 def _load_tts_config() -> dict[str, Any]:
@@ -323,7 +323,7 @@ def _find_voices(find: Any) -> str:
 def _session_platform() -> tuple:
     """``(platform, wants_opus)`` — platforms delivering voice bubbles only as Ogg/Opus want Opus."""
     from gateway.session_context import get_session_env
-    platform = get_session_env("HERMES_SESSION_PLATFORM", "").lower()
+    platform = get_session_env("AITHER_SESSION_PLATFORM", "").lower()
     return platform, wants_opus_voice(platform)
 
 
@@ -643,7 +643,7 @@ def _tts_schema_overrides() -> dict:
     the multiplexed gateway serves every profile from one process, so a path baked in at import
     would name the launch profile's home for everyone else (#95685)."""
     params = copy.deepcopy(TTS_SCHEMA["parameters"])
-    params["properties"]["output_path"]["description"] = _output_path_description(display_hermes_home())
+    params["properties"]["output_path"]["description"] = _output_path_description(display_aither_home())
     if not elevenlabs_voice_selection_active():
         return {"parameters": params}
     from tools.tts_elevenlabs_voices import FIND_VOICES_SCHEMA
@@ -672,7 +672,7 @@ TTS_SCHEMA: dict[str, Any] = {
             },
             "output_path": {
                 "type": "string",
-                "description": _output_path_description("the profile HERMES_HOME")
+                "description": _output_path_description("the profile AITHER_HOME")
             },
             "speed": {
                 "type": "number",

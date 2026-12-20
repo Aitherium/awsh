@@ -11,7 +11,7 @@ def build_plugins_parser(subparsers, *, cmd_plugins: Callable) -> None:
     """Attach the ``plugins`` subcommand to ``subparsers``."""
     plugins_parser = subparsers.add_parser(
         "plugins", help="Manage and validate plugins",
-        description="Install, update, remove, list, or validate native Hermes plugins "
+        description="Install, update, remove, list, or validate native Aither plugins "
             "and portable Agent Plugins v1 packages. Portable packages install disabled.")
     plugins_subparsers = plugins_parser.add_subparsers(dest="plugins_action")
 
@@ -20,7 +20,7 @@ def build_plugins_parser(subparsers, *, cmd_plugins: Callable) -> None:
     plugins_install.add_argument(
         "identifier",
         help="Bare plugin catalog entry name (see `aither plugins search`), Git URL, or owner/repo "
-            "shorthand (e.g. anpicasso/hermes-plugin-chrome-profiles)")
+            "shorthand (e.g. anpicasso/aither-plugin-chrome-profiles)")
     plugins_install.add_argument(
         "--force", "-f", action="store_true",
         help="Reinstall over an existing plugin (from the same source, your untracked files are kept)")
@@ -48,7 +48,7 @@ def build_plugins_parser(subparsers, *, cmd_plugins: Callable) -> None:
     )
 
     plugins_search = plugins_subparsers.add_parser(
-        "search", help="Search the curated Hermes plugin catalog")
+        "search", help="Search the curated Aither plugin catalog")
     plugins_search.add_argument(
         "term", nargs="?", default="",
         help="Query matched against entry names, descriptions and declared tools (omit to list the whole catalog)")
@@ -189,7 +189,7 @@ def build_plugins_parser(subparsers, *, cmd_plugins: Callable) -> None:
         "--ci", action="store_true", help="Exit non-zero when validation reports an error")
 
     plugins_pack = plugins_subparsers.add_parser(
-        "pack", help="Declarative, shareable plugin sets (hermes-pack.yaml)",
+        "pack", help="Declarative, shareable plugin sets (aither-pack.yaml)",
         description="Install, export, or inspect plugin packs — a single YAML file "
             "pinning a set of plugins to exact commit SHAs, with optional "
             "non-secret config seeds. Installing a pack fans out to ordinary "
@@ -198,7 +198,7 @@ def build_plugins_parser(subparsers, *, cmd_plugins: Callable) -> None:
 
     pack_install = pack_subparsers.add_parser(
         "install", help="Review and install a pack from a file path or https URL")
-    pack_install.add_argument("source", help="Path to a hermes-pack.yaml file, or an https:// URL")
+    pack_install.add_argument("source", help="Path to a aither-pack.yaml file, or an https:// URL")
     pack_install.add_argument(
         "--force", "-f", action="store_true", help="Reinstall plugins that already exist")
 
@@ -208,11 +208,11 @@ def build_plugins_parser(subparsers, *, cmd_plugins: Callable) -> None:
         "--enabled-only", action="store_true",
         help="Only include plugins currently in plugins.enabled")
     pack_export.add_argument(
-        "--name", default="my-hermes-pack", help="Pack name to embed in the exported YAML")
+        "--name", default="my-aither-pack", help="Pack name to embed in the exported YAML")
 
     pack_show = pack_subparsers.add_parser(
         "show", help="Dry-run: parse and display a pack without installing")
-    pack_show.add_argument("source", help="Path to a hermes-pack.yaml file, or an https:// URL")
+    pack_show.add_argument("source", help="Path to a aither-pack.yaml file, or an https:// URL")
 
     plugins_show = plugins_subparsers.add_parser(
         "show", aliases=["info"], help="Show details for a single plugin (including emits/listens)")

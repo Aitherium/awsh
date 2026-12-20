@@ -70,7 +70,7 @@ class _Pool:
             # Daemon: a call stuck on its model must not hold up interpreter exit (it writes no state).
             from agent.memory_provider import spawn_context_thread
             try:
-                spawn_context_thread(self.drain, name='hermes-oneshot').start()
+                spawn_context_thread(self.drain, name='aither-oneshot').start()
             except RuntimeError:
                 # No new worker (thread exhaustion). A live worker drains this call; with none it
                 # would never run, so it leaves the queue with its slot and the error goes out.

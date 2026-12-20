@@ -59,7 +59,7 @@ def _best_effort(fn) -> bool:
     return _try(lambda: (fn(), True)[1], False)
 
 
-def _hermes_home_scope(path):
+def _aither_home_scope(path):
     from tui_gateway.launch_profile_policy import profile_config_scope
     return profile_config_scope(path, launch_home=_launch_home())
 
@@ -82,7 +82,7 @@ def _resolve_profile(rid, params):
 def _read_profile_yaml(profile_dir) -> dict:
     """profile.yaml as a mapping; ``{}`` when missing, unreadable, unparseable, or not a mapping."""
     def load():
-        import hermes_yaml as yaml
+        import aither_yaml as yaml
         meta_path = profile_dir / "profile.yaml"
         return (yaml.safe_load(meta_path.read_text(encoding="utf-8")) or {}) if meta_path.is_file() else {}
     loaded = _try(load, {})
@@ -155,7 +155,7 @@ def _canonical_session_row(persistence, profile_path):
     The canonical chat's identity is the NAME: the session titled exactly "Bot Chat" on this profile (core
     UNIQUE(title) makes it a registry of at most one row). Complements ``last_session``: that field answers
     "what is the newest conversation", this answers "where is the forever-chat" — so a roster row's preview
-    and its click target describe the same session (hermes-agent#88200) with no client-side pointer
+    and its click target describe the same session (aither-agent#88200) with no client-side pointer
     involved.
     """
     try:
@@ -191,7 +191,7 @@ def _latest_profile_session_rows(persistence):
     First element mirrors session.list's deny-list (drops ``tool`` sub-agent rows and ``kanban`` dispatcher
     workers). Second element is the newest DENIED row — the freshest kanban/tool worker — so roster UIs can
     show that a profile is actively working even though worker sessions never surface in conversation lists
-    (hermes-agent#90268). Workers heartbeat ``last_activity_at`` every ≤60s while running (#72016), so a
+    (aither-agent#90268). Workers heartbeat ``last_activity_at`` every ≤60s while running (#72016), so a
     live worker's ``last_active`` stays fresh and the client can apply its own liveness window. Best-effort:
     any failure (missing state.db, locked db, older schema) degrades to (None, None) rather than failing the
     whole profiles.list call.
@@ -270,7 +270,7 @@ def _profile_ui_meta_fields(row: dict, profile_dir) -> None:
 
 @_profile_handler("profiles.list", 5061)
 def _(rid, params: dict) -> dict:
-    """List Hermes profiles. ``include_sessions`` (default true) adds ``last_session`` /
+    """List Aither profiles. ``include_sessions`` (default true) adds ``last_session`` /
     ``worker_session`` / ``canonical_session`` so a roster paints previews without N calls."""
     from aither_cli.isolated_scope import scope_to_launch_profile
     from aither_cli.profiles import list_profiles
@@ -354,7 +354,7 @@ def _(rid, params: dict) -> dict:
     name, profile_dir, err = _resolve_profile(rid, params)
     if err is not None:
         return err
-    with _hermes_home_scope(profile_dir):
+    with _aither_home_scope(profile_dir):
         from agent.skill_utils import iter_skill_index_files
         from aither_cli.config import load_config
         from aither_cli.skills_config import get_disabled_skills
@@ -490,7 +490,7 @@ def _describe_toolsets(cfg):
 
 
 def _bots_title(ui_meta: dict):
-    bots = ui_meta.get("hermes-bots")
+    bots = ui_meta.get("aither-bots")
     return bots.get("title") if isinstance(bots, dict) else None
 
 
@@ -541,9 +541,9 @@ def _configure_ui_meta(profile_dir, params, applied) -> None:
                 # A client writing another machine's bot title lands here; the Desktop's
                 # `[bot-meta win=…]` desktop.log line at the same time names the window.
                 logging.getLogger(__name__).info(
-                    "ui_meta hermes-bots title for profile %s: %r -> %r (revision %s)",
+                    "ui_meta aither-bots title for profile %s: %r -> %r (revision %s)",
                     params.get("name") or profile_dir.name, old_title, _bots_title(current),
-                    revisions.get("hermes-bots"))
+                    revisions.get("aither-bots"))
     except Exception:
         applied["ui_meta"] = False
 
@@ -598,7 +598,7 @@ def _configure_model(profile_dir, params, applied):
     if not is_truthy_value(params.get("confirm_expensive_model", False)):
         warn = _lazy("aither_cli.model_selection_guards", "combined_selection_warning")
         context = _try(lambda: _profile_group_selection_context(profile_dir, model), None)
-        with _hermes_home_scope(profile_dir):
+        with _aither_home_scope(profile_dir):
             confirm_message = _try(
                 lambda: getattr(warn(model, provider=provider, selection_context=context), "message", None), None)
     if confirm_message is None:
@@ -658,7 +658,7 @@ def _configure_cfg_sections(profile_dir, params, applied) -> None:
         load_launch = _lazy("aither_cli.config", "read_user_config_raw")
         launch_mcp = _try(lambda: (load_launch() or {}).get("mcp_servers"), {})
         launch_mcp = launch_mcp if isinstance(launch_mcp, dict) else {}
-    with _hermes_home_scope(profile_dir):
+    with _aither_home_scope(profile_dir):
         from aither_cli.config import load_config, save_config
         cfg = load_config() or {}
         if isinstance(params.get("disabled_skills"), list):

@@ -64,7 +64,7 @@ def _probe_custom_endpoint(effective_key: str, effective_url: str) -> tuple[dict
     elif probe.get("models") is not None:
         print(f"Verified endpoint via {probe.get('probed_url')} ({len(probe.get('models') or [])} model(s) visible)")
     else:
-        print(f"Warning: could not verify this endpoint via {probe.get('probed_url')}. Hermes will still save it.")
+        print(f"Warning: could not verify this endpoint via {probe.get('probed_url')}. Aither will still save it.")
         suggested = probe.get("suggested_base_url")
         if suggested and suggested.endswith("/v1"):
             print(f"  If this server expects /v1 in the path, try base URL: {suggested}")
@@ -188,7 +188,7 @@ def _model_flow_custom(config):
 
     # The key goes to .env and config.yaml only references it, under a name unique to the endpoint
     # (#69449, #77471). Configs written by older releases keep the ${VAR} they already reference.
-    # An endpoint that already has a Hermes-written row keeps that row's variable, so a key
+    # An endpoint that already has a Aither-written row keeps that row's variable, so a key
     # rotation reaches every block reading it instead of forking a second copy.
     custom_key_env, shared_key_envs = "", []
     if effective_key:

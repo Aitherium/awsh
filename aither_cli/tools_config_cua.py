@@ -46,7 +46,7 @@ def _post_setup_no_window_flags(*, streams_to_console: bool = False) -> int:
 
 
 def _cua_driver_cmd() -> str:
-    return os.environ.get("HERMES_CUA_DRIVER_CMD", "").strip() or "cua-driver"
+    return os.environ.get("AITHER_CUA_DRIVER_CMD", "").strip() or "cua-driver"
 
 
 def _cua_version_summary(raw: str, *, limit: int = 120) -> str:
@@ -111,16 +111,16 @@ def install_cua_driver(upgrade: bool = False, show_installer_progress: bool = Tr
     """
     from pm import ensure
 
-    override = os.environ.get("HERMES_CUA_DRIVER_CMD", "").strip()
+    override = os.environ.get("AITHER_CUA_DRIVER_CMD", "").strip()
     binary = _resolved_cua_driver_cmd()
     fresh_install = binary is None
     if override:
         if not binary:
-            return _fail(f"    HERMES_CUA_DRIVER_CMD does not resolve to an executable: {override}",
+            return _fail(f"    AITHER_CUA_DRIVER_CMD does not resolve to an executable: {override}",
                          "    Fix or unset the override before running computer-use install.")
     else:
         if show_installer_progress:
-            _print_info("    Preparing the pinned cua-driver with Hermes PM...")
+            _print_info("    Preparing the pinned cua-driver with Aither PM...")
         try:
             ensure("cua-driver", explicit=True)
         except Exception as exc:
@@ -132,7 +132,7 @@ def install_cua_driver(upgrade: bool = False, show_installer_progress: bool = Tr
     _CUA_DRIVER_CONTRACT_CACHE.clear()
     contract = _cua_driver_contract_status(binary)
     if not contract.get("ready"):
-        hint = ("    Update the binary selected by HERMES_CUA_DRIVER_CMD, or unset the override."
+        hint = ("    Update the binary selected by AITHER_CUA_DRIVER_CMD, or unset the override."
                 if override else "    Run: aither computer-use doctor")
         return _fail("    cua-driver runtime contract is unusable: "
                      f"{contract.get('reason') or 'unknown error'}.", hint)

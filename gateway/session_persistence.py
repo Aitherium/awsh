@@ -36,9 +36,9 @@ _ROUTING_DB_RETRY_INTERVAL_S = 5.0
 # Self-documenting sentinel written first into sessions.json; "_" keys are skipped on load.
 _SESSIONS_JSON_README = (
     "LEGACY MIRROR of the gateway routing index (the primary copy lives in the gateway_routing "
-    "table in ~/.hermes/state.db). Maps messaging session keys (agent:main:<platform>:...) to "
+    "table in ~/.aither/state.db). Maps messaging session keys (agent:main:<platform>:...) to "
     "active session IDs. This is NOT the session list. ALL sessions (CLI, TUI, and gateway) live "
-    "in ~/.hermes/state.db and are shown by `aither sessions list` and `/sessions`. Disable this "
+    "in ~/.aither/state.db and are shown by `aither sessions list` and `/sessions`. Disable this "
     "file with `gateway.write_sessions_json: false` in config.yaml."
 )
 
@@ -62,8 +62,8 @@ def owner_rule():
 
 @functools.lru_cache(maxsize=1)
 def _messaging_labels():
-    """Every platform Hermes ships: the enum and the bundled platform plugins. A runtime-registered catalog plugin
-    (hermes-mobile's ``mobile``) is not in it: its rows are routed, which excludes them."""
+    """Every platform Aither ships: the enum and the bundled platform plugins. A runtime-registered catalog plugin
+    (aither-mobile's ``mobile``) is not in it: its rows are routed, which excludes them."""
     from gateway.config import Platform
     bundled, aliases = Platform._scan_bundled_plugin_platforms()
     return frozenset({platform.value for platform in Platform} | set(bundled) | set(aliases))
@@ -197,17 +197,17 @@ class SessionPersistenceMixin:
 
     def _open_persistence_for_active_scope(self, home: Optional[Path] = None):
         """Storage interface handle for the active profile scope's store. ``home`` pins the profile;
-        otherwise the scope follows the context-local HERMES_HOME (resolved per call so multiplexed
+        otherwise the scope follows the context-local AITHER_HOME (resolved per call so multiplexed
         profiles reach their own store). Handles are cached per profile folder; failed opens enter
         a bounded backoff during which callers get None and keep using the JSONL fallback.
 
         Resolving here rather than once in ``__init__`` is the whole fix for #88532: it lets the scoping
         that the multiplexed inbound path already performs actually reach session storage.
         """
-        from hermes_constants import get_hermes_home
+        from aither_constants import get_aither_home
         from persistence_assembly import open_persistence, profile_scope
 
-        scope = profile_scope(home=Path(home) if home is not None else Path(get_hermes_home()))
+        scope = profile_scope(home=Path(home) if home is not None else Path(get_aither_home()))
 
         def _open():
             try:
@@ -278,7 +278,7 @@ class SessionPersistenceMixin:
         return None if not profile or profile == "default" else profile
 
     def _profile_home_for_key(self, session_key: Optional[str]) -> Optional[Path]:
-        """HERMES_HOME of the profile owning *session_key*, or None (no named owner or
+        """AITHER_HOME of the profile owning *session_key*, or None (no named owner or
         unresolvable)."""
         profile = self._named_profile_for_key(session_key)
         if profile is None:
@@ -303,7 +303,7 @@ class SessionPersistenceMixin:
     def _persistence_for_key(self, session_key: Optional[str]):
         """The storage interface handle on the store holding *session_key*'s rows, whatever scope is
         active (the owning profile is encoded in the key). The active scope follows the ambient
-        HERMES_HOME that only the inbound message path installs; unscoped background work (expiry
+        AITHER_HOME that only the inbound message path installs; unscoped background work (expiry
         watcher) would otherwise write profile rows into the ROOT store until the stale-route self-heal
         drops a live conversation.
 

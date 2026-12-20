@@ -155,9 +155,9 @@ def _pick_tier_models(models: list[str], preferred: str = "") -> tuple[str, str]
     return arch, scout
 
 
-def _read_hermes_fallback_cfg() -> tuple[str, str, str]:
-    """Read custom/fallback base_url, model, api_key from ~/.hermes/config.yaml."""
-    homes = [os.environ.get("HERMES_HOME", ""), "~/.hermes", "~/.aither/tui"]
+def _read_aither_fallback_cfg() -> tuple[str, str, str]:
+    """Read custom/fallback base_url, model, api_key from ~/.aither/config.yaml."""
+    homes = [os.environ.get("AITHER_HOME", ""), "~/.aither", "~/.aither/tui"]
     for h in homes:
         if not h:
             continue
@@ -218,7 +218,7 @@ def resolve_llm_endpoint(
         ("http://127.0.0.1:8090/v1", model, "local", True),
     ])
 
-    cfg_base, cfg_model, cfg_key = _read_hermes_fallback_cfg()
+    cfg_base, cfg_model, cfg_key = _read_aither_fallback_cfg()
     if cfg_base:
         host = (urllib.parse.urlparse(cfg_base).hostname or "").lower()
         is_loc = host in ("127.0.0.1", "localhost", "::1") or host.startswith("100.")

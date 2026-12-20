@@ -120,11 +120,11 @@ def _list_targets(platform_filter: Optional[str], *, json_mode: bool) -> int:
     if not platforms:
         print("No messaging platforms configured or no channels discovered yet.")
         print("Set one up with `aither gateway setup`, or run the gateway once so")
-        from hermes_constants import get_default_hermes_root, get_hermes_home, hermes_home_key
-        home, root = get_hermes_home(), get_default_hermes_root()
+        from aither_constants import get_default_aither_root, get_aither_home, aither_home_key
+        home, root = get_aither_home(), get_default_aither_root()
         print(f"channel discovery can populate {home / 'channel_directory.json'}.")
         # A gateway started from the default root writes that root's directory, never this profile's.
-        if hermes_home_key(root) != hermes_home_key(home) and (root / "channel_directory.json").exists():
+        if aither_home_key(root) != aither_home_key(home) and (root / "channel_directory.json").exists():
             print(f"A gateway running from {root} already has {root / 'channel_directory.json'}; "
                   f"this shell is scoped to profile home {home}, which has none.")
         return _SUCCESS_EXIT
@@ -146,8 +146,8 @@ def _list_targets(platform_filter: Optional[str], *, json_mode: bool) -> int:
     return _SUCCESS_EXIT
 
 
-def _load_hermes_env() -> None:
-    """Populate the credential environment from ``<HERMES_HOME>/.env`` AND bridge top-level ``config.yaml``
+def _load_aither_env() -> None:
+    """Populate the credential environment from ``<AITHER_HOME>/.env`` AND bridge top-level ``config.yaml``
     keys into it so the gateway config loader sees platform credentials and home channels.
 
     The target is ``os.environ`` for the standalone CLI. Inside a multi-profile host (dashboard console
@@ -161,8 +161,8 @@ def _load_hermes_env() -> None:
     from aither_cli.config_backend import config_exists
     import os
     try:
-        from aither_cli.config import get_hermes_home
-        home = get_hermes_home()
+        from aither_cli.config import get_aither_home
+        home = get_aither_home()
     except Exception:
         return
     from agent.secret_scope import current_secret_scope, is_multiplex_active
@@ -199,7 +199,7 @@ def cmd_send(args: argparse.Namespace) -> None:
     # backend wrote into the home (its .env and config.yaml) and message a platform with them.
     from aither_cli.profiles_run_elsewhere import exit_if_profile_runs_elsewhere
     exit_if_profile_runs_elsewhere("send")
-    _load_hermes_env()  # the downstream gateway config loader reads credentials from os.environ
+    _load_aither_env()  # the downstream gateway config loader reads credentials from os.environ
     if getattr(args, "list_targets", False):  # --list short-circuits everything else
         # `aither send --list telegram` lands "telegram" in the `message` positional.
         exit_code = _list_targets(getattr(args, "message", None), json_mode=getattr(args, "json", False))
@@ -274,16 +274,16 @@ _SEND_ARGUMENTS = (
 
 def register_send_subparser(subparsers) -> argparse.ArgumentParser:
     """Create the ``send`` subparser and return it."""
-    from hermes_constants import get_hermes_home
-    hermes_home = get_hermes_home()
+    from aither_constants import get_aither_home
+    aither_home = get_aither_home()
     parser = subparsers.add_parser(
         "send",
         help="Send a message to a configured platform (scripts, cron jobs, CI).",
         description=(
-            "Pipe text from any shell script to any messaging platform Hermes "
+            "Pipe text from any shell script to any messaging platform Aither "
             "is already configured for. Reuses the gateway's platform "
-            f"credentials ({hermes_home / '.env'} + "
-            f"{hermes_home / 'config.yaml'}) — no LLM, "
+            f"credentials ({aither_home / '.env'} + "
+            f"{aither_home / 'config.yaml'}) — no LLM, "
             "no agent loop, no running gateway required for bot-token "
             "platforms like Telegram/Discord/Slack/Signal."
         ),

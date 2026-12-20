@@ -58,7 +58,7 @@ def _token_fingerprint(token: Any) -> Optional[str]:
 
 
 def _oauth_trace(event: str, *, sequence_id: Optional[str] = None, **fields: Any) -> None:
-    if os.getenv("HERMES_OAUTH_TRACE", "").strip().lower() not in {"1", "true", "yes", "on"}:
+    if os.getenv("AITHER_OAUTH_TRACE", "").strip().lower() not in {"1", "true", "yes", "on"}:
         return
     payload: dict[str, Any] = {"event": event}
     if sequence_id:
@@ -231,7 +231,7 @@ def _validate_nous_inference_url_from_network(url: Optional[str]) -> Optional[st
 
 def _scoped_operator_override(*names: str) -> Optional[str]:
     """The first set operator routing override among ``names`` (``NOUS_INFERENCE_BASE_URL``,
-    ``HERMES_PORTAL_BASE_URL`` / its ``NOUS_PORTAL_BASE_URL`` alias), resolved through the profile
+    ``AITHER_PORTAL_BASE_URL`` / its ``NOUS_PORTAL_BASE_URL`` alias), resolved through the profile
     secret scope, or None.
 
     ``get_secret`` already reads ``os.environ`` for a single-profile process, so the only time it
@@ -270,7 +270,7 @@ def _nous_inference_env_override() -> Optional[str]:
 
 
 def _nous_portal_env_override() -> Optional[str]:
-    """``HERMES_PORTAL_BASE_URL`` / ``NOUS_PORTAL_BASE_URL`` override or None.
+    """``AITHER_PORTAL_BASE_URL`` / ``NOUS_PORTAL_BASE_URL`` override or None.
 
     Documented dev/staging escape hatch (e.g. hosted agents on the staging Portal). Trusted env
     source: must NOT be gated by ``_NOUS_PORTAL_ALLOWED_HOSTS``, which rejects untrusted
@@ -280,11 +280,11 @@ def _nous_portal_env_override() -> Optional[str]:
     secondary's refresh token to the DEFAULT profile's Portal.
     """
     from aither_cli.auth import _optional_base_url
-    return _optional_base_url(_scoped_operator_override("HERMES_PORTAL_BASE_URL", "NOUS_PORTAL_BASE_URL"))
+    return _optional_base_url(_scoped_operator_override("AITHER_PORTAL_BASE_URL", "NOUS_PORTAL_BASE_URL"))
 
 
 def _nous_portal_base_url(state: dict[str, Any]) -> str:
-    """HERMES_PORTAL_BASE_URL / NOUS_PORTAL_BASE_URL is the trusted operator override and wins
+    """AITHER_PORTAL_BASE_URL / NOUS_PORTAL_BASE_URL is the trusted operator override and wins
     OUTRIGHT, bypassing the host allowlist (which exists to reject an untrusted network-provided
     value, not one the operator configured). Otherwise the stored/default value, allowlist-gated."""
     env_portal_override = _nous_portal_env_override()
@@ -315,13 +315,13 @@ def _scope_values(raw_scope: Any) -> set[str]:
 
 def nous_install_scope(base: Any = None) -> str:
     """The scope the install's own Nous login asks for: *base* (default ``inference:invoke``) plus
-    ``cloud_agents:manage``, except on a Hermes Cloud machine (``hosting.on_hermes_cloud_machine``),
+    ``cloud_agents:manage``, except on a Aither Cloud machine (``hosting.on_aither_cloud_machine``),
     which never asks for it so it does not hold its teammates' machines by default."""
-    from aither_cli.hosting import on_hermes_cloud_machine
+    from aither_cli.hosting import on_aither_cloud_machine
 
     parts = base.split() if isinstance(base, str) and base.strip() else DEFAULT_NOUS_SCOPE.split()
     parts = [p for p in parts if p != NOUS_CLOUD_AGENTS_MANAGE_SCOPE]
-    if not on_hermes_cloud_machine():
+    if not on_aither_cloud_machine():
         parts.append(NOUS_CLOUD_AGENTS_MANAGE_SCOPE)
     return " ".join(dict.fromkeys(parts))
 
@@ -333,9 +333,9 @@ def nous_refresh_scope(granted: Any) -> Optional[str]:
     the stored scope, which is what gets saved, and the next refresh asks again (one request per
     refresh, never an error or a re-login). Such a login shows ``cloud_scope_required`` on the
     Machines page (``cloud_agents.machines``) until it signs in again."""
-    from aither_cli.hosting import on_hermes_cloud_machine
+    from aither_cli.hosting import on_aither_cloud_machine
 
-    if on_hermes_cloud_machine() or NOUS_CLOUD_AGENTS_MANAGE_SCOPE in _scope_values(granted):
+    if on_aither_cloud_machine() or NOUS_CLOUD_AGENTS_MANAGE_SCOPE in _scope_values(granted):
         return None
     return nous_install_scope(granted)
 
@@ -465,28 +465,28 @@ _nous_shared_lock_holder = threading.local()
 
 
 def _nous_shared_auth_dir() -> Path:
-    """Directory of the shared Nous token store: ``HERMES_SHARED_AUTH_DIR`` or ``<root>/shared/``.
+    """Directory of the shared Nous token store: ``AITHER_SHARED_AUTH_DIR`` or ``<root>/shared/``.
 
     Outside any named profile so all profiles share it (``aither --profile X auth add nous --type
     oauth`` one-tap imports it). Written on login AND every runtime refresh so the refresh_token
     stays current across profiles; a stale token just falls back to device-code.
     """
-    override = os.getenv("HERMES_SHARED_AUTH_DIR", "").strip()
+    override = os.getenv("AITHER_SHARED_AUTH_DIR", "").strip()
     if override:
         return Path(override).expanduser()
-    from hermes_constants import get_default_hermes_root
-    return get_default_hermes_root() / "shared"
+    from aither_constants import get_default_aither_root
+    return get_default_aither_root() / "shared"
 
 
 def _nous_shared_store_path() -> Path:
     path = _nous_shared_auth_dir() / NOUS_SHARED_STORE_FILENAME
     # Seat belt (mirrors the _auth_file_path() guard): under pytest, refuse a path under the real
-    # user's Hermes root so a test that forgot HERMES_SHARED_AUTH_DIR fails loudly instead of
+    # user's Aither root so a test that forgot AITHER_SHARED_AUTH_DIR fails loudly instead of
     # corrupting cross-profile state.
     if os.environ.get("PYTEST_CURRENT_TEST"):
-        from hermes_constants import get_default_hermes_root
+        from aither_constants import get_default_aither_root
         real_home_shared = (
-            get_default_hermes_root() / "shared" / NOUS_SHARED_STORE_FILENAME).resolve(strict=False)
+            get_default_aither_root() / "shared" / NOUS_SHARED_STORE_FILENAME).resolve(strict=False)
         try:
             resolved = path.resolve(strict=False)
         except Exception:
@@ -494,7 +494,7 @@ def _nous_shared_store_path() -> Path:
         if resolved == real_home_shared:
             raise RuntimeError(
                 f"Refusing to touch real user shared Nous auth store during test run: "
-                f"{path}. Set HERMES_SHARED_AUTH_DIR to a tmp_path in your test fixture.")
+                f"{path}. Set AITHER_SHARED_AUTH_DIR to a tmp_path in your test fixture.")
     return path
 
 
@@ -509,7 +509,7 @@ def _nous_shared_store_lock(timeout_seconds: float = AUTH_LOCK_TIMEOUT_SECONDS):
     try:
         lock_path = _nous_shared_store_path().with_suffix(".lock")
     except RuntimeError:
-        yield  # No HERMES_HOME yet (pre-setup): fall through without locking.
+        yield  # No AITHER_HOME yet (pre-setup): fall through without locking.
         return
     with _file_lock(
         lock_path, _nous_shared_lock_holder, timeout_seconds,
@@ -897,16 +897,16 @@ def _refresh_access_token(
     description = str(error_payload.get("error_description") or "Refresh token exchange failed")
     relogin = code in _OAUTH_GRANT_DEAD_CODES
     # OAuth 2.1 "refresh token reuse": an external process (health check, monitoring tool, custom
-    # self-heal hook) redeemed Hermes's refresh_token without persisting the rotated token, so the
+    # self-heal hook) redeemed Aither's refresh_token without persisting the rotated token, so the
     # server retired the original and revoked the whole session chain as a token-theft signal.
     if code == "refresh_token_reused" or "reuse" in description.lower():
         description = (
             "Nous Portal detected refresh-token reuse and revoked this session.\n"
             "This usually means an external process (monitoring script, "
-            "custom self-heal hook, or another Hermes install sharing "
-            "~/.hermes/auth.json) called POST /api/oauth/token with Hermes's "
+            "custom self-heal hook, or another Aither install sharing "
+            "~/.aither/auth.json) called POST /api/oauth/token with Aither's "
             "refresh token without persisting the rotated token back.\n"
-            "Nous refresh tokens are single-use — only Hermes may call the "
+            "Nous refresh tokens are single-use — only Aither may call the "
             "refresh endpoint. For health checks, use `aither auth status` "
             "instead.\n"
             "Re-authenticate with: aither auth add nous")
@@ -1038,7 +1038,7 @@ def fetch_nous_models(
     model_ids: list[str] = []
     for item in data:
         model_id = item.get("id") if isinstance(item, dict) else None
-        # Hermes models aren't reliable for agentic tool-calling
+        # Aither models aren't reliable for agentic tool-calling
         if _nonempty_str(model_id) and "hermes" not in model_id.lower():
             model_ids.append(model_id.strip())
     model_ids.sort(key=_model_priority)
@@ -1420,11 +1420,11 @@ def _resolve_nous_runtime_credentials(
             pass
     with _provider_state_transaction("nous") as (auth_store, state, state_source_path):
         if not state:
-            raise _nous_err("Hermes is not logged into Nous Portal.", "nous_auth_missing", relogin=True)
+            raise _nous_err("Aither is not logged into Nous Portal.", "nous_auth_missing", relogin=True)
         from aither_cli.anon_auth import guest_without_free_tier
         if guest_without_free_tier(state):
             # Not terminal (no relogin): the identity stays for connectors.
-            raise _nous_err("Hermes is not logged into Nous Portal.", "nous_auth_missing")
+            raise _nous_err("Aither is not logged into Nous Portal.", "nous_auth_missing")
         run = _NousRuntimeResolve(
             auth_store, state, state_source_path, force_refresh=force_refresh,
             stale_access_token=stale_access_token, timeout_seconds=timeout_seconds)
@@ -1708,7 +1708,7 @@ def _nous_device_code_login(
         _tls_state_from_verify, format_auth_error, refresh_nous_oauth_from_state)
     pconfig = PROVIDER_REGISTRY["nous"]
     portal_base_url = (
-        portal_base_url or os.getenv("HERMES_PORTAL_BASE_URL") or os.getenv("NOUS_PORTAL_BASE_URL")
+        portal_base_url or os.getenv("AITHER_PORTAL_BASE_URL") or os.getenv("NOUS_PORTAL_BASE_URL")
         or pconfig.portal_base_url).rstrip("/")
     requested_inference_url = (
         inference_base_url or os.getenv("NOUS_INFERENCE_BASE_URL")
@@ -1718,7 +1718,7 @@ def _nous_device_code_login(
     verify: bool | str = False if insecure else (ca_bundle if ca_bundle else True)
     if _is_remote_session():
         open_browser = False
-    print(f"Starting Hermes login via {pconfig.name}...")
+    print(f"Starting Aither login via {pconfig.name}...")
     print(f"Portal: {portal_base_url}")
     if insecure:
         print("TLS verification: disabled (--insecure)")
@@ -1961,7 +1961,7 @@ def _login_nous(args, pconfig: ProviderConfig) -> None:
         _write_shared_nous_state, format_auth_error)
     timeout_seconds = getattr(args, "timeout", None) or 15.0
     ca_bundle = (
-        getattr(args, "ca_bundle", None) or os.getenv("HERMES_CA_BUNDLE")
+        getattr(args, "ca_bundle", None) or os.getenv("AITHER_CA_BUNDLE")
         or os.getenv("SSL_CERT_FILE"))
     try:
         auth_state = _offer_shared_nous_import(timeout_seconds)

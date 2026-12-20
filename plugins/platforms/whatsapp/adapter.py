@@ -21,7 +21,7 @@ from gateway.platforms._shared import (
 from gateway.platforms.send_targets import StandaloneSendPolicy, regex_stripped_parser
 from aither_cli._subprocess_compat import windows_detach_flags
 from aither_cli.process_identity import release_process_group_once_empty, spawn_owned
-from hermes_constants import (ensure_private_store, find_node_executable, get_hermes_dir, with_hermes_node_path)
+from aither_constants import (ensure_private_store, find_node_executable, get_aither_dir, with_aither_node_path)
 
 _IS_WINDOWS = platform.system() == "Windows"
 
@@ -72,7 +72,7 @@ def _session_dir(extra) -> Path:
     """Absolute session dir: --session, bridge.pid and every /health ``session`` comparison (gateway and standalone
     sends) share this one string, or a gateway restarted from another cwd would see its own bridge as foreign."""
     return Path(os.path.abspath(os.path.expanduser(str((extra or {}).get(
-        "session_path", get_hermes_dir("platforms/whatsapp/session", "whatsapp/session"))))))
+        "session_path", get_aither_dir("platforms/whatsapp/session", "whatsapp/session"))))))
 
 
 def _windows_listener_pids(port: int) -> list:
@@ -385,7 +385,7 @@ def _cache_dirs() -> tuple:
 
 
 def _is_allowed_bridge_path(url: str) -> bool:
-    """Absolute bridge path resolves (symlinks included) inside a Hermes cache dir — a rogue bridge could hand back /etc/passwd."""
+    """Absolute bridge path resolves (symlinks included) inside a Aither cache dir — a rogue bridge could hand back /etc/passwd."""
     try:
         resolved = Path(url).resolve()
     except (OSError, ValueError):
@@ -512,7 +512,7 @@ async def _authenticated_bridge_health(session, base_url: str, token: str, timeo
 
     import aiohttp
     challenge = secrets.token_urlsafe(24)
-    async with session.get(f"{base_url}/auth-proof", headers={"X-Hermes-Bridge-Challenge": challenge}, timeout=timeout) as resp:
+    async with session.get(f"{base_url}/auth-proof", headers={"X-Aither-Bridge-Challenge": challenge}, timeout=timeout) as resp:
         if resp.status != 200:
             return False, None
         try:
@@ -549,7 +549,7 @@ def check_whatsapp_requirements() -> bool:
         # Let connect prepare a missing runtime, but never install during discovery.
         return lazy_installs_allowed()
     try:
-        return subprocess.run([_node, "--version"], timeout=5, env=with_hermes_node_path(), **_RUN_TEXT, check=False).returncode == 0
+        return subprocess.run([_node, "--version"], timeout=5, env=with_aither_node_path(), **_RUN_TEXT, check=False).returncode == 0
     except Exception:
         return False
 
@@ -589,7 +589,7 @@ def ensure_aiohttp() -> Optional[tuple[str, bool]]:
         ensure_import("sms")
     except (RuntimeError, OSError, ValueError) as exc:  # InstallError/DownloadError; anything else escapes as transient
         # Only policy or a foreign interpreter is final. A busy dependency lock, a failed download and "installed;
-        # restart Hermes to activate it" stay retryable: as final errors they exit the gateway 78 and keep it down.
+        # restart Aither to activate it" stay retryable: as final errors they exit the gateway 78 and keep it down.
         return str(exc) or type(exc).__name__, installable
     try:
         _import_aiohttp()
@@ -611,7 +611,7 @@ _BRIDGE_PASSTHROUGH_ENV = (
 # or a policy/allowlist edit lands only after the bridge is killed by hand (#126824).
 _BRIDGE_CONSUMED_ENV = _BRIDGE_PASSTHROUGH_ENV + (
     "WHATSAPP_MODE", "WHATSAPP_REPLY_PREFIX", "WHATSAPP_SEND_READ_RECEIPTS", "WHATSAPP_WEB_VERSION",
-    "HERMES_IMAGE_CACHE_DIR", "HERMES_AUDIO_CACHE_DIR", "HERMES_DOCUMENT_CACHE_DIR",
+    "AITHER_IMAGE_CACHE_DIR", "AITHER_AUDIO_CACHE_DIR", "AITHER_DOCUMENT_CACHE_DIR",
 )
 _BRIDGE_FINGERPRINT_FILE = "bridge.env-fingerprint"
 _TEXT_INJECT_EXTS = {".txt", ".md", ".csv", ".json", ".xml", ".yaml", ".yml", ".log", ".py", ".js", ".ts", ".html", ".css"}
@@ -658,8 +658,8 @@ class WhatsAppAdapter(WhatsAppBehaviorMixin, BasePlatformAdapter):
             WhatsAppAdapter._DEFAULT_BRIDGE_DIR = resolve_whatsapp_bridge_dir()
         bridge_dir = WhatsAppAdapter._DEFAULT_BRIDGE_DIR
         extra = config.extra
-        from hermes_constants import get_hermes_home
-        self._profile_home = get_hermes_home()
+        from aither_constants import get_aither_home
+        self._profile_home = get_aither_home()
         self._bridge_process: Optional[subprocess.Popen] = None
         self._foreign_bridge_session: Optional[str] = None  # set by _reuse_running_bridge when /health names another profile's session
         self._bridge_probe_timed_out = False  # set by _reuse_running_bridge when the port's holder gave no /health answer
@@ -716,7 +716,7 @@ class WhatsAppAdapter(WhatsAppBehaviorMixin, BasePlatformAdapter):
 
     def _ensure_bridge_deps(self, bridge_dir: Path) -> bool:
         """npm install when node_modules is missing OR package.json hash != stamp file. False = fatal error set."""
-        _dep_stamp = bridge_dir / "node_modules" / ".hermes-pkg-hash"  # holds the package.json hash of the last install
+        _dep_stamp = bridge_dir / "node_modules" / ".aither-pkg-hash"  # holds the package.json hash of the last install
         _pkg_hash = _file_content_hash(bridge_dir / "package.json")
         try:
             if (bridge_dir / "node_modules").exists() and _dep_stamp.read_text(encoding="utf-8-sig").strip() == _pkg_hash and bool(_pkg_hash):
@@ -729,7 +729,7 @@ class WhatsAppAdapter(WhatsAppBehaviorMixin, BasePlatformAdapter):
             import pm
 
             _npm_bin = find_node_executable("npm")
-            env = with_hermes_node_path()
+            env = with_aither_node_path()
             if _npm_bin is None:
                 env = pm.ensure("npm").env
                 installed = pm.installed_package("npm")
@@ -834,11 +834,11 @@ class WhatsAppAdapter(WhatsAppBehaviorMixin, BasePlatformAdapter):
     def _bridge_env(self) -> dict:
         """Subprocess env: the adapter's EFFECTIVE profile policy + profile-resolved WHATSAPP_* values + cache dirs."""
         # The bridge is a networked Node process with third-party deps: it starts from the scrubbed
-        # child env, never Hermes' credentials. Under a multiplexed secondary the launch env carries the
+        # child env, never Aither' credentials. Under a multiplexed secondary the launch env carries the
         # DEFAULT profile's WHATSAPP_* values, so every bridge-consumed key is re-resolved from this
         # profile (dropped on a scoped miss), never inherited from the launch env.
-        from terminal_backends.local import hermes_subprocess_env
-        bridge_env = with_hermes_node_path(hermes_subprocess_env())
+        from terminal_backends.local import aither_subprocess_env
+        bridge_env = with_aither_node_path(aither_subprocess_env())
         reply_prefix = _wenv("WHATSAPP_REPLY_PREFIX")
         if reply_prefix:
             bridge_env["WHATSAPP_REPLY_PREFIX"] = reply_prefix
@@ -847,7 +847,7 @@ class WhatsAppAdapter(WhatsAppBehaviorMixin, BasePlatformAdapter):
         else:
             bridge_env.pop("WHATSAPP_REPLY_PREFIX", None)
         bridge_env["WHATSAPP_SEND_READ_RECEIPTS"] = "true" if self._send_read_receipts else "false"
-        bridge_env["HERMES_WHATSAPP_BRIDGE_TOKEN"] = self._bridge_token
+        bridge_env["AITHER_WHATSAPP_BRIDGE_TOKEN"] = self._bridge_token
         for _key, _v in [("WHATSAPP_MODE", _wenv("WHATSAPP_MODE", "self-chat"))] + [(k, _wenv(k)) for k in _BRIDGE_PASSTHROUGH_ENV]:
             if _v:
                 bridge_env[_key] = _v
@@ -863,9 +863,9 @@ class WhatsAppAdapter(WhatsAppBehaviorMixin, BasePlatformAdapter):
                 bridge_env[env_key] = ",".join(sorted(ids))
             else:
                 bridge_env.pop(env_key, None)
-        # Without these the bridge hardcodes ~/.hermes/{image,audio,document}_cache (wrong under HERMES_HOME/profiles/cache layout).
+        # Without these the bridge hardcodes ~/.aither/{image,audio,document}_cache (wrong under AITHER_HOME/profiles/cache layout).
         img_dir, audio_dir, _video_dir, doc_dir = _cache_dirs()
-        bridge_env.update(HERMES_IMAGE_CACHE_DIR=str(img_dir), HERMES_AUDIO_CACHE_DIR=str(audio_dir), HERMES_DOCUMENT_CACHE_DIR=str(doc_dir))
+        bridge_env.update(AITHER_IMAGE_CACHE_DIR=str(img_dir), AITHER_AUDIO_CACHE_DIR=str(audio_dir), AITHER_DOCUMENT_CACHE_DIR=str(doc_dir))
         # This profile's whatsapp.web_version pin, validated by connect() before any spawn or adoption.
         return apply_web_version_env(bridge_env, self._web_version_pin)
 
@@ -1088,7 +1088,7 @@ class WhatsAppAdapter(WhatsAppBehaviorMixin, BasePlatformAdapter):
             self._set_fatal_error(
                 "whatsapp_bridge_unresponsive",
                 f"Port {self._bridge_port} is held by a process that did not answer /health in time, so "
-                f"Hermes cannot tell whose WhatsApp bridge it is; nothing on port {self._bridge_port} was "
+                f"Aither cannot tell whose WhatsApp bridge it is; nothing on port {self._bridge_port} was "
                 "stopped. Stop that process, or give this profile its own port via "
                 "platforms.whatsapp.extra.bridge_port.",
                 retryable=True,
@@ -1429,7 +1429,7 @@ class WhatsAppAdapter(WhatsAppBehaviorMixin, BasePlatformAdapter):
             self._mark_degraded()
 
     def _log_delivery_status(self, data: dict[str, Any]) -> None:
-        """One gateway.log line per delivery/read status change of a message Hermes sent (Baileys
+        """One gateway.log line per delivery/read status change of a message Aither sent (Baileys
         ``messages.update`` for DMs, ``message-receipt.update`` per recipient in groups)."""
         logger.info(
             "[%s] WhatsApp delivery status: message=%s chat=%s status=%s%s at=%s%s", self.name,
@@ -1627,10 +1627,10 @@ async def _standalone_send(pconfig, chat_id, message, *, thread_id=None, media_f
     except ImportError:
         return send_error("aiohttp not installed. Run: pip install aiohttp")
     try:
-        from hermes_constants import get_hermes_home
+        from aither_constants import get_aither_home
         from .bridge_ownership import standalone_bridge_port
         bridge_port = standalone_bridge_port(
-            get_hermes_home(), (getattr(pconfig, "extra", {}) or {}).get("bridge_port")
+            get_aither_home(), (getattr(pconfig, "extra", {}) or {}).get("bridge_port")
         )
         own_session_path = _session_dir(getattr(pconfig, "extra", {}) or {})
         own_session = str(own_session_path)
@@ -1678,7 +1678,7 @@ async def _standalone_send(pconfig, chat_id, message, *, thread_id=None, media_f
                 if not (health.get("capabilities") or {}).get("outboundMentions"):
                     return {"error": (
                         "WhatsApp bridge does not support native mentions; "
-                        "restart it from the same Hermes version.")}
+                        "restart it from the same Aither version.")}
 
             async def _post(path, payload, total, error_label=None):
                 """``(messageId, None)`` on 200, else ``(None, error_dict)`` (body read only when labelled)."""
@@ -1794,7 +1794,7 @@ def register(ctx) -> None:
         standalone_send=StandaloneSendPolicy(label="WhatsApp", media=True, captionable=True,
                                              forward_force_document=True, mentions=True, text_direct=True),
         name="whatsapp", label="WhatsApp", adapter_factory=WhatsAppAdapter, check_fn=check_whatsapp_requirements,
-        dashboard_description="Use Hermes through the bundled WhatsApp bridge with QR-based auth.",
+        dashboard_description="Use Aither through the bundled WhatsApp bridge with QR-based auth.",
         docs_url="https://github.com/tulir/whatsmeow",
         dashboard_env_vars=(
             "WHATSAPP_ENABLED", "WHATSAPP_MODE", "WHATSAPP_DM_POLICY", "WHATSAPP_ALLOWED_USERS",

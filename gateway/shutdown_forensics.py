@@ -89,7 +89,7 @@ def snapshot_shutdown_context(received_signal: Any = None) -> dict[str, Any]:
         if os.environ.get(env_key):
             ctx[ctx_key] = os.environ[env_key]
     # Supervision is read from what the supervisor stamps (systemd: INVOCATION_ID; our launchd
-    # plist: the ai.hermes job label), never from ppid==1: on macOS every orphan (a Desktop- or
+    # plist: the ai.aither job label), never from ppid==1: on macOS every orphan (a Desktop- or
     # terminal-started gateway whose parent quit) is reparented to launchd, pid 1, so ppid==1 read
     # "under_systemd=yes" on a gateway nothing would revive (#103236).
     ctx["under_systemd"] = bool(os.environ.get("INVOCATION_ID"))
@@ -106,14 +106,14 @@ def snapshot_shutdown_context(received_signal: Any = None) -> dict[str, Any]:
     # --replace instance is killing us". Filenames mirror gateway.status; literals keep the signal-
     # handler path import-light.
     with contextlib.suppress(Exception):
-        hermes_home_str = os.path.expanduser(os.environ.get("HERMES_HOME", ""))
-        if hermes_home_str:
-            raw = _read_marker(Path(hermes_home_str) / ".gateway-takeover.json")
+        aither_home_str = os.path.expanduser(os.environ.get("AITHER_HOME", ""))
+        if aither_home_str:
+            raw = _read_marker(Path(aither_home_str) / ".gateway-takeover.json")
             if raw is not None:
                 ctx["takeover_marker"] = raw[:300]
                 ctx["takeover_marker_for_self"] = (f'"target_pid": {pid}' in raw
                                                    or f"'target_pid': {pid}" in raw)
-            raw = _read_marker(Path(hermes_home_str) / ".gateway-planned-stop.json")
+            raw = _read_marker(Path(aither_home_str) / ".gateway-planned-stop.json")
             if raw is not None:
                 ctx["planned_stop_marker"] = raw[:300]
     return ctx
@@ -214,7 +214,7 @@ def check_systemd_timing_alignment(
     """
     if not os.environ.get("INVOCATION_ID"):
         return None  # Not running under systemd (or at least not directly)
-    # /proc/self/cgroup: "0::/user.slice/.../hermes-gateway.service"
+    # /proc/self/cgroup: "0::/user.slice/.../aither-gateway.service"
     unit_name: Optional[str] = None
     with contextlib.suppress(OSError), open("/proc/self/cgroup", encoding="utf-8") as fh:
         for line in fh:
@@ -232,7 +232,7 @@ def check_systemd_timing_alignment(
 
 
 def _systemd_timeout_stop_us(unit_name: str) -> Optional[int]:
-    """``TimeoutStopUSec`` of ``unit_name`` in microseconds; ``--user`` first (hermes' usual)."""
+    """``TimeoutStopUSec`` of ``unit_name`` in microseconds; ``--user`` first (aither' usual)."""
     for flag in (["--user"], []):
         try:
             result = subprocess.run(

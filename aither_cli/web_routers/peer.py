@@ -1,4 +1,4 @@
-"""Cloud peer access: ``/api/peer/...`` carries another Hermes agent's API calls to this agent's
+"""Cloud peer access: ``/api/peer/...`` carries another Aither's API calls to this agent's
 gateway api_server on loopback, so ``aither peer`` can reach a hosted agent without its key.
 
 The bearer is a short-lived pass minted for this one agent, verified before this route runs
@@ -6,7 +6,7 @@ The bearer is a short-lived pass minted for this one agent, verified before this
 not listed is never forwarded, which keeps machine plumbing (``/api/cron/fire``, platform event
 intake, RoomLink grants, ``/health/detailed``) off this route. The request goes on with the
 API_SERVER_KEY the listener checks, which never leaves the machine, and with the pass holder's id
-in ``X-Hermes-Peer-Principal`` so jobs they create stay attributable. Every turn is credited to the
+in ``X-Aither-Peer-Principal`` so jobs they create stay attributable. Every turn is credited to the
 pass holder. A messaging pass reaches only the agent's canonical Bot Chat, the one session every
 peer message lands in; a control pass has key-holder parity. Control actions are written to the
 dashboard-auth audit log. ``/api/peer/p/<profile>/...`` reaches one profile.
@@ -82,15 +82,15 @@ _HOP_BY_HOP = frozenset({"connection", "keep-alive", "proxy-authenticate", "prox
 #: cookies, browser origin). The agent's key and the verified pass holder replace them.
 _DROP_REQUEST = _HOP_BY_HOP | frozenset({
     "host", "cookie", "authorization", "origin", "referer", "forwarded", "x-real-ip",
-    "x-hermes-session-token", "x-hermes-gateway-ticket", "x-hermes-window-ticket"})
+    "x-aither-session-token", "x-aither-gateway-ticket", "x-aither-window-ticket"})
 #: The api_server's memory scope, which it keeps for key holders: only a control pass, which has
 #: key-holder parity, may set it or see it.
-_CONTROL_ONLY = frozenset({"x-hermes-session-key"})
+_CONTROL_ONLY = frozenset({"x-aither-session-key"})
 #: Response headers that come back: what describes the body, plus the api_server's own signals
 #: (session, replayed admission, partial or failed turn); the memory scope only to a control pass.
 _KEEP_RESPONSE = frozenset({"content-type", "content-length", "content-encoding", "cache-control",
-                            "x-accel-buffering", "retry-after", "x-hermes-session-id", "x-hermes-session-key",
-                            "idempotency-replayed", "x-hermes-completed", "x-hermes-partial", "x-hermes-error"})
+                            "x-accel-buffering", "retry-after", "x-aither-session-id", "x-aither-session-key",
+                            "idempotency-replayed", "x-aither-completed", "x-aither-partial", "x-aither-error"})
 #: Request headers replaced when this route sends a body it read.
 _BODY_HEADERS = frozenset({"content-length", "content-type", "content-encoding"})
 #: Failures before the request reached the gateway (asleep, restarting, off): safe to retry.
@@ -125,7 +125,7 @@ def _parse(scope) -> Optional[tuple[Optional[str], list[str]]]:
 def _upstream(profile: Optional[str]) -> Optional[tuple[str, str]]:
     """``(loopback base URL, API_SERVER_KEY)`` of the gateway api_server serving *profile* (None: the
     profile this dashboard serves), or None when this host has no such profile. The prefix reads as
-    the api_server reads it: the default profile's handle ``hermes`` is the default profile unless a
+    the api_server reads it: the default profile's handle ``aither`` is the default profile unless a
     profile has that name. Reads config and .env files: call it off the event loop."""
     from aither_cli import profiles
     from aither_cli import web_server_cron as cron
@@ -324,10 +324,10 @@ async def peer_forward(request: Request, path: str):
     target = "/" + "/".join(urllib.parse.quote(segment, safe="") for segment in segments)
     headers = {name: value for name, value in request.headers.items()
                if name.lower() not in _DROP_REQUEST
-               and not name.lower().startswith(("x-forwarded-", "x-hermes-peer-"))
+               and not name.lower().startswith(("x-forwarded-", "x-aither-peer-"))
                and (name.lower() not in _CONTROL_ONLY or control)
                and (body is None or name.lower() not in _BODY_HEADERS)}
-    headers.update({"Authorization": f"Bearer {key}", "X-Hermes-Peer-Principal": principal.principal})
+    headers.update({"Authorization": f"Bearer {key}", "X-Aither-Peer-Principal": principal.principal})
     if client_ip(request):
         headers["X-Forwarded-For"] = client_ip(request)
     if body is not None:

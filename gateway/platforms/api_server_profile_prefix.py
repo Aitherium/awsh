@@ -4,11 +4,11 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-# The @handle Bot Mode advertises a host's default profile under (apps/desktop hermes-bots
-# ``botHandle``). New profiles cannot take the name, but a pre-reservation profiles/hermes can exist.
-DEFAULT_PROFILE_HANDLE = "hermes"
-# 404 body for a prefix naming no profile here. Older gateways also send it for a 'hermes' profile
-# they do not serve, so peer clients treat it as ambiguous and never reroute @hermes on it.
+# The @handle Bot Mode advertises a host's default profile under (apps/desktop aither-bots
+# ``botHandle``). New profiles cannot take the name, but a pre-reservation profiles/aither can exist.
+DEFAULT_PROFILE_HANDLE = "aither"
+# 404 body for a prefix naming no profile here. Older gateways also send it for a 'aither' profile
+# they do not serve, so peer clients treat it as ambiguous and never reroute @aither on it.
 UNKNOWN_PROFILE_ERROR = "Unknown or unconfigured profile"
 # The typed verdict in that body; peer clients key on it. The sentence stays byte-identical
 # because clients older than the code match it exactly.
@@ -21,7 +21,7 @@ def unknown_profile_body() -> dict[str, str]:
 
 def _handle_is_free() -> bool:
     """The handle aliases the default profile only on a host with no profile of that name: a
-    pre-reservation ``profiles/hermes`` (served, parked or standalone) keeps it, so its traffic is
+    pre-reservation ``profiles/aither`` (served, parked or standalone) keeps it, so its traffic is
     never answered by the default profile. Fail closed: unknown counts as taken."""
     try:
         from aither_cli.profiles import profile_exists
@@ -34,7 +34,7 @@ def _handle_is_free() -> bool:
 def _prefix_profile(request: Any) -> str:
     """The prefix as a canonical profile id. Profile ids are lowercase on disk and every other
     reader (``get_profile_dir``, ``profile_exists``, the peer client) normalizes case, so
-    ``/p/Hermes/`` must name the same profile ``/p/hermes/`` does, never fall to the alias."""
+    ``/p/Aither/`` must name the same profile ``/p/aither/`` does, never fall to the alias."""
     raw = (request.match_info.get("profile") or "").strip()
     if not raw:
         return ""
@@ -43,7 +43,7 @@ def _prefix_profile(request: Any) -> str:
 
 
 def rejection_response(request: Any):
-    """The 404 for a rejected prefix. A 'hermes' profile this gateway does not serve gets its own
+    """The 404 for a rejected prefix. A 'aither' profile this gateway does not serve gets its own
     body, so a peer reads it as "exists elsewhere", never as "no such profile, use default"."""
     from aiohttp import web
     if _prefix_profile(request) == DEFAULT_PROFILE_HANDLE and not _handle_is_free():
@@ -57,8 +57,8 @@ def resolve_request_profile(adapter: Any, request: Any):
     """Resolve + validate the /p/<profile>/ prefix: ``None`` (no prefix, or multiplexing off and the
     prefix names this gateway's own profile), the served profile name, or ``_PROFILE_REJECTED``
     (-> 404). Fail closed: a foreign prefix must never be ignored. The default profile's handle
-    ``hermes`` reaches the default profile, because peers address the mirror by the handle their
-    roster shows (#118076), unless the host has a profile literally named ``hermes``."""
+    ``aither`` reaches the default profile, because peers address the mirror by the handle their
+    roster shows (#118076), unless the host has a profile literally named ``aither``."""
     from gateway.platforms.api_server import _PROFILE_REJECTED, _prefix_names_served_profile
     profile = _prefix_profile(request)
     if not profile:

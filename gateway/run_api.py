@@ -117,13 +117,13 @@ class GatewayDashboardMount:
             # The browser-hosted Desktop: its bundle at /, its routes (launch handoff, socket tickets,
             # host terminal) on, and the browser credential kept in the home so tabs survive a restart.
             # The page itself still never carries the credential (the webapp surface withholds it).
-            # Preserve an explicitly provisioned HERMES_DASHBOARD_SESSION_TOKEN so loopback token
+            # Preserve an explicitly provisioned AITHER_DASHBOARD_SESSION_TOKEN so loopback token
             # clients keep working without letting browser sign-out rotate or expose it.
             web.app.state.ui_surface = "webapp"
             web.app.state.web_dist = webapp.dist
             web.app.state.webapp_home = webapp.home
             self._replaced_session_token = web._SESSION_TOKEN
-            if os.environ.get("HERMES_DASHBOARD_SESSION_TOKEN", "").strip():
+            if os.environ.get("AITHER_DASHBOARD_SESSION_TOKEN", "").strip():
                 from aither_cli.web_server_session_token import resolve_session_token
                 web.app.state.provisioned_session_token = resolve_session_token()
             elif hasattr(web.app.state, "provisioned_session_token"):
@@ -180,7 +180,7 @@ class GatewayDashboardMount:
             import importlib
             # The gateway is never the headless ``aither serve`` backend: clear an inherited flag
             # before importing ``web_server`` so ``mount_spa()`` never disables the Webapp (#158262).
-            for key in [k for k in os.environ if k.upper() == "HERMES_SERVE_HEADLESS"]:
+            for key in [k for k in os.environ if k.upper() == "AITHER_SERVE_HEADLESS"]:
                 os.environ.pop(key, None)
             try:
                 # import_module, not a sys.modules lookup: the module is listed there while another
@@ -572,7 +572,7 @@ class GatewayRuntimeAPI:
             # nothing was sent yet: a handler that had closed the upgrade already got its 403 out.
             if not accepted:
                 logger.error('Gateway refused a session WebSocket upgrade from %s %s: %s: %s',
-                             scope.get('hermes.gateway_socket_peer') or scope.get('client'),
+                             scope.get('aither.gateway_socket_peer') or scope.get('client'),
                              'after its handler had refused it' if started else 'with HTTP 500',
                              type(exc).__name__, exc, exc_info=True)
             raise
@@ -597,7 +597,7 @@ class GatewayRuntimeAPI:
                                        status_code=503)(scope, receive, send)
                 return
         # Capture before Uvicorn's proxy middleware rewrites scope.client (native grants, both kinds).
-        scope['hermes.gateway_socket_peer'] = scope.get('client')
+        scope['aither.gateway_socket_peer'] = scope.get('client')
         from gateway.run_idle_exit import attached_client, note_client_activity
         if scope['type'] != 'websocket' or scope['path'] != '/api/ws':
             note_client_activity(self.runner)  # dashboard/API traffic keeps an idle-exit gateway up
@@ -679,7 +679,7 @@ class GatewayRuntimeAPI:
             await ws.close(code=4403)
             return
         # The ticket names the served profile; this connection binds to that home's authority.
-        scope['hermes.session_authority'] = authority
+        scope['aither.session_authority'] = authority
         from gateway.runtime_bootstrap import DASHBOARD_LOGIN
         from gateway.session_contract import CANONICAL_GATEWAY_PROTOCOL
         from gateway.session_authorities import owner_scope

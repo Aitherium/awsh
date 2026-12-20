@@ -197,9 +197,9 @@ def _print_section_header(title):
     print(_setup.color(title, _setup.Colors.CYAN, _setup.Colors.BOLD), end="\n\n")
 
 
-def _print_setup_summary(config: dict, hermes_home):
+def _print_setup_summary(config: dict, aither_home):
     """Print the setup completion summary."""
-    from hermes_constants import display_hermes_home as _dhh
+    from aither_constants import display_aither_home as _dhh
     from aither_cli import nous_subscription
     # Provider readiness — the one thing setup must produce. A user who cancelled the API-key
     # prompt mid-wizard used to exit "successfully" with NO working model; say so loudly.
@@ -241,7 +241,7 @@ def _print_setup_summary(config: dict, hermes_home):
     print()
     print(_setup.color(f"📁 All your files are in {_dhh()}/:", _setup.Colors.CYAN, _setup.Colors.BOLD), end="\n\n")
     for label, value in (("Settings:", f"  {_setup.get_config_path()}"), ("API Keys:", f"  {_setup.get_env_path()}"),
-                         ("Data:", f"      {hermes_home}/cron/, sessions/, logs/")):
+                         ("Data:", f"      {aither_home}/cron/, sessions/, logs/")):
         print(f"   {_setup.color(label, _setup.Colors.YELLOW)}{value}")
     print()
 

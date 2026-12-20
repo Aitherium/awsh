@@ -300,7 +300,7 @@ def cmd_check_updates(args: Any | None = None) -> None:
     console = Console()
     plugins_dir = _pc()._plugins_dir()
 
-    from aither_cli.plugins_updates import held_for_newer_hermes, run_checks
+    from aither_cli.plugins_updates import held_for_newer_aither, run_checks
 
     from aither_cli.plugins_cadence import record_check_results, snapshot_installs
 
@@ -321,8 +321,8 @@ def cmd_check_updates(args: Any | None = None) -> None:
     for r in results:
         if r.needs_fixing:
             status = f"[red]needs fixing[/red]\n[dim]{r.needs_fixing}[/dim]"
-        elif r.update_available is True and (held := held_for_newer_hermes(r)):
-            status = f"[yellow]update available after updating Hermes[/yellow]\n[dim]{held}[/dim]"
+        elif r.update_available is True and (held := held_for_newer_aither(r)):
+            status = f"[yellow]update available after updating Aither[/yellow]\n[dim]{held}[/dim]"
         elif r.update_available is True:
             status = "[green]update available[/green]"
         elif r.update_available is False:
@@ -342,7 +342,7 @@ def cmd_check_updates(args: Any | None = None) -> None:
 def dashboard_update_user_plugin(name: str, *, accept_capabilities: bool = False, force: bool = False,
                                  unattended: bool = False) -> dict[str, Any]:
     """The one non-interactive update for the dashboard and Desktop: ``git pull`` inside
-    ``~/.hermes/plugins/<name>``; catalog installs re-pin instead. Nothing changes on a refusal:
+    ``~/.aither/plugins/<name>``; catalog installs re-pin instead. Nothing changes on a refusal:
     a re-pin that widens the plugin returns ``{"ok": False, "consent_required": True, "delta": {...}}``
     (retry with *accept_capabilities*), and a git update the security scan blocks returns
     ``{"ok": False, "scan_blocked": True, "scan_verdict", "scan_findings"}`` (retry a caution verdict

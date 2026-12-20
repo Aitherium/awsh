@@ -148,8 +148,8 @@ class MSGraphWebhookAdapter(BasePlatformAdapter):
                          "Configure the Microsoft Graph source CIDRs or bind to loopback (127.0.0.1/::1) behind a "
                          "tunnel or reverse proxy.", self._host)
             return False
-        from hermes_constants import get_hermes_home
-        self._profile_home = Path(get_hermes_home())
+        from aither_constants import get_aither_home
+        self._profile_home = Path(get_aither_home())
         self._pipeline_expected()
         app = web.Application(client_max_size=self._max_body_bytes)
         app.router.add_get(self._health_path, self._handle_health)

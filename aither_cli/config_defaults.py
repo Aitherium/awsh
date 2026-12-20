@@ -1,4 +1,4 @@
-"""Default configuration data for Hermes Agent: DEFAULT_CONFIG and OPTIONAL_ENV_VARS.
+"""Default configuration data for Aither: DEFAULT_CONFIG and OPTIONAL_ENV_VARS.
 
 Pure-data leaf module — must not import from aither_cli.config. Comments are the user-facing
 docs of config.yaml.
@@ -28,8 +28,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # of switching the turn to a fallback model.
     "fallback": {"min_switch_reset_seconds": 0},
     "credential_pool_strategies": {},
-    "toolsets": ["hermes-cli"],
-    # journal_mode: SQLite journal mode for every Hermes DB. "wal" default; use "delete" on
+    "toolsets": ["aither-cli"],
+    # journal_mode: SQLite journal mode for every Aither DB. "wal" default; use "delete" on
     # weak-fsync/shared filesystems where WAL is not crash-safe (macOS virtiofs, NFS, SMB).
     "database": {
         "journal_mode": "wal",
@@ -47,19 +47,19 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "max_live_sessions": 16,
     "session": {
         # Per-terminal `aither -c`: each CLI session writes a breadcrumb under
-        # $HERMES_HOME/terminal-sessions/<terminal-id>, so bare -c/--continue resumes THIS
+        # $AITHER_HOME/terminal-sessions/<terminal-id>, so bare -c/--continue resumes THIS
         # terminal's session (tmux/kitty/wezterm pane, tty). false = resume globally most-recent.
         "terminal_continue": True,
     },
     # Where the TUI/desktop gateway stages session file attachments (uploads, pasted
-    # text). "hermes-home" (default) keeps <profile home>/attachments — the dir
+    # text). "aither-home" (default) keeps <profile home>/attachments — the dir
     # container backends bind-mount, so @file: refs resolve in the sandbox (#76577).
-    # "workspace" opts into <session workspace>/.hermes/attachments: staging lands
+    # "workspace" opts into <session workspace>/.aither/attachments: staging lands
     # inside the allowed ref root, so the same profile's agent can always read its
     # own attachments back (#110662). Read per profile from that profile's config;
     # a remote (ssh) workspace keeps the profile home dir either way.
     "attachments": {
-        "storage": "hermes-home",
+        "storage": "aither-home",
     },
     "agent": {
         # Turn cap. null = unlimited (default; caps caused silent mid-task truncation). Positive int
@@ -116,7 +116,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # many slow/unreachable MCP servers.
         # See #63078.
         "build_wait_timeout": 600,
-        # Hermes-level retries for API errors (connection drops, timeouts, 5xx) around the whole call; the
+        # Aither-level retries for API errors (connection drops, timeouts, 5xx) around the whole call; the
         # SDK also retries (max_retries=2). Set 1 for fast failover to fallbacks; raise for longer hiccups.
         "api_max_retries": 3,
         "codex_request_compression": True,  # zstd to official Codex; a bare-400 frame resends as JSON
@@ -182,8 +182,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # Bot Mode teammate-messaging protocol section (silent unless desktop Bot Mode manages it).
         "bot_mode_protocol": True,
         # Embedder-supplied text appended to the system prompt's environment-hints block, so a host
-        # wrapping Hermes (sandbox runner, managed platform) can describe proxy/credential/ mount
-        # layout without editing SOUL.md. Env HERMES_ENVIRONMENT_HINT overrides it.
+        # wrapping Aither (sandbox runner, managed platform) can describe proxy/credential/ mount
+        # layout without editing SOUL.md. Env AITHER_ENVIRONMENT_HINT overrides it.
         "environment_hint": "",
         # Coding posture: on interactive coding surfaces (CLI, TUI, desktop, ACP) in a code
         # workspace, add a coding brief + live git/workspace snapshot to the system prompt
@@ -255,7 +255,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "gateway_startup_warmup_timeout": 20,
         # Stale-stream ceiling (s) for local providers (Ollama, oMLX, llama-cpp) when the base stale
         # timeout is at its 180s default, so a wedged local server eventually trips the detector
-        # instead of hanging forever. Env HERMES_LOCAL_STREAM_STALE_TIMEOUT overrides.
+        # instead of hanging forever. Env AITHER_LOCAL_STREAM_STALE_TIMEOUT overrides.
         "local_stream_stale_timeout": 900,
         "stream_max_lifetime": 0,  # opt-in whole-stream cap in s, 0 = off (agent/stream_max_lifetime.py)
         # How user-attached images reach the main model (gateway, TUI, CLI /attach). "auto" = native
@@ -291,7 +291,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "degraded_mode": "warn",
         "cwd": ".",  # Use current directory
         # Root for terminal session temp files (background logs/pid/exit files, code-exec
-        # sandboxes). Empty = TMPDIR/TMP/TEMP if set, else HERMES_HOME/cache/terminal (auto-pruned
+        # sandboxes). Empty = TMPDIR/TMP/TEMP if set, else AITHER_HOME/cache/terminal (auto-pruned
         # after 72h) — NOT tmpfs /tmp, which is RAM-capped and fills under load. Must be an existing
         # absolute POSIX path; user-set paths are never auto-pruned.
         "temp_dir": "",
@@ -314,10 +314,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "env_passthrough": [],
         "client_env_passthrough": [],  # Extra non-secret toolchain names a CLI/TUI client sends for its tools
         # Remote-backend sync-back refuses to extract a downloaded state archive larger than this
-        # (bytes); raise it for a ~/.hermes tree that legitimately exceeds 2 GiB.
+        # (bytes); raise it for a ~/.aither tree that legitimately exceeds 2 GiB.
         "sync_back_max_bytes": 2 * 1024 * 1024 * 1024,
         # HOME for host tool subprocesses: "auto" = host keeps the real OS-user HOME, containers use
-        # HERMES_HOME/home; "real" = force real HOME; "profile" = force HERMES_HOME/home when it
+        # AITHER_HOME/home; "real" = force real HOME; "profile" = force AITHER_HOME/home when it
         # exists (strict per-profile isolation).
         "home_mode": "auto",
         # Extra files sourced in the login shell when building the per-session env snapshot — for
@@ -351,7 +351,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "container_disk": 51200,        # MB (default 50GB)
         "container_persistent": True,   # Persist filesystem across sessions
         # Docker volume mounts, "host_path:container_path" (docker -v syntax), e.g.
-        # ["/home/user/.hermes/cache/documents:/output"]. For gateway MEDIA delivery, write to
+        # ["/home/user/.aither/cache/documents:/output"]. For gateway MEDIA delivery, write to
         # /output/... inside Docker and emit the host-visible path in MEDIA:, not the container one.
         "docker_volumes": [],
         "docker_mount_cwd_to_workspace": False,  # mount host cwd at /workspace (weakens isolation)
@@ -363,8 +363,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "docker_shm_size": "1g",
         # Run the container as the host uid:gid (`--user`) so files written to bind mounts
         # (docker_volumes, persistent workspace, mounted cwd) are owned by you, not root. Off by
-        # default for images whose entrypoints must start as root (e.g. the bundled Hermes image,
-        # which drops to `hermes` via s6-setuidgid). When on, SETUID/SETGID caps are omitted.
+        # default for images whose entrypoints must start as root (e.g. the bundled Aither image,
+        # which drops to `aither` via s6-setuidgid). When on, SETUID/SETGID caps are omitted.
         "docker_run_as_host_user": False,
         # Snap-packaged Docker under AppArmor (Ubuntu cloud images; LP#1908448) refuses to exec
         # anything under `--init` or `--security-opt no-new-privileges` ("operation not
@@ -435,18 +435,18 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # Cloud provider: LAN/localhost URLs open in a local Chromium (ignores allow_private_urls; False refuses)
         "auto_local_for_private_urls": True,
         "cdp_url": "",  # persistent CDP endpoint for attaching to an existing Chromium/Chrome
-        # Consent to browse with the user's REAL logins locally: runs on a Hermes-managed SNAPSHOT
+        # Consent to browse with the user's REAL logins locally: runs on a Aither-managed SNAPSHOT
         # of the ACTIVE default-Chromium profile (Local State -> profile.last_used; cookies, logins,
-        # prefs copied and re-synced per fresh session) driven by Hermes' packaged Chromium. The
+        # prefs copied and re-synced per fresh session) driven by Aither' packaged Chromium. The
         # snapshot dir sidesteps Chrome 136+'s default-profile debugging block and never contends
-        # with the running browser. Turning off deletes ~/.hermes/browser-profile/ so credentials
+        # with the running browser. Turning off deletes ~/.aither/browser-profile/ so credentials
         # don't outlive consent. Chromium-family only; a profile that can't be copied (Firefox default,
         # Windows browser holding its cookies) gives a fresh, signed-out browser plus a note saying why.
         # Also gates the browser_exec `local` arg (real-profile session under a cloud backend). Desktop Settings -> Browser.
         "use_real_profile": False,
         # Windows only: a running Chrome/Edge/Brave locks its cookie DB (the last snapshot is reused;
         # with none yet, a fresh browser runs). When on, the agent ASKS first; on approval it runs
-        # `hermes browser close-profile` (kills that profile's browser tree, unsaved tabs lost) so a
+        # `aither browser close-profile` (kills that profile's browser tree, unsaved tabs lost) so a
         # new session can copy it; no auto-kill. No effect on macOS/Linux, where a running
         # browser only locks the password/autofill DBs, which are skipped (cookies still copy).
         "real_profile_autoclose": False,
@@ -465,9 +465,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "camofox": {},
     },
     # Stale git worktree lifecycle (`aither -w`, `/worktree new`, subagent isolation, Desktop). The
-    # sweep runs at `aither -w` startup and every 6h from the cron ticker over every repo Hermes made
-    # a worktree in. Trees idle past their tier (hermes-*/subagent-* 24h, named 72h) that are clean
-    # and merged are removed; dirty or unpushed ones are archived to refs/hermes/archive/<tree>
+    # sweep runs at `aither -w` startup and every 6h from the cron ticker over every repo Aither made
+    # a worktree in. Trees idle past their tier (aither-*/subagent-* 24h, named 72h) that are clean
+    # and merged are removed; dirty or unpushed ones are archived to refs/aither/archive/<tree>
     # first (`aither worktree restore <name>`). Live trees and Kanban t_<hex> trees are never touched.
     "worktrees": {
         "archive_dirty": True,  # false = never remove a dirty/unpushed tree (the pre-archive behaviour)
@@ -487,7 +487,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "enabled": False,
         # Max checkpoints per working directory; enforced by ref rewrite + GC of older commits.
         "max_snapshots": 20,
-        # Hard ceiling on total ~/.hermes/checkpoints/ size (MB); the oldest checkpoint per project
+        # Hard ceiling on total ~/.aither/checkpoints/ size (MB); the oldest checkpoint per project
         # is dropped round-robin until under the cap. 0 disables.
         "max_total_size_mb": 500,
         # Skip files larger than this (MB) when staging (datasets, model weights). 0 = no filter.
@@ -503,7 +503,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "retention_days": 7,
         "min_interval_hours": 24,
     },
-    # Hard cap (chars) for one auto-loaded context file (SOUL.md, AGENTS.md, CLAUDE.md, .hermes.md,
+    # Hard cap (chars) for one auto-loaded context file (SOUL.md, AGENTS.md, CLAUDE.md, .aither.md,
     # .cursorrules) before head/tail truncation. null = scale with the model's context window (floor
     # 20K, ceiling 500K); a positive int pins a fixed cap. Separate from read_file limits.
     "context_file_max_chars": None,
@@ -519,7 +519,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # up by the between-turns refresh (agent/turn_context.py), so keep it small — a dead server adds
     # this much to first-response latency.
     "mcp_discovery_timeout": 1.5,
-    # Same bound for single-query mode (``hermes -q/-z``). With only ONE turn there is no
+    # Same bound for single-query mode (``aither -q/-z``). With only ONE turn there is no
     # between-turns refresh, so a server that misses the window is invisible for the whole session;
     # the larger bound lets slow cold-start servers (npx, uvx, remote HTTP) land. Reachable servers
     # still only wait their real handshake time.
@@ -656,7 +656,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # Show the one-time autoraise banner; False keeps the autoraise, hides the notice.
         "codex_gpt55_autoraise_notice": True,
         # Codex app-server thread compaction mode. The codex agent owns the thread context, so
-        # Hermes' summarizer cannot shrink it. native = codex decides; hermes = Hermes' threshold
+        # Aither' summarizer cannot shrink it. native = codex decides; aither = Aither' threshold
         # triggers thread/compact/start; off = never auto-trigger.
         "codex_app_server_auto": "native",
         # Opt in to OpenAI server-side compaction on the Responses API. Only gpt-5.6-family on
@@ -820,14 +820,14 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # continues, Shift+Enter reported distinctly. False restores the c-j submit fallback for
         # POSIX PTYs whose plain Enter arrives as LF.
         "cli_multiline_shortcuts": True,
-        # `hermes`/`aither chat` launches "cli" (prompt_toolkit REPL) | "tui" (Ink); --cli, --tui, HERMES_TUI=1 win.
+        # `aither`/`aither chat` launches "cli" (prompt_toolkit REPL) | "tui" (Ink); --cli, --tui, AITHER_TUI=1 win.
         # cli_layout = the REPL's look: "modern" (glyph rows, status under the composer) | "classic" (boxed panels).
         "interface": "cli", "cli_layout": "modern",
         # Native TUI uses the terminal's primary buffer and scrollback instead of the custom
         # alternate-screen viewport. Flags win: `--native` / `--tui-native` and `--cli`.
         "tui_native": False,
         # `aither --tui` auto-resumes the most recent human-facing session (like `aither -c`).
-        # HERMES_TUI_RESUME=<id> always wins.
+        # AITHER_TUI_RESUME=<id> always wins.
         "tui_auto_resume_recent": False,
         # Desktop reopens the last chat/page on cold start (also in Settings → Appearance).
         "resume_last_session": True,
@@ -925,7 +925,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # display.platforms.<platform>.tool_progress_grouping.
         "tool_progress_grouping": "accumulate",
         # Custom long-running status phrases. Defaults: gateway/assets/status_phrases.yaml.
-        # `path`/`paths` = HERMES_HOME-relative YAML files/dirs (or conventional status_phrases.yaml
+        # `path`/`paths` = AITHER_HOME-relative YAML files/dirs (or conventional status_phrases.yaml
         # / status_phrases/*.yaml). Keys: status, generic. mode: "append" (default) | "replace".
         # Per-platform: display.platforms.<platform>.status_phrases.
         "status_phrases": {},
@@ -946,12 +946,12 @@ DEFAULT_CONFIG: dict[str, Any] = {
             "discord": {"streaming": False},
             "slack": {"streaming": False},
         },
-        # Gateway runtime footer on the FINAL message, e.g. `model · 68% · ~/projects/hermes`.
+        # Gateway runtime footer on the FINAL message, e.g. `model · 68% · ~/projects/aither`.
         # Per-platform: display.platforms.<platform>.runtime_footer.
         "runtime_footer": {
             "enabled": False,
             # order shown; drop any to hide. Opt-in extras: latency, served_model (alias → the
-            # deployment a routing proxy reported / Hermes' fallback route).
+            # deployment a routing proxy reported / Aither' fallback route).
             "fields": ["model", "context_pct", "cwd"],
         },
         # CLI/TUI status bar fields. Non-empty = only listed fields show (built-in order kept,
@@ -968,7 +968,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # CLI/TUI/desktop, managed with `aither pets`. No effect on prompt caching.
         "pet": {
             "enabled": False,
-            "slug": "",   # active pet slug in get_hermes_home()/pets/; empty → first installed
+            "slug": "",   # active pet slug in get_aither_home()/pets/; empty → first installed
             # auto (detect kitty/iTerm2/sixel, else unicode half-blocks) | kitty | iterm | sixel |
             # unicode | off
             "render_mode": "auto",
@@ -1000,7 +1000,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "ws_ping_interval": 20.0,
         "ws_ping_timeout": 20.0,
         # Grace (seconds) before a WS-orphaned gateway session is interrupted/reaped after its
-        # client disconnects. 0 = park forever. Env: HERMES_TUI_WS_ORPHAN_REAP_GRACE_S.
+        # client disconnects. 0 = park forever. Env: AITHER_TUI_WS_ORPHAN_REAP_GRACE_S.
         "ws_orphan_reap_grace_s": 20.0,
         # A detached RUNNING turn is only interrupted once its activity clock (API waits, stream
         # tokens, tool heartbeats) has been idle this many seconds; an active turn runs to
@@ -1008,7 +1008,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # See #100325, #98028.
         "ws_orphan_activity_stale_s": 600.0,
         # On gateway boot, close tui/desktop/subagent rows orphaned by a dead gateway (start AND
-        # newest message older than HERMES_TUI_SESSION_TTL_S, default 6h) with
+        # newest message older than AITHER_TUI_SESSION_TTL_S, default 6h) with
         # end_reason='startup_orphan_reap'; otherwise they stay phantom "active" forever.
         # Messaging-gateway and live sessions are never touched; swept rows stay resumable.
         # The ws-orphan grace timer above is in-process, so a gateway restart (update, crash, systemd)
@@ -1016,7 +1016,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # dashboards. See #65194.
         "startup_orphan_sweep": True,
         # OAuth gate (engaged when --host is set and --insecure is not), read by the Nous Portal
-        # plugin. Env HERMES_DASHBOARD_OAUTH_CLIENT_ID / HERMES_DASHBOARD_PORTAL_URL win when
+        # plugin. Env AITHER_DASHBOARD_OAUTH_CLIENT_ID / AITHER_DASHBOARD_PORTAL_URL win when
         # non-empty. Empty client_id = no provider; empty portal_url = production.
         "oauth": {
             "client_id": "",  # agent:{instance_id} — Portal provisions this
@@ -1024,7 +1024,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         },
         # Username/password gate (dashboard_auth/basic plugin, no OAuth IDP). Active when username
         # plus password_hash (preferred) or password (hashed in-memory) are set; empty username =
-        # no-op. Env HERMES_DASHBOARD_BASIC_AUTH_USERNAME / _PASSWORD_HASH / _PASSWORD / _SECRET /
+        # no-op. Env AITHER_DASHBOARD_BASIC_AUTH_USERNAME / _PASSWORD_HASH / _PASSWORD / _SECRET /
         # _TTL_SECONDS win when non-empty. secret signs session tokens; empty = random per-process
         # key (sessions die on restart, no multi-worker) — set 32+ random bytes. Hash:
         # plugins.dashboard_auth.basic.hash_password('PW').
@@ -1035,12 +1035,12 @@ DEFAULT_CONFIG: dict[str, Any] = {
             "secret": "",
             "session_ttl_seconds": 0,  # 0 → plugin default (12h)
         },
-        "session_token_auth": {"enabled": True},  # session_token plugin: a provisioned HERMES_DASHBOARD_SESSION_TOKEN (literal or file:<path>) authorizes the gated dashboard; enabled: false opts out
+        "session_token_auth": {"enabled": True},  # session_token plugin: a provisioned AITHER_DASHBOARD_SESSION_TOKEN (literal or file:<path>) authorizes the gated dashboard; enabled: false opts out
         # Drain-control token auth (dashboard_auth/drain plugin): the secret is NOT here (env
-        # HERMES_DASHBOARD_DRAIN_SECRET); no-op unless >=256-bit, weak secrets rejected (fail-closed).
+        # AITHER_DASHBOARD_DRAIN_SECRET); no-op unless >=256-bit, weak secrets rejected (fail-closed).
         "drain_auth": {"scope": "drain", "min_secret_chars": 43},
-        # Public URL (env HERMES_DASHBOARD_PUBLIC_URL): full authority (scheme + host + optional
-        # prefix, e.g. https://example.com/hermes) for the OAuth redirect_uri; its hostname is
+        # Public URL (env AITHER_DASHBOARD_PUBLIC_URL): full authority (scheme + host + optional
+        # prefix, e.g. https://example.com/aither) for the OAuth redirect_uri; its hostname is
         # trusted by Host/Origin guards and engages the auth gate when non-loopback. For proxies
         # that don't forward X-Forwarded-Host/-Proto/-Prefix; X-Forwarded-Prefix is then IGNORED on
         # the OAuth path. Empty or malformed (no http(s):// + host, or quote/angle/whitespace chars)
@@ -1124,7 +1124,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "piper": {
             # Voice name (downloaded on first use) or absolute path to a .onnx file; list:
             # github.com/OHF-Voice/piper1-gpl/blob/main/docs/VOICES.md. Optional keys: voices_dir
-            # (~/.hermes/cache/piper-voices/), use_cuda, length_scale (2.0 = twice as slow),
+            # (~/.aither/cache/piper-voices/), use_cuda, length_scale (2.0 = twice as slow),
             # noise_scale, noise_w_scale, volume, normalize_audio.
             "voice": "en_US-lessac-medium",
         },
@@ -1205,7 +1205,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "max_calls_per_image": None,
         "replay_recent_images": 3,  # newest user images re-sent on turns rebuilt from state.db; 0 = off
     },
-    # "Hey Hermes" hands-free wake word: always-on, on-device hotword detection that starts a fresh
+    # "Hey Aither" hands-free wake word: always-on, on-device hotword detection that starts a fresh
     # voice session. Off by default; toggle with /wake.
     "wake_word": {
         "enabled": False,
@@ -1217,7 +1217,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "provider": "auto",
         # sherpa: this IS the detected phrase; other engines: cosmetic label (detection is keyed by
         # the model/keyword below)
-        "phrase": "hey hermes",
+        "phrase": "hey aither",
         "sensitivity": 0.6,  # 0.0-1.0 threshold, consistent across engines (higher = stricter)
         # openWakeWord/pyopen-wakeword only: consecutive over-threshold frames to fire (higher = fewer
         # false triggers, more latency; 1 = single-frame)
@@ -1226,9 +1226,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # sherpa only: listen for every wake-enabled profile's phrase and route to it
         "profile_routing": True,
         "openwakeword": {
-            # "hey_hermes" | built-in openWakeWord name ("hey_jarvis", "alexa", ...) | path to a
+            # "hey_aither" | built-in openWakeWord name ("hey_jarvis", "alexa", ...) | path to a
             # custom .tflite model
-            "model": "hey_hermes",
+            "model": "hey_aither",
         },
         "sherpa": {
             # sherpa-onnx KWS model dir; empty = auto-download the small English zipformer
@@ -1244,7 +1244,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
 
     # Context engine — how the context window is managed near the token limit. "compressor" =
     # built-in lossy summarization; or a plugin name (e.g. "lcm") installed in
-    # plugins/context_engine/<name>/ or ~/.hermes/plugins/.
+    # plugins/context_engine/<name>/ or ~/.aither/plugins/.
     "context": {
         "engine": "compressor",
         # Return freed glibc pages at agent/TUI cleanup boundaries (no-op elsewhere).
@@ -1308,7 +1308,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "max_iterations": None,
         # Hard per-summary char ceiling on subagent results, layered on the dynamic budget (each
         # summary is sized to the parent's remaining context headroom; trimmed text spills to
-        # ~/.hermes/cache/delegation/ with a head+tail window + read_file offset footer, nothing
+        # ~/.aither/cache/delegation/ with a head+tail window + read_file offset footer, nothing
         # lost). 0 disables the ceiling; the dynamic budget still applies.
         "max_summary_chars": 24000,
         # Inactivity cap per child (seconds, floor 30) — time with NO progress, not total runtime. 0 = no cap:
@@ -1368,7 +1368,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "default_preset": "default",
         "active_preset": "",
         # Write each MoA turn (reference + aggregator exact input/output/usage) as JSONL to
-        # <hermes_home>/moa-traces/<session_id>.jsonl (or trace_dir) for auditing.
+        # <aither_home>/moa-traces/<session_id>.jsonl (or trace_dir) for auditing.
         "save_traces": False,
         "trace_dir": "",
         # PII/credential redaction of advisor outputs: "" off | "display" (UI reference blocks +
@@ -1392,23 +1392,23 @@ DEFAULT_CONFIG: dict[str, Any] = {
         },
     },
     # Skills — external skill directories shared across tools/agents. Paths are expanded (~, ${VAR})
-    # and resolved; read-only — creation goes to ~/.hermes/skills/ unless create_dir redirects it.
+    # and resolved; read-only — creation goes to ~/.aither/skills/ unless create_dir redirects it.
     "skills": {
         "external_dirs": [],   # e.g. ["~/.agents/skills", "/shared/team-skills"]
         "index_desc_limit": 60,  # skill-index description chars (60..1024); wider routes better, costs tokens
         # Where skill_manage-created skills go (empty = profile-local dir). When set, new skills land here
-        # AND agent-facing instructions name this path; expanded (~, ${VAR}), relative to HERMES_HOME.
+        # AND agent-facing instructions name this path; expanded (~, ${VAR}), relative to AITHER_HOME.
         "create_dir": "",
-        # In a git checkout, <root>/.hermes/skills/ and <root>/.agents/skills/ load as the highest-precedence
+        # In a git checkout, <root>/.aither/skills/ and <root>/.agents/skills/ load as the highest-precedence
         # tier — ONLY if the root is in trusted_project_dirs. false = no scan, no untrusted-skills notice.
         "project_discovery": True,
         # Trusted project roots; managed by `aither skills trust` / `untrust`.
         "trusted_project_dirs": [],
         # Skill names pinned as fully loaded in every new session (CLI, TUI, gateway, cron, API).
         # Resolved once when the agent's prompt is first built; missing/disabled names warn and
-        # skip; HERMES_IGNORE_RULES suppresses the list like the other auto-injected context.
+        # skip; AITHER_IGNORE_RULES suppresses the list like the other auto-injected context.
         "auto_load": [],
-        # Substitute ${HERMES_SKILL_DIR} / ${HERMES_SESSION_ID} in SKILL.md content.
+        # Substitute ${AITHER_SKILL_DIR} / ${AITHER_SESSION_ID} in SKILL.md content.
         "template_vars": True,
         # Pre-execute !`cmd` snippets in SKILL.md, inlining stdout (dates, git state...). Off:
         # host-unapproved skill-author code; community hub installs never auto-execute (#63307).
@@ -1427,8 +1427,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # review fork. true = ALWAYS stage (SKILL.md too large for an inline prompt): /skills
         # pending, /skills diff <id>, /skills approve|reject <id>.
         "write_approval": False,
-        # Audit ledger: every skill mutation appends to ~/.hermes/skills/.curator_ledger.jsonl with
-        # before/after hashes (blobs under ~/.hermes/.curator_backups/blobs/); powers `hermes
+        # Audit ledger: every skill mutation appends to ~/.aither/skills/.curator_ledger.jsonl with
+        # before/after hashes (blobs under ~/.aither/.curator_backups/blobs/); powers `aither
         # curator ledger` / `rollback <entry-id>`. Never a gate — failures can't block.
         # See #79686.
         "ledger": True,
@@ -1460,7 +1460,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # delete older archived skills (never automatic; logged in the ledger).
         "archive_ttl_days": 0,
         # Before a consolidation pass (the only one that rewrites skill content in place), snapshot
-        # ~/.hermes/skills/ to ~/.hermes/skills/.curator_backups/<utc-iso>/skills.tar.gz (`aither curator
+        # ~/.aither/skills/ to ~/.aither/skills/.curator_backups/<utc-iso>/skills.tar.gz (`aither curator
         # rollback`). The prune-only pass just moves directories into .archive/ and takes none.
         "backup": {
             "enabled": True,
@@ -1600,7 +1600,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # Approvals for dangerous commands.
     # mode: manual (always prompt) | smart (aux LLM auto-approves low-risk) | off (= --yolo)
     # cron_mode / single_query_mode / unattended_mode: deny | approve — what to do when a
-    #   cron job, a -q session (HERMES_INTERACTIVE=1 but nobody to answer), an unattended platform
+    #   cron job, a -q session (AITHER_INTERACTIVE=1 but nobody to answer), an unattended platform
     #   (webhook, msgraph_webhook, api_server) or a Kanban/process/delegation wake turn hits one. deny
     #   blocks instantly (and, except a person's own -q, refuses gh pr merge, gh api writes, a push to main) instead of
     #   waiting out the timeout and failing closed.
@@ -1608,7 +1608,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     #   proved too tight for Telegram/Discord push notifications, hence 300.
     "approvals": {
         # single_query_mode — what to do when a single-query (-q) session hits a dangerous command. -q runs
-        # export HERMES_INTERACTIVE=1 (for interactive sudo prompts) but have NO user waiting to answer
+        # export AITHER_INTERACTIVE=1 (for interactive sudo prompts) but have NO user waiting to answer
         # approval prompts — an unanswered prompt just waits the full timeout then fails closed, so the
         # agent is forced to work around the block (often via execute_code). This setting makes that intent
         # explicit: deny    — block the command and let the agent find another way (default, safe; mirrors
@@ -1638,7 +1638,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # /reload mcp confirms before rebuilding the MCP tool set (it invalidates the prompt cache). "Always Approve" → false.
         "mcp_reload_confirm": True,
         # /clear, /new, /reset, /undo confirm before discarding state (Approve Once / Always Approve / Cancel via
-        # approval.slash_confirm; native buttons on Telegram/Discord/Slack). "Always Approve" → false; HERMES_TUI_NO_CONFIRM=1 skips the TUI modal.
+        # approval.slash_confirm; native buttons on Telegram/Discord/Slack). "Always Approve" → false; AITHER_TUI_NO_CONFIRM=1 skips the TUI modal.
         "destructive_slash_confirm": True,
     },
     # Permanently allowed dangerous command patterns (added via "always" approval).
@@ -1669,9 +1669,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # Opt-in unattended apply (`aither plugins auto-update on`, Desktop's Plugins tab): catalog +
         # tracked git plugins, same scan/consent pipeline as the manual update (never a widened pin).
         "auto_apply": False,
-        # Where third-party Python plugins run. in_process: imported into Hermes (default).
-        # host: one plugin-host process per profile runs them and they reach Hermes only through
-        # ctx (a crashing or hanging plugin takes down its host, which restarts; Hermes keeps
+        # Where third-party Python plugins run. in_process: imported into Aither (default).
+        # host: one plugin-host process per profile runs them and they reach Aither only through
+        # ctx (a crashing or hanging plugin takes down its host, which restarts; Aither keeps
         # running). Bundled plugins stay in-process; `aither plugins validate` says whether a
         # plugin can run in the host.
         "isolation": "in_process",
@@ -1683,11 +1683,11 @@ DEFAULT_CONFIG: dict[str, Any] = {
     },
     # Shell-script hooks: event name (pre_tool_call, post_tool_call, pre_llm_call, subagent_stop,
     # ...) -> list of {matcher, command, timeout}. First run of a new command prompts for consent;
-    # approvals persist in ~/.hermes/shell-hooks-allowlist.json. Schema + examples:
+    # approvals persist in ~/.aither/shell-hooks-allowlist.json. Schema + examples:
     # apps/docs/content/en/user-guide/features/hooks.md.
     "hooks": {},
     # Auto-accept shell-hook registrations without a TTY prompt (also --accept-hooks or
-    # HERMES_ACCEPT_HOOKS=1). Gateway/cron/non-interactive runs need one of these to pick up
+    # AITHER_ACCEPT_HOOKS=1). Gateway/cron/non-interactive runs need one of these to pick up
     # newly-added hooks.
     "hooks_auto_accept": False,
     # Custom personalities: {"name": "system prompt"} or {"name": {"description", "system_prompt",
@@ -1695,8 +1695,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "personalities": {},
     "auth": {  # Login policy (credentials themselves live in auth.json / .env).
         # Borrow and refresh the Codex CLI (~/.codex/auth.json) and Claude Code (~/.claude/.credentials.json)
-        # logins automatically when Hermes has no usable login of its own. Their refresh tokens are single-use
-        # and rotate, so two programs on one login can log each other out; set false to make Hermes use only
+        # logins automatically when Aither has no usable login of its own. Their refresh tokens are single-use
+        # and rotate, so two programs on one login can log each other out; set false to make Aither use only
         # its own logins (`aither auth add <provider>`). `aither auth add openai-codex` still offers the import
         # interactively.
         "adopt_external_logins": True,
@@ -1724,7 +1724,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # suppress, or auto-approve commands outside a correlated human response.
         "approval": {"transport": "builtin", "transport_fallback": "deny"},
         # Writes to agent-instruction files (AGENTS.md/CLAUDE.md/SOUL.md/.cursorrules, project-local
-        # .hermes config) always need human approval, even under yolo. Extra patterns are fnmatch
+        # .aither config) always need human approval, even under yolo. Extra patterns are fnmatch
         # globs on the basename (e.g. "*.mdc").
         "protected_instruction_files": True,
         "protected_instruction_extra_patterns": [],
@@ -1759,7 +1759,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # from global config.
         "model_provider": "",
         # Cron SCHEDULER provider (WHEN a due job fires). "" = built-in in-process 60s ticker. Name
-        # an installed provider (plugins/cron_providers/<name>/ or $HERMES_HOME/plugins/ <name>/),
+        # an installed provider (plugins/cron_providers/<name>/ or $AITHER_HOME/plugins/ <name>/),
         # e.g. "chronos" (NAS-mediated managed cron for scale-to-zero). An unknown or unavailable
         # provider falls back to the built-in so cron never loses its trigger.
         "provider": "",
@@ -1795,20 +1795,20 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # broadcast expansions, which do not gain mirror eligibility.
         "mirror_delivery": False,
         # Max due jobs run in parallel per tick. None/0 = unbounded (thread count only); 1 = serial.
-        # Env override: HERMES_CRON_MAX_PARALLEL.
+        # Env override: AITHER_CRON_MAX_PARALLEL.
         "max_parallel_jobs": None,
         # save_job_output keeps the N most recent .md files per job; 0 or negative disables pruning
         # (for externally managed cleanup).
         "output_retention": 50,
-        # Timeout (seconds) for a no-agent cron script. Env: HERMES_CRON_SCRIPT_TIMEOUT. Keep in
+        # Timeout (seconds) for a no-agent cron script. Env: AITHER_CRON_SCRIPT_TIMEOUT. Keep in
         # sync with cron.scheduler._DEFAULT_SCRIPT_TIMEOUT.
         "script_timeout_seconds": 3600,
         # Timeout (seconds) for SessionDB() init inside cron jobs: state.db open/migrate has no
         # timeout of its own against a wedged sqlite3.connect, and an unbounded hang wedges the
-        # job's dispatch guard forever. Env: HERMES_CRON_SESSION_DB_TIMEOUT. 0 = unlimited.
+        # job's dispatch guard forever. Env: AITHER_CRON_SESSION_DB_TIMEOUT. 0 = unlimited.
         "session_db_timeout_seconds": 10,
         # Timeout (seconds) per media attachment send during gateway delivery; large attachments
-        # (long TTS audio, big exports) need more than 30s. Env: HERMES_CRON_MEDIA_SEND_TIMEOUT.
+        # (long TTS audio, big exports) need more than 30s. Env: AITHER_CRON_MEDIA_SEND_TIMEOUT.
         # Keep in sync with cron.scheduler._DEFAULT_MEDIA_SEND_TIMEOUT.
         "media_send_timeout_seconds": 300,
         # Managed systemd gateway with no user session (containers, no linger): false runs
@@ -1872,7 +1872,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # fan-out workflows that would otherwise saturate one profile's local model / API quota / browser
         # pool while leaving other profiles idle. See #21582.
         "max_in_progress_per_profile": None,
-        # Per-home claim allowlist for boards shared across Hermes homes (#110995): profile names
+        # Per-home claim allowlist for boards shared across Aither homes (#110995): profile names
         # this home's dispatcher may claim (list or comma-separated string). None = any existing
         # profile is claimable. Set = fail-closed (an empty list claims nothing). Every home has a
         # root profile named "default", so on a shared kanban.db every home can otherwise claim
@@ -1910,7 +1910,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     },
     "code_execution": {  # execute_code settings (programmatic tool calls).
         # project = run in the session cwd with the active venv/conda python so project deps and
-        # relative paths resolve. strict = isolated temp dir with hermes-agent's own python
+        # relative paths resolve. strict = isolated temp dir with aither-agent's own python
         # (sys.executable): max isolation, project deps/relative paths won't work. Env scrubbing
         # (*_API_KEY, *_TOKEN, *_SECRET, ...) and the tool whitelist apply in both modes.
         "mode": "project",
@@ -1971,7 +1971,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # the portal sign-in every managed tool gates on.
         "connectors": {"enabled": True},
     },
-    "logging": {  # File logging to ~/.hermes/logs/: agent.log captures INFO+, errors.log WARNING+.
+    "logging": {  # File logging to ~/.aither/logs/: agent.log captures INFO+, errors.log WARNING+.
         "level": "INFO",       # minimum level for agent.log: DEBUG, INFO, WARNING
         "max_size_mb": 5,      # max size per log file before rotation
         "backup_count": 3,     # rotated backups to keep
@@ -1997,7 +1997,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # the catalog does not know, so they never clamp known models. Unknown ids start from safe
     # defaults (200K context, tools on) and get patched; supports_vision / supports_reasoning stay
     # UNKNOWN (fail-open) unless the override sets them — a context_window-only entry must not turn
-    # into "text-only" and hide vision_analyze / reasoning controls (#112649). Provider keys: Hermes
+    # into "text-only" and hide vision_analyze / reasoning controls (#112649). Provider keys: Aither
     # or models.dev id; model ids match case-insensitively. Example: {"custom:my-local-vllm":
     # {"my-llava-model": {"context_window": 8192}}}
     # Semantics: 1. NOTE: an explicit model.context_length (global) and a custom_providers per-model
@@ -2032,7 +2032,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
             "export_interval_seconds": 60,
             "logs_export_interval_seconds": 5,
             "resource_attributes": {
-                "service.name": "hermes-gateway", "deployment.environment.name": "production"
+                "service.name": "aither-gateway", "deployment.environment.name": "production"
             },
         },
         # OTLP destination. headers_env maps header names to ENVIRONMENT VARIABLE NAMES (never
@@ -2063,7 +2063,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # slash commands to sync (#19776: 90-173 skills → ~28-31s sync). Raise this if your gateway hits
         # "discord connect timed out" / "Timeout waiting for connection to Discord" restart loops. ``0`` or
         # negative disables the timeout entirely (wait indefinitely). Bridged to
-        # HERMES_GATEWAY_PLATFORM_CONNECT_TIMEOUT, which wins if set explicitly.
+        # AITHER_GATEWAY_PLATFORM_CONNECT_TIMEOUT, which wins if set explicitly.
         "platform_connect_timeout": 30,
         # Event-loop liveness watchdog: a daemon thread probes the asyncio loop; after consecutive
         # missed probes it dumps all-thread stacks and hard-exits with the service-restart code so
@@ -2085,11 +2085,11 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "bot_loop_guard": {"enabled": True, "max_events": 20, "window_seconds": 300, "cooldown_seconds": 600, "max_hops": 4, "bot_replies_expect_reply": False},
         # Startup-liveness watchdog: stdlib-only daemon thread armed at process entry that
         # hard-exits 75 if the loop isn't live within the deadline. Armed before config loads, so
-        # run_gateway() bridges these to HERMES_STARTUP_WATCHDOG / HERMES_STARTUP_WATCHDOG_TIMEOUT_S
+        # run_gateway() bridges these to AITHER_STARTUP_WATCHDOG / AITHER_STARTUP_WATCHDOG_TIMEOUT_S
         # and re-arms the live handle; explicit env wins.
         "startup_watchdog": True,
         "startup_watchdog_timeout_seconds": 300,
-        # Keep writing the legacy ~/.hermes/sessions/sessions.json mirror of the routing index
+        # Keep writing the legacy ~/.aither/sessions/sessions.json mirror of the routing index
         # (primary copy: state.db gateway_routing table). True for external tooling and downgrade
         # safety; False stops producing the file.
         "write_sessions_json": True,
@@ -2130,7 +2130,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # Most-specific match wins; only read by the multiplexing default gateway.
         "profile_routes": [],
         # Scale-to-zero idle TIMEOUT only. When an instance is opted in via the NAS "Labs" toggle
-        # (HERMES_SCALE_TO_ZERO env stamp) AND messaging is relay-only/absent AND a wakeUrl is
+        # (AITHER_SCALE_TO_ZERO env stamp) AND messaging is relay-only/absent AND a wakeUrl is
         # registered, the relay transport goes dormant so the platform (e.g. Fly autostop) can
         # suspend the machine; it wakes on the wakeUrl poke. Enablement is the Labs toggle, never a
         # config key. 0/negative = default.
@@ -2144,7 +2144,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # Respawn-storm circuit breaker (complements restart_loop_guard): counts (re)starts in a
         # sliding window and sleeps an exponential backoff before booting so a crash-looping
         # supervisor can't hammer the process. max_starts <= 0 disables. Env escape hatches:
-        # HERMES_GATEWAY_MAX_STARTS / HERMES_GATEWAY_START_WINDOW_S.
+        # AITHER_GATEWAY_MAX_STARTS / AITHER_GATEWAY_START_WINDOW_S.
         "respawn_storm": {"max_starts": 5, "window_seconds": 120},
         # Prefix user messages IN THE MODEL'S CONTEXT with a timestamp (e.g. "[Tue 2026-04-28
         # 13:40:53 CEST]") for temporal awareness. Persisted transcripts stay clean (timestamp is
@@ -2162,23 +2162,23 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # honored.
         "trust_env": True,
         # Media delivery. False: any emitted file path is delivered natively unless under the
-        # credential/system denylist (/etc, /proc, ~/.ssh, ~/.aws, ~/.hermes/.env, auth.json). True:
-        # files must be under the Hermes cache, media_delivery_allow_dirs, or fresher than
+        # credential/system denylist (/etc, /proc, ~/.ssh, ~/.aws, ~/.aither/.env, auth.json). True:
+        # files must be under the Aither cache, media_delivery_allow_dirs, or fresher than
         # trust_recent_files_seconds — recommended for public-facing gateways so prompt injection
-        # can't exfiltrate host secrets. Bridged to HERMES_MEDIA_DELIVERY_STRICT.
+        # can't exfiltrate host secrets. Bridged to AITHER_MEDIA_DELIVERY_STRICT.
         "strict": False,
         # Extra roots (project/scratch dirs, mounted shares) from which bare file paths may be
-        # uploaded; the Hermes cache is always trusted. List of absolute paths or one
-        # os.pathsep-separated string; tildes expanded. Bridged to HERMES_MEDIA_ALLOW_DIRS. Honored
+        # uploaded; the Aither cache is always trusted. List of absolute paths or one
+        # os.pathsep-separated string; tildes expanded. Bridged to AITHER_MEDIA_ALLOW_DIRS. Honored
         # in both modes.
         "media_delivery_allow_dirs": [],
         # Trust files whose mtime is within trust_recent_files_seconds even outside the cache/
         # allowlist (e.g. `pandoc -o /tmp/report.pdf`); system paths stay blocked. False =
-        # pure-allowlist mode. Bridged to HERMES_MEDIA_TRUST_RECENT_FILES. Only consulted when
+        # pure-allowlist mode. Bridged to AITHER_MEDIA_TRUST_RECENT_FILES. Only consulted when
         # strict is true.
         "trust_recent_files": True,
         # Recency window in seconds; 600 covers a multi-tool turn. Bridged to
-        # HERMES_MEDIA_TRUST_RECENT_SECONDS. Only consulted when strict is true.
+        # AITHER_MEDIA_TRUST_RECENT_SECONDS. Only consulted when strict is true.
         "trust_recent_files_seconds": 600,
         "api_server": {  # OpenAI-compatible API server platform (gateway/platforms/api_server.py).
             # Max concurrent agent runs. Requests to /v1/chat/completions, /v1/responses, and
@@ -2210,7 +2210,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # edit is sent as a fresh message so the timestamp reflects completion.
         "fresh_final_after_seconds": 0.0,
     },
-    # Automatic cleanup of ~/.hermes/state.db, which otherwise grows without bound and slows FTS5
+    # Automatic cleanup of ~/.aither/state.db, which otherwise grows without bound and slows FTS5
     # inserts, /resume listing, and insights queries.
     "sessions": {
         # Prune ENDED sessions inactive for retention_days (activity = freshest of live activity /
@@ -2248,7 +2248,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "fts_optimize_notice": "advise",
         # Slow session-search threshold (ms): searches at/above it log one INFO line with the
         # routing path (fts5 / trigram / like_scan). 0 logs every search. Bridged to
-        # HERMES_SEARCH_SLOW_MS.
+        # AITHER_SEARCH_SLOW_MS.
         "search_slow_ms": 1000,
         # Transcript guards (a runaway 100k+ row session can exhaust memory when materialized at
         # once; 0 disables). Max active messages (across the compression lineage) for interactive
@@ -2292,9 +2292,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # Passive version/banner checks only; explicit `aither update --check` remains enabled.
         "check": True,
         # Pre-update backup. quick = snapshot small critical state (pairing JSONs, cron jobs,
-        # config.yaml, .env, auth.json, profile DBs) into <HERMES_HOME>/state-snapshots/, skipping
+        # config.yaml, .env, auth.json, profile DBs) into <AITHER_HOME>/state-snapshots/, skipping
         # files >1 GiB; restore via ``/snapshot``. full = quick PLUS a ``aither backup`` zip in
-        # <HERMES_HOME>/backups/ (``aither import`` restores; slow on large homes; ``--backup``
+        # <AITHER_HOME>/backups/ (``aither import`` restores; slow on large homes; ``--backup``
         # forces once). off = none (``--no-backup`` forces once). Legacy booleans: true -> full,
         # false -> off.
         # Pre-update safety backup — ONE consolidated mechanism, three modes: Files over 1 GiB (e.g. a
@@ -2350,14 +2350,14 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # TypeScript SDK, svelte.config.js, build files (cargo, Gradle, mix, ...). The worktree of
         # the launch dir or the session's workspace (aither -w, a Desktop project, terminal.cwd) is
         # always trusted; in any other checkout (a clone the agent made) only servers that run no
-        # project code start, pinned to Hermes-side tools, and the npx tsc / rustfmt lint fallbacks
+        # project code start, pinned to Aither-side tools, and the npx tsc / rustfmt lint fallbacks
         # are skipped.
         "trusted_workspaces": [],
-        # Missing server binaries: auto = install via npm/go/pip into <HERMES_HOME>/lsp/bin/ on
+        # Missing server binaries: auto = install via npm/go/pip into <AITHER_HOME>/lsp/bin/ on
         # first use; manual = only binaries on PATH; off = alias for manual.
         "install_strategy": "auto",
         # Node package manager for the npm-recipe servers: npm | pnpm | yarn. Installs still land in
-        # <HERMES_HOME>/lsp/node_modules; a configured manager that is not installed, or an unknown
+        # <AITHER_HOME>/lsp/node_modules; a configured manager that is not installed, or an unknown
         # value, skips the install (no silent fallback to npm) so a pnpm/yarn supply-chain policy is
         # never bypassed.
         "package_manager": "npm",
@@ -2383,7 +2383,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "retries": 2,  # Retries on 5xx / ReadTimeout / ConnectionError (backoff 1.5x attempt s, cap 5s).
     },
     # External secret sources — pull credentials from secret managers at startup instead of storing
-    # them in ~/.hermes/.env.
+    # them in ~/.aither/.env.
     # Browser credential vault: which login sources browser_vault may draw from. The local
     # encrypted vault (`aither vault add`, Desktop → Settings → Credential Vault) is always on.
     # External password managers are unlocked per session with a masked master-password prompt;
@@ -2419,19 +2419,19 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "bitwarden": {
             "enabled": False,  # When false, BSM is never contacted and bws is never auto-installed.
             # Env var holding the machine-account token — the one bootstrap secret; lives in
-            # ~/.hermes/.env (or the shell), never in config.yaml.
+            # ~/.aither/.env (or the shell), never in config.yaml.
             "access_token_env": "BWS_ACCESS_TOKEN",
             "project_id": "",  # UUID of the BSM project to sync from.
             # Seconds to reuse a fresh disk/memory cache entry before contacting Bitwarden again. 0
             # disables fresh-cache reuse.
             "cache_ttl_seconds": 300,
-            # Last-good fallback for NETWORK/TIMEOUT outages: AES-GCM cache under ~/.hermes/cache/,
+            # Last-good fallback for NETWORK/TIMEOUT outages: AES-GCM cache under ~/.aither/cache/,
             # reused up to max_stale_seconds. Auth failures never fall back.
             "encrypted_cache": {"enabled": False, "max_stale_seconds": 0},
             # BSM values overwrite existing env vars, so rotating in Bitwarden takes effect without
             # clearing the matching .env line.
             "override_existing": True,
-            # Auto-download bws into ~/.hermes/bin/ on first use; False = bws must be on PATH.
+            # Auto-download bws into ~/.aither/bin/ on first use; False = bws must be on PATH.
             "auto_install": True,
             # Passed to bws as BWS_SERVER_URL. Empty = US Cloud (bws default);
             # https://vault.bitwarden.eu for EU; your own URL for self-hosted.
@@ -2476,13 +2476,13 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "paste_collapse_threshold_fallback": 5,
     "paste_collapse_char_threshold": 2000,
 
-    # Bot Desktop: a headless Xfce screen per profile on the gateway host (Linux), streamed to Hermes
+    # Bot Desktop: a headless Xfce screen per profile on the gateway host (Linux), streamed to Aither
     # Desktop where a human can watch, take over (logins, 2FA, CAPTCHAs) and hand back. `aither computer-use screen`.
     "bot_desktop": {
         "geometry": "1440x900",
         # Opt-in: start the screen automatically the first time computer_use needs a display on a headless
         # host. Off by default so installing TigerVNC for other reasons never yields a screen nobody asked
-        # for; Hermes Desktop's Screen pane offers Start and this toggle.
+        # for; Aither Desktop's Screen pane offers Start and this toggle.
         "auto_start": False,
         # Refuse to start below this much free memory (MB), measured on the host or its container cgroup,
         # whichever is tighter. Xvnc + Xfce idle at ~220 MB and a takeover's browser adds 0.5-1 GB, so a
@@ -2506,7 +2506,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "placement": "auto",
     },
     "computer_use": {
-        # cua-driver's upstream PostHog telemetry defaults ON; Hermes sets
+        # cua-driver's upstream PostHog telemetry defaults ON; Aither sets
         # CUA_DRIVER_RS_TELEMETRY_ENABLED=0 in every child env unless this is true.
         "cua_telemetry": False,
         # Windows only: opt IN to the per-boot cua-driver-serve logon task. False (default)
@@ -2537,7 +2537,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # Linux/WSL2 idle spin). None = auto (off on macOS + headless/ WSL2 Linux, on elsewhere);
         # True = always disable; False = always enable.
         # The overlay shows where agent actions land but can peg a core when idle (macOS vImage redraw loop
-        # #47032; Linux/WSL2 idle spin #28152). cua-driver ≥ 0.6.x supports --no-overlay; Hermes also calls
+        # #47032; Linux/WSL2 idle spin #28152). cua-driver ≥ 0.6.x supports --no-overlay; Aither also calls
         # set_agent_cursor_enabled(false) after start_session when this is on.
         "no_overlay": None,
         # standard = cua-driver's own approval boundary; bounded = no runtime prompts, anything
@@ -2560,7 +2560,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "enabled": False,  # When false, nothing starts, no docker mounts, no binary installs.
         # Tunnel listener port; sandboxes get HTTPS_PROXY=http://<host>:<port>.
         "tunnel_port": 9090,
-        # Auto-download the pinned binary into ~/.hermes/bin/; False = iron-proxy on PATH.
+        # Auto-download the pinned binary into ~/.aither/bin/; False = iron-proxy on PATH.
         "auto_install": True,
         # Upstream secret source: env = process env; bitwarden = refetch via `bws secret list` on
         # each proxy restart (requires secrets.bitwarden.enabled).
@@ -2579,7 +2579,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # (`*.foo.com`) supported.
         "extra_allowed_hosts": [],
     },
-    "desktop": {  # Hermes Desktop (Electron) launch options; only affect `aither desktop`.
+    "desktop": {  # Aither Desktop (Electron) launch options; only affect `aither desktop`.
         # CSS font-family for the app's chat and UI text (e.g. "OpenDyslexic"). Layered in front
         # of the active theme's own sans stack so missing glyphs still fall through. Empty = the
         # theme's face. The terminal pane is terminal.font_family.
@@ -2603,18 +2603,18 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # a native Wayland surface.
         # See #84011.
         "ozone_platform_hint": "auto",
-        # Bridged to HERMES_DESKTOP_DISABLE_GPU: auto = disable GPU only on remote displays
+        # Bridged to AITHER_DESKTOP_DISABLE_GPU: auto = disable GPU only on remote displays
         # (SSH/VNC/RDP); true = always software rendering (no-GPU VMs where the GPU path hangs);
         # false = always keep GPU on.
         "disable_gpu": "auto",
         # Linux keychain for token storage (Chromium --password-store). auto = detect KWallet (KDE
         # env) or any org.freedesktop.secrets provider via D-Bus;
         # gnome-libsecret|kwallet|kwallet5|kwallet6|basic force one (basic = unencrypted). Bridged
-        # to HERMES_DESKTOP_PASSWORD_STORE; ignored off-Linux.
+        # to AITHER_DESKTOP_PASSWORD_STORE; ignored off-Linux.
         "password_store": "auto",
         # Expose the renderer's accessibility tree to the OS (macOS/Windows) so dictation/IME tools
         # that insert text via the accessibility APIs can reach the composer (#118271, #92607).
-        # False bridges to HERMES_DESKTOP_RENDERER_ACCESSIBILITY=0 and skips the tree (perf opt-out).
+        # False bridges to AITHER_DESKTOP_RENDERER_ACCESSIBILITY=0 and skips the tree (perf opt-out).
         "renderer_accessibility": True,
         # Linux: False preserves an existing custom XDG launcher entry; missing entries
         # are still created. True keeps the generated entry current on each launch.
@@ -2652,7 +2652,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # 14-20% of consecutive calls in concurrent tool loops (measured 2026-09-06;
         # NousResearch/api#227), so chat is the default until that is fixed.
         "anthropic_wire": "chat",
-        # Nous free tier: with no other provider configured, Hermes sets up a free Nous identity on
+        # Nous free tier: with no other provider configured, Aither sets up a free Nous identity on
         # first use (inference on nous/welcome + connectors) and offers `/login` (terminal:
         # `aither auth upgrade`) to sign in. false turns the free tier off entirely: nothing is set
         # up and nothing is used.
@@ -2671,7 +2671,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # Managed llama.cpp runtime (docs: user-guide/local-models): official binaries, one supervised
     # llama-server in router mode. No context/VRAM knobs by design.
     "local_runtime": {
-        # Off = detection-only (Hermes still finds an external llama-server you run).
+        # Off = detection-only (Aither still finds an external llama-server you run).
         "enabled": False,
         # Engine versions and every dependent library are pinned by pm/lock.json.
         # auto = CUDA on NVIDIA, Metal on macOS, Vulkan on other GPUs, else CPU. Explicit:
@@ -2695,7 +2695,7 @@ from aither_cli.config_defaults_env import OptionalEnvVars, _base_url, _env, _ms
 OPTIONAL_ENV_VARS = OptionalEnvVars({
     # ── Provider (handled in provider selection, not shown in checklists) ──
     "NOUS_BASE_URL": _base_url("Nous Portal"),
-    "HERMES_ANON_API_SECRET": _env(
+    "AITHER_ANON_API_SECRET": _env(
         "Shared secret for the Nous free-tier sign-up endpoints while they are in their gated "
         "integration phase (not needed once the gate is removed)",
         "Nous free-tier shared secret (leave empty unless given one)", password=True,
@@ -2710,7 +2710,7 @@ OPTIONAL_ENV_VARS = OptionalEnvVars({
     "GEMINI_BASE_URL": _base_url("Google AI Studio", "Gemini"),
     "VERTEX_CREDENTIALS_PATH": _prov(
         "Path to a Google Cloud service account JSON for Vertex AI (Gemini). Vertex uses "
-        "OAuth2, not a static API key — this points at the credentials Hermes mints short-lived "
+        "OAuth2, not a static API key — this points at the credentials Aither mints short-lived "
         "tokens from. Falls back to GOOGLE_APPLICATION_CREDENTIALS, then to ADC (gcloud auth "
         "application-default login). Set project/region under vertex: in config.yaml.",
         "Vertex service account JSON path (leave empty to use ADC / "
@@ -2762,7 +2762,7 @@ OPTIONAL_ENV_VARS = OptionalEnvVars({
     "DASHSCOPE_BASE_URL": _prov(
         "Custom DashScope base URL (default: coding-intl OpenAI-compat endpoint)",
         "DashScope Base URL", "", password=False),
-    "HERMES_QWEN_BASE_URL": _prov(
+    "AITHER_QWEN_BASE_URL": _prov(
         "Qwen Portal base URL override (default: https://portal.qwen.ai/v1)",
         "Qwen Portal base URL (leave empty for default)", None, password=False),
     "OPENCODE_ZEN_API_KEY": _prov("OpenCode Zen API key (pay-as-you-go access to curated models)",
@@ -2834,7 +2834,7 @@ OPTIONAL_ENV_VARS = OptionalEnvVars({
         None, password=False, advanced=True),
     "TOOL_GATEWAY_USER_TOKEN": _tool(
         "Explicit Nous Subscriber access token for tool-gateway requests (optional; otherwise "
-        "read from the Hermes auth store)", "Tool-gateway user token", None, advanced=True),
+        "read from the Aither auth store)", "Tool-gateway user token", None, advanced=True),
     "TAVILY_API_KEY": _tool(
         "Tavily API key for AI-native web search and extract (optional — keyless works when "
         "Tavily is selected)", "Tavily API key", "https://app.tavily.com/home",
@@ -2884,7 +2884,7 @@ OPTIONAL_ENV_VARS = OptionalEnvVars({
     "MISTRAL_API_KEY": _tool("Mistral API key for Voxtral TTS and transcription (STT)",
         "Mistral API key", "https://console.mistral.ai/"),
     "PORCUPINE_ACCESS_KEY": _tool(
-        "Picovoice access key for the Porcupine 'Hey Hermes' wake word engine (optional; "
+        "Picovoice access key for the Porcupine 'Hey Aither' wake word engine (optional; "
         "openWakeWord is the free default)", "Picovoice access key",
         "https://console.picovoice.ai/"),
     "GITHUB_TOKEN": _tool("GitHub token for Skills Hub (higher API rate limits, skill publish)",
@@ -2954,7 +2954,7 @@ OPTIONAL_ENV_VARS = OptionalEnvVars({
         help=("In your Slack app, enable Socket Mode, then create Basic Information > App-Level "
         "Tokens with the connections:write scope."), password=True),
     "SLACK_ALLOWED_USERS": _msg(
-        "Comma-separated Slack member IDs allowed to use Hermes, e.g. U01ABC2DEF3. Without "
+        "Comma-separated Slack member IDs allowed to use Aither, e.g. U01ABC2DEF3. Without "
         "this, Slack may connect but deny messages by default.", "Allowed Slack member IDs",
         "https://api.slack.com/apps",
         help=("In Slack, open your profile, choose More or the three-dot menu, then Copy member "
@@ -2975,7 +2975,7 @@ OPTIONAL_ENV_VARS = OptionalEnvVars({
         "Matrix homeserver URL", "https://matrix.org/ecosystem/servers/"),
     "MATRIX_ACCESS_TOKEN": _msg("Matrix access token (preferred over password login)",
         "Matrix access token", None, password=True),
-    "MATRIX_USER_ID": _msg("Matrix user ID (e.g. @hermes:example.org)",
+    "MATRIX_USER_ID": _msg("Matrix user ID (e.g. @aither:example.org)",
         "Matrix user ID (@user:server)", None),
     "MATRIX_ALLOWED_USERS": _msg(
         "Comma-separated Matrix user IDs allowed to use the bot (@user:server format)",
@@ -2991,7 +2991,7 @@ OPTIONAL_ENV_VARS = OptionalEnvVars({
     "MATRIX_DM_AUTO_THREAD": _msg("Auto-create threads for DM messages in Matrix (default: false)",
         "Auto-create threads in DMs (true/false)", None, advanced=True),
     "MATRIX_DEVICE_ID": _msg(
-        "Stable Matrix device ID for E2EE persistence across restarts (e.g. HERMES_BOT)",
+        "Stable Matrix device ID for E2EE persistence across restarts (e.g. AITHER_BOT)",
         "Matrix device ID (stable across restarts)", None, advanced=True),
     "MATRIX_RECOVERY_KEY": _msg(
         "Matrix recovery key for cross-signing verification after device key rotation (from "
@@ -3009,8 +3009,8 @@ OPTIONAL_ENV_VARS = OptionalEnvVars({
     "BLUEBUBBLES_ALLOW_ALL_USERS": _msg("Allow all BlueBubbles users without allowlist",
         "Allow All BlueBubbles Users", password=None),
     "IRC_SERVER": _msg("IRC server hostname (e.g. irc.libera.chat)", "IRC server", None),
-    "IRC_CHANNEL": _msg("IRC channel to join (e.g. #hermes)", "IRC channel", None),
-    "IRC_NICKNAME": _msg("Bot nickname on IRC (default: hermes-bot)", "IRC nickname", None),
+    "IRC_CHANNEL": _msg("IRC channel to join (e.g. #aither)", "IRC channel", None),
+    "IRC_NICKNAME": _msg("Bot nickname on IRC (default: aither-bot)", "IRC nickname", None),
     "IRC_SERVER_PASSWORD": _msg("IRC server password (if required)", "IRC server password", None,
         password=True, advanced=True),
     "IRC_NICKSERV_PASSWORD": _msg("NickServ password for nick identification", "NickServ password",
@@ -3031,17 +3031,17 @@ OPTIONAL_ENV_VARS = OptionalEnvVars({
         "Host/bind address for the API server (default: 127.0.0.1). API_SERVER_KEY is still "
         "required even on loopback binds.", "API server host", None, advanced=True),
     "API_SERVER_MODEL_NAME": _msg(
-        "Model name advertised on /v1/models. Defaults to the profile name (or 'hermes-agent' "
+        "Model name advertised on /v1/models. Defaults to the profile name (or 'aither-agent' "
         "for the default profile). Useful for multi-user setups with OpenWebUI.",
         "API server model name", None, advanced=True),
     "GATEWAY_PROXY_URL": _msg(
-        "URL of a remote Hermes API server to forward messages to (proxy mode). When set, the "
+        "URL of a remote Aither API server to forward messages to (proxy mode). When set, the "
         "gateway handles platform I/O only — all agent work is delegated to the remote server. "
         "Use for Docker E2EE containers that relay to a host agent. Also configurable via "
         "gateway.proxy_url in config.yaml.",
-        "Remote Hermes API server URL (e.g. http://192.168.1.100:8642)", None, advanced=True),
+        "Remote Aither API server URL (e.g. http://192.168.1.100:8642)", None, advanced=True),
     "GATEWAY_PROXY_KEY": _msg(
-        "Bearer token for authenticating with the remote Hermes API server (proxy mode). Must "
+        "Bearer token for authenticating with the remote Aither API server (proxy mode). Must "
         "match the API_SERVER_KEY on the remote host.", "Remote API server auth key", None,
         password=True, advanced=True),
     "WEBHOOK_ENABLED": _msg(
@@ -3055,14 +3055,14 @@ OPTIONAL_ENV_VARS = OptionalEnvVars({
     "SUDO_PASSWORD": _setting(
         "Sudo password for terminal commands requiring root access; set to an explicit empty "
         "string to try empty without prompting", "Sudo password", None, password=True),
-    "HERMES_PROXY_TOKEN": _setting("Pins the token `aither proxy` clients must send as their API key (unset: the "
+    "AITHER_PROXY_TOKEN": _setting("Pins the token `aither proxy` clients must send as their API key (unset: the "
         "proxy_token file's, else a minted one)", "aither proxy caller token", None, password=True, advanced=True),
-    # HERMES_TOOL_PROGRESS_MODE (deprecated; use display.tool_progress) is intentionally NOT listed: this dict feeds
-    # user-facing surfaces, so deprecated knobs stay in config._EXTRA_ENV_KEYS only. HERMES_TOOL_PROGRESS is unsupported.
-    "HERMES_PREFILL_MESSAGES_FILE": _setting(
+    # AITHER_TOOL_PROGRESS_MODE (deprecated; use display.tool_progress) is intentionally NOT listed: this dict feeds
+    # user-facing surfaces, so deprecated knobs stay in config._EXTRA_ENV_KEYS only. AITHER_TOOL_PROGRESS is unsupported.
+    "AITHER_PREFILL_MESSAGES_FILE": _setting(
         "Path to JSON file with ephemeral prefill messages for few-shot priming",
         "Prefill messages file path", None),
-    "HERMES_EPHEMERAL_SYSTEM_PROMPT": _setting(
+    "AITHER_EPHEMERAL_SYSTEM_PROMPT": _setting(
         "Ephemeral system prompt injected at API-call time (never persisted to sessions)",
         "Ephemeral system prompt", None),
 })

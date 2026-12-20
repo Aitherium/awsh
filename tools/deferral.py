@@ -2,7 +2,7 @@
 
 Progressive tool disclosure ("tool search"): MCP/plugin tools and a curated set of
 event-triggered core tools are replaced in the model-visible array by three bridge tools —
-tool_search / tool_describe / tool_call. Invariants: core tools (``tools.toolsets._HERMES_CORE_TOOLS``)
+tool_search / tool_describe / tool_call. Invariants: core tools (``tools.toolsets._AITHER_CORE_TOOLS``)
 and session-gated GUI toolsets never defer unless named in ``defer``; ANY deferrable tool
 activates the bridge (the listing scales with budget, not activation); the catalog is
 stateless — rebuilt from the live tool-defs every assembly (a session-keyed one drifts and
@@ -27,10 +27,10 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from aither_cli import config as hermes_config
+from aither_cli import config as aither_config
 from aither_cli.config_defaults import DEFAULT_CONFIG
 from tools.registry import tool_error
-from tools.toolsets import _HERMES_CORE_TOOLS, CLIENT_SURFACE_TOOLSETS, TOOLSET_SESSION_PLATFORMS
+from tools.toolsets import _AITHER_CORE_TOOLS, CLIENT_SURFACE_TOOLSETS, TOOLSET_SESSION_PLATFORMS
 from tools.tool_search_catalog import (
     BRIDGE_TOOL_NAMES, CHARS_PER_TOKEN, TOOL_CALL_NAME, TOOL_DESCRIBE_NAME, TOOL_SEARCH_NAME,
     CatalogEntry, _fn, _listing_group_label, _registry_entry, _registry_toolset,
@@ -310,7 +310,7 @@ def not_deferrable_error(name: str, session_tool_names: Optional[Iterable[str]] 
     cited by its bare suffix instead of the full ``mcp__<server>__{tool}`` name. Telling
     the second group 'call it directly' is the opposite of what they must do.
 
-    ``_HERMES_CORE_TOOLS`` is a *static* list, so a core tool stripped from this session's
+    ``_AITHER_CORE_TOOLS`` is a *static* list, so a core tool stripped from this session's
     toolset (clarify in a subagent, kanban worker) otherwise gets told "call it directly"
     — an instruction that can never resolve, burning a turn on a confident wrong answer.
     When the caller passes the session-scoped names, absence is reported as unavailability
@@ -433,10 +433,10 @@ load_config_readonly = functools.partial(_config_from_loader, "load_config_reado
 
 def _core_tool_names() -> frozenset[str]:
     """Names that never defer by default."""
-    return frozenset(_HERMES_CORE_TOOLS)
+    return frozenset(_AITHER_CORE_TOOLS)
 
 
-# Session-gated GUI toolsets: off ``_HERMES_CORE_TOOLS`` so non-GUI clients never pay
+# Session-gated GUI toolsets: off ``_AITHER_CORE_TOOLS`` so non-GUI clients never pay
 # their schema; once enabled they stay direct unless the deferral list names them.
 _DIRECT_SURFACE_TOOLSETS = CLIENT_SURFACE_TOOLSETS | TOOLSET_SESSION_PLATFORMS.keys()
 
@@ -780,7 +780,7 @@ def dispatch_tool_search(args: dict[str, Any], *, current_tool_defs: list[dict[s
 
 def _record_search_metric(current_tool_defs: list[dict[str, Any]], *, hits: int, outcome: str,
                           catalog: Optional[list[CatalogEntry]] = None) -> None:
-    """One ``hermes.tool_search.count`` row: which corpora the search read, never the query."""
+    """One ``aither.tool_search.count`` row: which corpora the search read, never the query."""
     from aither_cli.observability.shared_metrics_events import record_tool_search
 
     local = bool(catalog if catalog is not None else _deferrable_in(current_tool_defs))
@@ -856,7 +856,7 @@ def out_of_scope_reason(name: str) -> Optional[str]:
     try:
         if _registry_toolset(name) in _DIRECT_SURFACE_TOOLSETS:
             return (f"'{name}' needs a desktop-app session with a GUI surface (preview/terminal panes). "
-                    "This session has none: use it only from the Hermes desktop app, not via tool_search.")
+                    "This session has none: use it only from the Aither desktop app, not via tool_search.")
     except Exception:
         pass
     return None
@@ -958,12 +958,12 @@ _TOOL_SEARCH_LISTING_FORMS = {
 
 def _active_model_config() -> tuple[str, dict[str, Any]]:
     """(model_id, model section) from config.yaml; model_id is "" when unset."""
-    cfg = hermes_config.load_config() or {}
+    cfg = aither_config.load_config() or {}
     raw_model = cfg.get("model")
     model_cfg: dict[str, Any] = raw_model if isinstance(raw_model, dict) else {}
     raw_model_id = model_cfg.get("model") or model_cfg.get("default") or ""
     if isinstance(raw_model_id, dict):
-        raw_model_id, _ = hermes_config.split_model_config_default(raw_model_id)
+        raw_model_id, _ = aither_config.split_model_config_default(raw_model_id)
     return str(raw_model_id).strip(), model_cfg
 
 

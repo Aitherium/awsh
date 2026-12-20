@@ -359,7 +359,7 @@ def admit_durable_turn_lease(
     ):
         return admission
     # A session id without a row still takes the lease: client-addressed ids (API server
-    # X-Hermes-Session-Id, /v1/runs session_id, fingerprint-derived chat ids) are not
+    # X-Aither-Session-Id, /v1/runs session_id, fingerprint-derived chat ids) are not
     # process-unique, and the first turn creates the row mid-turn, so a second writer would
     # otherwise find the row, take an unheld lease and interleave its turn into this one.
     # pidns stamp: see process_identity.holder_namespace_token.
@@ -380,10 +380,10 @@ def admit_durable_turn_lease(
         nonlocal reload_needed, announced
         reload_needed = announced = True
         agent._emit_status(
-            "⏳ Another Hermes process is using this session; "
+            "⏳ Another Aither process is using this session; "
             "waiting for it to finish before starting your turn..."
             if elapsed < 1.0 else
-            f"⏳ Still waiting for the other Hermes process on this session ({int(elapsed)}s)..."
+            f"⏳ Still waiting for the other Aither process on this session ({int(elapsed)}s)..."
         )
 
     authority_floor = time.time()  # every acquisition attempt stamps its expiry after this instant
@@ -514,7 +514,7 @@ def _lease_not_acquired_result(agent, session_id: str, conversation_history, *, 
         )
         result = {
             "final_response": (
-                "Stopped waiting for another Hermes process on this session. "
+                "Stopped waiting for another Aither process on this session. "
                 "Your message was not processed."
                 if waited else
                 "Stopped before this turn started. Your message was not processed."
@@ -536,7 +536,7 @@ def _lease_not_acquired_result(agent, session_id: str, conversation_history, *, 
         return result
     # Fail closed like gateway TurnLeaseTimeoutError: surface a resend notice, not a bare TimeoutError.
     timeout_msg = (
-        "⏳ Another Hermes process kept this session busy too long. Your message was not "
+        "⏳ Another Aither process kept this session busy too long. Your message was not "
         "processed - wait for the other process to finish, then send it again."
     )
     logger.error("session turn lease wait timed out for %s", session_id)

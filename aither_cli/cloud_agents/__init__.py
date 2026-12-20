@@ -1,4 +1,4 @@
-"""Hermes Cloud machines held by this gateway: this install's Nous login, its machine listing, the
+"""Aither Cloud machines held by this gateway: this install's Nous login, its machine listing, the
 auto-saved connection rows, and the machine passes the Webapp relay dials Cloud rows with.
 
 Native Desktop and the Webapp render the same Machines view over the ``/api/cloud/*`` routes
@@ -14,9 +14,9 @@ Native Desktop and the Webapp render the same Machines view over the ``/api/clou
 - ``self_id``: which listed machine this gateway is (never saved, never relayed to).
 - ``passes``: machine passes for relayed requests to Cloud rows.
 - ``agents``: the ``/api/cloud/agents*`` operations.
-- ``transfer``: move this Hermes into a cloud agent (backup, chunked copy, restore, undo) and
+- ``transfer``: move this Aither into a cloud agent (backup, chunked copy, restore, undo) and
   create one for it.
-- ``cli``: ``hermes cloud list|transfer|undo`` over ``transfer``.
+- ``cli``: ``aither cloud list|transfer|undo`` over ``transfer``.
 """
 
 from importlib import import_module

@@ -42,7 +42,7 @@ class _TurnWait:
 
 # The bound turn's wait, or None for a turn that supersedes at once.
 _TURN_WAITS_FOR_BACKGROUND_WORK: contextvars.ContextVar[Optional[_TurnWait]] = contextvars.ContextVar(
-    "hermes_turn_waits_for_background_work", default=None)
+    "aither_turn_waits_for_background_work", default=None)
 
 
 def _never() -> bool:
@@ -388,11 +388,11 @@ def _warn_review_routing_fallback(agent: Any, task_provider: str, task_model: st
 
 def _parent_can_emit_tool_calls(agent: Any) -> bool:
     """Whether a fork inheriting ``agent``'s runtime could act at all: an agent-as-provider client
-    shim declaring ``SUPPORTS_HERMES_TOOL_CALLS = False`` (instance or class) is skipped — the fork
+    shim declaring ``SUPPORTS_AITHER_TOOL_CALLS = False`` (instance or class) is skipped — the fork
     would be a guaranteed no-op that still pays a full spawn. Silence means capable."""
     client = getattr(agent, "client", None)
     for candidate in (client, type(client) if client is not None else None):
-        supported = getattr(candidate, "SUPPORTS_HERMES_TOOL_CALLS", None)
+        supported = getattr(candidate, "SUPPORTS_AITHER_TOOL_CALLS", None)
         if candidate is not None and supported is not None:
             return bool(supported)
     return True
@@ -838,7 +838,7 @@ def build_memory_write_metadata(
         "execution_context": execution_context or getattr(agent, "_memory_write_context", "foreground"),
         "session_id": agent.session_id or "",
         "parent_session_id": agent._parent_session_id or "",
-        "platform": agent.platform or os.environ.get("HERMES_SESSION_SOURCE", "cli"),
+        "platform": agent.platform or os.environ.get("AITHER_SESSION_SOURCE", "cli"),
         "tool_name": "memory",
         "task_id": task_id or None,
         "tool_call_id": tool_call_id or None,
@@ -1011,7 +1011,7 @@ def _routed_reasoning_config(task_cfg: Optional[dict[str, Any]]) -> Optional[dic
     effort = _background_review_task_config(task_cfg).get("reasoning_effort")
     if effort is None or effort == "":
         return None
-    from hermes_constants import VALID_REASONING_EFFORTS, parse_reasoning_effort
+    from aither_constants import VALID_REASONING_EFFORTS, parse_reasoning_effort
     parsed = parse_reasoning_effort(effort)
     if parsed is None:
         logger.warning(
@@ -1127,7 +1127,7 @@ def build_cache_parity_fork(
     # hooks) stays byte-identical.
     # Inherit the parent's cached system prompt verbatim so the review fork's outbound HTTP request hits the
     # same Anthropic/OpenRouter prefix cache the parent warmed. Without this, the fork rebuilds the system
-    # prompt from scratch (fresh _hermes_now() timestamp, fresh session_id, narrower toolset → different
+    # prompt from scratch (fresh _aither_now() timestamp, fresh session_id, narrower toolset → different
     # skills_prompt) and the byte-exact prefix-cache key misses. See issue #25322 and PR #17276 for the full
     # analysis + measured impact (~26% end-to-end cost reduction on Sonnet 4.5). When routed to a different
     # model the parent's cached prompt is for the wrong model/cache key and would miss anyway, so let the
@@ -1382,12 +1382,12 @@ def _run_review_in_thread(
         finish_background_review_run(agent, review_run)
         return
     _set_thread_approval_callback(_bg_review_auto_deny)
-    # A client that can't carry Hermes tool calls back would spawn a fork that cannot write
+    # A client that can't carry Aither tool calls back would spawn a fork that cannot write
     # anything. Checked BEFORE the thread-scoped silence so the warning is not swallowed; cheap
     # check first so the normal path never resolves the runtime twice.
     if not _parent_can_emit_tool_calls(agent) and not _resolve_review_runtime(agent, task_cfg).get("routed"):
         logger.warning(
-            "Background review skipped: provider %r cannot emit Hermes tool calls, "
+            "Background review skipped: provider %r cannot emit Aither tool calls, "
             "so the review fork could not write memories or skills. Set "
             "auxiliary.background_review.{provider,model} to route the review to a normal model.",
             getattr(agent, "provider", "?"),

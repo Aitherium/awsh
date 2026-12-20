@@ -1,4 +1,4 @@
-"""Interactive setup wizard for Hermes Agent (config lives in ~/.hermes/).
+"""Interactive setup wizard for Aither (config lives in ~/.aither/).
 
 Independently-runnable sections: Model & Provider, Terminal Backend, Agent Settings, Messaging
 Platforms, Tools. Section bodies live in sibling setup_* modules and are re-exported here; they
@@ -18,11 +18,11 @@ from pathlib import Path
 from typing import Callable
 
 from aither_cli.curses_ui import MenuNavigationEvent, MenuNavigationStart
-# Config helpers are re-exported (tests patch them on this module). display_hermes_home is
+# Config helpers are re-exported (tests patch them on this module). display_aither_home is
 # imported lazily at call sites (stale-module safety during aither update).
 from aither_cli.config import (
-    cfg_get, DEFAULT_CONFIG, get_hermes_home, get_config_path, get_env_path, load_config, save_config,
-    save_env_value, remove_env_value, get_env_value, ensure_hermes_home,
+    cfg_get, DEFAULT_CONFIG, get_aither_home, get_config_path, get_env_path, load_config, save_config,
+    save_env_value, remove_env_value, get_env_value, ensure_aither_home,
 )
 from aither_cli.colors import Colors, color
 from aither_cli.cli_output import print_error, print_info, print_success, print_warning
@@ -66,7 +66,7 @@ def _current_reasoning_effort(config: dict) -> str:
         return ""
     effort = agent_cfg.get("reasoning_effort")
     if isinstance(effort, dict):  # {enabled, effort} form: the tier name, never str(dict)
-        from hermes_constants import parse_reasoning_effort
+        from aither_constants import parse_reasoning_effort
         parsed = parse_reasoning_effort(effort) or {}
         effort = "none" if parsed.get("enabled") is False else parsed.get("effort")
     return str(effort or "").strip().lower()
@@ -87,12 +87,12 @@ def is_interactive_stdin() -> bool:
 def print_noninteractive_setup_guidance(reason: str | None = None) -> None:
     """Print guidance for headless/non-interactive setup flows."""
     print()
-    print(color("◈ Hermes Setup — Non-interactive mode", Colors.CYAN, Colors.BOLD))
+    print(color("◈ Aither Setup — Non-interactive mode", Colors.CYAN, Colors.BOLD))
     print()
     if reason:
         print_info(reason)
     _info("The interactive wizard cannot be used here.", None,
-          "Configure Hermes using environment variables or config commands:",
+          "Configure Aither using environment variables or config commands:",
           "  aither config set model.provider custom",
           "  aither config set model.base_url http://localhost:8080/v1",
           "  aither config set model.default your-model-name", None,
@@ -157,7 +157,7 @@ class _SetupNavigationState:
         self.replay_choices: list[object] = copy.deepcopy(replay or [])
 
 
-_SETUP_NAVIGATION: ContextVar[_SetupNavigationState | None] = ContextVar("hermes_setup_navigation", default=None)
+_SETUP_NAVIGATION: ContextVar[_SetupNavigationState | None] = ContextVar("aither_setup_navigation", default=None)
 
 
 def _handle_setup_menu_navigation(event: MenuNavigationEvent, value: object = None) -> MenuNavigationStart | None:
@@ -280,13 +280,13 @@ def prompt_choice(question: str, choices: list, default: int = 0, description: s
 
 def is_noninteractive() -> bool:
     """True when no human is available to answer a prompt: the dashboard/desktop spawn CLI actions
-    with ``stdin=DEVNULL`` and ``HERMES_NONINTERACTIVE=1`` (``aither_cli/web_server.py``), where a
+    with ``stdin=DEVNULL`` and ``AITHER_NONINTERACTIVE=1`` (``aither_cli/web_server.py``), where a
     prompt that aborts on EOF would kill the spawned action — callers fall back to their default."""
-    return os.environ.get("HERMES_NONINTERACTIVE", "").strip().lower() in {"1", "true", "yes", "on"}
+    return os.environ.get("AITHER_NONINTERACTIVE", "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def prompt_yes_no(question: str, default: bool = True, description: str | None = None) -> bool:
-    """Prompt for yes/no. Ctrl+C exits; empty input, ``HERMES_NONINTERACTIVE=1`` or a
+    """Prompt for yes/no. Ctrl+C exits; empty input, ``AITHER_NONINTERACTIVE=1`` or a
     closed/redirected stdin return ``default`` instead of aborting the whole process.
     ``description`` is the context the question refers to, shown above it in setup's full-screen
     menu, which hides everything printed before it; the line prompt keeps that text on screen."""
@@ -414,9 +414,9 @@ def setup_model_provider(config: dict, *, quick: bool = False):
 def _apply_default_agent_settings(config: dict):
     """Apply recommended defaults for all agent settings without prompting."""
     config.setdefault("agent", {})["max_turns"] = 150
-    # config.yaml is authoritative for max_turns (the gateway bridges it into HERMES_MAX_ITERATIONS);
+    # config.yaml is authoritative for max_turns (the gateway bridges it into AITHER_MAX_ITERATIONS);
     # a stale .env entry silently shadowing it caused the 60-vs-500 bug, so drop it.
-    remove_env_value("HERMES_MAX_ITERATIONS")
+    remove_env_value("AITHER_MAX_ITERATIONS")
     config.setdefault("compression", {})["enabled"] = True
     config["compression"]["threshold"] = 0.50
     save_config(config)
@@ -446,7 +446,7 @@ _TOOL_PROGRESS_HELP = (
     "  new     — Show tool name only when it changes (less noise)",
     "  all     — Show every tool call with a short preview",
     "  verbose — Full args, results, and debug logs",
-    "  log     — Silent in chat; write every tool call to ~/.hermes/logs/tool_calls.log (gateway only)",
+    "  log     — Silent in chat; write every tool call to ~/.aither/logs/tool_calls.log (gateway only)",
 )
 def setup_agent_settings(config: dict):
     """Configure agent behavior: iterations, progress display and compression."""
@@ -464,10 +464,10 @@ def setup_agent_settings(config: dict):
     if max_iter is None:
         print_warning("Invalid number, keeping current value")
     elif max_iter > 0:
-        # config.yaml only; gateway/run.py derives HERMES_MAX_ITERATIONS from agent.max_turns.
+        # config.yaml only; gateway/run.py derives AITHER_MAX_ITERATIONS from agent.max_turns.
         config.setdefault("agent", {})["max_turns"] = max_iter
         config.pop("max_turns", None)
-        remove_env_value("HERMES_MAX_ITERATIONS")
+        remove_env_value("AITHER_MAX_ITERATIONS")
         print_success(f"Max iterations set to {max_iter}")
 
     # ── Tool Progress Display ──
@@ -549,13 +549,13 @@ def setup_telemetry(config: dict):
           "counted only once you opt in), crashes,",
           "startup and reply speed, messaging-platform health, Desktop machine",
           "connections by type, how they sign in and start up, and whether",
-          "connecting works, how Hermes gets used",
+          "connecting works, how Aither gets used",
           "(agent accuracy and efficiency, active time per surface, which features and",
           "settings are used or switched off, provider setup outcomes), and coarse",
           "machine facts (RAM range, GPU type, version age and channel, updates behind,",
           "local model server yes/no), and which settings differ from their defaults, by",
           "name (for an on/off setting the name shows which way it is set, and a setting",
-          "left at a value an older Hermes shipped is marked as such). Never prompts,",
+          "left at a value an older Aither shipped is marked as such). Never prompts,",
           "files, paths, error text or any other setting value.")
     _info(*_SEND_CONSENT_EXPLAINER)
     # The answer is written to config.yaml here, not by the caller's later save: that save strips
@@ -641,12 +641,12 @@ def _run_setup_section(config: dict, section: str) -> None:
     print_success(f"{label} configuration complete!")
 
 
-def _run_full_setup(config: dict, hermes_home, *, is_existing: bool, imported_from: str = "") -> None:
+def _run_full_setup(config: dict, aither_home, *, is_existing: bool, imported_from: str = "") -> None:
     """Full Setup — run all sections; after an import (*imported_from* names the agents) each
     already-configured section offers to skip."""
     print_header("Configuration Location")
     _info(f"Config file:  {get_config_path()}", f"Secrets file: {get_env_path()}",
-          f"Data folder:  {hermes_home}", f"Install dir:  {PROJECT_ROOT}", None,
+          f"Data folder:  {aither_home}", f"Install dir:  {PROJECT_ROOT}", None,
           "You can edit these files directly or use 'aither config edit'")
     if imported_from:
         _info(None, f"Settings were imported from {imported_from}.",
@@ -693,7 +693,7 @@ def _run_setup_wizard_impl(args):
     if is_managed():
         managed_error("run setup wizard")
         return
-    ensure_hermes_home()
+    ensure_aither_home()
     # Back up BEFORE --reset: save_config below overwrites the very file we copy (#3522, #77299).
     config_path = get_config_path()
     from aither_cli.config_backups import backup_config
@@ -706,7 +706,7 @@ def _run_setup_wizard_impl(args):
     reconfigure_requested = bool(getattr(args, "reconfigure", False))
     quick_requested = bool(getattr(args, "quick", False))
     config = load_config()
-    hermes_home = get_hermes_home()
+    aither_home = get_aither_home()
 
     section = getattr(args, "section", None)
     # `awsh setup aithercore` works both interactively AND headless/piped (`--non-interactive`)
@@ -742,7 +742,7 @@ def _run_setup_wizard_impl(args):
         # narrows it to missing items (partial import, cleared key). --reconfigure is a
         # backwards-compatible no-op here.
         if quick_requested:
-            _run_setup_steps([("Quick Setup", lambda: _run_quick_setup(config, hermes_home))])
+            _run_setup_steps([("Quick Setup", lambda: _run_quick_setup(config, aither_home))])
             _record_setup_completed(config)
             return
         print_header("Reconfigure", gap=True)
@@ -758,7 +758,7 @@ def _run_setup_wizard_impl(args):
             _info("No existing configuration found — running first-time setup.", None)
         # Before configuration begins. The plugin install and the import write config.yaml from
         # outside this dict (the import from another process), so reload it.
-        imported_from = offer_agent_import(hermes_home)
+        imported_from = offer_agent_import(aither_home)
         config = load_config()
         from aither_cli import setup_quick
         power = setup_quick.first_run_power_rows(config, imported_from)
@@ -767,15 +767,15 @@ def _run_setup_wizard_impl(args):
         if pick < len(power):
             key = power[pick][0]
             _run_setup_steps([(labels[pick], lambda: setup_quick._run_first_time_quick_setup(
-                config, hermes_home, is_existing, key))])
+                config, aither_home, is_existing, key))])
             _record_setup_completed(config)
             return
         label, runner = _FIRST_TIME_MODES[pick - len(power)]
         if runner is not None:
-            _run_setup_steps([(label, lambda: getattr(setup_quick, runner)(config, hermes_home, is_existing))])
+            _run_setup_steps([(label, lambda: getattr(setup_quick, runner)(config, aither_home, is_existing))])
             _record_setup_completed(config)
             return
-    _run_full_setup(config, hermes_home, is_existing=is_existing, imported_from=imported_from)
+    _run_full_setup(config, aither_home, is_existing=is_existing, imported_from=imported_from)
 
     # Save and show summary
     save_config(config)
@@ -783,7 +783,7 @@ def _run_setup_wizard_impl(args):
         _info(f"Previous config backed up to: {_backup_path}",
               "If setup changed a value you customized, restore it with:",
               f"  cp {_backup_path} {config_path}")
-    _print_setup_summary(config, hermes_home)
+    _print_setup_summary(config, aither_home)
     _record_setup_completed(config)
 
 

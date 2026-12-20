@@ -58,7 +58,7 @@ _SENSITIVE_HEADER_NAMES = (
     "proxy-authorization",
     "cookie",
     "set-cookie",
-    "x-hermes-session-token",
+    "x-aither-session-token",
     *SECRET_HEADER_NAME_LIST,
 )
 _HEADER_NAME_PATTERN = "|".join(re.escape(name) for name in _SENSITIVE_HEADER_NAMES)

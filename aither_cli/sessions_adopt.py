@@ -104,7 +104,7 @@ def _unreadable_store(exc: Exception, store: str) -> str:
     if is_lock_contention(exc):
         return f'Error: {store} is locked by another program. Close that program, then run this command again.'
     if schema_not_built(exc):
-        return (f'Error: {store} is from an older Hermes and has not been upgraded ({exc}). Run '
+        return (f'Error: {store} is from an older Aither and has not been upgraded ({exc}). Run '
                 '`aither sessions repair` to upgrade it (it makes a backup first), then run this command again.')
     return f'Error: could not read {store} ({exc}). Run `aither sessions repair` to check it.'
 
@@ -113,16 +113,16 @@ def cmd_adopt(args) -> int:
     import asyncio
     from websockets.exceptions import WebSocketException
     from aither_cli.gateway_client import GatewayClientError
-    from hermes_constants import display_hermes_home, get_hermes_home
+    from aither_constants import display_aither_home, get_aither_home
 
-    path = get_hermes_home() / 'state.db'
+    path = get_aither_home() / 'state.db'
     if not path.exists():
-        print(f'No session database at {display_hermes_home()}/state.db (nothing to adopt).')
+        print(f'No session database at {display_aither_home()}/state.db (nothing to adopt).')
         return 0
     try:
         rows = adoptable_sessions(path)
     except (sqlite3.Error, *STORE_FAILURES) as exc:
-        print(_unreadable_store(exc, f'{display_hermes_home()}/state.db'), file=sys.stderr)
+        print(_unreadable_store(exc, f'{display_aither_home()}/state.db'), file=sys.stderr)
         return 1
     if not rows:
         print('Nothing to adopt: every local chat in this profile already belongs to its gateway.')

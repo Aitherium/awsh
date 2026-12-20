@@ -31,7 +31,7 @@ from aither_cli.config import get_config_path, get_env_path, is_managed
 from aither_cli.config_backend import supports_file_tooling
 from aither_cli.isolated_scope import isolated_launch_profile, scope_to_launch_profile
 from aither_cli.version_info import get_version_info
-from hermes_constants import get_process_hermes_home, profile_name_for_home
+from aither_constants import get_process_aither_home, profile_name_for_home
 from aither_cli.web_models import UNSETTABLE_CONFIG_BLOCKS, CuratorPause, LearningNodeRef, LearningNodeEdit, DebugShareRequest
 from aither_cli.web_routers._common import config_scoped_to_thread, destructive_profile, scoped_to_thread
 from aither_cli.web_routers.status_public import redact_status_for_unverified
@@ -47,17 +47,17 @@ logs_router = APIRouter()
 _collect_profile_gateway_topology_cached = late("_collect_profile_gateway_topology_cached", "aither_cli.web_server_gateway")
 _config_profile_scope = late("_config_profile_scope", "aither_cli.web_server_profiles")
 _dashboard_local_update_managed_externally = late("_dashboard_local_update_managed_externally", "aither_cli.web_server_files")
-_default_hermes_root_is_opt_data = late("_default_hermes_root_is_opt_data", "aither_cli.web_server_files")
+_default_aither_root_is_opt_data = late("_default_aither_root_is_opt_data", "aither_cli.web_server_files")
 _load_configured_gateway_platforms = late("_load_configured_gateway_platforms", "aither_cli.web_server_gateway")
 _probe_gateway_health = late("_probe_gateway_health", "aither_cli.web_server_gateway")
 _require_token = late("_require_token")
 _resolve_profile_dir = late("_resolve_profile_dir", "aither_cli.web_server_profiles")
 _resolve_restart_drain_timeout = late("_resolve_restart_drain_timeout", "aither_cli.web_server_lifecycle")
-_spawn_hermes_action = late("_spawn_hermes_action", "aither_cli.web_server_gateway")
+_spawn_aither_action = late("_spawn_aither_action", "aither_cli.web_server_gateway")
 _ssh_runtime_intact = late("_ssh_runtime_intact")
 app = LateState("app")  # the FastAPI instance (app.state.*)
 check_config_version = late("check_config_version", "aither_cli.config")
-get_hermes_home = late("get_hermes_home", "aither_cli.config")
+get_aither_home = late("get_aither_home", "aither_cli.config")
 _profile_cli_args = late("_profile_cli_args", "aither_cli.web_server_profiles")
 get_install_id = late("get_install_id")
 get_running_pid_cached = late("get_running_pid_cached", "gateway.status")
@@ -96,7 +96,7 @@ def _fresh_count(db_path: Path) -> int | None:
 
 def _count_status_active_sessions() -> int:
     """Best-effort status garnish. Opens read-only (via the shared stale-schema heal) so
-    /api/status never routinely writes to state.db while another Hermes process uses it."""
+    /api/status never routinely writes to state.db while another Aither process uses it."""
     from persistence.conversation.sessions import SessionQuery, SessionWindow
 
     # The heal helper bootstraps a missing store; this garnish must not — on a fresh install
@@ -236,7 +236,7 @@ _STATUS_KEY_PLATFORM_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 
 def _is_profile_platform_status_key(key: object) -> bool:
     """Accept only the runner's public ``<profile>:<platform>`` key grammar."""
-    from hermes_constants import PROFILE_ID_RE
+    from aither_constants import PROFILE_ID_RE
 
     if not isinstance(key, str):
         return False
@@ -299,7 +299,7 @@ def _merge_profile_gateway_platforms(gateway_platforms: dict, profile_platforms:
 # endpoint and /api/messaging/platforms can never disagree about whether the gateway is up (they used to:
 # sidebar "running" while the Channels page rendered "The gateway is not running"). When ?profile=<name> was
 # given, scope PID and state reads to that profile's directory — gateway identity files (PID, lock, runtime
-# status) are written to the per-profile home, not the process-level HERMES_HOME (see issue #69143). Plain
+# status) are written to the per-profile home, not the process-level AITHER_HOME (see issue #69143). Plain
 # /api/status keeps the exact zero-arg call so its behavior (and cache signature) is unchanged. The
 # module-level probe references are handed to the resolver so the long-standing
 # `monkeypatch.setattr(gateway.status, "get_running_pid_cached", ...)` seam used across the test-suite still
@@ -370,12 +370,12 @@ async def _resolve_gateway_status(profile_dir: Optional[Path], health_url) -> di
     if runtime is None and remote_health_body and remote_health_body.get("gateway_state"):
         runtime = remote_health_body
     # Unscoped, the profile is the process's own home (a pooled ``aither --profile X serve``).
-    own_home = profile_dir or get_process_hermes_home()
+    own_home = profile_dir or get_process_aither_home()
     if liveness.runtime is not None:
         # Served by the multiplexer: its record is this profile's runtime, with the profile's own
         # adapters under ``<profile>:<platform>`` re-keyed to the standalone shape.
         # Fold on the profile NAME, never ``profile_dir.name``: ``?profile=default`` resolves the
-        # root itself, whose basename (``.hermes``) matched nothing and read as a named id (#123088).
+        # root itself, whose basename (``.aither``) matched nothing and read as a named id (#123088).
         served_name = profile_name_for_home(own_home)
         runtime = {**liveness.runtime,
                    "platforms": profile_platforms_from_multiplexer(liveness.runtime, served_name or "")}
@@ -493,7 +493,7 @@ async def _component_health(gateway: dict[str, Any]) -> dict[str, Any]:
         "dashboard": DASHBOARD_HEALTH.snapshot()}
     try:
         from gateway.readiness import _probe_state_db
-        storage_check = await run_in_threadpool(_probe_state_db, get_hermes_home())
+        storage_check = await run_in_threadpool(_probe_state_db, get_aither_home())
         components["storage"] = {"status": storage_check.get("status", "degraded")}
         # The one reason enum consumers key off; same latch as readiness and the session lists.
         if storage_check.get("detail") == "corrupt":
@@ -541,16 +541,16 @@ def _status_local_reads() -> dict[str, Any]:
     current_ver, latest_ver = check_config_version()
     return {"version": get_version_info().base_version, "config_version": current_ver,
             "latest_config_version": latest_ver,
-            "can_update_hermes": not _dashboard_local_update_managed_externally(),
+            "can_update_aither": not _dashboard_local_update_managed_externally(),
             "nous_session_valid": _nous_session_validity()}
 
 
-#: What the Portal stamps on every agent it runs (``HERMES_HOSTING``).
+#: What the Portal stamps on every agent it runs (``AITHER_HOSTING``).
 _NOUS_CLOUD_HOSTING = "nous_cloud"
 
 
 def _hosted_webapp_move() -> Optional[dict[str, Optional[str]]]:
-    """Where a Hermes Cloud agent's dashboard is moving: the Webapp's ``state`` and, once the
+    """Where a Aither Cloud agent's dashboard is moving: the Webapp's ``state`` and, once the
     gateway serves it, its public ``url``. None anywhere else.
 
     ``ready`` is the gateway serving the Webapp its config asks for, ``starting`` one still coming
@@ -559,8 +559,8 @@ def _hosted_webapp_move() -> Optional[dict[str, Optional[str]]]:
     stamp, or the hosted ``/opt/data`` layout with the Webapp the Portal seeds: the Docker image
     shares that layout, so there the layout alone says nothing."""
     # health: allow HX002 -- read-only deployment stamp the Portal sets on its agents, not a setting; DigitalOcean agents keep their home outside /opt/data, so nothing else marks them
-    stamped = os.environ.get("HERMES_HOSTING", "").strip() == _NOUS_CLOUD_HOSTING
-    if not stamped and not _default_hermes_root_is_opt_data():
+    stamped = os.environ.get("AITHER_HOSTING", "").strip() == _NOUS_CLOUD_HOSTING
+    if not stamped and not _default_aither_root_is_opt_data():
         return None
     from aither_cli import webapp_access
     access = webapp_access.access_status()
@@ -590,7 +590,7 @@ def _fts_rebuild_status() -> Optional[dict[str, Any]]:
 #: What the gateway's Webapp answers a caller who has not signed in: liveness, version and the
 #: sign-in shape (the native-app login probe and uptime checks read nothing else). Profile names,
 #: the install id and host figures wait for sign-in, since a Webapp on a wildcard bind is reachable
-#: by everyone on the network. The standalone dashboard keeps its public body: Hermes Cloud reads
+#: by everyone on the network. The standalone dashboard keeps its public body: Aither Cloud reads
 #: the profile list there without a session (#60585).
 _WEBAPP_SIGNED_OUT_STATUS_KEYS = frozenset({
     "version", "release_date", "gateway_running", "gateway_state", "overall", "components",
@@ -672,7 +672,7 @@ async def get_status(profile: Optional[str] = None,
             # `aither import --keep-host` and /api/ops/transfer/*: a client checks it before a transfer.
             "import_keep_host": 1,
             "config_version": local["config_version"], "latest_config_version": local["latest_config_version"],
-            "can_update_hermes": local["can_update_hermes"],
+            "can_update_aither": local["can_update_aither"],
             "gateway_running": gateway_running, "gateway_state": gateway_state,
             "gateway_platforms": gateway["gateway_platforms"],
             "gateway_exit_reason": gateway["gateway_exit_reason"],
@@ -746,9 +746,9 @@ async def get_status(profile: Optional[str] = None,
         status["components"] = components
         status["overall"] = ("ok" if all(item.get("status") == "ok" for item in components.values())
                              else "degraded")
-        await _advisory_pressure(status, profile_dir if profile_dir else get_hermes_home())
+        await _advisory_pressure(status, profile_dir if profile_dir else get_aither_home())
 
-        # Profile NAMES and ``gateway_mode`` are low-sensitivity product surface (Hermes Cloud
+        # Profile NAMES and ``gateway_mode`` are low-sensitivity product surface (Aither Cloud
         # renders the profile list over a gated bind) so they survive the auth gate; the
         # per-gateway ``gateways[]`` carries host ports and stays gated below.
         # An operator's `-p <name> serve --isolated` lists only <name>: a listing choice, not a
@@ -764,11 +764,11 @@ async def get_status(profile: Optional[str] = None,
         # reaches this endpoint — surface them only on a loopback / ``--insecure`` bind.
         if not auth["auth_required"]:
             status.update({
-                "hermes_home": str(get_hermes_home()), "config_path": str(get_config_path()),
+                "aither_home": str(get_aither_home()), "config_path": str(get_config_path()),
                 "env_path": str(get_env_path()), "gateway_pid": gateway["gateway_pid"],
                 "gateway_health_url": _GATEWAY_HEALTH_URL, "gateways": topology["gateways"]})
 
-        # The standalone dashboard of a Hermes Cloud agent is being replaced by its Webapp: a
+        # The standalone dashboard of a Aither Cloud agent is being replaced by its Webapp: a
         # signed-in caller there gets the Webapp's state and, once it serves, the address to move to
         # (the SPA's "dashboard is moving" modal). Never on a loopback bind, and never from the
         # Webapp itself. Asked only for such a caller: it queries the gateway, which the anonymous
@@ -804,10 +804,10 @@ def get_system_stats():  # sync: FastAPI runs it on a worker (psutil.cpu_percent
         "arch": _platform.machine(), "hostname": _platform.node(),
         "python_version": _platform.python_version(),
         "python_impl": _platform.python_implementation(),
-        "hermes_version": get_version_info().base_version, "cpu_count": os.cpu_count()}
+        "aither_version": get_version_info().base_version, "cpu_count": os.cpu_count()}
 
     def _disk():
-        du = psutil.disk_usage(str(get_hermes_home()))
+        du = psutil.disk_usage(str(get_aither_home()))
         info["disk"] = {"total": du.total, "used": du.used, "free": du.free, "percent": du.percent}
 
     def _cpu():
@@ -874,7 +874,7 @@ async def get_curator_status(profile: Optional[str] = None):
 @router.put("/api/curator/paused")
 async def set_curator_paused(body: CuratorPause, profile: Optional[str] = None):
     from agent import curator
-    # ``_state_file()`` is ``get_hermes_home()/skills/.curator_state`` resolved at call
+    # ``_state_file()`` is ``get_aither_home()/skills/.curator_state`` resolved at call
     # time, so the request's home override is what decides which profile pauses.
     await config_scoped_to_thread(profile, lambda: curator.set_paused(bool(body.paused)))
     return {"ok": True, "paused": bool(body.paused)}
@@ -884,7 +884,7 @@ def _spawn_action(argv: list, name: str, prefix: str, profile: Optional[str] = N
     """Spawn a background ``aither -p <profile> <argv>`` action; a spawn failure is
     ``500 "<prefix>: <exc>"``."""
     try:
-        proc = _spawn_hermes_action(_profile_cli_args(profile) + argv, name)
+        proc = _spawn_aither_action(_profile_cli_args(profile) + argv, name)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"{prefix}: {exc}")
     return {"ok": True, "pid": proc.pid, "name": name}
@@ -1062,12 +1062,12 @@ async def get_logs(
     if not log_name:
         raise HTTPException(status_code=400, detail=f"Unknown log file: {file}")
     with _config_profile_scope(profile):
-        log_path = get_hermes_home() / "logs" / log_name
+        log_path = get_aither_home() / "logs" / log_name
     if not log_path.exists():
         return {"file": file, "lines": []}
 
     try:
-        from hermes_logging import COMPONENT_PREFIXES
+        from aither_logging import COMPONENT_PREFIXES
     except ImportError:
         COMPONENT_PREFIXES = {}
     # "ALL"/"all"/empty → no filter (None, not (): _matches_filters treats an empty tuple as

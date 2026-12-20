@@ -89,10 +89,10 @@ def _delegation_backend_routes(delegation: dict) -> list[dict]:
 
 def providers_selected(home: Path, names: tuple[str, ...], *, process_env: bool = False) -> set[str]:
     """The provider *names* (ids or aliases) *home* routes inference through (:func:`_provider_choices`),
-    or names in its ``HERMES_INFERENCE_PROVIDER`` (dotenv layers; the process env too for the launch home
+    or names in its ``AITHER_INFERENCE_PROVIDER`` (dotenv layers; the process env too for the launch home
     with *process_env*). A credential alone is not a choice: core never routed to a provider for a key, and
     a name that is the user's own custom endpoint (``custom_providers: [{name: github, ...}]``) is not one."""
-    chosen = _provider_choices(home) | {_home_env(home, "HERMES_INFERENCE_PROVIDER", process_env=process_env).lower()}
+    chosen = _provider_choices(home) | {_home_env(home, "AITHER_INFERENCE_PROVIDER", process_env=process_env).lower()}
     chosen &= {name.lower() for name in names}
     return {name for name in chosen if not _names_custom_endpoint(home, name)} if chosen else chosen
 
@@ -141,7 +141,7 @@ def _main_model_cfg(home: Path) -> dict:
 
 def _configured_main_route(home: Path, *, process_env: bool = False) -> bool:
     """True when *home* explicitly pins a non-auto main provider or a custom ``model.base_url``."""
-    env_provider = _home_env(home, "HERMES_INFERENCE_PROVIDER", process_env=process_env).strip().lower()
+    env_provider = _home_env(home, "AITHER_INFERENCE_PROVIDER", process_env=process_env).strip().lower()
     if env_provider and env_provider != "auto":
         return True
     model_cfg = _main_model_cfg(home)
@@ -191,7 +191,7 @@ def google_in_use(home: Path, *, process_env: bool = False) -> bool:
 def copilot_relogin_notice(home: Path, *, process_env: bool = False) -> str:
     """The Copilot API provider is in use in *home* with no token the plugin reads: no
     COPILOT_GITHUB_TOKEN / GH_TOKEN / GITHUB_TOKEN in its dotenv layers (process env too for the launch home
-    with *process_env*) and no Hermes login in its ``auth.json`` (a ``manual`` credential-pool row from
+    with *process_env*) and no Aither login in its ``auth.json`` (a ``manual`` credential-pool row from
     ``aither auth add copilot``, or ``providers.copilot``). Core also took ``gh auth token`` and the
     GitHub/Copilot CLI's token files, which the plugin does not; read-only, never runs ``gh``."""
     if not providers_selected(home, _COPILOT_API, process_env=process_env):

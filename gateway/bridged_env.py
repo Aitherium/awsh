@@ -13,7 +13,7 @@ import os
 import threading
 from typing import Any, Optional
 
-BRIDGED_ENV_MARKER_PREFIX = "HERMES_BRIDGED_"
+BRIDGED_ENV_MARKER_PREFIX = "AITHER_BRIDGED_"
 # Held for a whole bridging load (``gateway.platforms._shared.yaml_env_refresh``): its writes publish all-or-nothing.
 YAML_ENV_LOCK = threading.RLock()
 

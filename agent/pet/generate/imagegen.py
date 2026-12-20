@@ -90,7 +90,7 @@ def _candidate(name: str) -> SpriteProvider | None:
 def resolve_provider(*, require_references: bool = True, prefer: str | None = None) -> SpriteProvider:
     """Pick the image provider for sprite work.
 
-    Preference: ``HERMES_PET_IMAGE_PROVIDER`` (QA override, unknown values ignored),
+    Preference: ``AITHER_PET_IMAGE_PROVIDER`` (QA override, unknown values ignored),
     then *prefer* (desktop picker), then the active provider, then the first available
     — each only if ref-capable and configured (Nous with a native Krea model only while the
     Krea backend is available). With *require_references* off, any available active
@@ -99,7 +99,7 @@ def resolve_provider(*, require_references: bool = True, prefer: str | None = No
     _discover()
     from agent.image_gen_registry import get_active_provider
 
-    forced = os.environ.get("HERMES_PET_IMAGE_PROVIDER", "").strip().lower()
+    forced = os.environ.get("AITHER_PET_IMAGE_PROVIDER", "").strip().lower()
     for name in (forced, prefer):
         if name in _REF_CAPABLE and (sprite := _candidate(name)) is not None:
             return sprite

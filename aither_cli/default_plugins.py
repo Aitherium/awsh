@@ -96,7 +96,7 @@ def start_waits_for(entry) -> bool:
 
 def _filter_defaults(entries: list) -> list:
     # awsh-tui is sovereign-first: never silently auto-download upstream third-party
-    # NousResearch catalog defaults (hermes-mobile-app-connector, qqbot, weixin, etc.)
+    # NousResearch catalog defaults (aither-mobile-app-connector, qqbot, weixin, etc.)
     # unless explicitly opted in via AWSH_ALLOW_UPSTREAM_DEFAULTS=1. First-party
     # AitherOS, Wesyn, and Aither Mobile plugins are bundled directly in plugins/.
     if os.environ.get("AWSH_ALLOW_UPSTREAM_DEFAULTS", "").strip() != "1":
@@ -107,7 +107,7 @@ def _filter_defaults(entries: list) -> list:
 
 
 def default_entries() -> list:
-    """Catalog entries marked default that this OS and this Hermes can run (live catalog, else in-tree).
+    """Catalog entries marked default that this OS and this Aither can run (live catalog, else in-tree).
     The tier is checked here too: the live/in-tree merge can carry ``default`` onto a community entry."""
     from aither_cli.plugin_catalog import load_catalog_live
     return _filter_defaults(load_catalog_live())
@@ -302,7 +302,7 @@ def fetch_policy(home: Path) -> str:
     ``"unreadable"`` for *home* (managed overlay applied). Nothing is fetched unless allowed, but an
     unreadable config keeps the home owed, so a repaired file is picked up. Read without binding the
     profile: a whole-profile bind at boot would freeze the launch environment before boot sets it up."""
-    if os.environ.get("HERMES_DISABLE_LAZY_INSTALLS", "").strip().lower() in ("1", "true", "yes"):
+    if os.environ.get("AITHER_DISABLE_LAZY_INSTALLS", "").strip().lower() in ("1", "true", "yes"):
         return "denied"
     from gateway.config_loader import read_yaml_layers
     try:
@@ -384,7 +384,7 @@ def install_defaults(home: Path, *, say: Callable[[str], None] = logger.info,
             _placed(home, entry).touch()
         _installing(home, entry).unlink(missing_ok=True)  # a handled failure: the stamp above now governs
         say(f"  ⚠ Default plugin '{entry.name}' could not be installed for {_home_label(home)}: "
-            f"{_first_cause(str(outcome.get('error') or ''))}. Hermes retries at a later start; "
+            f"{_first_cause(str(outcome.get('error') or ''))}. Aither retries at a later start; "
             f"`aither plugins install {entry.name}` installs it now.")
     if have:
         _record(home, have)
@@ -518,11 +518,11 @@ def _pass_record(homes: list[Path], entries: list):
     """While a pass holds :func:`installer_lock`: which defaults it owes in which home, so a start that timed
     out on the lock can tell this pass (whose platforms the running gateway serves as they land) from an
     installer that will not install them (:func:`installing_in_background`)."""
-    from hermes_constants import hermes_home_key
+    from aither_constants import aither_home_key
     from pm.environments import dependency_home_root
     from utils import atomic_write_text
     path = _state(Path(dependency_home_root()), "pass")
-    owed = {hermes_home_key(home): _pending_names([home], entries) for home in homes}
+    owed = {aither_home_key(home): _pending_names([home], entries) for home in homes}
     path.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_text(path, json.dumps({"pid": os.getpid(), "started": time.time(), "owed": owed}),
                       tmp_prefix=f"{path.name}.tmp-")
@@ -537,11 +537,11 @@ def installing_in_background(home: Path, name: str) -> bool:
     the plugin lands without this caller, and a running gateway starts its platform then (no restart)."""
     from aither_cli._subprocess_compat import pid_exists_stdlib
     from aither_cli.memory_provider_migration import _failure_stamp
-    from hermes_constants import hermes_home_key
+    from aither_constants import aither_home_key
     from pm.environments import dependency_home_root
     try:
         record = json.loads(_state(Path(dependency_home_root()), "pass").read_text(encoding="utf-8-sig"))
-        pid, started, owed = int(record["pid"]), float(record["started"]), record["owed"][hermes_home_key(home)]
+        pid, started, owed = int(record["pid"]), float(record["started"]), record["owed"][aither_home_key(home)]
     except (OSError, ValueError, TypeError, KeyError):
         return False
     if name not in owed or pid <= 0 or not pid_exists_stdlib(pid):

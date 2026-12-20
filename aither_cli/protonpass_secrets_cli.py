@@ -1,7 +1,7 @@
 """CLI handlers for ``aither secrets protonpass ...``.
 
 Like 1Password, the ``pass-cli`` binary is NOT auto-installed: Proton publishes
-signed ``pass-cli`` releases with checksum verification, so Hermes expects an
+signed ``pass-cli`` releases with checksum verification, so Aither expects an
 already-installed ``pass-cli`` and never silently downloads one.
 """
 
@@ -95,7 +95,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
     console.print(
         Panel.fit(
             "[bold]Proton Pass secret source setup[/bold]\n\n"
-            "Hermes resolves [cyan]pass://vault/item/field[/cyan] references through the\n"
+            "Aither resolves [cyan]pass://vault/item/field[/cyan] references through the\n"
             "official Proton Pass CLI ([cyan]pass-cli[/cyan]).\n\n"
             f"Documentation & install: [cyan]{_DOCS_URL}[/cyan]",
             border_style="cyan",
@@ -242,7 +242,7 @@ def cmd_status(args: argparse.Namespace) -> int:
         else:
             console.print(
                 f"\n  [yellow]No active pass-cli session and {token_env} is unset — "
-                "Hermes will warn and skip Proton Pass on next startup.[/yellow]"
+                "Aither will warn and skip Proton Pass on next startup.[/yellow]"
             )
     if not references:
         console.print(
@@ -545,7 +545,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
     )
     console.print(
         "\n  This was a dry-run — references resolve automatically on the next "
-        "[cyan]hermes[/cyan] invocation.  Re-run with [cyan]--apply[/cyan] to export "
+        "[cyan]aither[/cyan] invocation.  Re-run with [cyan]--apply[/cyan] to export "
         "into the current shell instead."
     )
     return 0
@@ -555,7 +555,7 @@ def cmd_disable(args: argparse.Namespace) -> int:
     return disable_secret_source(
         "protonpass",
         "[green]Disabled.[/green]  Proton Pass references will NOT be resolved on the "
-        "next Hermes invocation.\n"
+        "next Aither invocation.\n"
         "  Your reference mappings are left in config.yaml — remove them with "
         "[cyan]aither secrets protonpass remove ENV_VAR[/cyan] if you no longer "
         "need them.",

@@ -21,7 +21,7 @@ import threading
 import time
 from typing import Any, Callable
 
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 from tui_gateway.project_tree import session_order_key, stamp_profile
 
 DEFAULT_PAGE_SIZE = 25
@@ -541,7 +541,7 @@ def running_session_ids_for_home(profile_home: str, db: Any = None) -> set[str]:
     from tui_gateway import server
 
     target = os.path.realpath(profile_home) if profile_home else ""
-    default_home = os.path.realpath(str(server._hermes_home)) if server._hermes_home else ""
+    default_home = os.path.realpath(str(server._aither_home)) if server._aither_home else ""
     running: set[str] = set()
     with server._sessions_lock:
         records = list(server._sessions.values())
@@ -590,7 +590,7 @@ def handle_projects_tree_paged(rid: Any, params: dict[str, Any], db: Any) -> dic
     from tui_gateway import server
 
     profile_name = server._response_profile_name(params.get("profile"))
-    profile_home = str(get_hermes_home())
+    profile_home = str(get_aither_home())
     build_tree = _server_build_project_tree(server)
     raw_session_limit = params.get("session_limit")
     session_limit = int(raw_session_limit) if raw_session_limit is not None else None
@@ -621,7 +621,7 @@ def handle_project_sessions_paged(
     from tui_gateway import server
 
     profile_name = server._response_profile_name(params.get("profile"))
-    profile_home = str(get_hermes_home())
+    profile_home = str(get_aither_home())
     build_tree = _server_build_project_tree(server)
     raw_session_limit = params.get("session_limit")
     session_limit = int(raw_session_limit) if raw_session_limit is not None else None

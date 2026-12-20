@@ -10,7 +10,7 @@ prompt): an scrypt hash only, never the password; a signing secret when ``config
 sign-ins survive a restart. It reads the password from a TTY prompt, or with ``--password-stdin`` from
 standard input for scripts and UIs, never from argv, and never prints or logs it.
 
-``HERMES_DASHBOARD_BASIC_AUTH_{USERNAME,PASSWORD,PASSWORD_HASH}`` win over ``config.yaml`` when set, so
+``AITHER_DASHBOARD_BASIC_AUTH_{USERNAME,PASSWORD,PASSWORD_HASH}`` win over ``config.yaml`` when set, so
 the ones in this home's ``.env`` are removed (named, never shown) and ones set by the environment the
 command runs in are named as still overriding. On Windows, where environment names ignore case, a ``.env``
 line with one of those names in another case refuses the change until it is deleted or renamed.
@@ -26,8 +26,8 @@ from pathlib import Path
 from typing import Callable, NoReturn, Optional
 
 #: The environment names the provider prefers over ``dashboard.basic_auth`` (``basic._settings``).
-SHADOWING_ENV = ("HERMES_DASHBOARD_BASIC_AUTH_USERNAME", "HERMES_DASHBOARD_BASIC_AUTH_PASSWORD",
-                 "HERMES_DASHBOARD_BASIC_AUTH_PASSWORD_HASH")
+SHADOWING_ENV = ("AITHER_DASHBOARD_BASIC_AUTH_USERNAME", "AITHER_DASHBOARD_BASIC_AUTH_PASSWORD",
+                 "AITHER_DASHBOARD_BASIC_AUTH_PASSWORD_HASH")
 
 #: Longest password ``--password-stdin`` accepts, in bytes of its UTF-8 encoding.
 MAX_PASSWORD_BYTES = 1024
@@ -118,8 +118,8 @@ def _read_password(args) -> str:
 def _current_username() -> str:
     from aither_cli.config import load_config_readonly
     from aither_cli.env_loader import resolve_home_dotenv
-    from hermes_constants import get_hermes_home
-    local_username = resolve_home_dotenv(get_hermes_home()).get("HERMES_DASHBOARD_BASIC_AUTH_USERNAME", "").strip()
+    from aither_constants import get_aither_home
+    local_username = resolve_home_dotenv(get_aither_home()).get("AITHER_DASHBOARD_BASIC_AUTH_USERNAME", "").strip()
     if local_username:
         return local_username
     section = ((load_config_readonly().get("dashboard") or {}).get("basic_auth") or {})
@@ -151,10 +151,10 @@ def _checkout_refusal(project_env: Path, home: Optional[Path] = None) -> Optiona
     own on every start) would bring an override back, or None: evaluated like the loader does it
     (``${VAR}`` expansion, fill-gaps-only when the home has a ``.env``) against the environment as it
     is once this command removed the overrides from *home*'s ``.env``. Never edits that file: it is
-    shared by every Hermes home run from the checkout."""
+    shared by every Aither home run from the checkout."""
     from aither_cli.env_loader import resolve_project_dotenv
-    from hermes_constants import get_hermes_home
-    supplied = resolve_project_dotenv(project_env, Path(home) if home is not None else get_hermes_home(),
+    from aither_constants import get_aither_home
+    supplied = resolve_project_dotenv(project_env, Path(home) if home is not None else get_aither_home(),
                                       removed=frozenset(SHADOWING_ENV))
     found = [name for name in SHADOWING_ENV if supplied.get(name, "").strip()]
     if not found:
@@ -178,7 +178,7 @@ def _assigned_name(line: str) -> str:
 def _case_variant_refusal(env_files, *, is_windows: Optional[bool] = None) -> Optional[str]:
     """On Windows, why a line in one of *env_files* or in the administrator-managed ``.env`` (loaded last,
     with override) would still override the new sign-in, or None: its key is a :data:`SHADOWING_ENV` name in
-    another case (``hermes_dashboard_basic_auth_password``), which Windows reads as that name, and which the
+    another case (``aither_dashboard_basic_auth_password``), which Windows reads as that name, and which the
     rest of this command (exact names) neither removes nor judges. Names the file, line and key as spelled,
     never the value. Each line is read on its own for the name it assigns, so a look-alike line inside a
     quoted multi-line value counts too, and so does the line that opens one (a whole-value tokenizer
@@ -314,18 +314,18 @@ def _clear_dotenv_shadows() -> tuple[list[str], list[str]]:
     return removed, left
 
 
-def _hermes_command(home) -> str:
-    """``hermes`` pinned to *home*, for a command this one prints: a bare ``hermes`` follows a sticky
+def _aither_command(home) -> str:
+    """``aither`` pinned to *home*, for a command this one prints: a bare ``aither`` follows a sticky
     ``aither profile use``, so the default home is named ``-p default`` and a profile ``--profile NAME``;
-    a home that is neither gets ``HERMES_HOME=...``."""
+    a home that is neither gets ``AITHER_HOME=...``."""
     import shlex
 
     from aither_cli.gateway import _profile_arg
-    from hermes_constants import get_default_hermes_root
-    if Path(home).resolve() == get_default_hermes_root().resolve():
+    from aither_constants import get_default_aither_root
+    if Path(home).resolve() == get_default_aither_root().resolve():
         return "aither -p default"
     profile_arg = _profile_arg(str(home))
-    return f"aither {profile_arg}" if profile_arg else f"HERMES_HOME={shlex.quote(str(home))} hermes"
+    return f"aither {profile_arg}" if profile_arg else f"AITHER_HOME={shlex.quote(str(home))} aither"
 
 
 def _profile_scope_lines(home, *, command_name: str = "dashboard") -> list[str]:
@@ -333,11 +333,11 @@ def _profile_scope_lines(home, *, command_name: str = "dashboard") -> list[str]:
     listener's launch home, and ``aither -p NAME dashboard`` / ``serve`` open the machine dashboard
     unless ``--isolated``, so a profile's credentials reach only the listeners it launches itself."""
     from aither_cli.gateway import _profile_arg
-    from hermes_constants import get_default_hermes_root
+    from aither_constants import get_default_aither_root
     profile_arg = _profile_arg(str(home))
     if not profile_arg:
         return []
-    name, own, machine = profile_arg.split()[-1], _hermes_command(home), _hermes_command(get_default_hermes_root())
+    name, own, machine = profile_arg.split()[-1], _aither_command(home), _aither_command(get_default_aither_root())
     if command_name == "webapp":
         return [f"  This is profile '{name}''s own sign-in: a standalone gateway this profile runs by itself uses it. "
                 "A gateway serving several profiles signs in with its own home's credentials: set those with "
@@ -350,19 +350,19 @@ def _profile_scope_lines(home, *, command_name: str = "dashboard") -> list[str]:
 
 def _restart_lines(*, command_name: str = "dashboard") -> list[str]:
     """Which running listeners must restart to use the new sign-in (they read it when they start)."""
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
     from aither_cli.web_server_port_holder import running_gateway
-    home = get_hermes_home()
+    home = get_aither_home()
     lines = _profile_scope_lines(home, command_name=command_name)
     restart = []
     gateway = running_gateway()
     if gateway is not None and Path(gateway.control_home).resolve() != Path(home).resolve():
         lines.append(f"  ⚠ The running gateway serves this profile from {gateway.control_home} and signs in with "
                      f"that home's credentials, not these: change them with "
-                     f"{_hermes_command(gateway.control_home)} {command_name} password.")
+                     f"{_aither_command(gateway.control_home)} {command_name} password.")
     elif gateway is not None:
         restart.append("  The gateway is running: restart it to use the new sign-in "
-                       f"({_hermes_command(home)} gateway restart).")
+                       f"({_aither_command(home)} gateway restart).")
     try:
         from aither_cli.main_dashboard import _find_stale_dashboard_pids
         backends = _find_stale_dashboard_pids(scope_home=str(home))

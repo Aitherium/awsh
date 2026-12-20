@@ -4,16 +4,16 @@ With ``plugins.isolation: host`` the loader hands a general Python plugin to :cl
 instead of importing it. The host process imports it and runs ``register(ctx)``; every ``ctx`` call
 arrives here and is replayed on the plugin's real :class:`~aither_cli.plugins.PluginContext`, with
 the plugin's callables and provider objects swapped for proxies that call back into the host. From
-then on the rest of Hermes sees ordinary registrations — the registry, hook dispatch, the ledger,
+then on the rest of Aither sees ordinary registrations — the registry, hook dispatch, the ledger,
 unload and ``aither plugins list`` do not know the plugin lives elsewhere, and neither does the
 plugin: its code is unchanged and never learns which process or tenant it serves.
 
-Requests the host makes while Hermes is waiting on it (a tool handler calling ``ctx.dispatch_tool``)
+Requests the host makes while Aither is waiting on it (a tool handler calling ``ctx.dispatch_tool``)
 run in the caller's context — same profile home, secret scope and session — via the wire's
 ``origin`` field; spontaneous ones (a ``spawn_task`` loop) run bound to this profile's home.
 
 When the host dies every proxy raises :class:`PluginHostUnavailable`: tool calls return an error,
-hooks fail like any raising callback, and Hermes itself keeps running. A fresh host is then started
+hooks fail like any raising callback, and Aither itself keeps running. A fresh host is then started
 and its plugins reloaded (bounded restarts; a plugin that killed the host while loading stays out).
 """
 
@@ -128,8 +128,8 @@ class PluginHost:
         context = contextvars.Context()
 
         def bind() -> None:
-            from hermes_constants import set_hermes_home_override
-            set_hermes_home_override(self._home)
+            from aither_constants import set_aither_home_override
+            set_aither_home_override(self._home)
             from agent.secret_scope import build_profile_secret_scope, is_multiplex_active, set_secret_scope
             if is_multiplex_active():
                 set_secret_scope(build_profile_secret_scope(self._home), profile_home=str(self._home))
@@ -149,7 +149,7 @@ class PluginHost:
         from aither_cli.plugin_isolation import home_moved_refusal, lending_launcher
         # Building the env reads the provider registry (the child-env builder's blocklist, at its first import or
         # the registry's first read) and scans the home's provider plugins for ambient credentials; either imports
-        # them, in Hermes for an in-process home: not through a moved name.
+        # them, in Aither for an in-process home: not through a moved name.
         if (moved := home_moved_refusal(self._home)) is not None:
             raise PluginHomeMoved(moved)
 
@@ -175,7 +175,7 @@ class PluginHost:
         inherited = env.get("PYTHONPATH")
         entries = [os.path.abspath(p or os.curdir) for p in inherited.split(os.pathsep)] if inherited else []
         env["PYTHONPATH"] = os.pathsep.join([repo_root, *entries])
-        env.setdefault("HERMES_PLUGIN_HOST_LOG_LEVEL", "WARNING")
+        env.setdefault("AITHER_PLUGIN_HOST_LOG_LEVEL", "WARNING")
         from aither_cli.plugin_isolation import HOST_PROCESS_ENV
         env[HOST_PROCESS_ENV] = "1"
         return env
@@ -232,7 +232,7 @@ class PluginHost:
                 code = proc.wait(timeout=0.5)  # the pipe closes a moment before the exit status lands
             except subprocess.TimeoutExpired:
                 pass
-        return (f"the plugin host for this profile exited (code {code}); Hermes restarts it and reloads "
+        return (f"the plugin host for this profile exited (code {code}); Aither restarts it and reloads "
                 f"its plugins automatically" if code is not None else "the plugin host is not running")
 
     def _on_channel_close(self, generation: int, reason: str) -> None:
@@ -562,7 +562,7 @@ class PluginHost:
         Sent as the plugin whose code made the call (``plugin``, in its load ``load``); False, as before
         this was forwarded, unless that load is the plugin's current one and ``plugin_id`` is its own."""
         from aither_cli.plugin_events import emit_plugin_session_event
-        from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+        from aither_constants import reset_aither_home_override, set_aither_home_override
         plugin = str(params.get("plugin") or "")
         ctx = self._contexts.get(plugin)
         if ctx is None or getattr(ctx, "plugin_id", None) != params.get("plugin_id") \
@@ -570,12 +570,12 @@ class PluginHost:
             logger.warning("Plugin host session event %r refused: sender %r (load %r) is not that loaded plugin",
                            params.get("plugin_id"), params.get("plugin"), params.get("load"))
             return False
-        token = set_hermes_home_override(self._home)
+        token = set_aither_home_override(self._home)
         try:
             return emit_plugin_session_event(str(params.get("plugin_id")), params.get("session_id"),
                                              str(params.get("event")), params.get("payload"))
         finally:
-            reset_hermes_home_override(token)
+            reset_aither_home_override(token)
 
     def _serve_facade(self, params: dict[str, Any]) -> Any:
         from aither_cli.plugin_isolation import HOST_REMOTE_FACADES
@@ -643,13 +643,13 @@ class PluginHost:
         proxy.__qualname__ = str(ref.get("qualname") or proxy.__name__)
         # Tool override policy and hook attribution key on the defining module.
         proxy.__module__ = str(ref.get("module") or __name__)
-        proxy.__hermes_plugin_host_ref__ = ref_id  # type: ignore[attr-defined]
+        proxy.__aither_plugin_host_ref__ = ref_id  # type: ignore[attr-defined]
         return proxy
 
     def _object_proxy(self, ref: dict[str, Any], base: type,
                       reload: Optional[Callable[[], dict[str, Any]]] = None) -> Any:
         """An instance of ``base`` whose methods and public attributes live in the host. Attributes
-        Hermes assigns go to the plugin's object when they can cross; live handles stay local."""
+        Aither assigns go to the plugin's object when they can cross; live handles stay local."""
         host = self
         slot = _ObjectSlot(self, ref, reload)
         live = set(ref.get("live") or ())
@@ -679,7 +679,7 @@ class PluginHost:
             object.__setattr__(self_, name, value)
 
         namespace.update(__getattribute__=__getattribute__, __getattr__=__getattr__, __setattr__=__setattr__,
-                         __module__=__name__, __hermes_plugin_host_ref__=slot,
+                         __module__=__name__, __aither_plugin_host_ref__=slot,
                          __repr__=lambda self_: f"<plugin-host {ref.get('type')} #{slot.ref}>")
         cls = type(f"Hosted{ref.get('type') or base.__name__}", (base,), namespace)
         cls.__abstractmethods__ = frozenset()
@@ -745,7 +745,7 @@ def is_hosted_object(obj: Any) -> bool:
     """``obj`` is a proxy for a plugin object whose code runs in the plugin host (``plugins.isolation:
     host``): its methods run there and anything they return that is not plain data arrives as an
     :class:`Opaque` placeholder."""
-    return "__hermes_plugin_host_ref__" in vars(type(obj))
+    return "__aither_plugin_host_ref__" in vars(type(obj))
 
 
 def _run_on_gateway_loop(coro: Any) -> Any:
@@ -794,7 +794,7 @@ def _import_ref(ref: str) -> type:
 
 
 def _pump_stderr(proc: subprocess.Popen, label: str) -> None:
-    """Plugin output and host logs go to the Hermes log, tagged with the host's profile."""
+    """Plugin output and host logs go to the Aither log, tagged with the host's profile."""
     stream = proc.stderr
     if stream is None:
         return

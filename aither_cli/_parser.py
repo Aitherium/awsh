@@ -1,4 +1,4 @@
-"""Top-level argparse construction for the hermes CLI.
+"""Top-level argparse construction for the aither CLI.
 
 Only the top-level parser and the ``chat`` subparser live here. Every other subparser (model,
 gateway, sessions, …) is built by ``aither_cli/subcommands/<group>.py`` and wired in
@@ -11,16 +11,16 @@ import re
 import sys
 from functools import lru_cache
 
-_KNOWN_CLI_PROGS: frozenset[str] = frozenset({"aither", "awsh", "aither-tui", "hermes"})
+_KNOWN_CLI_PROGS: frozenset[str] = frozenset({"aither", "awsh", "aither-tui"})
 
 
 def resolve_cli_prog(argv0: str | None = None) -> str:
     """Resolve the CLI program name shown in ``--help`` usage and examples.
 
     Uses the invoked binary basename when launched as ``aither``, ``awsh``,
-    ``aither-tui``, or ``hermes`` (stripping Windows ``.exe``/``.cmd``/``.bat``
+    ``aither-tui``, or ``aither`` (stripping Windows ``.exe``/``.cmd``/``.bat``
     suffixes), and defaults to ``awsh`` otherwise (e.g. ``python -m aither_cli.main``).
-    Config home compatibility (``~/.hermes`` / ``HERMES_HOME``) is unaffected.
+    Config home compatibility (``~/.aither`` / ``AITHER_HOME``) is unaffected.
     """
     raw = sys.argv[0] if argv0 is None else argv0
     base = (raw or "").replace("\\", "/").rsplit("/", 1)[-1].strip().lower()
@@ -33,7 +33,7 @@ def resolve_cli_prog(argv0: str | None = None) -> str:
     return "awsh"
 
 # `--profile` / `-p` is consumed by ``main._apply_profile_override`` before argparse runs
-# (it sets ``HERMES_HOME`` and strips itself from ``sys.argv``), so it isn't on the parser.
+# (it sets ``AITHER_HOME`` and strips itself from ``sys.argv``), so it isn't on the parser.
 # Listed here so all "carry over on relaunch" metadata lives in one file.
 PRE_ARGPARSE_INHERITED_FLAGS: list[tuple[str, bool]] = [("--profile", True), ("-p", True)]
 
@@ -50,16 +50,16 @@ _OPTIONAL_VALUE_FLAGS_FALLBACK: frozenset[str] = frozenset({"-c", "--continue"})
 
 
 def _cfg_path() -> str:
-    """``~/.hermes/config.yaml`` spelled for the active profile, for help text.
+    """``~/.aither/config.yaml`` spelled for the active profile, for help text.
 
     ``main._apply_profile_override`` builds this parser (via ``top_level_value_flag_sets``) BEFORE
-    it re-homes the process to the sticky ``active_profile``; ``get_hermes_home()`` would emit the
-    "[HERMES_HOME fallback] ... wrong profile" warning on every ``hermes`` command for that
+    it re-homes the process to the sticky ``active_profile``; ``get_aither_home()`` would emit the
+    "[AITHER_HOME fallback] ... wrong profile" warning on every ``aither`` command for that
     throwaway help string. Read the process home directly: after the override it IS the profile home.
     """
-    from hermes_constants import display_hermes_home, get_process_hermes_home
+    from aither_constants import display_aither_home, get_process_aither_home
 
-    return f"{display_hermes_home(get_process_hermes_home())}/config.yaml"
+    return f"{display_aither_home(get_process_aither_home())}/config.yaml"
 
 
 @lru_cache(maxsize=1)
@@ -145,7 +145,7 @@ Examples:
     {prog} gateway status         Show gateway status
     {prog} -p <profile> <cmd>     Run any command against a named profile's
                                   home (also --profile) — e.g. {prog} -p coder gateway stop
-    {prog} -s hermes-agent-dev,github-auth
+    {prog} -s aither-agent-dev,github-auth
     {prog} -w                     Start in isolated git worktree
     {prog} sessions list          List past sessions
     {prog} sessions browse        Interactive session picker
@@ -194,7 +194,7 @@ def _add_top_level_flags(parser: argparse.ArgumentParser) -> None:
     # `chat` subcommand; if neither -z nor a subcommand consumes them, they fall through as None.
     inherited(parser, "-m", "--model", default=None, help=(
         "Model override for this invocation (e.g. anthropic/claude-sonnet-4.6). "
-        "Applies to -z/--oneshot and --tui. Also settable via HERMES_INFERENCE_MODEL env var."))
+        "Applies to -z/--oneshot and --tui. Also settable via AITHER_INFERENCE_MODEL env var."))
     inherited(parser, "--provider", default=None, help=(
         "Provider override for this invocation (e.g. openrouter, anthropic). "
         "Applies to -z/--oneshot and --tui. The persistent provider lives in config.yaml "
@@ -227,7 +227,7 @@ def _add_top_level_flags(parser: argparse.ArgumentParser) -> None:
         help="Run in an isolated git worktree (for parallel agents)")
     inherited(parser, "--accept-hooks", action="store_true", default=False, help=(
         "Auto-approve any unseen shell hooks declared in config.yaml "
-        "without a TTY prompt.  Equivalent to HERMES_ACCEPT_HOOKS=1 or "
+        "without a TTY prompt.  Equivalent to AITHER_ACCEPT_HOOKS=1 or "
         "hooks_auto_accept: true in config.yaml.  Use on CI / headless "
         "runs that can't prompt."))
     inherited(parser, "--skills", "-s", action="append", default=None,
@@ -338,7 +338,7 @@ def _build_chat_parser(subparsers) -> argparse.ArgumentParser:
         help="Run in an isolated git worktree (for parallel agents on the same repo)")
     inherited(chat_parser, "--accept-hooks", action="store_true", default=SUPPRESS, help=(
         "Auto-approve any unseen shell hooks declared in config.yaml "
-        "without a TTY prompt (see also HERMES_ACCEPT_HOOKS env var and "
+        "without a TTY prompt (see also AITHER_ACCEPT_HOOKS env var and "
         "hooks_auto_accept: in config.yaml)."))
     inherited(chat_parser, "--checkpoints", action="store_true", default=SUPPRESS,
               help="Enable filesystem checkpoints before destructive file operations (use /rollback to restore)")
@@ -392,10 +392,10 @@ def _plugin_command_install_hint(prog: str, value: str):
 def _moved_command_hint(prog: str, value: str) -> str:
     """Where a command that left core went (``awsh auth spotify``, ``awsh mcp serve``, ...)."""
     from aither_cli.left_core_migration import moved_command_hint
-    norm = "hermes" if prog in _KNOWN_CLI_PROGS else prog
+    norm = "aither" if prog in _KNOWN_CLI_PROGS else prog
     for alias in _KNOWN_CLI_PROGS:
         if prog.startswith(f"{alias} "):
-            norm = "hermes" + prog[len(alias):]
+            norm = "aither" + prog[len(alias):]
             break
     return moved_command_hint(norm, value)
 
@@ -411,7 +411,7 @@ class AitherArgumentParser(argparse.ArgumentParser):
 
     def _check_value(self, action, value):
         if isinstance(action, argparse._SubParsersAction) and value not in action.choices:
-            # ``self.prog`` is "hermes" at the top level and "adk harness" for a nested group
+            # ``self.prog`` is "aither" at the top level and "adk harness" for a nested group
             # (argparse hands add_parser() the parent's class), so the copy stays correct for both.
             lines = [f"{self.prog}: '{value}' is not a `{self.prog}` command."]
             close = difflib.get_close_matches(str(value), list(action.choices), n=3, cutoff=0.6)
@@ -465,8 +465,8 @@ def _inside_mcp_add_args(argv: list, index: int) -> bool:
     return True
 
 
-def _looks_like_hermes_invocation() -> bool:
-    """False when ``sys.argv`` belongs to a test runner rather than a ``hermes`` run.
+def _looks_like_aither_invocation() -> bool:
+    """False when ``sys.argv`` belongs to a test runner rather than a ``aither`` run.
 
     pytest's own ``-p no:xdist`` reaches ``scan_profile_flag`` through ``sys.argv`` at import
     time; it must stay a silent skip, while a real ``aither -p 'Work Bot'`` must fail loudly.
@@ -498,11 +498,11 @@ def scan_profile_flag(argv: list) -> tuple:
     ``work``. A value that cannot be a profile name is rejected so
     resolve_profile_env never sys.exits on it; the rejection is explained (exit 2)
     only when the flag comes BEFORE the first subcommand token under a real
-    ``hermes`` run — after a subcommand, ``-p`` may belong to that subcommand or a
+    ``aither`` run — after a subcommand, ``-p`` may belong to that subcommand or a
     plugin (`aither kanban ... -p 8080`), and option-looking values (``no:xdist``,
     ``--flag``) are always a silent skip.
     """
-    from hermes_constants import PROFILE_ID_RE
+    from aither_constants import PROFILE_ID_RE
 
     value_flags, optional_value_flags = top_level_value_flag_sets()
     i = 0
@@ -516,7 +516,7 @@ def scan_profile_flag(argv: list) -> tuple:
             value = raw.strip().casefold()
             if PROFILE_ID_RE.match(value):
                 return value, 2, i
-            if not saw_subcommand and not _looks_like_option_value(raw) and _looks_like_hermes_invocation():
+            if not saw_subcommand and not _looks_like_option_value(raw) and _looks_like_aither_invocation():
                 _exit_invalid_profile_name(raw)
             break
         if arg.startswith("--profile="):

@@ -22,7 +22,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, Dict, Optional, Set
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 from utils import atomic_write_text, normalize_proxy_url
 from agent.deadline import clamp_timeout
 from agent.proxy_bypass import is_loopback_host, should_bypass_proxy
@@ -54,7 +54,7 @@ _MCP_CONTENT_TYPES = ("application/json", "text/event-stream")
 
 _PROBE_INITIALIZE_BODY = (
     '{"jsonrpc":"2.0","id":"_probe","method":"initialize","params":{"protocolVersion":"2025-03-26",'
-    '"capabilities":{},"clientInfo":{"name":"hermes-probe","version":"0.1"}}}')
+    '"capabilities":{},"clientInfo":{"name":"aither-probe","version":"0.1"}}}')
 
 
 def _content_type_base(resp) -> str:
@@ -373,7 +373,7 @@ def reset_osv_cache_for_tests() -> None:
 
 def _osv_disk_cache_path() -> Optional[Path]:
     try:
-        cache_dir = get_hermes_home() / "cache"
+        cache_dir = get_aither_home() / "cache"
         cache_dir.mkdir(parents=True, exist_ok=True)
         return (cache_dir / "osv_check.json").resolve()
     except OSError:
@@ -545,7 +545,7 @@ def _osv_post_json(url: str, payload: dict[str, Any]) -> dict[str, Any]:
     req = urllib.request.Request(
         url,
         data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json", "User-Agent": "hermes-agent-osv-check/1.0"},
+        headers={"Content-Type": "application/json", "User-Agent": "aither-agent-osv-check/1.0"},
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=_OSV_TIMEOUT) as resp:
@@ -772,14 +772,14 @@ def _get_mcp_stderr_log() -> Any:
     """Shared append-mode handle for MCP subprocess stderr, cached until shutdown PER PROFILE HOME (a
     multiplexed gateway's secondary profile must log under ITS ``logs/``, not the launch profile's). Must
     expose a real fd (asyncio wires the child's stderr to it); falls back to ``/dev/null``, then real stderr."""
-    from hermes_constants import get_hermes_home, hermes_home_key, mkdir_under_hermes_home
-    home_key = hermes_home_key()
+    from aither_constants import get_aither_home, aither_home_key, mkdir_under_aither_home
+    home_key = aither_home_key()
     with _mcp_stderr_log_lock:
         fh = _mcp_stderr_log_fh.get(home_key)
         if fh is None or fh.closed:
             try:
-                log_dir = get_hermes_home() / "logs"
-                mkdir_under_hermes_home(log_dir)
+                log_dir = get_aither_home() / "logs"
+                mkdir_under_aither_home(log_dir)
                 fh = open(log_dir / "mcp-stderr.log", "a", encoding="utf-8", errors="replace", buffering=1)
                 fh.fileno()
             except Exception as exc:  # pragma: no cover — best-effort fallback
@@ -895,7 +895,7 @@ _SAFE_ENV_KEYS_CASE_INSENSITIVE = frozenset({
     "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMW6432", "PUBLIC",
     "SYSTEMDRIVE", "SYSTEMROOT", "TEMP", "TMP", "USERDOMAIN", "USERNAME",
     "USERPROFILE", "WINDIR",
-    # hermes_bootstrap's switch: without it a server's own bare-name spawns search its cwd first.
+    # aither_bootstrap's switch: without it a server's own bare-name spawns search its cwd first.
     "NODEFAULTCURRENTDIRECTORYINEXEPATH"})
 
 _ENV_VAR_PATTERN = re.compile(r"\$\{([^}]+)\}")
@@ -948,23 +948,23 @@ def _build_safe_env(user_env: Optional[dict]) -> dict:
     precisely so subprocesses can consume them), plus the server config's own ``env``."""
     from agent.secret_scope import get_secret
     from aither_cli.env_loader import secret_source_names
-    from terminal_backends.local_env_policy import hermes_consumed_credentials
+    from terminal_backends.local_env_policy import aither_consumed_credentials
     env = {
         key: value for key, value in os.environ.items()
         if key in _SAFE_ENV_KEYS or key.upper() in _SAFE_ENV_KEYS_CASE_INSENSITIVE or key.startswith("XDG_")}
     source_names = secret_source_names()
-    withheld = hermes_consumed_credentials(source_names) if source_names else ()
+    withheld = aither_consumed_credentials(source_names) if source_names else ()
     for key in source_names:
         if key in withheld:
             continue
         value = get_secret(key)
         if value is not None:
             env[key] = value
-    for key in ("HERMES_KANBAN_DB", "HERMES_KANBAN_BOARD"):
+    for key in ("AITHER_KANBAN_DB", "AITHER_KANBAN_BOARD"):
         if key in os.environ:
             env[key] = os.environ[key]
-    from hermes_constants import get_hermes_home
-    env["HERMES_HOME"] = str(get_hermes_home())
+    from aither_constants import get_aither_home
+    env["AITHER_HOME"] = str(get_aither_home())
     if user_env:
         # An entry rendered from one whole ``${VAR}`` that is unset (or empty) counts as absent, so
         # a plugin can forward an optional var without the child seeing the literal placeholder.
@@ -1029,17 +1029,17 @@ def _managed_launcher(command: str) -> Optional[tuple[str, list[str]]]:
         launcher = pm.uv_launcher(command)
         dirs = [str(launcher.parent)] if launcher is not None else []
     else:
-        from hermes_constants import with_hermes_node_path
+        from aither_constants import with_aither_node_path
 
-        dirs = [d for d in with_hermes_node_path({"PATH": ""})["PATH"].split(os.pathsep) if d]
+        dirs = [d for d in with_aither_node_path({"PATH": ""})["PATH"].split(os.pathsep) if d]
     executable = shutil.which(command, path=os.pathsep.join(dirs)) if dirs else None
     if executable is None:
-        raise RuntimeError(f"Hermes-managed {command} is not installed; run `aither pm install {package}`")
+        raise RuntimeError(f"Aither-managed {command} is not installed; run `aither pm install {package}`")
     return executable, dirs
 
 
 def _outside_package(launcher: str, managed: str, dirs: list[str]) -> tuple[str, list[str]]:
-    """Hermes's npm/node *launcher* and toolchain *dirs*, swapped for PM's copies outside a
+    """Aither's npm/node *launcher* and toolchain *dirs*, swapped for PM's copies outside a
     sealed Windows payload (``pm.user_facing.copies``). npm starts each package bin through
     cmd.exe, and cmd.exe cannot start the packaged ``node.exe``."""
     from pm.user_facing import copies
@@ -1050,8 +1050,8 @@ def _outside_package(launcher: str, managed: str, dirs: list[str]) -> tuple[str,
     return shutil.which(launcher, path=os.pathsep.join(moved)) or managed, moved
 
 
-def _is_hermes_managed_bin_dir(directory: str) -> bool:
-    """True for the bin dirs Hermes' bootstrap prepends to this process's PATH: anything
+def _is_aither_managed_bin_dir(directory: str) -> bool:
+    """True for the bin dirs Aither' bootstrap prepends to this process's PATH: anything
     under the active aither home (the sealed payload's venv, ``<home>/bin``, PM store
     runtimes) plus the running interpreter's own bin dir (a repo checkout's venv)."""
     try:
@@ -1060,9 +1060,9 @@ def _is_hermes_managed_bin_dir(directory: str) -> bool:
         return False
     if resolved == Path(sys.executable).resolve().parent:
         return True
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
     try:
-        home = Path(get_hermes_home()).resolve()
+        home = Path(get_aither_home()).resolve()
     except Exception:
         return False
     return resolved == home / "bin" or home in resolved.parents
@@ -1092,7 +1092,7 @@ def _pathext_suffixes(env: Optional[dict] = None, *, windows: Optional[bool] = N
 
 def _first_user_which_hit(command: str, path_arg: Optional[str],
                           env: Optional[dict] = None, *, windows: Optional[bool] = None) -> Optional[str]:
-    """First PATH hit for *command* OUTSIDE Hermes-managed bin dirs, or ``None``.
+    """First PATH hit for *command* OUTSIDE Aither-managed bin dirs, or ``None``.
 
     ``shutil.which`` stops at the first hit, and bootstrap prepends the managed runtime's
     bin dir, so a bare ``python3`` resolves to the bundled interpreter — which lacks the
@@ -1106,7 +1106,7 @@ def _first_user_which_hit(command: str, path_arg: Optional[str],
     else:
         names = [command + ext for ext in exts]
     for directory in str(path_arg or "").split(os.pathsep):
-        if not directory or _is_hermes_managed_bin_dir(directory):
+        if not directory or _is_aither_managed_bin_dir(directory):
             continue
         for name in names:
             candidate = os.path.join(directory, name)
@@ -1118,7 +1118,7 @@ def _first_user_which_hit(command: str, path_arg: Optional[str],
 def _resolve_stdio_command(command: str, env: dict) -> tuple[str, dict]:
     """Resolve a stdio command against the exact subprocess env (bare launchers under a filtered PATH).
 
-    Bare ``npx``/``npm``/``node``/``uv``/``uvx`` resolve to Hermes's PM-managed copies with their
+    Bare ``npx``/``npm``/``node``/``uv``/``uvx`` resolve to Aither's PM-managed copies with their
     toolchain dirs first on the child PATH, never the user's (an absolute ``command:`` stays the
     user's choice). Anything else resolves on the child env's PATH only: ``shutil.which`` with
     ``path=None`` silently falls back to the PARENT's ``os.environ["PATH"]``, letting a command
@@ -1156,7 +1156,7 @@ def _npx_bin_candidates(bin_dir: str, name: str, *, windows: Optional[bool] = No
     """Launcher paths to try for *name* inside an npx cache's ``.bin``, in order. On Windows that
     directory holds the extensionless sh script plus ``<name>.cmd``/``<name>.ps1``; the sh one
     cannot be spawned there and ``os.access(X_OK)`` is only an existence check, so select by
-    extension (same precedence as ``hermes_constants._candidate_node_command_names``). ``windows``
+    extension (same precedence as ``aither_constants._candidate_node_command_names``). ``windows``
     is injectable so the branch is testable without patching ``os.name`` process-wide."""
     is_windows = os.name == "nt" if windows is None else windows
     if is_windows:
@@ -1168,7 +1168,7 @@ def _npx_cached_bin(args: list) -> Optional[tuple]:
     """Resolve ``npx -y <pkg>`` to the already-installed binary, or None.
 
     ``npx`` resolves the package and then FORKS, staying resident as the real server's parent
-    for nothing (~48 MB private memory per MCP server, measured); Hermes already supervises the
+    for nothing (~48 MB private memory per MCP server, measured); Aither already supervises the
     child (shared death supervisor). When the package is in npx's cache we spawn its binary
     directly. Deliberately conservative — None (caller keeps plain ``npx``, so a cold machine
     still installs) for a cache miss, a version pin (``pkg@1.2.3``), extra npx flags, a manifest
@@ -1234,7 +1234,7 @@ def _packaged_npx_entry(command: str, args: list) -> Optional[tuple]:
     Windows payload's own npx, else None.
 
     That npx starts the package bin through cmd.exe, and cmd.exe cannot start the packaged
-    ``node.exe`` (``pm.user_facing``). Hermes gets here only without a host Node and without
+    ``node.exe`` (``pm.user_facing``). Aither gets here only without a host Node and without
     a copy that PM may make. The payload's Python CAN start the packaged ``node.exe``, so the
     package is installed with npm's own script and the bin's script runs on that node.
     Install scripts stay off, because npm runs them through cmd.exe too. None keeps plain
@@ -1266,9 +1266,9 @@ def _packaged_npx_entry(command: str, args: list) -> Optional[tuple]:
     scope, _, bare = spec.rpartition("/") if spec.startswith("@") else ("", "", spec)
     base, _, version = bare.partition("@")
     name = (f"{scope}/" if scope else "") + base
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
-    prefix = Path(get_hermes_home()) / "cache" / "mcp-npx" / hashlib.sha256(spec.encode()).hexdigest()[:16]
+    prefix = Path(get_aither_home()) / "cache" / "mcp-npx" / hashlib.sha256(spec.encode()).hexdigest()[:16]
     manifest = prefix / "node_modules" / name / "package.json"
     exact = re.fullmatch(r"\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?", version) is not None
     if not (exact and manifest.is_file()):
@@ -1504,7 +1504,7 @@ def _load_mcp_config() -> dict[str, dict]:
     try:
         from aither_cli.config import load_config
         from utils import env_var_enabled as _env_enabled
-        if _env_enabled("HERMES_SAFE_MODE"):
+        if _env_enabled("AITHER_SAFE_MODE"):
             return {}
         try:
             import aither_cli.mcp_security
@@ -1513,8 +1513,8 @@ def _load_mcp_config() -> dict[str, dict]:
             return {}
         servers = load_config().get("mcp_servers")
         try:
-            from aither_cli.env_loader import load_hermes_dotenv
-            load_hermes_dotenv()
+            from aither_cli.env_loader import load_aither_dotenv
+            load_aither_dotenv()
         except Exception:
             pass
         safe_servers: dict[str, dict] = {}

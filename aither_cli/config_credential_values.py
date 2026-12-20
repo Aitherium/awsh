@@ -3,7 +3,7 @@
 The agent only ever sees credentials through the redactor (``agent.redact``) and the display
 maskers (``mask_secret``): ``sk-pro...WXYZ``, ``***``, ``«redacted:sk-…»``. A writer that persists
 one of those as the credential turns a working key into a dead string and the next provider call
-fails with 401 (#42727). Recognising Hermes's own mask outputs at the write edge keeps a redacted
+fails with 401 (#42727). Recognising Aither's own mask outputs at the write edge keeps a redacted
 display value from ever becoming the stored secret. This is hardening at the edge of a heuristic
 (the redactor), not a boundary.
 """
@@ -87,7 +87,7 @@ def _is_password_name(key: str) -> bool:
 
 
 def _masks_of(stored: Any) -> set[str]:
-    """Every display value Hermes's redactor/maskers produce for the secret ``stored``."""
+    """Every display value Aither's redactor/maskers produce for the secret ``stored``."""
     if not isinstance(stored, str) or not stored or _ENV_REF_RE.fullmatch(stored.strip()):
         return set()
     from agent.redact import _mask_token, _mask_token_nonreusable, mask_secret

@@ -8,7 +8,7 @@ streamed both ways. Cookies, the browser's own credentials and forwarding header
 headers that describe the body come back, under a sandboxing content policy, and a redirect only
 within the gateway: what it serves never acts on this gateway's origin. A 401 from the gateway means
 the saved credential no longer works there, so the browser gets a 409 ``relay_reconnect`` instead of
-being sent to this gateway's sign-in. A Hermes Cloud row whose machine pass the portal refuses to
+being sent to this gateway's sign-in. A Aither Cloud row whose machine pass the portal refuses to
 this install's Nous login (a login without the Cloud scope) answers 409 ``cloud_signin_required``:
 only a new Nous sign-in here helps, and the browser offers it.
 
@@ -46,8 +46,8 @@ _HOP_BY_HOP = frozenset({"connection", "keep-alive", "proxy-authenticate", "prox
 #: Request headers that never cross to the other gateway: this one's credentials and the browser's
 #: provenance. The saved connection's credential replaces them.
 _DROP_REQUEST = _HOP_BY_HOP | frozenset({
-    "host", "cookie", "authorization", "origin", "referer", "x-hermes-session-token", "forwarded",
-    "x-real-ip", "x-hermes-gateway-ticket", "x-hermes-window-ticket", "x-hermes-background"})
+    "host", "cookie", "authorization", "origin", "referer", "x-aither-session-token", "forwarded",
+    "x-real-ip", "x-aither-gateway-ticket", "x-aither-window-ticket", "x-aither-background"})
 #: Response headers that cross back from the gateway: what describes the body. Anything else would
 #: let the gateway act on this one's origin (cookies, CORS, HSTS, service workers, site-data
 #: clearing, refreshes, its own content policy, or caching that outlives the grant).
@@ -96,9 +96,9 @@ def _available(state) -> bool:
     return policy(state).gateway_connections
 
 
-#: Marks a request no user asked for (the Webapp's roster, keeper and sync reads): a sleeping Hermes
+#: Marks a request no user asked for (the Webapp's roster, keeper and sync reads): a sleeping Aither
 #: Cloud machine is not woken for it. Every other request goes through and wakes the machine.
-BACKGROUND_HEADER = "x-hermes-background"
+BACKGROUND_HEADER = "x-aither-background"
 
 
 def _background(request: Request) -> bool:
@@ -107,7 +107,7 @@ def _background(request: Request) -> bool:
 
 async def _resolve(state, connection_id: str, rejected: Optional[reach.Target] = None,
                    background: bool = False, actor_token: str = "") -> Optional[reach.Target]:
-    """*actor_token*: the viewer a Hermes Cloud machine's pass is minted for (``passes.actor_of``):
+    """*actor_token*: the viewer a Aither Cloud machine's pass is minted for (``passes.actor_of``):
     the request's own sign-in, or the one its socket ticket recorded."""
     if not _available(state):
         return None
@@ -208,7 +208,7 @@ async def _send(request: Request, row: reach.Target, method: str, target: str, h
 #: Names THIS relay's own refusal (its ``error`` code) on the answer. A relayed machine's response keeps
 #: only ``_KEEP_RESPONSE`` headers, so a machine can send the same 409 body but never this mark: the
 #: browser trusts a refusal (``cloud_signin_required`` and the sign-in prompt) only when it is set.
-RELAY_REFUSAL_HEADER = "X-Hermes-Relay-Refusal"
+RELAY_REFUSAL_HEADER = "X-Aither-Relay-Refusal"
 
 
 def _refusal(error: str, connection_id: str, detail: str, status: int, **extra: str) -> JSONResponse:
@@ -349,7 +349,7 @@ def _admit_browser(
     """``(browser_credential_generation, used_plugin_subprotocol, bound_remote_profile)`` for a
     relayed socket, or ``(None, False, "")`` on refusal. Relayed plugin WebSockets authenticate
     only via a plugin-, connection-, and profile-scoped ``relay`` ticket carried in
-    ``Sec-WebSocket-Protocol: hermes-plugin-v1, hermes-plugin-ticket.<t>``; non-plugin relayed
+    ``Sec-WebSocket-Protocol: aither-plugin-v1, aither-plugin-ticket.<t>``; non-plugin relayed
     sockets reject plugin-scoped tickets."""
     from aither_cli.dashboard_auth.ws_tickets import TicketInvalid, consume_ticket
     from aither_cli.web_server_boundary import _plugin_ws_ticket_from_subprotocol, ws_host_origin_reason
@@ -391,7 +391,7 @@ def _admit_browser(
             return None, False, ""
     elif info.get("plugin") is not None:
         return None, False, ""
-    ws._hermes_auth_identity = info
+    ws._aither_auth_identity = info
     return admitted, proto_reason == "ok", bound_profile
 
 
@@ -417,7 +417,7 @@ async def relay_ws(ws: WebSocket, connection_id: str, path: str) -> None:
         if admitted is not None and path == "api/host-terminal":
             if await serve_ssh_terminal(ws, connection_id, admitted):
                 return
-        actor = str((getattr(ws, "_hermes_auth_identity", None) or {}).get("portal_token") or "")
+        actor = str((getattr(ws, "_aither_auth_identity", None) or {}).get("portal_token") or "")
         row = await _resolve(ws.app.state, connection_id, actor_token=actor) if admitted is not None else None
         target = raw_target if row else None
         if not target or row is None:
@@ -455,7 +455,7 @@ async def relay_ws(ws: WebSocket, connection_id: str, path: str) -> None:
         joiner = "&" if "?" in target else "?"
         url = f"{base_ws_url}{joiner}{credential[0]}={urllib.parse.quote(credential[1], safe='')}"
         offered = [Subprotocol(value) for value in base_offered]
-    extra = {k: v for k, v in row.headers.items() if k.lower() not in {"x-hermes-session-token", "authorization"}}
+    extra = {k: v for k, v in row.headers.items() if k.lower() not in {"x-aither-session-token", "authorization"}}
     try:
         # Match relay_client(trust_env=False): saved targets (incl. SSH loopback tunnels) dial direct.
         upstream = await connect(url, subprotocols=offered or None, additional_headers=extra or None,

@@ -136,7 +136,7 @@ def gateway_delegation_inline(user_config: Any, platform_key: str, *, interim_en
     return not interim_enabled and str(platform_key or "").lower() not in NON_MESSAGING_SESSION_SURFACES
 
 # Set by the gateway around building a session's agent; read once by that agent's first tool build.
-_GATEWAY_DELEGATION_INLINE: ContextVar[bool] = ContextVar("hermes_gateway_delegation_inline", default=False)
+_GATEWAY_DELEGATION_INLINE: ContextVar[bool] = ContextVar("aither_gateway_delegation_inline", default=False)
 
 @contextmanager
 def gateway_delegation_inline_scope(inline: bool) -> Iterator[None]:
@@ -577,7 +577,7 @@ def _child_reasoning(parent_agent, delegation_cfg: dict, route_effort: Any) -> A
     if not (delegation_effort or delegation_effort is False):
         delegation_effort = (delegation_cfg or {}).get("reasoning_effort")
     if delegation_effort or delegation_effort is False:
-        from hermes_constants import parse_reasoning_effort
+        from aither_constants import parse_reasoning_effort
         parsed = parse_reasoning_effort(delegation_effort)
         if parsed is None:
             logger.warning("Unknown delegation.reasoning_effort '%s', inheriting parent level", delegation_effort)
@@ -619,7 +619,7 @@ def _resolve_child_runtime(
     # the parent — each provider has its own API surface (e.g. MiniMax uses anthropic_messages, DeepSeek
     # uses chat_completions). Inheriting the parent's mode causes 404 errors when the child routes to the
     # wrong endpoint. Derive the mode from the target provider when it differs. Same-provider inheritance
-    # would pin a child Hermes/Qwen subagent onto the parent's Claude Messages wire (or the reverse).
+    # would pin a child Aither/Qwen subagent onto the parent's Claude Messages wire (or the reverse).
     # agent_init honors an explicit api_mode above its nous branch, so re-derive here before construction.
     _parent_provider = getattr(parent_agent, "provider", None) or ""
     if override_api_mode is not None:

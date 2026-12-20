@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 # The owner's protocol name; session_contract is dependency-free (no config/plugins load).
 from gateway.session_contract import CANONICAL_GATEWAY_PROTOCOL as GATEWAY_WS_PROTOCOL
 
-GATEWAY_WS_TICKET_PREFIX = "hermes-gateway-ticket."
+GATEWAY_WS_TICKET_PREFIX = "aither-gateway-ticket."
 # Per-request answer budget. Owner verbs are admissions/reads that answer promptly; the one that
 # legitimately runs long passes its own budget (``rpc(..., _timeout=...)``).
 DEFAULT_RPC_TIMEOUT = 30
@@ -352,15 +352,15 @@ async def connect_gateway(endpoint=None, subject=None, *, max_size=DEFAULT_MAX_F
     ``draining`` (``restart_wait``) instead of attached, and the ticket carries that policy so the
     owner also refuses the socket when the wait opens between discovery and the dial."""
     from websockets.asyncio.client import connect
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
     from aither_cli.gateway_runtime import (attachable, ensure_gateway_runtime, gateway_profile_home,
                                            run_elsewhere_verdict)
     from aither_cli.gateway_runtime_discovery import DiscoveryError
 
-    remote = "" if endpoint is not None else os.environ.get("HERMES_TUI_GATEWAY_URL", "").strip()
+    remote = "" if endpoint is not None else os.environ.get("AITHER_TUI_GATEWAY_URL", "").strip()
     protocols = None
     if endpoint is not None:
-        ticket = await asyncio.to_thread(_session_ticket, gateway_profile_home(get_hermes_home()), endpoint,
+        ticket = await asyncio.to_thread(_session_ticket, gateway_profile_home(get_aither_home()), endpoint,
                                          subject=subject)
         url, protocols = gateway_ws_target(endpoint, ticket)
     elif remote:
@@ -370,8 +370,8 @@ async def connect_gateway(endpoint=None, subject=None, *, max_size=DEFAULT_MAX_F
         url = remote
     else:
         # A per-task overlay home is served by the profile its symlinked lock names (#138949).
-        refused = run_elsewhere_verdict(get_hermes_home())  # as given: resolving may lead out of the root
-        home = gateway_profile_home(get_hermes_home())
+        refused = run_elsewhere_verdict(get_aither_home())  # as given: resolving may lead out of the root
+        home = gateway_profile_home(get_aither_home())
         if not refused:
             # cmd_chat may already be starting this daemon from a prewarm thread: join it, never race it.
             from aither_cli.gateway_runtime_attach import await_prewarm

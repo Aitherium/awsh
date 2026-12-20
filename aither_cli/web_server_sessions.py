@@ -15,7 +15,7 @@ _log = logging.getLogger("aither_cli.web_server")
 # Desktop 0.22.2's ``readableError`` keeps the HTTP ``detail`` and shows its "app and backend are
 # on different versions" toast (with an Update action) for "out of sync (different versions)".
 CLIENT_UPGRADE_REQUIRED = ('client_upgrade_required: this app is out of sync (different versions) '
-                           'with the Hermes backend; update the app to edit sessions')
+                           'with the Aither backend; update the app to edit sessions')
 
 
 def _session_latest_descendant(session_id: str, store):
@@ -181,7 +181,7 @@ def _mutate_offline_store(profile, actor, params):
 async def _mutate_via_gateway_owner(profile, actor, params):
     """Forward a standalone dashboard mutation to the live gateway owner.
 
-    While a gateway serves the same home, a separately launched ``hermes
+    While a gateway serves the same home, a separately launched ``aither
     dashboard`` is not the store owner, so the offline path's
     exclusive-maintenance reservation can never win and every write action
     dies on a bare 409 (#138915). The owner exposes the same revision-fenced
@@ -357,7 +357,7 @@ async def _maintain_via_gateway_owner(profile, owner_params, operation, *args):
     from aither_cli import web_server_session_relay as relay
     from aither_cli.hosting import hosted_by_nous_cloud
     if hosted_by_nous_cloud() and relay.sessions_mode() != relay.GATEWAY:
-        raise refused() from conflict  # a Hermes Cloud agent's dashboard answers as it did before this hand-over
+        raise refused() from conflict  # a Aither Cloud agent's dashboard answers as it did before this hand-over
     discovery = await asyncio.to_thread(discover_gateway_endpoint, home, timeout=1.5)
     endpoint = discovery.endpoint
     if endpoint is None:
@@ -465,12 +465,12 @@ def _open_session_db_at_path(db_path: Path, *, read_only: bool):
 def _session_db_path_for_profile(profile: Optional[str]) -> Path:
     """state.db path for ``profile`` (None/empty = this process's own)."""
     from aither_cli.web_server_cron import _cron_profile_home
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
     if profile:
         _name, home = _cron_profile_home(profile)
         return Path(home) / "state.db"
-    return get_hermes_home() / "state.db"
+    return get_aither_home() / "state.db"
 
 
 def _open_session_db_for_profile(profile: Optional[str], *, read_only: bool):
@@ -525,25 +525,25 @@ def _maybe_auto_archive_for_profile(profile: Optional[str]) -> None:
         _last_auto_archive_check[key] = now
 
         from aither_cli.config import load_config as _load_full_config
-        from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+        from aither_constants import reset_aither_home_override, set_aither_home_override
 
         # The config that governs a store is the one in that store's OWN home. A zero-arg
-        # load_config() resolves through the PROCESS HERMES_HOME, so the dashboard swept every
+        # load_config() resolves through the PROCESS AITHER_HOME, so the dashboard swept every
         # profile's sessions with the launch profile's sessions.auto_archive/auto_archive_days —
         # one profile's retention silently decided another's.
         profile_home = _session_db_path_for_profile(profile).parent
-        _home_token = set_hermes_home_override(str(profile_home))
+        _home_token = set_aither_home_override(str(profile_home))
         try:
             cfg = (_load_full_config().get("sessions") or {})
         finally:
-            reset_hermes_home_override(_home_token)
+            reset_aither_home_override(_home_token)
         if not cfg.get("auto_archive", False):
             return
         from aither_cli.profiles import _check_gateway_running
 
         # A live gateway owns this profile's store and runs the same sweep on its own
         # housekeeping tick ("state.db maintenance tick" in gateway/run.py, profile-scoped so a
-        # multiplexed secondary's store is swept too). Opening it WRITABLE from `hermes
+        # multiplexed secondary's store is swept too). Opening it WRITABLE from `aither
         # serve` adds a second writer to a database another process is already archiving,
         # for zero extra coverage (#110405). `_check_gateway_running` is the canonical
         # per-profile predicate (`_maybe_run_skill_maintenance` below uses it): its
@@ -569,9 +569,9 @@ def _skill_maintenance_idle_for(started_at: float) -> Optional[float]:
     """Measure chat inactivity, not socket inactivity (Desktop stays connected)."""
     import tui_gateway.server as gateway
 
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
-    home = get_hermes_home().resolve()
+    home = get_aither_home().resolve()
     with gateway._sessions_lock:
         sessions = [session for session in gateway._sessions.values()
                     if Path(session.get("profile_home") or home).resolve() == home]
@@ -584,11 +584,11 @@ def _skill_maintenance_idle_for(started_at: float) -> Optional[float]:
 
 
 def _maybe_run_skill_maintenance(started_at: float) -> None:
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
     from aither_cli.profiles import _check_gateway_running
 
     # A live messaging gateway already owns these chores for this profile.
-    if _check_gateway_running(get_hermes_home()):
+    if _check_gateway_running(get_aither_home()):
         return
 
     from aither_cli.plugins_idle_tasks import run_idle_jobs

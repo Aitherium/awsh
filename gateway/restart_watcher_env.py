@@ -1,7 +1,7 @@
 """Environment and shell line for the detached ``/restart`` helper (#152714).
 
 The helper runs ``<python> -m aither_cli.main gateway restart`` after the gateway exits, so it
-must import the same Hermes the gateway runs, and its failure must leave a trace somewhere.
+must import the same Aither the gateway runs, and its failure must leave a trace somewhere.
 """
 
 import os
@@ -24,9 +24,9 @@ def _running_checkout_root() -> Optional[str]:
 def keep_running_checkout_importable(watcher_env: dict) -> dict:
     """Put the running checkout back on the watcher's PYTHONPATH.
 
-    The child-env builders strip Hermes-owned PYTHONPATH entries so ordinary children never
+    The child-env builders strip Aither-owned PYTHONPATH entries so ordinary children never
     inherit the gateway's checkout. The restart helper is the one child that must re-run THIS
-    install: a gateway started through PYTHONPATH (``scripts/hermes-python``) otherwise respawns
+    install: a gateway started through PYTHONPATH (``scripts/aither-python``) otherwise respawns
     a helper that dies on ``No module named 'aither_cli'``."""
     root = _running_checkout_root()
     if root:
@@ -37,10 +37,10 @@ def keep_running_checkout_importable(watcher_env: dict) -> dict:
 
 
 def _detached_restart_log_path() -> Optional[Path]:
-    """``<HERMES_HOME>/logs/detached-restart.log``, or None when the logs dir cannot be made."""
-    from hermes_constants import get_hermes_home
+    """``<AITHER_HOME>/logs/detached-restart.log``, or None when the logs dir cannot be made."""
+    from aither_constants import get_aither_home
 
-    log_path = get_hermes_home() / "logs" / "detached-restart.log"
+    log_path = get_aither_home() / "logs" / "detached-restart.log"
     try:
         log_path.parent.mkdir(parents=True, exist_ok=True)
     except OSError:

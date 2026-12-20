@@ -255,11 +255,11 @@ def update_prompt_refusal(actor_id: Any, *, admin_ids: Iterable[str] = (), extra
     recorded in its pending marker. No marker or no authority in it is never refused."""
     import json
 
-    from hermes_constants import get_process_hermes_home  # where /update wrote it (gateway.run._hermes_home)
+    from aither_constants import get_process_aither_home  # where /update wrote it (gateway.run._aither_home)
 
     for name in (".update_pending.claimed.json", ".update_pending.json"):
         try:
-            marker = json.loads((get_process_hermes_home() / name).read_text(encoding="utf-8-sig"))
+            marker = json.loads((get_process_aither_home() / name).read_text(encoding="utf-8-sig"))
         except (OSError, ValueError):
             continue
         return _authority_refusal(marker.get("authority") if isinstance(marker, dict) else None, actor_id, admin_ids, extra)

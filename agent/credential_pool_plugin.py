@@ -41,7 +41,7 @@ _EXPIRY_SKEW_MS = 120_000
 def external_process_pool_key(provider: str) -> Optional[str]:
     """The pooled login an ``external_process`` provider's client is handed as ``api_key``, or None (read-only).
 
-    A subprocess provider (an agent CLI) keeps its login outside Hermes, so a pool row's secret is
+    A subprocess provider (an agent CLI) keeps its login outside Aither, so a pool row's secret is
     whatever the plugin's ``auth_handler`` stored to name one login (a token, or a reference to a CLI
     config dir). This reads the row the pool's strategy would serve next (``choose``: exhausted and dead
     rows are skipped, ``least_used`` reads the saved counts) without counting or rotating it, for spawns
@@ -169,7 +169,7 @@ def plugin_row_is_expiring(entry: PooledCredential, *, unreadable: bool = False)
                 _UNREADABLE_EXPIRY_WARNED.clear()
             _UNREADABLE_EXPIRY_WARNED.add((entry.provider, entry.id))
             logger.warning(
-                "%s credential %s (%s) has an unreadable expires_at_ms, so Hermes cannot renew it ahead of expiry. "
+                "%s credential %s (%s) has an unreadable expires_at_ms, so Aither cannot renew it ahead of expiry. "
                 "Sign in to that credential again to repair it.", entry.provider, entry.label or entry.id[:8],
                 entry.source,
             )

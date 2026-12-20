@@ -36,7 +36,7 @@ from aither_cli.auth import (  # resolve_external_process_provider_credentials i
 from aither_cli.auth_declared_providers import provider_env_base_url
 from aither_cli import config as _config_mod
 from aither_cli import models as _models  # attribute access keeps ``aither_cli.models.<name>`` patches effective
-from hermes_constants import OPENROUTER_BASE_URL, get_hermes_home
+from aither_constants import OPENROUTER_BASE_URL, get_aither_home
 from providers import list_providers
 from aither_cli.providers import determine_api_mode, get_provider, is_actual_route, is_official_openai_host, nous_api_mode
 from aither_cli.route_identity import provider_owns_route
@@ -385,18 +385,18 @@ def _config_base_url_for_provider(model_cfg: dict[str, Any], provider: str) -> s
 
 def pool_row_route_override(provider: str, row_url: Any) -> str:
     """The endpoint a ``provider`` pool row is called at when the profile overrides its canonical URL, else "".
-    openai-codex: ``HERMES_CODEX_BASE_URL``. xai-oauth: explicit ``HERMES_XAI_BASE_URL``/``XAI_BASE_URL``,
+    openai-codex: ``AITHER_CODEX_BASE_URL``. xai-oauth: explicit ``AITHER_XAI_BASE_URL``/``XAI_BASE_URL``,
     else migrate empty/legacy ``api.x.ai`` rows onto ``model.base_url`` or the Grok proxy default while
     keeping explicit per-credential routes intact. openrouter: while the row keeps the canonical URL, an
     https ``model.base_url`` on OpenRouter's own domain (eu.openrouter.ai): the pool authenticates, config
     routes (#91591)."""
     if provider == "openai-codex":
-        return get_secret_str("HERMES_CODEX_BASE_URL", "").strip().rstrip("/")
+        return get_secret_str("AITHER_CODEX_BASE_URL", "").strip().rstrip("/")
     if provider == "xai-oauth":
         from aither_cli.auth_constants import DEFAULT_XAI_API_BASE_URL
         from aither_cli.auth_xai import _xai_validate_inference_base_url
         override = (
-            get_secret_str("HERMES_XAI_BASE_URL", "").strip().rstrip("/")
+            get_secret_str("AITHER_XAI_BASE_URL", "").strip().rstrip("/")
             or get_secret_str("XAI_BASE_URL", "").strip().rstrip("/")
         )
         if override:
@@ -456,10 +456,10 @@ def _is_other_provider_inference_host(provider: str, base_url: str) -> bool:
 
 
 @functools.lru_cache(maxsize=64)
-def _warn_ignored_codex_base_url(hermes_home: str, host: str) -> None:
+def _warn_ignored_codex_base_url(aither_home: str, host: str) -> None:
     """Once per profile and host: the leftover URL is re-read on every credential resolution."""
     logger.warning("Ignoring model.base_url on %s for provider 'openai-codex': it is another provider's endpoint "
-                   "(left over from a provider switch?). Set HERMES_CODEX_BASE_URL to route Codex through a proxy.", host)
+                   "(left over from a provider switch?). Set AITHER_CODEX_BASE_URL to route Codex through a proxy.", host)
 
 
 def _codex_config_base_url(model_cfg: dict[str, Any]) -> str:
@@ -467,7 +467,7 @@ def _codex_config_base_url(model_cfg: dict[str, Any]) -> str:
     inference host: the Codex OAuth bearer then stays on its own endpoint instead of that vendor."""
     cfg_url = _config_base_url_for_provider(model_cfg, "openai-codex")
     if cfg_url and _is_other_provider_inference_host("openai-codex", cfg_url):
-        _warn_ignored_codex_base_url(str(get_hermes_home()), (base_url_hostname(cfg_url) or "").lower())
+        _warn_ignored_codex_base_url(str(get_aither_home()), (base_url_hostname(cfg_url) or "").lower())
         return ""
     return cfg_url
 
@@ -613,11 +613,11 @@ def _nous_entry_key_usable(entry: Any, min_ttl: int) -> bool:
 
 
 def _nous_min_key_ttl() -> int:
-    return max(60, env_int("HERMES_NOUS_MIN_KEY_TTL_SECONDS", 1800))
+    return max(60, env_int("AITHER_NOUS_MIN_KEY_TTL_SECONDS", 1800))
 
 
 def _resolve_nous_creds() -> dict[str, Any]:
-    return resolve_nous_runtime_credentials(timeout_seconds=float(get_secret_str("HERMES_NOUS_TIMEOUT_SECONDS", "15")))
+    return resolve_nous_runtime_credentials(timeout_seconds=float(get_secret_str("AITHER_NOUS_TIMEOUT_SECONDS", "15")))
 
 
 def _finalize_base_url(provider: str, api_mode: str, base_url: str) -> str:
@@ -683,7 +683,7 @@ def _get_model_config() -> dict[str, Any]:
 
 
 def resolve_requested_provider(requested: Optional[str] = None) -> str:
-    """Provider request from explicit arg, then config, then ``HERMES_INFERENCE_PROVIDER``, else
+    """Provider request from explicit arg, then config, then ``AITHER_INFERENCE_PROVIDER``, else
     "auto". Config beats the env so chat uses the endpoint the user last saved, not a stale
     shell/.env override."""
     if requested and requested.strip():
@@ -693,7 +693,7 @@ def resolve_requested_provider(requested: Optional[str] = None) -> str:
         return cfg_provider.strip().lower()
     from agent.session_client_env import bound_client_env
     client = bound_client_env()  # a local session's turn: its client's export, never the daemon's
-    requested = client.get("HERMES_INFERENCE_PROVIDER", "") if client is not None else get_secret_str("HERMES_INFERENCE_PROVIDER", "")
+    requested = client.get("AITHER_INFERENCE_PROVIDER", "") if client is not None else get_secret_str("AITHER_INFERENCE_PROVIDER", "")
     return requested.strip().lower() or "auto"
 
 
@@ -735,9 +735,9 @@ def _pool_entry_mode_and_url(provider, entry, model_cfg, effective_model, base_u
         api_mode, default_url = _POOL_ENTRY_SIMPLE_MODES[provider]
         if provider == "openai-codex":
             # Pool entries retain the canonical ChatGPT URL, but the profile-wide
-            # HERMES_CODEX_BASE_URL override must apply consistently to every
+            # AITHER_CODEX_BASE_URL override must apply consistently to every
             # credential source, including pooled OAuth credentials.
-            override_url = get_secret_str("HERMES_CODEX_BASE_URL", "").strip().rstrip("/")
+            override_url = get_secret_str("AITHER_CODEX_BASE_URL", "").strip().rstrip("/")
             if override_url:
                 return api_mode, override_url
             # model.base_url is the secondary proxy override (same rule as the generic tail below:
@@ -1071,9 +1071,9 @@ class _OAuthRuntimeSpec:
 _OAUTH_RUNTIME_PROVIDERS: dict[str, _OAuthRuntimeSpec] = {
     "nous": _OAuthRuntimeSpec(_resolve_nous_creds, nous_api_mode, "portal", "expires_at",
                               "Auto-detected Nous provider but credentials failed"),
-    "openai-codex": _OAuthRuntimeSpec(lambda: resolve_codex_runtime_credentials(), "codex_responses", "hermes-auth-store",
+    "openai-codex": _OAuthRuntimeSpec(lambda: resolve_codex_runtime_credentials(), "codex_responses", "aither-auth-store",
                                       "last_refresh", "Auto-detected Codex provider but credentials failed"),
-    "xai-oauth": _OAuthRuntimeSpec(lambda: resolve_xai_oauth_runtime_credentials(), "codex_responses", "hermes-auth-store",
+    "xai-oauth": _OAuthRuntimeSpec(lambda: resolve_xai_oauth_runtime_credentials(), "codex_responses", "aither-auth-store",
                                    "last_refresh", "Auto-detected xAI OAuth provider but credentials failed", DEFAULT_XAI_OAUTH_BASE_URL),
     "qwen-oauth": _OAuthRuntimeSpec(lambda: resolve_qwen_runtime_credentials(), "chat_completions", "qwen-cli",
                                     "expires_at_ms", "Qwen OAuth credentials failed"),
@@ -1303,7 +1303,7 @@ def _resolve_vertex_runtime(requested_provider: str) -> dict[str, Any]:
         token, base_url = get_vertex_config()
     if not token or not base_url:
         raise AuthError("Vertex AI credentials could not be resolved. Vertex uses OAuth2 (not a static API key): provide a "
-                        "service-account JSON via GOOGLE_APPLICATION_CREDENTIALS (or VERTEX_CREDENTIALS_PATH) in ~/.hermes/.env, "
+                        "service-account JSON via GOOGLE_APPLICATION_CREDENTIALS (or VERTEX_CREDENTIALS_PATH) in ~/.aither/.env, "
                         "or run 'gcloud auth application-default login' for ADC. Set the GCP project/region under vertex: in "
                         "config.yaml if they aren't embedded in the credentials. Run `aither setup` to install Vertex support.")
     return _runtime("vertex", "chat_completions", base_url.rstrip("/"), token, source="vertex-oauth", requested_provider=requested_provider)

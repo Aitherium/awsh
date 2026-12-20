@@ -62,8 +62,8 @@ _ACCESS_DENIED_PATTERN = re.compile(rf"({_ACCESS_DENIED_WORDS})", re.IGNORECASE)
 # shell exits. Dict (not bare bool) so the flag is mutable without ``global``.
 _LAST_SPAWN_BREAKAWAY_FALLBACK: dict = {"fallback": False}
 
-_TASK_NAME_DEFAULT = "Hermes_Gateway"
-_TASK_DESCRIPTION = "Hermes Agent Gateway - Messaging Platform Integration"
+_TASK_NAME_DEFAULT = "Aither_Gateway"
+_TASK_DESCRIPTION = "Aither Gateway - Messaging Platform Integration"
 _TASK_LOGON_DELAY = "PT30S"
 _TASK_RESTART_INTERVAL = "PT1M"
 _TASK_RESTART_COUNT = 999
@@ -76,13 +76,13 @@ _TASK_RESTART_COUNT = 999
 _LAUNCHER_FATAL_CONFIG_EXIT = "If code = 78 Then code = 0"
 
 
-def _launcher_owned_exit_line(hermes_home: str) -> str:
+def _launcher_owned_exit_line(aither_home: str) -> str:
     from aither_cli.gateway_runtime_service_identity import launcher_pid_file
     return (f'If code = 1 And CreateObject("Scripting.FileSystemObject").FileExists('
-            f'{_quote_vbs_string(launcher_pid_file(hermes_home))}) Then code = 0')
+            f'{_quote_vbs_string(launcher_pid_file(aither_home))}) Then code = 0')
 
 
-_GATEWAY_ENV = (("PYTHONIOENCODING", "utf-8"), ("HERMES_GATEWAY_DETACHED", "1"), ("HERMES_SUPERVISED_CHILD", "1"))
+_GATEWAY_ENV = (("PYTHONIOENCODING", "utf-8"), ("AITHER_GATEWAY_DETACHED", "1"), ("AITHER_SUPERVISED_CHILD", "1"))
 
 
 def _schtasks_encoding() -> str:
@@ -138,44 +138,44 @@ def _assert_windows() -> None:
         raise RuntimeError("gateway_windows is Windows-only")
 
 
-def _hermes_home() -> Path:
-    from aither_cli.config import get_hermes_home
+def _aither_home() -> Path:
+    from aither_cli.config import get_aither_home
 
-    return Path(get_hermes_home())
+    return Path(get_aither_home())
 
 
-def hermes_service_roots() -> tuple[str, ...]:
-    """Directories a Hermes-owned SCM service binary lives under: the checkout (its ``venv`` included),
-    the running interpreter's ``Scripts`` dir (``hermes.exe`` shim) and the ``gateway-service`` launcher dir."""
+def aither_service_roots() -> tuple[str, ...]:
+    """Directories a Aither-owned SCM service binary lives under: the checkout (its ``venv`` included),
+    the running interpreter's ``Scripts`` dir (``aither.exe`` shim) and the ``gateway-service`` launcher dir."""
     project_root = Path(project_root_str())
-    return (str(project_root), str(Path(sys.executable).parent), str(_hermes_home() / "gateway-service"))
+    return (str(project_root), str(Path(sys.executable).parent), str(_aither_home() / "gateway-service"))
 
 
 def _normalize_windows_path(value: str) -> str:
     return value.strip().lstrip('"').replace("\\", "/").rstrip("/").casefold()
 
 
-def hermes_owns_windows_service(name: str, binpath: str, hermes_roots: tuple[str, ...]) -> bool:
-    """Positive ownership of an SCM service: Hermes-named (``hermes*``) or its binary path starts under a
-    Hermes root. Pure so it is testable off-Windows. A Scheduled-Task-launched gateway descends from
+def aither_owns_windows_service(name: str, binpath: str, aither_roots: tuple[str, ...]) -> bool:
+    """Positive ownership of an SCM service: Aither-named (``aither*``) or its binary path starts under a
+    Aither root. Pure so it is testable off-Windows. A Scheduled-Task-launched gateway descends from
     ``svchost.exe`` hosting ``Schedule``; without this gate the updater took Task Scheduler for the
     gateway's supervisor and ``sc.exe stop Schedule`` aborted every update (#97208)."""
     normalized_name = "".join(char for char in name.casefold() if char.isalnum())
-    if normalized_name.startswith("hermes"):
+    if normalized_name.startswith("aither"):
         return True
     candidate = _normalize_windows_path(binpath)
-    return any(candidate.startswith(_normalize_windows_path(root) + "/") for root in hermes_roots if root)
+    return any(candidate.startswith(_normalize_windows_path(root) + "/") for root in aither_roots if root)
 
 
-def _preserve_hermes_home_path(path: str | Path) -> str:
-    r"""Render Hermes-owned paths under the configured HERMES_HOME spelling.
+def _preserve_aither_home_path(path: str | Path) -> str:
+    r"""Render Aither-owned paths under the configured AITHER_HOME spelling.
 
-    ``%LOCALAPPDATA%\hermes`` may be a symlink/junction to another drive; launcher files must not
-    bake in the resolved target for paths under HERMES_HOME.
+    ``%LOCALAPPDATA%\aither`` may be a symlink/junction to another drive; launcher files must not
+    bake in the resolved target for paths under AITHER_HOME.
     """
     candidate = Path(path)
     try:
-        home = _hermes_home()
+        home = _aither_home()
         resolved_home = home.resolve()
         resolved_candidate = candidate.resolve()
         home_key = os.path.normcase(str(resolved_home))
@@ -249,12 +249,12 @@ def _is_running_as_admin() -> bool:
     """Return True when the current Windows process is elevated (the shared ``TokenElevation``
     probe; ``IsUserAnAdmin`` is deprecated and answered the same question a second way)."""
     _assert_windows()
-    from hermes_dir_acl import process_is_elevated
+    from aither_dir_acl import process_is_elevated
     return process_is_elevated()
 
 
 def _current_profile_cli_args() -> list[str]:
-    """Return CLI args that preserve the current Hermes profile."""
+    """Return CLI args that preserve the current Aither profile."""
     from aither_cli.gateway import _profile_arg
 
     profile_arg = _profile_arg()
@@ -286,13 +286,13 @@ def _launch_elevated_gateway_command(command: str, extra_args: list[str] | None 
 
 def _launch_elevated_install(force: bool = False, *, start_now: bool | None = None, start_on_login: bool | None = None) -> bool:
     """Launch an elevated gateway install via UAC and return True on handoff."""
-    overrides = {"HERMES_GATEWAY_ELEVATED_HANDOFF": "1"}
+    overrides = {"AITHER_GATEWAY_ELEVATED_HANDOFF": "1"}
     extra_args = ["--elevated-handoff"]
     if force:
         extra_args.append("--force")
     for choice, env_key, flag in (
-        (start_now, "HERMES_GATEWAY_INSTALL_START_NOW", "start-now"),
-        (start_on_login, "HERMES_GATEWAY_INSTALL_START_ON_LOGIN", "start-on-login"),
+        (start_now, "AITHER_GATEWAY_INSTALL_START_NOW", "start-now"),
+        (start_on_login, "AITHER_GATEWAY_INSTALL_START_ON_LOGIN", "start-on-login"),
     ):
         if choice is not None:
             overrides[env_key] = "1" if choice else "0"
@@ -326,10 +326,10 @@ def _sanitize_filename(value: str) -> str:
 
 
 def get_task_script_path() -> Path:
-    """The generated ``gateway.cmd`` wrapper under ``<HERMES_HOME>/gateway-service/`` (per-profile
+    """The generated ``gateway.cmd`` wrapper under ``<AITHER_HOME>/gateway-service/`` (per-profile
     installs stay self-contained); the VBS launcher lives beside it."""
     _assert_windows()
-    script_dir = _hermes_home() / "gateway-service"
+    script_dir = _aither_home() / "gateway-service"
     script_dir.mkdir(parents=True, exist_ok=True)
     return script_dir / f"{_sanitize_filename(get_task_name())}.cmd"
 
@@ -360,12 +360,12 @@ def _startup_staging_path() -> Path:
 
 
 def _stable_gateway_working_dir(project_root: Path, home: Path | None = None) -> str:
-    """Stable cwd for detached/startup runs: anchor at ``home`` (default HERMES_HOME) when it exists (mirrors
+    """Stable cwd for detached/startup runs: anchor at ``home`` (default AITHER_HOME) when it exists (mirrors
     the POSIX service invariant) so a moved checkout/worktree can't fail the ``cd`` step; else the checkout."""
-    from aither_cli.config import get_hermes_home
+    from aither_cli.config import get_aither_home
 
     try:
-        home = home if home is not None else get_hermes_home()
+        home = home if home is not None else get_aither_home()
         if home and Path(home).is_dir():
             return str(Path(home))
     except Exception:
@@ -386,27 +386,27 @@ def _gateway_run_argv(python_exe: str, profile_arg: str, program: tuple[str, ...
 
 
 def _launcher_settings(home: Path | None = None) -> tuple[str, str, str, str]:
-    """Return (python_path, working_dir, hermes_home, profile_arg) for generated launchers.
-    ``home`` targets another profile's HERMES_HOME (per-profile cold-start, #110959)."""
+    """Return (python_path, working_dir, aither_home, profile_arg) for generated launchers.
+    ``home`` targets another profile's AITHER_HOME (per-profile cold-start, #110959)."""
     from aither_cli.gateway import PROJECT_ROOT, _profile_arg, get_python_path  # avoid circular init
 
-    hermes_home = str(home if home is not None else _hermes_home())
+    aither_home = str(home if home is not None else _aither_home())
     return (
-        _preserve_hermes_home_path(get_python_path()),
+        _preserve_aither_home_path(get_python_path()),
         _stable_gateway_working_dir(PROJECT_ROOT, home),
-        hermes_home,
-        _profile_arg(hermes_home),
+        aither_home,
+        _profile_arg(aither_home),
     )
 
 
 def _launcher_pythonpath_entries(extra_pythonpath: list[str]) -> list[str]:
     return [
-        _preserve_hermes_home_path(Path(project_root_str())),
-        *[_preserve_hermes_home_path(entry) for entry in extra_pythonpath],
+        _preserve_aither_home_path(Path(project_root_str())),
+        *[_preserve_aither_home_path(entry) for entry in extra_pythonpath],
     ]
 
 
-def _build_gateway_cmd_script(python_path: str, working_dir: str, hermes_home: str, profile_arg: str) -> str:
+def _build_gateway_cmd_script(python_path: str, working_dir: str, aither_home: str, profile_arg: str) -> str:
     """Build the ``gateway.cmd`` wrapper (CRLF-terminated). No PATH overrides (rewriting PATH breaks
     Homebrew/nvm-style installs), no ``start`` (extra wrapper process muddles lifecycle/status), no
     ``--replace`` (repeated /Run calls must be idempotent, not takeover loops)."""
@@ -417,10 +417,10 @@ def _build_gateway_cmd_script(python_path: str, working_dir: str, hermes_home: s
         "@echo off",
         f"rem {_TASK_DESCRIPTION}",
         f"cd /d {_quote_cmd_script_arg(working_dir)}",
-        f'set "HERMES_HOME={hermes_home}"',
+        f'set "AITHER_HOME={aither_home}"',
         *[f'set "{k}={v}"' for k, v in _GATEWAY_ENV],
         # VIRTUAL_ENV lets the gateway's own python detection find the venv.
-        f'set "VIRTUAL_ENV={_preserve_hermes_home_path(venv_dir)}"',
+        f'set "VIRTUAL_ENV={_preserve_aither_home_path(venv_dir)}"',
         f'set "PYTHONPATH={pythonpath}"',
         *program.cmd_guard(),
         " ".join(_quote_cmd_script_arg(a) for a in _gateway_run_argv(python_exe_path, profile_arg, program.argv)),
@@ -429,7 +429,7 @@ def _build_gateway_cmd_script(python_path: str, working_dir: str, hermes_home: s
     return "\r\n".join(lines) + "\r\n"
 
 
-def _build_gateway_vbs_script(python_path: str, working_dir: str, hermes_home: str, profile_arg: str) -> str:
+def _build_gateway_vbs_script(python_path: str, working_dir: str, aither_home: str, profile_arg: str) -> str:
     """Build the hidden-console ``gateway.vbs`` launcher (CRLF-terminated).
 
     Run via ``wscript.exe``, not ``cmd.exe``: at logon Windows broadcasts CTRL_CLOSE_EVENT to console
@@ -458,9 +458,9 @@ def _build_gateway_vbs_script(python_path: str, working_dir: str, hermes_home: s
         "Dim sh, env, existing_pp, code",
         'Set sh = CreateObject("WScript.Shell")',
         'Set env = sh.Environment("PROCESS")',
-        f"env.Item({q('HERMES_HOME')}) = {q(hermes_home)}",
+        f"env.Item({q('AITHER_HOME')}) = {q(aither_home)}",
         *[f"env.Item({q(k)}) = {q(v)}" for k, v in _GATEWAY_ENV],
-        f"env.Item({q('VIRTUAL_ENV')}) = {q(_preserve_hermes_home_path(venv_dir))}",
+        f"env.Item({q('VIRTUAL_ENV')}) = {q(_preserve_aither_home_path(venv_dir))}",
         # Mirror the cmd wrapper's ``PYTHONPATH=<static>;%PYTHONPATH%`` at runtime.
         f"existing_pp = env.Item({q('PYTHONPATH')})",
         "If Len(existing_pp) > 0 Then",
@@ -475,7 +475,7 @@ def _build_gateway_vbs_script(python_path: str, working_dir: str, hermes_home: s
         # that returned at once ended the task "successfully" before the gateway could ever fail.
         f"code = sh.Run({q(command_line)}, 0, True)",
         _LAUNCHER_FATAL_CONFIG_EXIT,
-        _launcher_owned_exit_line(hermes_home),
+        _launcher_owned_exit_line(aither_home),
         "WScript.Quit code",
     ]
     return "\r\n".join(lines) + "\r\n"
@@ -550,7 +550,7 @@ def _atomic_write(path: Path, content: str, tmp: Path, *, encoding: str = "utf-8
 
     The staging file is removed even when the rename fails: the Startup-folder caller stages
     inside the Startup folder itself, and Windows opens every file there at login — a leftover
-    ``Hermes_Gateway.tmp`` pops up in Notepad after every sign-in (#114093).
+    ``Aither_Gateway.tmp`` pops up in Notepad after every sign-in (#114093).
 
     ``.vbs`` launchers pass ``utf-16`` (BOM included): Windows Script Host decodes a BOM-less script
     with the ANSI code page, so a non-ASCII install path reached python as mojibake, ``PYTHONPATH``
@@ -792,10 +792,10 @@ def _build_gateway_argv(home: Path | None = None) -> tuple[list[str], str, dict[
     _assert_windows()
     from aither_cli.gateway import PROJECT_ROOT
 
-    python_path, working_dir, hermes_home, profile_arg = _launcher_settings(home)
+    python_path, working_dir, aither_home, profile_arg = _launcher_settings(home)
     python_exe, venv_dir, extra_pythonpath = _resolve_detached_python(python_path)
-    env_overlay = {"HERMES_HOME": hermes_home, **dict(_GATEWAY_ENV), "VIRTUAL_ENV": _preserve_hermes_home_path(venv_dir)}
-    _prepend_pythonpath(env_overlay, [_preserve_hermes_home_path(p) for p in (PROJECT_ROOT, *extra_pythonpath)])
+    env_overlay = {"AITHER_HOME": aither_home, **dict(_GATEWAY_ENV), "VIRTUAL_ENV": _preserve_aither_home_path(venv_dir)}
+    _prepend_pythonpath(env_overlay, [_preserve_aither_home_path(p) for p in (PROJECT_ROOT, *extra_pythonpath)])
     return _gateway_run_argv(python_exe, profile_arg), working_dir, env_overlay
 
 
@@ -808,9 +808,9 @@ def windowless_gateway_restart_spec(run_argv: list[str], home: str | None = None
     flags, so the respawned gateway owns a single hidden console that all of its descendants inherit —
     nothing flashes (#54220/#56747; the old pythonw.exe rewrite here produced a console-less gateway whose
     every console-subsystem child allocated a visible conhost). This helper now only normalizes the
-    interpreter via ``_resolve_detached_python`` and supplies the stable cwd + env overlay (HERMES_HOME,
+    interpreter via ``_resolve_detached_python`` and supplies the stable cwd + env overlay (AITHER_HOME,
     VIRTUAL_ENV, PYTHONPATH) so the respawn doesn't depend on the watcher's transient working directory.
-    ``HERMES_HOME`` is ``home`` when given: a replayed selectorless argv runs on whatever home its
+    ``AITHER_HOME`` is ``home`` when given: a replayed selectorless argv runs on whatever home its
     environment names, so the paused runtime's home, not the updater's, must come back.
     """
     if not run_argv or sys.platform != "win32":
@@ -823,12 +823,12 @@ def windowless_gateway_restart_spec(run_argv: list[str], home: str | None = None
         return run_argv, "", {}
 
     try:
-        hermes_home = str(Path(home or _hermes_home()).resolve())
+        aither_home = str(Path(home or _aither_home()).resolve())
     except Exception:
-        hermes_home = ""
-    env_overlay: dict[str, str] = {"PYTHONIOENCODING": "utf-8", "HERMES_GATEWAY_DETACHED": "1", "VIRTUAL_ENV": str(venv_dir)}
-    if hermes_home:
-        env_overlay["HERMES_HOME"] = hermes_home
+        aither_home = ""
+    env_overlay: dict[str, str] = {"PYTHONIOENCODING": "utf-8", "AITHER_GATEWAY_DETACHED": "1", "VIRTUAL_ENV": str(venv_dir)}
+    if aither_home:
+        env_overlay["AITHER_HOME"] = aither_home
     _prepend_pythonpath(env_overlay, [str(PROJECT_ROOT), *extra_pythonpath])
     return [hidden_console_python, *run_argv[1:]], _stable_gateway_working_dir(PROJECT_ROOT), env_overlay
 
@@ -852,12 +852,12 @@ def _spawn_detached(script_path: Path | None = None, home: Path | None = None) -
     from terminal_backends.local import gateway_child_env
     # home=None is this process's own gateway, not a forced jump to the default root.
     # gateway_child_env overlays that home's secrets instead of os.environ.copy().
-    target = home if home is not None else _hermes_home()
+    target = home if home is not None else _aither_home()
     env = {**gateway_child_env(target), **env_overlay}
 
     # Stray print()/native stderr goes to a sidecar log; real gateway logs still land in gateway.log
     # via the logging FileHandler.
-    log_dir = _hermes_home() / "logs"
+    log_dir = _aither_home() / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
     stray_log = log_dir / "gateway-stdio.log"
 
@@ -929,9 +929,9 @@ def _install_choice_from_env(name: str) -> bool | None:
 def _prompt_install_choices(start_now: bool | None = None, start_on_login: bool | None = None) -> tuple[bool, bool]:
     """Return (start_now, start_on_login), asking before any UAC escalation."""
     if start_now is None:
-        start_now = _install_choice_from_env("HERMES_GATEWAY_INSTALL_START_NOW")
+        start_now = _install_choice_from_env("AITHER_GATEWAY_INSTALL_START_NOW")
     if start_on_login is None:
-        start_on_login = _install_choice_from_env("HERMES_GATEWAY_INSTALL_START_ON_LOGIN")
+        start_on_login = _install_choice_from_env("AITHER_GATEWAY_INSTALL_START_ON_LOGIN")
     if start_now is not None and start_on_login is not None:
         return start_now, start_on_login
 
@@ -996,7 +996,7 @@ def _offer_elevated_install(headline: str, force: bool, start_now: bool, start_o
     print("  UAC is Windows' admin approval prompt; it is needed to create/update the Scheduled Task.")
     if prompt_yes_no("  Open the UAC prompt now?", False):
         if _launch_elevated_install(force=force, start_now=start_now, start_on_login=start_on_login):
-            print("✓ Launched elevated Hermes gateway install prompt.")
+            print("✓ Launched elevated Aither gateway install prompt.")
             if start_now:
                 print("  Approve the Windows UAC prompt; the elevated install will start the gateway afterwards.")
             else:
@@ -1033,14 +1033,14 @@ def install(force: bool = False, *, start_now: bool | None = None, start_on_logi
         if start_now:
             _start_or_report_running()
         sys.exit(1)
-    # A pre-fix install that failed its Startup-folder swap left `Hermes_Gateway.tmp` there, and the
+    # A pre-fix install that failed its Startup-folder swap left `Aither_Gateway.tmp` there, and the
     # Scheduled Task path below never touches that folder — sweep it so a re-run clears the debris.
     try:
         _startup_staging_path().unlink(missing_ok=True)
     except OSError:
         pass
     if force:
-        # Pre-suffix strays (task ``Hermes_Gateway``, Startup ``Hermes_Gateway.vbs``) are unreachable by
+        # Pre-suffix strays (task ``Aither_Gateway``, Startup ``Aither_Gateway.vbs``) are unreachable by
         # the current names, so a plain reconcile never heals them (#116157).
         from aither_cli.gateway_windows_legacy import remove_legacy_launchers
         remove_legacy_launchers()
@@ -1165,7 +1165,7 @@ _START_ATTESTATION_RELATIVE = ("state", "gateway.start-attestation.json")
 
 def _start_attestation_path(home: Path | None = None) -> Path:
     """Marker path; ``home`` addresses another profile's marker (per-profile cold-start, #110959)."""
-    return (home if home is not None else _hermes_home()).joinpath(*_START_ATTESTATION_RELATIVE)
+    return (home if home is not None else _aither_home()).joinpath(*_START_ATTESTATION_RELATIVE)
 
 
 def _write_start_attestation(pids: list[int], via: str, home: Path | None = None) -> None:
@@ -1275,7 +1275,7 @@ def _attested_pid_exited_cleanly(pid: int, create_time: float | None = None, hom
     try:
         from gateway.lifecycle_ledger import get_lifecycle_sentinel_path
 
-        sentinel = get_lifecycle_sentinel_path(home if home is not None else _hermes_home())
+        sentinel = get_lifecycle_sentinel_path(home if home is not None else _aither_home())
         data = json.loads(sentinel.read_text(encoding="utf-8-sig"))
     except OSError:
         return False
@@ -1400,13 +1400,13 @@ def _report_gateway_start(via: str) -> None:
     else:
         print(f"✗ Gateway start via {via} FAILED — no stable gateway process detected within the verification window.")
         print("  (The process may have been created and then killed — e.g. by a parent Job Object, #91675.)")
-        print(f"  Check the log for startup errors:\n    type {_hermes_home()}\\logs\\gateway.log\n    type {_hermes_home()}\\logs\\gateway-stdio.log")
+        print(f"  Check the log for startup errors:\n    type {_aither_home()}\\logs\\gateway.log\n    type {_aither_home()}\\logs\\gateway-stdio.log")
         _print_task_run_hint("  Recovery: schtasks /Run /TN {}   (starts the gateway outside any Job Object)")
 
 
 def _print_next_steps() -> None:
     print("\nNext steps:\n  aither gateway status                      # Check status")
-    print(f"  type {_hermes_home()}\\logs\\gateway.log       # View logs")
+    print(f"  type {_aither_home()}\\logs\\gateway.log       # View logs")
 
 
 def uninstall() -> bool:
@@ -1427,7 +1427,7 @@ def uninstall() -> bool:
             print("  UAC is Windows' admin approval prompt; it is needed to remove the Scheduled Task.")
             if prompt_yes_no("  Open the UAC prompt now?", False):
                 if _launch_elevated_gateway_command("uninstall"):
-                    print("✓ Launched elevated Hermes gateway uninstall prompt.")
+                    print("✓ Launched elevated Aither gateway uninstall prompt.")
                     print("  Approve the Windows UAC prompt, then run: aither gateway status")
                     return True
                 print("⚠ Elevated uninstall prompt was unavailable or cancelled.")
@@ -1482,7 +1482,7 @@ _TASK_PROBE_TIMEOUT_S = 5
 
 
 def registered_task_launchers() -> list[str]:
-    """The scripts this OS user's ``Hermes_Gateway*`` Scheduled Tasks start (``install_state``). A task
+    """The scripts this OS user's ``Aither_Gateway*`` Scheduled Tasks start (``install_state``). A task
     install removes the Startup-folder entries, so for a custom home the task is all that still names
     it. Empty off Windows, and when Task Scheduler does not answer, as for an unreadable Startup entry."""
     if sys.platform != "win32":
@@ -1738,7 +1738,7 @@ def _probe_exit_diag(diag_path: Path) -> None:
 def _print_deep_probes() -> None:
     """Print PASS/FAIL per individual liveness signal, so when the collapsed ✓/✗ summary disagrees
     with reality the user can see exactly which signal is wrong."""
-    home = _hermes_home()
+    home = _aither_home()
     print("\nDeep probes:")
     pid_value = _probe_pid_file(home / "gateway.pid")
     _probe_lock_file(home / "gateway.lock")
@@ -1801,9 +1801,9 @@ def start() -> None:
 
     if not is_task_registered() and not is_startup_entry_installed():
         # Login persistence is a lasting system change: a bare ``start`` installs it only on an explicit
-        # answer — the HERMES_GATEWAY_INSTALL_START_ON_LOGIN override or a real TTY prompt — never on a
+        # answer — the AITHER_GATEWAY_INSTALL_START_ON_LOGIN override or a real TTY prompt — never on a
         # non-TTY default (#113977). Declining still starts the gateway; the command is ``start``.
-        start_on_login = _install_choice_from_env("HERMES_GATEWAY_INSTALL_START_ON_LOGIN")
+        start_on_login = _install_choice_from_env("AITHER_GATEWAY_INSTALL_START_ON_LOGIN")
         if start_on_login is None:
             from aither_cli.setup import prompt_yes_no
             print("✗ Gateway service is not installed")

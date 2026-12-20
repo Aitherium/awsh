@@ -15,14 +15,14 @@ _MESSAGING_PLATFORMS = (("TELEGRAM", "Telegram", "📱"), ("DISCORD", "Discord",
 
 
 
-def _blank_slate_done(config: dict, hermes_home, tools_line: str, *extra: str, intro: str | None = None) -> None:
+def _blank_slate_done(config: dict, aither_home, tools_line: str, *extra: str, intro: str | None = None) -> None:
     """Shared Blank Slate epilogue: success banner, the "enable later" hints, then the summary."""
     from aither_cli.setup import _info, _print_setup_summary, print_success
     print()
     print_success("Blank Slate setup complete — minimal agent ready.")
     _info(*([intro] if intro else []), tools_line, "  Seed skills:         aither skills opt-in --sync",
           "  Add MCP servers:     aither mcp add", *extra, "  Tune agent settings: aither setup agent", None)
-    _print_setup_summary(config, hermes_home)
+    _print_setup_summary(config, aither_home)
 
 
 def _reload_config_into(config: dict, *, dict_only: bool = False) -> None:
@@ -81,13 +81,13 @@ def _run_portal_one_shot(config: dict) -> None:
         _reload_config_into(config, dict_only=True)
     print()
     print_success("Portal setup complete.")
-    _info("  Run `aither portal info` to inspect routing.", "  Run `hermes` to start chatting.")
+    _info("  Run `aither portal info` to inspect routing.", "  Run `aither` to start chatting.")
     _record_setup_completed(config)
 
 
 def _imported_model_label(config: dict) -> str:
     """``"<provider> · <model>"`` when *config* (just written by an agent import) names a model
-    Hermes has credentials for, else ``""``."""
+    Aither has credentials for, else ``""``."""
     from aither_cli.auth import AuthError, resolve_provider
     from aither_cli.models import provider_label
     from aither_cli.setup_migration import _model_section_has_credentials
@@ -258,7 +258,7 @@ _PRIMER_ROWS = (
 
 
 def _print_first_run_primer(config: dict) -> None:
-    """The end of a first run: which model Hermes will use, then one line per place to go next."""
+    """The end of a first run: which model Aither will use, then one line per place to go next."""
     from aither_cli import anon_auth
     from aither_cli.auth import resolve_provider
     from aither_cli.auth_constants import AuthError
@@ -286,7 +286,7 @@ def _print_first_run_primer(config: dict) -> None:
     print()
 
 
-def _run_first_time_quick_setup(config: dict, hermes_home, is_existing: bool, power: str = "portal"):
+def _run_first_time_quick_setup(config: dict, aither_home, is_existing: bool, power: str = "portal"):
     """First run after one answer to "How do you want to power Aither?" (*power*, a ``_POWER_ROWS``
     key): set up that model, give everything else its recommended default (terminal runs locally,
     no messaging, no service), then print where to go next."""
@@ -317,14 +317,14 @@ def _print_macos_fda_tip() -> None:
         return  # indeterminate — don't nag
     _info(None, "  macOS tip: silence ALL folder permission prompts with one switch —",
           "  System Settings → Privacy & Security → Full Disk Access → enable",
-          "  your terminal (and Hermes.app if you use Desktop), or run:",
+          "  your terminal (and Aither.app if you use Desktop), or run:",
           "    open \"x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles\"",
-          "  The grant is permanent — it survives every Hermes update.")
+          "  The grant is permanent — it survives every Aither update.")
 
 
 def _blank_slate_minimal_toolsets(config: dict):
     """Write the minimal toolset state for a Blank Slate install: only ``file``, ``terminal``,
-    ``vision`` (``read_file`` can't read images) and ``skills`` (the seeded ``hermes-agent`` skill
+    ``vision`` (``read_file`` can't read images) and ``skills`` (the seeded ``aither-agent`` skill
     needs ``skill_view``) stay on. Two layers enforce it: ``platform_toolsets["cli"]`` (explicit,
     so defaults aren't re-expanded) and ``agent.disabled_toolsets`` (hard-suppression applied last
     in ``_get_platform_tools``, overriding the recovery that would re-add e.g. ``kanban``)."""
@@ -340,11 +340,11 @@ def _blank_slate_minimal_toolsets(config: dict):
         # tools after the user re-enables the superset, with no UI to undo it (#134593).
         # resolve_toolset returns [] for unknown names and guards cycles, so it needs no try/except.
         configurable_tool_sets = [set(resolve_toolset(ck)) for ck, _, _ in CONFIGURABLE_TOOLSETS]
-        # Plain TOOLSETS entries catch recovered toolsets like ``kanban``. Skip "hermes-*" platform
+        # Plain TOOLSETS entries catch recovered toolsets like ``kanban``. Skip "aither-*" platform
         # composites, "includes" groupings, and posture toolsets (session-level picks by
         # agent/coding_context.py — disabling them would subtract terminal/read_file).
         for k, tdef in TOOLSETS.items():
-            if k.startswith("hermes-") or (isinstance(tdef, dict) and (tdef.get("includes") or tdef.get("posture"))):
+            if k.startswith("aither-") or (isinstance(tdef, dict) and (tdef.get("includes") or tdef.get("posture"))):
                 continue
             # selections made by agent/coding_context.py — not permanent user-facing disables. Adding them
             # here causes model_tools to subtract their tools (terminal, read_file, …) from the minimal
@@ -388,7 +388,7 @@ def _set_bundled_skills_opt_out(opt_out: bool, log_label: str, on_success=None, 
             on_error(exc)
 
 
-def _run_blank_slate_setup(config: dict, hermes_home, is_existing: bool):
+def _run_blank_slate_setup(config: dict, aither_home, is_existing: bool):
     """Blank Slate setup — essentials only, everything else OFF; then finish now or walk through
     opting capabilities back in. Nothing is enabled that the user did not explicitly choose."""
     from aither_cli.setup import (
@@ -402,8 +402,8 @@ def _run_blank_slate_setup(config: dict, hermes_home, is_existing: bool):
           "Forced on: Provider & Model, File Operations, Terminal, Vision, Skills.",
           "Everything else (web, browser, code exec, memory,",
           "delegation, cron, plugins, MCP, …) starts disabled. The",
-          "essential `hermes-agent` skill is always kept so the agent",
-          "can help you drive and configure Hermes itself.", None)
+          "essential `aither-agent` skill is always kept so the agent",
+          "can help you drive and configure Aither itself.", None)
 
     # Step 1: Provider & Model (REQUIRED — the agent cannot run without it)
     print_header("Step 1 — Provider & Model (required)")
@@ -430,17 +430,17 @@ def _run_blank_slate_setup(config: dict, hermes_home, is_existing: bool):
         "Walk through all configurations — opt in to tools, skills, plugins, MCP",
     ], 0)
     if path != 0:
-        _blank_slate_walkthrough(config, hermes_home)
+        _blank_slate_walkthrough(config, aither_home)
         return
     save_config(config)
     # Blank Slate means no bundled skills; record the opt-out so future `aither update` runs
     # don't re-inject them.
     _set_bundled_skills_opt_out(True, "skill opt-out")
-    _blank_slate_done(config, hermes_home, "  Enable tools:        aither tools", "  Enable plugins:      aither plugins",
+    _blank_slate_done(config, aither_home, "  Enable tools:        aither tools", "  Enable plugins:      aither plugins",
                       intro="Enable anything later, on demand:")
 
 
-def _blank_slate_walkthrough(config: dict, hermes_home):
+def _blank_slate_walkthrough(config: dict, aither_home):
     """Opt-in walkthrough for Blank Slate: skills, tools, plugins, MCP, gateway."""
     from aither_cli.setup import (
         _info, print_header, print_info, print_success, print_warning, prompt_yes_no, save_config, setup_gateway,
@@ -455,7 +455,7 @@ def _blank_slate_walkthrough(config: dict, hermes_home):
         print_success(f"Seeded {copied} bundled skills.")
 
     def _opted_out(_result) -> None:
-        _info("No skills seeded (except the essential `hermes-agent`",
+        _info("No skills seeded (except the essential `aither-agent`",
               "skill). A .no-bundled-skills marker keeps future",
               "`aither update` runs from re-injecting them. Opt back in any",
               "time with `aither skills opt-in --sync`.")
@@ -498,10 +498,10 @@ def _blank_slate_walkthrough(config: dict, hermes_home):
     if prompt_yes_no("Connect a messaging platform (Telegram, Discord, …)?", default=False):
         setup_gateway(config)
     save_config(config)
-    _blank_slate_done(config, hermes_home, "  Enable more tools:   aither tools")
+    _blank_slate_done(config, aither_home, "  Enable more tools:   aither tools")
 
 
-def _run_quick_setup(config: dict, hermes_home):
+def _run_quick_setup(config: dict, aither_home):
     """Quick setup — only configure items that are missing."""
     from aither_cli.setup import (
         color, Colors, _info, print_header, print_info, _print_setup_summary, print_success,
@@ -543,7 +543,7 @@ def _run_quick_setup(config: dict, hermes_home):
             _prompt_api_key(missing_tools[idx])
     if missing_messaging:  # checklist, then prompt for each selected platform's vars
         print_header("Messaging Platforms", gap=True)
-        _info("Connect Hermes to messaging apps to chat from anywhere.",
+        _info("Connect Aither to messaging apps to chat from anywhere.",
               "You can configure these later with 'aither setup gateway'.")
         # Group by platform in first-seen order; vars matching no platform are dropped.
         grouped: dict[str, list] = {}
@@ -572,4 +572,4 @@ def _run_quick_setup(config: dict, hermes_home):
             print_success(f"  Added {field['key']} = {field['default']}")
         config["_config_version"] = latest_ver
         save_config(config)
-    _print_setup_summary(config, hermes_home)
+    _print_setup_summary(config, aither_home)

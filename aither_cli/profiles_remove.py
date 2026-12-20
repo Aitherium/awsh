@@ -16,7 +16,7 @@ OWNER_RELEASE_WAIT_SECONDS = 60.0
 def delete_incomplete_message(canon: str, profile_dir: Path | None) -> str | None:
     """The one refusal every surface gives for a profile whose delete did not finish
     (``named_profile_delete_incomplete``), else None."""
-    from hermes_constants import named_profile_delete_incomplete
+    from aither_constants import named_profile_delete_incomplete
     if profile_dir is None or not named_profile_delete_incomplete(profile_dir):
         return None
     return (f"Deletion of profile '{canon}' did not finish: {profile_dir} still holds its files. "
@@ -44,7 +44,7 @@ def record_delete_finished(profile_dir: Path) -> None:
     Rewrites the existing record only (no ``O_CREAT``): a same-name create in another process may already
     have cleared it, and recreating it would tombstone the new profile. Any other failure leaves the record
     ``incomplete``: a shell a stale writer re-makes then lists as delete incomplete, so say how to finish."""
-    from hermes_constants import TOMBSTONE_DELETED, profile_tombstone_path
+    from aither_constants import TOMBSTONE_DELETED, profile_tombstone_path
     try:
         fd = os.open(profile_tombstone_path(profile_dir), os.O_WRONLY | os.O_TRUNC)
         try:

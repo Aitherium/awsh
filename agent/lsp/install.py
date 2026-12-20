@@ -1,6 +1,6 @@
 """Auto-installation of LSP server binaries.
 
-Installs go to a Hermes-owned staging dir, ``<HERMES_HOME>/lsp/bin/``, so the
+Installs go to a Aither-owned staging dir, ``<AITHER_HOME>/lsp/bin/``, so the
 user's global toolchain stays untouched.  Strategies: ``auto`` (install with
 the best available package manager), ``manual`` / ``off`` (probe only; a
 missing binary skips the server and ``aither lsp status`` reports it).
@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
 from aither_cli._subprocess_compat import windows_hide_flags
-from hermes_constants import find_node_executable, with_hermes_node_path
+from aither_constants import find_node_executable, with_aither_node_path
 
 logger = logging.getLogger("agent.lsp.install")
 
@@ -44,9 +44,9 @@ TYPESCRIPT_SDK_PKG = "typescript@6.0.3"
 # registry on first use, so a bare name or a range takes whatever upstream
 # published last.  Bump by hand to a release at least 14 days old (the JS
 # minimum-release-age rule in pm/AGENTS.md).  Transitive deps still float
-# (there is no lockfile under ``<HERMES_HOME>/lsp``).
+# (there is no lockfile under ``<AITHER_HOME>/lsp``).
 # Recipe key → {strategy, pkg, bin[, extra_pkgs]}.  After install we look for
-# ``bin`` in ``<HERMES_HOME>/lsp/bin/`` first, then on PATH.  ``extra_pkgs``
+# ``bin`` in ``<AITHER_HOME>/lsp/bin/`` first, then on PATH.  ``extra_pkgs``
 # are sibling npm packages a server needs in the same node_modules tree.
 INSTALL_RECIPES: dict[str, dict[str, Any]] = {
     # Python recipes follow the Python dependency release-age rule (pinned releases older than 3 days).
@@ -91,11 +91,11 @@ def _is_windows() -> bool:
     return os.name == "nt"
 
 
-def hermes_lsp_bin_dir() -> Path:
-    """Return the Hermes-owned bin staging dir for LSP servers."""
-    from hermes_constants import get_hermes_home
+def aither_lsp_bin_dir() -> Path:
+    """Return the Aither-owned bin staging dir for LSP servers."""
+    from aither_constants import get_aither_home
 
-    p = get_hermes_home() / "lsp" / "bin"
+    p = get_aither_home() / "lsp" / "bin"
     p.mkdir(parents=True, exist_ok=True)
     return p
 
@@ -123,7 +123,7 @@ def _first_existing(*bases: Path, is_windows: Optional[bool] = None) -> Optional
 
 def _npm_bin_dir() -> Path:
     """npm's own ``node_modules/.bin`` under the staging tree, where its ``%~dp0``-relative wrappers work."""
-    return hermes_lsp_bin_dir().parent / "node_modules" / ".bin"
+    return aither_lsp_bin_dir().parent / "node_modules" / ".bin"
 
 
 def _existing_binary(name: str, *, is_windows: Optional[bool] = None) -> Optional[str]:
@@ -132,7 +132,7 @@ def _existing_binary(name: str, *, is_windows: Optional[bool] = None) -> Optiona
     ``is_windows`` overrides the host check so the Windows resolution is testable as data on every lane.
     """
     win = _is_windows() if is_windows is None else is_windows
-    bases = [hermes_lsp_bin_dir() / name] + ([_npm_bin_dir() / name] if win else [])
+    bases = [aither_lsp_bin_dir() / name] + ([_npm_bin_dir() / name] if win else [])
     for staged in (c for base in bases for c in _native_binary_candidates(base, is_windows=win)):
         if staged.exists() and os.access(staged, os.X_OK):
             return str(staged)
@@ -206,7 +206,7 @@ def _run_installer(tool: str, pkg: str, cmd: list, *, timeout: int, env: Optiona
 
 def _link_into_bin(target: Path) -> str:
     """Symlink (or copy, where symlinks fail) ``target`` into ``lsp/bin/`` and return the path to use."""
-    link = hermes_lsp_bin_dir() / target.name
+    link = aither_lsp_bin_dir() / target.name
     if not link.exists():
         try:
             link.symlink_to(target)
@@ -251,7 +251,7 @@ def _install_npm(pkg: str, bin_name: str, extra_pkgs: Optional[list] = None) -> 
     pm = _node_package_manager()
     if pm is None:
         return None
-    # npm is Hermes's own PM-managed copy, never the user's; pnpm/yarn are an explicit user choice.
+    # npm is Aither's own PM-managed copy, never the user's; pnpm/yarn are an explicit user choice.
     pm_bin = find_node_executable(pm)
     if pm_bin is None and pm == "npm":
         try:
@@ -267,13 +267,13 @@ def _install_npm(pkg: str, bin_name: str, extra_pkgs: Optional[list] = None) -> 
         logger.warning("[install] cannot install %s: lsp.package_manager is %r but no usable %s was found "
                        "(install it, or set lsp.package_manager: npm)", pkg, pm, pm)
         return None
-    staging = hermes_lsp_bin_dir().parent  # <HERMES_HOME>/lsp/
+    staging = aither_lsp_bin_dir().parent  # <AITHER_HOME>/lsp/
     install_targets = [pkg] + list(extra_pkgs or [])
     cmd = [pm_bin, *_NODE_PM_ARGV[pm](str(staging)), *install_targets]
     logger.info("[install] %s %s", pm, " ".join(cmd[1:]))
-    from terminal_backends.local import hermes_subprocess_env
-    # Package install scripts are third-party code: scrubbed env, never Hermes' credentials.
-    if not _run_installer(pm, pkg, cmd, timeout=300, env=with_hermes_node_path(hermes_subprocess_env())):
+    from terminal_backends.local import aither_subprocess_env
+    # Package install scripts are third-party code: scrubbed env, never Aither' credentials.
+    if not _run_installer(pm, pkg, cmd, timeout=300, env=with_aither_node_path(aither_subprocess_env())):
         return None
     found = _first_existing(staging / "node_modules" / ".bin" / bin_name)
     if found is not None:
@@ -290,10 +290,10 @@ def _install_go(pkg: str, bin_name: str) -> Optional[str]:
     if go is None:
         logger.info("[install] cannot install %s: go not on PATH", pkg)
         return None
-    staging = hermes_lsp_bin_dir()
+    staging = aither_lsp_bin_dir()
     logger.info("[install] go install %s (GOBIN=%s)", pkg, staging)
-    from terminal_backends.local import hermes_subprocess_env
-    env = {**hermes_subprocess_env(), "GOBIN": str(staging)}
+    from terminal_backends.local import aither_subprocess_env
+    env = {**aither_subprocess_env(), "GOBIN": str(staging)}
     if not _run_installer("go", pkg, [go, "install", pkg], timeout=600, env=env):
         return None
     bin_path = (staging / bin_name).with_suffix(".exe") if _is_windows() else staging / bin_name
@@ -330,4 +330,4 @@ def detect_status(pkg: str) -> str:
     return "manual-only" if recipe and recipe.get("strategy") == "manual" else "missing"
 
 
-__all__ = ["INSTALL_RECIPES", "detect_status", "hermes_lsp_bin_dir", "try_install"]
+__all__ = ["INSTALL_RECIPES", "aither_lsp_bin_dir", "detect_status", "try_install"]

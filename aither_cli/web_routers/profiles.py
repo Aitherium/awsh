@@ -35,7 +35,7 @@ from fastapi.responses import FileResponse
 
 from aither_cli.session_listing import subagent_listing_scope
 from aither_cli.web_deps import late
-from aither_cli.config import get_process_hermes_home
+from aither_cli.config import get_process_aither_home
 from aither_cli.isolated_scope import scope_to_launch_profile
 from aither_cli.managed_scope import get_managed_dir
 from aither_cli.profiles import ProfileIdentitySettlementPending
@@ -53,7 +53,7 @@ from aither_cli.web_models import (
     ProfileCreate, ProfileActiveUpdate, ProfileExport, ProfileImport, ProfileRename,
     ProfileSoulUpdate, ProfileDescriptionUpdate, ProfileModelUpdate, ProfileDescribeAuto,
     SessionPrScanBody)
-from aither_cli.web_server_profiles import _hermes_home_scope
+from aither_cli.web_server_profiles import _aither_home_scope
 from aither_cli.profile_provision import write_profile_model as _write_profile_model
 
 # Same logger the handlers used before extraction (identical logger object).
@@ -81,7 +81,7 @@ router = APIRouter()
 # Late-bound web_server helpers (resolved at call time; cycle-safe, monkeypatch-transparent).
 _cron_profile_home = late("_cron_profile_home", "aither_cli.web_server_cron")
 _resolve_profile_dir = late("_resolve_profile_dir", "aither_cli.web_server_profiles")
-_spawn_hermes_action = late("_spawn_hermes_action", "aither_cli.web_server_gateway")
+_spawn_aither_action = late("_spawn_aither_action", "aither_cli.web_server_gateway")
 
 # ---------------------------------------------------------------------------
 # Profile management endpoints (minimal — list/create/rename/delete + SOUL.md)
@@ -918,7 +918,7 @@ def get_profiles_projects_tree(preview_limit: int = 3, session_limit: int = 2000
 
     for name, home in _scoped_profile_targets("GET /api/profiles/projects/tree", profile):
         def _read(store, name=name, home=home):
-            with _hermes_home_scope(home):
+            with _aither_home_scope(home):
                 tree, _active_id = gateway_server._build_project_tree(
                     None, preview_limit=preview_limit, hydrate=False, session_limit=session_limit,
                     include_discovered=False, persistence=store)
@@ -1026,7 +1026,7 @@ async def create_profile_endpoint(body: ProfileCreate):
         name=body.name, clone_from=clone_from, clone_all=body.clone_all, clone_config=clone_config,
         no_skills=body.no_skills, description=body.description, clone_channels=body.clone_channels,
         soul=body.soul,
-        model=model, provider=provider, model_validate_in=get_process_hermes_home(),
+        model=model, provider=provider, model_validate_in=get_process_aither_home(),
         mcp_servers=tuple(body.mcp_servers), keep_skills=tuple(body.keep_skills),
         mirror_credentials=body.mirror_credentials, share_auth=body.share_auth)
     with _profile_errors("POST /api/profiles failed", not_found=(),
@@ -1039,7 +1039,7 @@ async def create_profile_endpoint(body: ProfileCreate):
     # Hub installs spawn async, scoped via `-p <name>` (a fresh subprocess re-binds
     # skills_hub.SKILLS_DIR at import). PIDs go back for the UI to poll.
     def _spawn_install(ident: str):
-        return _spawn_hermes_action(["-p", body.name, "skills", "install", ident, "--yes"],
+        return _spawn_aither_action(["-p", body.name, "skills", "install", ident, "--yes"],
                                     _hub_action_name("install", ident, body.name)).pid
 
     hub_installs: list[dict[str, Any]] = [
@@ -1223,7 +1223,7 @@ async def update_profile_description_endpoint(name: str, body: ProfileDescriptio
 @router.put("/api/profiles/{name}/model")
 async def update_profile_model_endpoint(name: str, body: ProfileModelUpdate):
     """Set the main model for a specific profile's config.yaml without touching the dashboard's
-    own profile — ``POST /api/model/set`` (main scope) via the HERMES_HOME override."""
+    own profile — ``POST /api/model/set`` (main scope) via the AITHER_HOME override."""
     profile_dir = _resolve_profile_dir(name)
     provider = (body.provider or "").strip()
     model = (body.model or "").strip()
@@ -1299,10 +1299,10 @@ def _build_export_download_archive(
     from aither_cli import profiles as profiles_mod
     canon = profiles_mod.normalize_profile_name(name)
     filename = f"{canon}.tar.gz"
-    tmp_dir = Path(tempfile.mkdtemp(prefix="hermes-profile-export-"))
+    tmp_dir = Path(tempfile.mkdtemp(prefix="aither-profile-export-"))
     try:
         target = tmp_dir / filename
-        with _hermes_home_scope(profile_dir):
+        with _aither_home_scope(profile_dir):
             archive = profiles_mod.export_profile(canon, str(target), extra_files=extra_files or None)
         return tmp_dir, Path(archive), filename
     except BaseException:

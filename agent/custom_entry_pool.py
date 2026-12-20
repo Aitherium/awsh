@@ -84,13 +84,13 @@ def _warn_withheld_builtin_key(pool_key: str, entry: dict[str, Any], rows: list[
     same-named built-in's keys are bound to another host: before #130410 the entry sent them, so the
     change must not surface only as the endpoint's 401. Keyed by home so one process serving several
     profiles warns each of them. Names the variables and the remedy, never a secret."""
-    from hermes_constants import hermes_home_key
+    from aither_constants import aither_home_key
     from utils import base_url_hostname, same_base_url_origin
     builtin = builtin_pool_address(pool_key)
     if builtin is None or entry_declares_credential(entry) or not rows or not target:
         return
     name = str(entry.get("name") or pool_key)
-    seen = (hermes_home_key(), pool_key, name)
+    seen = (aither_home_key(), pool_key, name)
     with _WARNED_LOCK:
         if seen in _WARNED_WITHHELD:
             return
@@ -132,7 +132,7 @@ def builtin_pool_address(pool_key: Optional[str]) -> Optional[str]:
     if not key or key.startswith(CUSTOM_POOL_PREFIX):
         return None
     if key == "openrouter":
-        from hermes_constants import OPENROUTER_BASE_URL
+        from aither_constants import OPENROUTER_BASE_URL
         return OPENROUTER_BASE_URL
     from aither_cli.auth import PROVIDER_REGISTRY
     pconfig = PROVIDER_REGISTRY.get(key)

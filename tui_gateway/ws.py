@@ -75,7 +75,7 @@ def _sanitize_ws_text(text: str) -> str:
 
     ``json.dumps(..., ensure_ascii=False)`` happily emits lone UTF-16 surrogates; Starlette's
     ``send_text`` then raises ``UnicodeEncodeError``, which used to latch the whole connection
-    closed. Same U+FFFD replacement every other Hermes transport applies.
+    closed. Same U+FFFD replacement every other Aither transport applies.
 
     See #97288.
     """
@@ -416,7 +416,7 @@ def _disable_nagle(ws: Any) -> None:
 def _authority_connection(ws: Any, transport: WSTransport, auth_identity: dict | None, operator: bool):
     """The session-authority connection for this socket (route scope, else app state), or None
     when this backend has no authority and requests go to the legacy ``server.dispatch``."""
-    authority = (getattr(ws, 'scope', None) or {}).get('hermes.session_authority') or getattr(
+    authority = (getattr(ws, 'scope', None) or {}).get('aither.session_authority') or getattr(
         getattr(getattr(ws, 'app', None), 'state', None), 'session_authority', None)
     if authority is None:
         return None
@@ -900,7 +900,7 @@ async def handle_ws(ws: Any, *, auth_identity: dict | None = None, subprotocol: 
             "params": {"type": "gateway.ready", "payload": ready_payload},
         })
         if ready_ok:
-            # Live-apply skins Hermes activates mid-conversation, and track this peer for session-less
+            # Live-apply skins Aither activates mid-conversation, and track this peer for session-less
             # global broadcasts write_json can't route.
             server._ensure_skin_watcher()
             server._ensure_lease_watcher()  # cross-process lease moves → display.lease

@@ -7,7 +7,7 @@ generation the install no longer selects, and the collector can never reclaim it
 auto-started gateway already retires after a lazy install it cannot load (``gateway.run_idle_exit``);
 a supervised one never did.
 
-This watcher runs only in an s6 gateway slot (``HERMES_S6_SUPERVISED_CHILD``, set by
+This watcher runs only in an s6 gateway slot (``AITHER_S6_SUPERVISED_CHILD``, set by
 ``S6ServiceManager._render_run_script``), whose finish script restarts any exit except 0 and 78. Once
 the pin is confirmed on two consecutive polls (never while an update or a publication owns the
 install), it waits for a moment when nothing is live: no open WebSocket of any kind (session,
@@ -145,7 +145,7 @@ async def dependency_generation_watcher(runner, *, project_root: Optional[Path] 
 
 def arm_dependency_generation_watcher(runner) -> bool:
     """Start the watcher in an s6 gateway slot only. Returns whether it armed."""
-    if os.environ.get("HERMES_S6_SUPERVISED_CHILD", "").strip().lower() not in _TRUTHY:
+    if os.environ.get("AITHER_S6_SUPERVISED_CHILD", "").strip().lower() not in _TRUTHY:
         return False
     runner._spawn_supervised(lambda: dependency_generation_watcher(runner), "dependency_generation_watcher")
     return True

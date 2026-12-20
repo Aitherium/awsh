@@ -1,4 +1,4 @@
-"""Unified tool configuration for Hermes Agent."""
+"""Unified tool configuration for Aither."""
 
 import json as _json
 import logging
@@ -277,7 +277,7 @@ TOOL_CATEGORIES: dict[str, dict[str, Any]] = {
         "name": "Computer Use (macOS/Windows/Linux)", "icon": "🖱️",
         # Runtime backends ship for macOS, Windows, Linux (X11; Wayland via XWayland). Gaps surface via `computer-use doctor`.
         "platform_gate": ["darwin", "win32", "linux"],
-        # cua-driver reads HOME/TMPDIR from the process env; HERMES_CUA_DRIVER_CMD selects a specific
+        # cua-driver reads HOME/TMPDIR from the process env; AITHER_CUA_DRIVER_CMD selects a specific
         # binary (e.g. a local build). There is no version-pin env var.
         "providers": [
             _row("cua-driver (background)", "★ recommended · free · local",
@@ -383,7 +383,7 @@ def _save_platform_tools(config: dict, platform: str, enabled_toolset_keys: set[
     enabled_toolset_keys = {ts for ts in enabled_toolset_keys if _toolset_allowed_for_platform(ts, platform)}
     plugin_keys = _get_plugin_toolset_keys()
     # Preserve only existing entries that are neither configurable nor platform defaults (i.e. MCP server
-    # names): platform defaults (hermes-cli, ...) resolve to ALL tools and would silently override the user's
+    # names): platform defaults (aither-cli, ...) resolve to ALL tools and would silently override the user's
     # unchecked selections on the next read. Saving from the picker is consent to clear the "no_mcp" sentinel
     # (no checkbox for it; users who once set it by hand could otherwise never re-enable MCP via the UI).
     drop = _configurable_keys() | plugin_keys | _platform_default_keys() | {"no_mcp"}
@@ -473,9 +473,9 @@ def _estimate_tool_tokens() -> dict[str, int]:
     """tiktoken (cl100k_base) tokens per tool name from the serialised OpenAI schema; cached per process and
     registry generation, {} if tiktoken/registry unavailable."""
     global _tool_token_cache
-    from hermes_constants import hermes_home_key
+    from aither_constants import aither_home_key
 
-    scope = hermes_home_key()
+    scope = aither_home_key()
     _tool_token_cache = _tool_token_cache or {}
     try:
         import tools.schemas  # loads the tools whose schemas are counted
@@ -790,7 +790,7 @@ def tools_command(args=None, first_install: bool = False, config: dict | None = 
         print()
 
     print()
-    from hermes_constants import display_hermes_home
-    print(color(f"  Tool configuration saved to {display_hermes_home()}/config.yaml", Colors.DIM))
-    print(color("  Changes take effect on next 'hermes' or gateway restart.", Colors.DIM))
+    from aither_constants import display_aither_home
+    print(color(f"  Tool configuration saved to {display_aither_home()}/config.yaml", Colors.DIM))
+    print(color("  Changes take effect on next 'aither' or gateway restart.", Colors.DIM))
     print()

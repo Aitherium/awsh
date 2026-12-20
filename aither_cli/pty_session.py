@@ -402,7 +402,7 @@ def terminal_admission():
 
     with retirement.work() as admitted:
         if not admitted:
-            raise RegistryFull("Hermes is restarting; reconnect in a moment.")
+            raise RegistryFull("Aither is restarting; reconnect in a moment.")
         yield
 
 

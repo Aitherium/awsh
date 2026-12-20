@@ -1,6 +1,6 @@
 """``aither approvals suggest`` — mine approval history into allowlist proposals.
 
-Hermes has no dedicated approval-decision ledger: ``always`` answers land in ``command_allowlist``
+Aither has no dedicated approval-decision ledger: ``always`` answers land in ``command_allowlist``
 (config.yaml) via :func:`approval.gate.save_permanent_allowlist`, while ``once``/``session``
 approvals are in-memory only. So this module mines the approvals a person gave: a command that matches a
 dangerous-command class (the same :func:`approval.gate.detect_dangerous_command` classifier that
@@ -115,9 +115,9 @@ def _store_target(db_path: Optional[Path] = None) -> Optional[Path]:
     its store; None when that store does not exist."""
     if db_path:
         return Path(db_path) if Path(db_path).exists() else None
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
     from persistence_assembly import profile_scope, store_exists
-    scope = profile_scope(home=get_hermes_home())
+    scope = profile_scope(home=get_aither_home())
     return scope.profile_dir if store_exists(scope) else None
 
 
@@ -125,9 +125,9 @@ def _shown_store(db_path: Optional[Path] = None) -> Path:
     """The store file the output names: the ``db_path`` given, else the file that holds the current profile's store."""
     if db_path:
         return Path(db_path)
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
     from persistence_assembly import profile_scope, store_location
-    scope = profile_scope(home=get_hermes_home())
+    scope = profile_scope(home=get_aither_home())
     return store_location(scope) or scope.profile_dir
 
 
@@ -225,9 +225,9 @@ def scan_approval_history(db_path: Optional[Path] = None, days: int = 90) -> lis
 # ---------------------------------------------------------------------------
 
 def normalize_command(command: str) -> str:
-    """Fold user/hermes home prefixes and collapse whitespace."""
-    from approval.detection.patterns import _rewrite_resolved_hermes_home, _rewrite_resolved_user_home
-    return " ".join(_rewrite_resolved_user_home(_rewrite_resolved_hermes_home(command)).split())
+    """Fold user/aither home prefixes and collapse whitespace."""
+    from approval.detection.patterns import _rewrite_resolved_aither_home, _rewrite_resolved_user_home
+    return " ".join(_rewrite_resolved_user_home(_rewrite_resolved_aither_home(command)).split())
 
 
 def is_unsafe_class(description: str) -> bool:
@@ -367,7 +367,7 @@ def _render_text(proposals: list[Proposal], days: int) -> None:
     print(
         "\nNothing has been changed. Apply selected entries with:\n"
         "  aither approvals suggest --apply 1,3\n"
-        "Entries are merged into command_allowlist in ~/.hermes/config.yaml."
+        "Entries are merged into command_allowlist in ~/.aither/config.yaml."
     )
 
 
@@ -403,7 +403,7 @@ def suggest_command(args) -> int:
             print("Added to command_allowlist:")
             for pattern in applied:
                 print(f"  + {pattern}")
-            print(f"\ncommand_allowlist now has {len(merged)} entries (~/.hermes/config.yaml).")
+            print(f"\ncommand_allowlist now has {len(merged)} entries (~/.aither/config.yaml).")
         return 0
 
     if as_json:

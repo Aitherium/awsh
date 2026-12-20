@@ -17,8 +17,8 @@ def defer_startup_notice(message: str, *, log: bool = True, home: Path | None = 
     if log:
         logger.warning(message)
     if home is None:
-        from hermes_constants import get_hermes_home
-        home = Path(get_hermes_home())
+        from aither_constants import get_aither_home
+        home = Path(get_aither_home())
     _queue_notice(Path(home), message)
 
 
@@ -72,12 +72,12 @@ def _claim_notices(home: Path) -> list[str]:
     for line in dict.fromkeys(lines):
         try:
             messages.append(str(json.loads(line)))
-        except ValueError:  # a line from outside Hermes: skip it only
+        except ValueError:  # a line from outside Aither: skip it only
             continue
     return messages
 
 
 def claim_kept_notices() -> list[str]:
     """Every notice kept for the active home in any process, for a turn someone sees (exactly once)."""
-    from hermes_constants import get_hermes_home
-    return _claim_notices(Path(get_hermes_home()))
+    from aither_constants import get_aither_home
+    return _claim_notices(Path(get_aither_home()))

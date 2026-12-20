@@ -7,7 +7,7 @@ their canaries. Kinds:
 - ``package``: ``<name>/__init__.py``; a fresh process imports the old package name.
 - ``module``: a release imports the name where the finder is not installed: lazily, after the swap,
   under a package its updater loaded before (Python looks on the old package's ``__path__``), or
-  first thing in a fresh process (a launcher's ``import hermes_bootstrap``).
+  first thing in a fresh process (a launcher's ``import aither_bootstrap``).
 - ``by-path``: a release runs or loads the file by path.
 - ``exists``: a release checks that the file exists and does not load it. The file is a marker that
   raises ImportError when loaded: a process that started before the update must not get the moved
@@ -125,9 +125,9 @@ REQUIRED_NAMES: dict[str, str] = {
     "aither_cli.update_serve_obligations": "module",  # v0.21.6..v0.23.0: aither_cli/update_receipt.py:660@v0.22.6
     "aither_cli.update_stage": "module",  # v0.22.7..v0.23.0: aither_cli/update_cmd_fleet.py:1695@v0.23.0
     "aither_cli.version_info": "module",  # v0.22.7..v0.23.0: aither_cli/update_cmd_fleet.py:144@v0.23.0
-    "hermes_bootstrap": "hand",  # v0.21.6..v0.23.0: every launcher script and inline launch command, -I, no finder: aither_cli/_launchers.py:68,499@v0.23.0; it repairs a killed update that moved aither_agent/ aside
-    "hermes_constants": "module",  # v0.21.6..v0.23.0: launcher --print-runtime-command, before hermes_bootstrap: aither_cli/_launchers.py:61,492,504@v0.23.0
-    "hermes_state_common": "module",  # v0.22.7..v0.23.1: the updater reads its text, see REQUIRED_TEXT
+    "aither_bootstrap": "hand",  # v0.21.6..v0.23.0: every launcher script and inline launch command, -I, no finder: aither_cli/_launchers.py:68,499@v0.23.0; it repairs a killed update that moved aither_agent/ aside
+    "aither_constants": "module",  # v0.21.6..v0.23.0: launcher --print-runtime-command, before aither_bootstrap: aither_cli/_launchers.py:61,492,504@v0.23.0
+    "aither_state_common": "module",  # v0.22.7..v0.23.1: the updater reads its text, see REQUIRED_TEXT
     "model_tools": "module",  # v0.22.7..v0.23.0: fresh-process import, aither_cli/update_cmd_validation.py:10
     "run_agent": "module",  # v0.22.7..v0.23.0: fresh-process import, aither_cli/update_cmd_validation.py:10
     # A process that outlives the update and ran no command before it imports this lazily on its next
@@ -305,6 +305,6 @@ REQUIRED_NAMES: dict[str, str] = {
 
 REQUIRED_TEXT: dict[str, str] = {
     # v0.22.7..v0.23.1: aither_cli/update_downgrade_guard.py:67@v0.23.1 greps the target's root
-    # hermes_state*.py for the ledger table and refuses the update as a downgrade when it is absent
-    "hermes_state_common": "CREATE TABLE IF NOT EXISTS session_admissions",
+    # aither_state*.py for the ledger table and refuses the update as a downgrade when it is absent
+    "aither_state_common": "CREATE TABLE IF NOT EXISTS session_admissions",
 }

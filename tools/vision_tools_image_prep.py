@@ -13,7 +13,7 @@ from io import BytesIO
 from pathlib import Path
 from typing import Any, Optional
 
-from hermes_constants import get_hermes_dir
+from aither_constants import get_aither_dir
 
 logger = logging.getLogger("tools.vision_tools")
 

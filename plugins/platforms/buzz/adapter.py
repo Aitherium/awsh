@@ -148,7 +148,7 @@ _WS_AUTH_TIMEOUT = 20.0
 _WS_READ_IDLE_TIMEOUT = 300.0
 _WS_MAX_MESSAGE_BYTES = 2_000_000
 _WS_MEMBERSHIP_KIND = 44100  # Buzz channel-membership event — live DM discovery
-_WS_MEMBERSHIP_SUB_ID = "hermes-buzz-membership"
+_WS_MEMBERSHIP_SUB_ID = "aither-buzz-membership"
 # Credentials JSON fallback when BUZZ_PRIVATE_KEY is not set; module-level so tests can point it at a tmpdir.
 _DEFAULT_CREDENTIALS_DIR = Path("~/.config/buzz").expanduser()
 # Buzz-hosted media is private to the community: same-relay URLs must be authenticated + localised for vision.
@@ -395,9 +395,9 @@ async def _exec_buzz(
     input_text: Optional[str] = None, timeout: float = _CLI_TIMEOUT,
 ) -> tuple[int, str, str]:
     """Run the buzz CLI (argv, never a shell) -> ``(rc, stdout, stderr)``. Key travels via env only."""
-    from terminal_backends.local import hermes_subprocess_env
-    env = hermes_subprocess_env()  # a third-party CLI: its own key only, never Hermes' credentials
-    env["HOME"] = env["HERMES_REAL_HOME"]  # its own config and credentials file live under the user's HOME
+    from terminal_backends.local import aither_subprocess_env
+    env = aither_subprocess_env()  # a third-party CLI: its own key only, never Aither' credentials
+    env["HOME"] = env["AITHER_REAL_HOME"]  # its own config and credentials file live under the user's HOME
     env["BUZZ_RELAY_URL"] = relay_url
     env["BUZZ_PRIVATE_KEY"] = private_key
     env.pop("BUZZ_AUTH_TAG", None)
@@ -1060,8 +1060,8 @@ class BuzzAdapter(BuzzCursorMixin, BasePlatformAdapter):
         for index, channel_id in enumerate(list(self._channel_state)):
             if channel_id in self._restricted_channels:
                 continue
-            subscriptions[f"hermes-buzz-{index}"] = channel_id
-            await self._send_channel_subscription(websocket, f"hermes-buzz-{index}", channel_id)
+            subscriptions[f"aither-buzz-{index}"] = channel_id
+            await self._send_channel_subscription(websocket, f"aither-buzz-{index}", channel_id)
         if self._self_pubkey:
             membership = {"kinds": [_WS_MEMBERSHIP_KIND], "#p": [self._self_pubkey], "since": max(self._membership_since - 1, 0)}
             await self._send_req(websocket, _WS_MEMBERSHIP_SUB_ID, membership)
@@ -1075,7 +1075,7 @@ class BuzzAdapter(BuzzCursorMixin, BasePlatformAdapter):
         for channel_id in list(self._channel_state):
             if channel_id in before:
                 continue
-            subscription_id = f"hermes-buzz-dm-{len(subscriptions)}"
+            subscription_id = f"aither-buzz-dm-{len(subscriptions)}"
             subscriptions[subscription_id] = channel_id
             await self._send_channel_subscription(websocket, subscription_id, channel_id)
             logger.info("Buzz: subscribed to new conversation %s", channel_id)
@@ -1688,7 +1688,7 @@ class BuzzAdapter(BuzzCursorMixin, BasePlatformAdapter):
                 continue
             label = f"{path_match.group('sha')[:12]}{(path_match.group('ext') or '.bin').lower()}"
             try:
-                with tempfile.TemporaryDirectory(prefix="hermes-buzz-media-") as temp_dir:
+                with tempfile.TemporaryDirectory(prefix="aither-buzz-media-") as temp_dir:
                     download_path = Path(temp_dir) / f"buzz_{label}"
                     code, _out, _err = await self._run_cli(["media", "get", "-o", str(download_path), url])
                     if code != 0 or not download_path.is_file():
@@ -1768,9 +1768,9 @@ def _profile_buzz_extra() -> dict:
         return {}
     try:
         from gateway.config_loader import platform_section
-        from hermes_constants import get_hermes_home
+        from aither_constants import get_aither_home
         from aither_cli.config import read_user_config_raw
-        cfg = read_user_config_raw(Path(get_hermes_home()) / "config.yaml")
+        cfg = read_user_config_raw(Path(get_aither_home()) / "config.yaml")
     except Exception:
         return {}
     if not isinstance(cfg, dict):
@@ -1909,7 +1909,7 @@ def interactive_setup() -> None:
     existing_relay = get_env_value("BUZZ_RELAY_URL")
     if declines_reconfigure("Buzz", "Reconfigure Buzz?", "BUZZ_RELAY_URL"):
         return
-    print_info("Connect Hermes to a Buzz community (Block's Nostr-based human+agent platform).")
+    print_info("Connect Aither to a Buzz community (Block's Nostr-based human+agent platform).")
     print_info("   Requires the buzz CLI binary and a Nostr key that is a community member.")
     print()
     relay = prompt("Relay URL (e.g. https://mycommunity.communities.buzz.xyz)", default=existing_relay or "")
@@ -1939,12 +1939,12 @@ def interactive_setup() -> None:
         allowed = ask("Allowed users (comma-separated npubs or hex pubkeys, empty to deny everyone)", "BUZZ_ALLOWED_USERS")
         save_env_value("BUZZ_ALLOWED_USERS", allowed.replace(" ", "") if allowed else "")
     print()
-    print_success("Buzz configuration saved to ~/.hermes/.env")
+    print_success("Buzz configuration saved to ~/.aither/.env")
     print_info("Restart the gateway for changes to take effect: aither gateway restart")
 
 
 def register(ctx):
-    """Plugin entry point: called by the Hermes plugin system."""
+    """Plugin entry point: called by the Aither plugin system."""
     ctx.register_platform(
         **_load_sibling("send_targets").SEND_ENTRY_KWARGS,  # send_message target syntax + routing
         name="buzz", label="Buzz", adapter_factory=lambda cfg: BuzzAdapter(cfg), check_fn=check_requirements,

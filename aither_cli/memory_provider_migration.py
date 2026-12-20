@@ -2,7 +2,7 @@
 
 A bundled ``plugins/memory/<name>`` that becomes a standalone catalog plugin keeps the same provider
 name, the settings it already read, its data directory and tool names, so the migration is only
-"the code now lives under ``HERMES_HOME/plugins/<name>``". Two hooks call :func:`migrate_home`:
+"the code now lives under ``AITHER_HOME/plugins/<name>``". Two hooks call :func:`migrate_home`:
 
 * ``aither update`` — for every profile home that shares the venv (primary; runs where the venv was
   just rebuilt anyway).
@@ -15,7 +15,7 @@ name, the settings it already read, its data directory and tool names, so the mi
 Both install the catalog entry at its reviewed pin through the normal plugin install path (kill
 list, dependency constraints, enable), never a custom source, holding the lock every unattended plugin
 installer holds (``default_plugins.installer_lock``) and re-checking the home after taking it, so a
-provider another Hermes process placed meanwhile is neither cloned again nor reported as failed. Every
+provider another Aither process placed meanwhile is neither cloned again nor reported as failed. Every
 outcome — installed, refused, failed, absent from the catalog — reaches the user (terminal, Desktop,
 chat platform), never only ``agent.log``: a provider that silently stays missing is lost memory.
 """
@@ -45,10 +45,10 @@ BUSY_RETRY_SECONDS = 60.0
 # (a synced config, a cloned profile) still needs an explicit install.
 _LEFT_CORE = frozenset({"hindsight", "honcho", "mem0", "supermemory", "openviking", "retaindb", "byterover", "holographic"})
 
-# Providers that left core for the Hermes Labs repo rather than a maintained home: the one install
+# Providers that left core for the Aither Labs repo rather than a maintained home: the one install
 # that moves a home onto the plugin also says, once, that nobody supports it any more.
 _LABS_NOTICES = {
-    name: (f" {label} is now a Hermes Labs plugin: built by Nous Research, not supported, and likely not "
+    name: (f" {label} is now a Aither Labs plugin: built by Nous Research, not supported, and likely not "
            f"maintained going forward. Fixes from the community are welcome.")
     for name, label in (("byterover", "ByteRover"), ("retaindb", "RetainDB"))
 }
@@ -66,7 +66,7 @@ def _failure_stamp(home: Path, plugin: str) -> Path:
 
 
 def _failure_count(stamp: Path) -> int:
-    """Consecutive failures recorded in *stamp*; the empty stamp an older Hermes touched counts once."""
+    """Consecutive failures recorded in *stamp*; the empty stamp an older Aither touched counts once."""
     try:
         text = stamp.read_text(encoding="utf-8-sig").strip()
     except OSError:
@@ -111,13 +111,13 @@ def _plugin_choice(home: Path):
 
     from agent.runtime_scope import bind_profile_scope
     from gateway.config_loader import read_yaml_layers
-    from hermes_constants import get_hermes_home, hermes_home_key
+    from aither_constants import get_aither_home, aither_home_key
     from plugins.plugin_loader import PluginChoice
     from aither_cli.managed_scope import is_key_managed, load_managed_config
     from pm.plugins_state import read_home_selection
     # The active home (agent start) keeps the scope it already has; any other (the update scan) gets its
     # own files only: no vault or helper is asked for secrets just to learn there is nothing to migrate.
-    bound = hermes_home_key(get_hermes_home()) == hermes_home_key(home)
+    bound = aither_home_key(get_aither_home()) == aither_home_key(home)
     try:
         with nullcontext() if bound else bind_profile_scope(home, hydrate_secrets=False):
             config = read_yaml_layers(home)
@@ -149,7 +149,7 @@ def _still_wanted(name: str, home: Path) -> bool:
 
 class _Outcome(enum.Enum):
     """What one install attempt left in the home."""
-    PRESENT = "present"          # installed now, or by another Hermes process meanwhile
+    PRESENT = "present"          # installed now, or by another Aither process meanwhile
     FAILED = "failed"            # the install ran and failed (reported, stamped)
     BUSY = "busy"                # the installer lock was not had: nothing ran (reported, never stamped)
     NOT_WANTED = "not_wanted"    # the user changed the selection or disabled it meanwhile: nothing owed
@@ -158,16 +158,16 @@ class _Outcome(enum.Enum):
 
 
 def provider_present(name: str, home: Path) -> bool:
-    """True when the provider resolves anywhere Hermes looks for *home* (bundled, that home's user
+    """True when the provider resolves anywhere Aither looks for *home* (bundled, that home's user
     plugins, entry point). The lookup reads the active home, so it is bound explicitly: the update
     hook walks several profile homes from one process."""
     from plugins.memory import find_provider_dir
-    from hermes_constants import reset_hermes_home_override, set_hermes_home_override
-    token = set_hermes_home_override(home)
+    from aither_constants import reset_aither_home_override, set_aither_home_override
+    token = set_aither_home_override(home)
     try:
         return find_provider_dir(name) is not None
     finally:
-        reset_hermes_home_override(token)
+        reset_aither_home_override(token)
 
 
 def catalog_source(name: str) -> Optional[str]:
@@ -178,7 +178,7 @@ def catalog_source(name: str) -> Optional[str]:
 
 
 def catalog_install_hint(name: str, *, category: Optional[str] = None) -> Optional[str]:
-    """``hermes [-p <profile>] plugins install <name>`` when this checkout's catalog ships plugin
+    """``aither [-p <profile>] plugins install <name>`` when this checkout's catalog ships plugin
     *name* (of *category*, when given), else None.
 
     Recovery copy for a provider that left core and is not installed (offline, lazy installs off, a
@@ -192,8 +192,8 @@ def catalog_install_hint(name: str, *, category: Optional[str] = None) -> Option
         return None
     if entry is None or (category is not None and entry.category != category):
         return None
-    from hermes_constants import get_hermes_home
-    return _install_command(name, get_hermes_home())
+    from aither_constants import get_aither_home
+    return _install_command(name, get_aither_home())
 
 
 def _pending_provider(home: Path, *, say: Callable[[str], None]) -> Optional[str]:
@@ -225,7 +225,7 @@ def _profile_command(command: str, home: Path) -> str:
     sticky profile is set: a bare command run from a shell targets the sticky profile, never the
     home of the agent (Desktop, gateway, ``awsh -p``) that printed it."""
     from aither_cli.profiles import get_active_profile
-    from hermes_constants import profile_name_for_home
+    from aither_constants import profile_name_for_home
     profile = profile_name_for_home(home)
     if profile is None or (profile == "default" and get_active_profile() == "default"):
         return f"awsh {command}"
@@ -248,7 +248,7 @@ def _install_pending(home: Path, name: str, *, install: Callable[[str], dict],
                      say: Callable[[str], None], wait: float = 900.0, backoff: bool = False,
                      gated: bool = False, aside: Optional[Callable[[str], None]] = None) -> _Outcome:
     """Install *name* into *home* under the installer lock every unattended plugin installer holds
-    (:func:`default_plugins.installer_lock`). The home is read again under the lock: another Hermes
+    (:func:`default_plugins.installer_lock`). The home is read again under the lock: another Aither
     process may have placed the provider while this one waited (nothing reported: that one reports its
     own), the user may have switched to another provider or disabled this one (nothing owed), and with
     *backoff* (agent start) an install that failed while this one waited is not run again. A *gated* install
@@ -261,7 +261,7 @@ def _install_pending(home: Path, name: str, *, install: Callable[[str], dict],
     try:
         with installer_lock(wait):
             if provider_present(name, home):
-                logger.info("memory provider '%s' was installed for %s by another Hermes process meanwhile", name, home)
+                logger.info("memory provider '%s' was installed for %s by another Aither process meanwhile", name, home)
                 return _Outcome.PRESENT
             if not _still_wanted(name, home):
                 logger.info("memory provider '%s' is no longer selected (or is disabled) for %s; not installing it",
@@ -337,12 +337,12 @@ def _unattended_consent() -> bool:
 
 
 def _home_consent(home: Path) -> bool:
-    from hermes_constants import reset_hermes_home_override, set_hermes_home_override
-    token = set_hermes_home_override(home)
+    from aither_constants import reset_aither_home_override, set_aither_home_override
+    token = set_aither_home_override(home)
     try:
         return _unattended_consent()
     finally:
-        reset_hermes_home_override(token)
+        reset_aither_home_override(token)
 
 
 def _home_allows_lazy_installs(home: Path) -> bool:
@@ -375,19 +375,19 @@ def _install_into(home: Path, *, consent: Optional[bool] = None) -> Callable[[st
     runs keeps it off (``kept_disabled``), never lifted."""
     def _install(name: str) -> dict:
         from aither_cli.plugins_cmd import dashboard_install_plugin
-        from hermes_constants import reset_hermes_home_override, set_hermes_home_override
-        token = set_hermes_home_override(home)
+        from aither_constants import reset_aither_home_override, set_aither_home_override
+        token = set_aither_home_override(home)
         try:
             return dashboard_install_plugin("", force=False, enable=True, catalog_name=name, unattended=True,
                                             assume_deps_consent=(name in _LEFT_CORE and _unattended_consent())
                                             if consent is None else consent)
         finally:
-            reset_hermes_home_override(token)
+            reset_aither_home_override(token)
     return _install
 
 
 def _home_label(home: Path) -> str:
-    from hermes_constants import profile_name_for_home
+    from aither_constants import profile_name_for_home
     profile = profile_name_for_home(home)
     return f"profile '{profile}'" if profile else str(home)
 
@@ -482,10 +482,10 @@ def recover_at_startup(name: str, *, say: Optional[Callable[[str], None]] = None
     (``left_core_migration.claim_kept_notices``) instead of only being logged; repeated per-start
     lines (lazy installs off, a recent failure) are logged only, the watched start says them itself."""
     from aither_cli.left_core_migration import defer_startup_notice
-    from hermes_constants import get_hermes_home, hermes_home_key
+    from aither_constants import get_aither_home, aither_home_key
 
-    home = get_hermes_home()
-    key = (hermes_home_key(home), name)
+    home = get_aither_home()
+    key = (aither_home_key(home), name)
     # A watched start claims the attempt now. An unattended one (say None) claims it only when it is about
     # to install, so the lines it can only log (lazy installs off, a disabled provider) are left for a
     # watched start in this process to report.

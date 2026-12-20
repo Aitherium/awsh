@@ -48,10 +48,10 @@ _MERGE_BATCH_BYTES = 256 * 1024 * 1024
 # Kept in .git/: packs proven to hold an object no other pack has (valid until a new pack appears,
 # since removing packs never adds copies) and the merge batch size, halved after a merge that ran out
 # of time. Remembering both is what guarantees progress: no update repeats work an earlier one finished.
-_STATE_FILE = "hermes-pack-tidy.json"
+_STATE_FILE = "aither-pack-tidy.json"
 _STATE_VERSION = 2  # v1 could record a pack as unique after comparing it with only some packs
 # Two tidies at once could each erase a pack because the other still has its copies.
-_LOCK_FILE = "hermes-pack-tidy.lock"
+_LOCK_FILE = "aither-pack-tidy.lock"
 # Payload first: git loads a pack only when both .idx and .pack exist, so once .pack is gone the pack is
 # gone for git, and a failure on .pack itself (a reader still maps it on Windows) changes nothing.
 _PACK_SUFFIXES = (".pack", ".idx", ".rev", ".bitmap", ".mtimes", ".promisor", ".keep")
@@ -289,7 +289,7 @@ def _merge_git(repo_root: Path, staging: Path, batch: list[Path], timeout: float
 def _merge_smallest_packs(repo_root: Path, pack_dir: Path, deadline: float, result: TidyResult,
                           state: dict) -> None:
     """Merge the smallest promisor packs, a batch at a time, until the count is under target."""
-    staging = pack_dir.parent.parent / "hermes-tidy-staging"  # outside objects/: git counts strays there as garbage
+    staging = pack_dir.parent.parent / "aither-tidy-staging"  # outside objects/: git counts strays there as garbage
     cutoff = time.time() - _MIN_PACK_AGE_SECONDS
     while True:
         packs = sorted((p.stat().st_size, p) for p in _promisor_packs(pack_dir) if not _pinned(p, cutoff))

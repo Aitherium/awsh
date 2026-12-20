@@ -14,9 +14,9 @@ import sys
 def _session_thread_for(platform: str, chat_id: str) -> str | None:
     from gateway.session_context import get_session_env
 
-    if (str(get_session_env("HERMES_SESSION_PLATFORM", "")).lower() == platform.lower()
-            and str(get_session_env("HERMES_SESSION_CHAT_ID", "")) == str(chat_id)):
-        return get_session_env("HERMES_SESSION_THREAD_ID", "") or None
+    if (str(get_session_env("AITHER_SESSION_PLATFORM", "")).lower() == platform.lower()
+            and str(get_session_env("AITHER_SESSION_CHAT_ID", "")) == str(chat_id)):
+        return get_session_env("AITHER_SESSION_THREAD_ID", "") or None
     return None
 
 

@@ -1,6 +1,6 @@
-"""``hermes codex-runtime`` — noninteractive counterpart of the ``/model --runtime`` slash command.
+"""``aither codex-runtime`` — noninteractive counterpart of the ``/model --runtime`` slash command.
 
-``hermes codex-runtime migrate [--dry-run] [--json]`` runs the same ``~/.codex/config.toml``
+``aither codex-runtime migrate [--dry-run] [--json]`` runs the same ``~/.codex/config.toml``
 migration the slash command triggers when the codex app-server runtime is enabled, on the
 selected profile home (``aither -p NAME codex-runtime migrate``), so automation no longer has to
 import ``aither_cli.codex_runtime_plugin_migration`` directly (issue #79023).
@@ -14,7 +14,7 @@ import json
 
 
 def cmd_codex_runtime_migrate(args: argparse.Namespace) -> int:
-    """Project Hermes MCP servers (+ codex plugins) into ~/.codex/config.toml; 1 on any error."""
+    """Project Aither MCP servers (+ codex plugins) into ~/.codex/config.toml; 1 on any error."""
     from aither_cli.codex_runtime_plugin_migration import migrate
     from aither_cli.config import load_config
 
@@ -34,12 +34,12 @@ def build_codex_runtime_parser(subparsers) -> None:
         "codex-runtime", help="Manage the optional codex app-server runtime (migrate MCP config)",
         description="Noninteractive counterpart of the /model --runtime slash command. Toggling the "
             "runtime itself stays in the chat command (`/model --runtime on|off`); `migrate` "
-            "re-projects Hermes' mcp_servers + installed codex plugins into the managed block of "
+            "re-projects Aither' mcp_servers + installed codex plugins into the managed block of "
             "~/.codex/config.toml for the selected profile.")
     actions = parser.add_subparsers(dest="codex_runtime_action")
     migrate_parser = actions.add_parser(
-        "migrate", help="Regenerate the hermes-managed block in codex's config.toml",
-        description="Idempotent: replaces the managed block, keeps user text verbatim, skips Hermes "
+        "migrate", help="Regenerate the aither-managed block in codex's config.toml",
+        description="Idempotent: replaces the managed block, keeps user text verbatim, skips Aither "
             "servers whose name the user already declares outside the block, validates the result "
             "as TOML before writing atomically.")
     migrate_parser.add_argument(

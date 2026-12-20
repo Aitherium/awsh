@@ -52,7 +52,7 @@ def _print_tui_exit_summary(session_id: Optional[str], active_session_file: Opti
 
 
 def _tui_force_build() -> bool:
-    return (os.environ.get("HERMES_TUI_FORCE_BUILD") or "").strip().lower() in {"1", "true", "yes", "on"}
+    return (os.environ.get("AITHER_TUI_FORCE_BUILD") or "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _tui_need_rebuild(root: Path) -> bool:
@@ -61,11 +61,11 @@ def _tui_need_rebuild(root: Path) -> bool:
     return _tui_force_build() or not source_product_current(root.parent, "tui", root / "dist")
 
 
-def _find_bundled_tui(hermes_cli_dir: Path | None = None) -> Path | None:
+def _find_bundled_tui(aither_cli_dir: Path | None = None) -> Path | None:
     """Find a pre-built TUI entry.js bundled in the wheel."""
-    if hermes_cli_dir is None:
-        hermes_cli_dir = Path(__file__).parent
-    bundled = hermes_cli_dir / "tui_dist" / "entry.js"
+    if aither_cli_dir is None:
+        aither_cli_dir = Path(__file__).parent
+    bundled = aither_cli_dir / "tui_dist" / "entry.js"
     return bundled if bundled.is_file() else None
 
 
@@ -104,7 +104,7 @@ def _ensure_tui_workspace(tui_dir: Path) -> None:
         return
 
     if _restore_tui_workspace(tui_dir):
-        if not os.environ.get("HERMES_QUIET"):
+        if not os.environ.get("AITHER_QUIET"):
             print(f"Restored missing TUI workspace: {tui_dir}")
         return
 
@@ -122,9 +122,9 @@ def _ensure_tui_workspace(tui_dir: Path) -> None:
 
 
 def _tui_node_bin(bin: str) -> str:
-    """Resolve the TUI runtime through PM; an explicit bundled HERMES_NODE wins."""
+    """Resolve the TUI runtime through PM; an explicit bundled AITHER_NODE wins."""
     if bin == "node":
-        env_node = os.environ.get("HERMES_NODE")
+        env_node = os.environ.get("AITHER_NODE")
         if env_node and os.path.isfile(env_node) and os.access(env_node, os.X_OK):
             return env_node
     from pm import ensure
@@ -140,18 +140,18 @@ def _tui_node_bin(bin: str) -> str:
 
 
 def _make_tui_argv(tui_dir: Path, tui_dev: bool, notices: Optional[list] = None) -> tuple[list[str], Path]:
-    """TUI: --dev → tsx src; else node dist (HERMES_TUI_DIR prebuilt or esbuild).
+    """TUI: --dev → tsx src; else node dist (AITHER_TUI_DIR prebuilt or esbuild).
 
     *notices* collects warnings the caller must show again once the TUI exits: the TUI clears the
     screen and scrollback on start, so a line printed before it is gone by the time anyone looks."""
 
     # Footgun: --dev against a prebuilt bundle that has no source/node_modules.
-    ext_dir = os.environ.get("HERMES_TUI_DIR")
+    ext_dir = os.environ.get("AITHER_TUI_DIR")
     if tui_dev and ext_dir:
         print(
-            f"Error: --dev is incompatible with HERMES_TUI_DIR={ext_dir}\n"
+            f"Error: --dev is incompatible with AITHER_TUI_DIR={ext_dir}\n"
             f"The prebuilt TUI has no source code to hot-reload.\n"
-            f"Unset HERMES_TUI_DIR (e.g. `unset HERMES_TUI_DIR`) to use --dev from a checkout.",
+            f"Unset AITHER_TUI_DIR (e.g. `unset AITHER_TUI_DIR`) to use --dev from a checkout.",
             file=sys.stderr)
         sys.exit(1)
 
@@ -205,12 +205,12 @@ def _make_tui_argv(tui_dir: Path, tui_dev: bool, notices: Optional[list] = None)
             notices.append(notice)
         return [_tui_node_bin("node"), "--expose-gc", str(previous)], tui_dir
     if tui_dev:
-        # tsx imports @hermes/ink's built exports; the production bundle instead
+        # tsx imports @aither/ink's built exports; the production bundle instead
         # compiles its source directly through scripts/build/tui.mjs.
         pnpm = shutil.which("pnpm", path=env["PATH"])
         if pnpm is None:
             raise RuntimeError("pnpm not found on PATH")
-        subprocess.run([pnpm, "run", "build"], cwd=tui_dir / "packages/hermes-ink", env=env, check=True, timeout=600)
+        subprocess.run([pnpm, "run", "build"], cwd=tui_dir / "packages/aither-ink", env=env, check=True, timeout=600)
         tsx = tui_dir / "node_modules/.bin/tsx"
         return ([str(tsx), "src/entry.tsx"] if tsx.exists() else [pnpm, "start"]), tui_dir
 
@@ -311,18 +311,18 @@ def _apply_tui_python_env(env: dict) -> None:
     and the gateway child must run the code and interpreter of the Aither install that spawned it.
     """
     from aither_cli.main import PROJECT_ROOT
-    env["HERMES_PYTHON_SRC_ROOT"] = str(PROJECT_ROOT)
-    env["HERMES_PYTHON"] = sys.executable
+    env["AITHER_PYTHON_SRC_ROOT"] = str(PROJECT_ROOT)
+    env["AITHER_PYTHON"] = sys.executable
 
-    if not str(env.get("HERMES_BIN") or "").strip():
+    if not str(env.get("AITHER_BIN") or "").strip():
         exe_name = "aither.exe" if os.name == "nt" else "aither"
         candidate = Path(sys.executable).parent / exe_name
         if candidate.is_file() and os.access(candidate, os.X_OK):
-            env["HERMES_BIN"] = str(candidate)
+            env["AITHER_BIN"] = str(candidate)
 
-    cwd = str(env.get("HERMES_CWD") or "").strip()
+    cwd = str(env.get("AITHER_CWD") or "").strip()
     if not cwd or not Path(cwd).is_dir():
-        env["HERMES_CWD"] = _safe_tui_cwd(env)
+        env["AITHER_CWD"] = _safe_tui_cwd(env)
 
 
 def _require_bypass_model(env: dict, model: Optional[str], resume_session_id: Optional[str]) -> None:
@@ -330,9 +330,9 @@ def _require_bypass_model(env: dict, model: Optional[str], resume_session_id: Op
     refuses its session.create without one (bare invalid_params). Say so before the TUI starts,
     as classic chat does; a resume reuses the frozen route and needs none."""
     from utils import is_truthy_value
-    bypass = any(is_truthy_value(env.get(name)) for name in ("HERMES_SAFE_MODE", "HERMES_IGNORE_USER_CONFIG"))
-    if bypass and not resume_session_id and not (model or env.get("HERMES_MODEL", "").strip()):
-        print("Error: --safe-mode / --ignore-user-config (or HERMES_IGNORE_USER_CONFIG=1) read no profile "
+    bypass = any(is_truthy_value(env.get(name)) for name in ("AITHER_SAFE_MODE", "AITHER_IGNORE_USER_CONFIG"))
+    if bypass and not resume_session_id and not (model or env.get("AITHER_MODEL", "").strip()):
+        print("Error: --safe-mode / --ignore-user-config (or AITHER_IGNORE_USER_CONFIG=1) read no profile "
               "default model: pass --model explicitly.\n"
               "  Example: aither --tui --safe-mode --provider openrouter --model anthropic/claude-sonnet-4",
               file=sys.stderr)
@@ -400,7 +400,7 @@ def _run_tui(argv: list[str], cwd: Path, env: dict, notices: list[str]) -> int:
     the terminal a launch notice waits for Enter (at most a minute) first; every notice is printed
     again once the TUI exits. A launch that carries its query (``-q``) does not wait."""
     try:
-        if notices and not env.get("HERMES_TUI_QUERY") and _someone_at_the_terminal():
+        if notices and not env.get("AITHER_TUI_QUERY") and _someone_at_the_terminal():
             _wait_for_enter(f"  Press Enter to start it, or wait {_NOTICE_WAIT_S} s (Ctrl+C to cancel). ",
                             _NOTICE_WAIT_S)
         code = subprocess.call(argv, cwd=str(cwd), env=env)  # health: allow HX006 -- the interactive TUI runs until the user quits
@@ -423,16 +423,16 @@ def _launch_tui(
     tui_dir = PROJECT_ROOT / "ui-tui"
 
     import tempfile
-    # TUI child is a hermes process: propagate the profile-home contract via
+    # TUI child is a aither process: propagate the profile-home contract via
     # the single factory; keep secrets (the TUI/agent needs provider creds).
     from terminal_backends.local import build_subprocess_env
     env = build_subprocess_env(scrub_secrets=False, inherit_profile_home=True)
     _require_bypass_model(env, model, resume_session_id)
     # The directory this launch was invoked from is the source of truth. An inherited
-    # HERMES_CWD (exported by an outer `aither --tui`, or by the user's own shell) merely
+    # AITHER_CWD (exported by an outer `aither --tui`, or by the user's own shell) merely
     # names *a* real directory, so the is_dir() repair in _apply_tui_python_env keeps it
     # and the gateway starts in last session's project. `--worktree` still wins below.
-    env["HERMES_CWD"] = _safe_tui_cwd(env)
+    env["AITHER_CWD"] = _safe_tui_cwd(env)
     from aither_cli.shared_session_attach import configure_tui_attachment
     try:
         configure_tui_attachment(env, resume_session_id)
@@ -445,9 +445,9 @@ def _launch_tui(
     except Exception:
         logger.debug("Failed to apply terminal config bridge for TUI launch", exc_info=True)
     active_session_fd, active_session_file = tempfile.mkstemp(
-        prefix="hermes-tui-active-session-", suffix=".json")
+        prefix="aither-tui-active-session-", suffix=".json")
     os.close(active_session_fd)
-    env["HERMES_TUI_ACTIVE_SESSION_FILE"] = active_session_file
+    env["AITHER_TUI_ACTIVE_SESSION_FILE"] = active_session_file
     env.setdefault("NODE_ENV", "development" if tui_dev else "production")
     if native_mode is None:
         try:
@@ -457,7 +457,7 @@ def _launch_tui(
             native_mode = is_truthy_value(display.get("tui_native", False)) if isinstance(display, dict) else False
         except Exception:
             native_mode = False
-    env["HERMES_TUI_NATIVE"] = "1" if native_mode else "0"
+    env["AITHER_TUI_NATIVE"] = "1" if native_mode else "0"
 
     wt_info = None
     if worktree:
@@ -465,39 +465,39 @@ def _launch_tui(
         wt_info = create()
         if not wt_info:
             sys.exit(1)
-        env["HERMES_CWD"] = wt_info["path"]
+        env["AITHER_CWD"] = wt_info["path"]
         env["TERMINAL_CWD"] = wt_info["path"]
 
     # A local interactive session starts where the user launched (or in the --worktree), the
     # classic CLI's rule; terminal.cwd stays the default for gateway, cron and remote backends.
-    # HERMES_TUI_CWD is what the TUI sends on session.create, which beats the configured cwd (#84015).
+    # AITHER_TUI_CWD is what the TUI sends on session.create, which beats the configured cwd (#84015).
     if str(env.get("TERMINAL_ENV") or "local") == "local":
-        env["TERMINAL_CWD"] = env["HERMES_TUI_CWD"] = env["HERMES_CWD"]
+        env["TERMINAL_CWD"] = env["AITHER_TUI_CWD"] = env["AITHER_CWD"]
     else:
-        env.pop("HERMES_TUI_CWD", None)
+        env.pop("AITHER_TUI_CWD", None)
 
     _apply_tui_python_env(env)
     # This shell's allowlisted environment, sent as each session's ``client_env`` (LC-8, T3): taken from
     # the shell before the launcher's own edits (NODE_OPTIONS heap, TUI pins) so the session gets the
-    # PATH / venv / HERMES_* values the user exported.
+    # PATH / venv / AITHER_* values the user exported.
     from aither_cli.gateway_chat import shell_client_env
-    env["HERMES_TUI_CLIENT_ENV"] = json.dumps(shell_client_env())
+    env["AITHER_TUI_CLIENT_ENV"] = json.dumps(shell_client_env())
 
     skills_value = ""
     if skills:
         skills_value = (
             ",".join(_split_comma_items(skills)) if isinstance(skills, (list, tuple)) else str(skills).strip())
     for key, value in (
-        ("HERMES_MODEL", model), ("HERMES_INFERENCE_MODEL", model),
-        ("HERMES_TUI_PROVIDER", provider), ("HERMES_INFERENCE_PROVIDER", provider),
-        ("HERMES_TUI_TOOLSETS", ",".join(_normalize_tui_toolsets(toolsets))),
-        ("HERMES_TUI_SKILLS", skills_value),
-        ("HERMES_TUI_QUERY", query), ("HERMES_TUI_IMAGE", image),
-        ("HERMES_TUI_CHECKPOINTS", "1" if checkpoints else None),
-        ("HERMES_TUI_PASS_SESSION_ID", "1" if pass_session_id else None),
-        ("HERMES_TUI_MAX_TURNS", str(max_turns) if max_turns is not None else None),
-        ("HERMES_TUI_TOOL_PROGRESS", "verbose" if verbose else "off" if quiet else None),
-        ("HERMES_ACCEPT_HOOKS", "1" if accept_hooks else None)):
+        ("AITHER_MODEL", model), ("AITHER_INFERENCE_MODEL", model),
+        ("AITHER_TUI_PROVIDER", provider), ("AITHER_INFERENCE_PROVIDER", provider),
+        ("AITHER_TUI_TOOLSETS", ",".join(_normalize_tui_toolsets(toolsets))),
+        ("AITHER_TUI_SKILLS", skills_value),
+        ("AITHER_TUI_QUERY", query), ("AITHER_TUI_IMAGE", image),
+        ("AITHER_TUI_CHECKPOINTS", "1" if checkpoints else None),
+        ("AITHER_TUI_PASS_SESSION_ID", "1" if pass_session_id else None),
+        ("AITHER_TUI_MAX_TURNS", str(max_turns) if max_turns is not None else None),
+        ("AITHER_TUI_TOOL_PROGRESS", "verbose" if verbose else "off" if quiet else None),
+        ("AITHER_ACCEPT_HOOKS", "1" if accept_hooks else None)):
         if value:
             env[key] = value
     # Generous V8 heap (8GB target; default cap can fatal-OOM on long sessions),
@@ -509,16 +509,16 @@ def _launch_tui(
     if not any(t.startswith("--max-old-space-size=") for t in _tokens):
         _tokens.append(f"--max-old-space-size={_resolve_tui_heap_mb()}")
     env["NODE_OPTIONS"] = " ".join(_tokens)
-    # HERMES_TUI_RESUME is an internal hand-off to the Ink app. We start from a
+    # AITHER_TUI_RESUME is an internal hand-off to the Ink app. We start from a
     # full os.environ snapshot, so a stale exported value would make a plain
     # `aither --tui` try to resume a non-existent session; only forward the id
     # argparse resolved for this invocation.
-    env.pop("HERMES_TUI_RESUME", None)
-    env.pop("HERMES_TUI_OWNER_PID", None)
-    env.pop("HERMES_TUI_RESUME_ARGV", None)
-    env.pop("HERMES_TUI_RESUME_SESSION_ONLY", None)
+    env.pop("AITHER_TUI_RESUME", None)
+    env.pop("AITHER_TUI_OWNER_PID", None)
+    env.pop("AITHER_TUI_RESUME_ARGV", None)
+    env.pop("AITHER_TUI_RESUME_SESSION_ONLY", None)
     if resume_session_id:
-        env["HERMES_TUI_RESUME"] = resume_session_id
+        env["AITHER_TUI_RESUME"] = resume_session_id
 
     from aither_cli.program_resume import bypass_flags, resume_argv_prefix
     from aither_cli.terminal_notify import osc7577_token
@@ -528,10 +528,10 @@ def _launch_tui(
     env.pop("OSC7577_TOKEN", None)
     if token and (resume_prefix := resume_argv_prefix("tui", *tui_flags)) is not None:
         env["OSC7577_TOKEN"] = token
-        env["HERMES_TUI_OWNER_PID"] = str(os.getpid())
-        env["HERMES_TUI_RESUME_ARGV"] = json.dumps(list(resume_prefix))
+        env["AITHER_TUI_OWNER_PID"] = str(os.getpid())
+        env["AITHER_TUI_RESUME_ARGV"] = json.dumps(list(resume_prefix))
         if bypass_flags():  # program_resume.resume_argv: a bypass launch has no bare form
-            env["HERMES_TUI_RESUME_SESSION_ONLY"] = "1"
+            env["AITHER_TUI_RESUME_SESSION_ONLY"] = "1"
 
     notices: list[str] = []
     argv, cwd = _make_tui_argv(tui_dir, tui_dev, notices)
@@ -560,7 +560,7 @@ def _launch_tui(
 
 
 def _pin_kanban_board_env() -> None:
-    """Pin the active kanban board into ``HERMES_KANBAN_BOARD`` so in-process tools and shelled-out
+    """Pin the active kanban board into ``AITHER_KANBAN_BOARD`` so in-process tools and shelled-out
     ``aither kanban`` calls agree even if a concurrent ``boards switch`` flips the file mid-turn.
 
     Without this, in-process tools (``kanban_*``) and shelled-out CLI calls (``aither kanban …``) resolve
@@ -569,15 +569,15 @@ def _pin_kanban_board_env() -> None:
     chat sees its tool calls hit board A while its shell calls hit board B (#20074). Pinning at chat boot
     mirrors what the dispatcher already does for spawned workers.
     """
-    if os.environ.get("HERMES_KANBAN_BOARD"):
+    if os.environ.get("AITHER_KANBAN_BOARD"):
         return
     with contextlib.suppress(Exception):
         from aither_cli.kanban_db import get_current_board
-        os.environ["HERMES_KANBAN_BOARD"] = get_current_board()
+        os.environ["AITHER_KANBAN_BOARD"] = get_current_board()
 
 
 def _sync_bundled_skills_quietly() -> None:
-    """Seed ``~/.hermes/skills/`` with the bundled library (idempotent, milliseconds when synced).
+    """Seed ``~/.aither/skills/`` with the bundled library (idempotent, milliseconds when synced).
     Failures are swallowed: skills are an enhancement, not a hard dependency."""
     with contextlib.suppress(Exception):
         from tools.skills_sync import sync_skills
@@ -586,7 +586,7 @@ def _sync_bundled_skills_quietly() -> None:
 
 def _resolve_use_tui(args) -> bool:
     """Decide whether to launch the TUI: ``--cli`` → classic; ``--tui`` → TUI; no TTY → classic;
-    ``HERMES_TUI=1`` → TUI; ``display.interface`` config; default classic.
+    ``AITHER_TUI=1`` → TUI; ``display.interface`` config; default classic.
 
     The TTY gate is load-bearing: ambient preferences must never hijack a piped
     ``aither chat -q`` (kanban workers, cron) — the Ink no-TTY bail-out exits 0 and
@@ -607,7 +607,7 @@ def _resolve_use_tui(args) -> bool:
             return False
     except Exception:
         return False
-    if os.environ.get("HERMES_TUI") == "1":
+    if os.environ.get("AITHER_TUI") == "1":
         return True
     try:
         from aither_cli.config import load_config

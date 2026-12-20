@@ -26,7 +26,7 @@ class DependencyConflict(AdmissionRefused):
         self.plugin = plugin
         who = f"Plugin '{plugin}'" if plugin else "The plugin selection"
         super().__init__(
-            f"{who} conflicts with the dependencies pinned by Hermes core or an enabled plugin, "
+            f"{who} conflicts with the dependencies pinned by Aither core or an enabled plugin, "
             f"so it was not admitted. Resolver: {cause}")
 
 
@@ -68,11 +68,11 @@ def admit_plugin_set_change(
     plugin being admitted so a resolver conflict is reported against it (:class:`DependencyConflict`).
     *settled* names the plugins the user just decided on, so an update never undoes that decision.
     """
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
     from pm.client import sync_venv
     from pm.plugin_inputs import Selection
 
-    home = Path(active_plugins_dir).parent if active_plugins_dir is not None else get_hermes_home()
+    home = Path(active_plugins_dir).parent if active_plugins_dir is not None else get_aither_home()
     try:
         sync_venv(explicit=True, plugins=Selection({
             "home": str(home.resolve()), "enabled": sorted(candidate_enabled),

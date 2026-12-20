@@ -1,4 +1,4 @@
-"""Central registry for all hermes-agent tools: each tool file calls ``registry.register()``
+"""Central registry for all aither-agent tools: each tool file calls ``registry.register()``
 at import to declare schema, handler, toolset membership and availability check;
 ``tools/schemas.py`` and ``tools/calls.py`` query the registry instead of keeping parallel data
 structures. Cycle-safe import chain: this module imports no tool file and none of the files above it;
@@ -18,7 +18,7 @@ from contextvars import ContextVar, copy_context
 from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional, Set
 
-from hermes_constants import hermes_home_key, normalize_scope
+from aither_constants import aither_home_key, normalize_scope
 from tools.context import hosted_tool_refusal, run_async
 
 logger = logging.getLogger(__name__)
@@ -278,14 +278,14 @@ def _prune_check_fn_caches(now: float) -> None:
 
 def check_fn_cache_scope() -> Optional[str]:
     """Return the active profile key when availability is profile-scoped. Single-profile
-    processes keep the process-wide cache; a multiplex gateway installs a Hermes-home override
+    processes keep the process-wide cache; a multiplex gateway installs a Aither-home override
     per profile turn, so the canonical profile key is the boundary."""
     try:
         from agent.secret_scope import serves_routed_profile
-        from hermes_constants import get_hermes_home_override
+        from aither_constants import get_aither_home_override
         if not serves_routed_profile():
             return None
-        override = get_hermes_home_override()
+        override = get_aither_home_override()
         return str(Path(override).expanduser().resolve()) if override else CHECK_FN_CACHE_BYPASS
     except Exception:
         # Fail closed: bypass both cache layers rather than aliasing requests
@@ -332,7 +332,7 @@ def _call_check_fn(fn: Callable, *, shared: bool = True) -> bool:
     contract) join a single worker, reserved under the lock before it starts; an unshared probe
     (``no_cache_check_fn`` or an unresolved cache scope) answers for its own caller's context only,
     and is recorded only once it times out. Raises what the probe raised, or ``CheckFnTimeout``."""
-    key = (fn, hermes_home_key())
+    key = (fn, aither_home_key())
     with _check_fn_inflight_lock:
         current = _check_fn_inflight.get(key)
         if current is not None and current.timed_out:
@@ -533,7 +533,7 @@ class ToolRegistry:
 
     def __init__(self):
         self._tools: dict[str, ToolEntry] = {}  # built-in / process-global registrations
-        # Plugin overlays keyed by resolved HERMES_HOME; a profile sees its overlay first.
+        # Plugin overlays keyed by resolved AITHER_HOME; a profile sees its overlay first.
         self._scoped_tools: dict[str, dict[str, ToolEntry]] = {}
         # Plugin namespace -> operator opt-in for built-in override (lifecycle-managed);
         # scope attribution stays durable after policy removal so delayed callbacks
@@ -551,7 +551,7 @@ class ToolRegistry:
 
     @staticmethod
     def current_scope_key() -> str:
-        return hermes_home_key()
+        return aither_home_key()
 
     @staticmethod
     def _grouped(entries: list[ToolEntry]) -> dict[str, list[ToolEntry]]:
@@ -576,7 +576,7 @@ class ToolRegistry:
 
     def _merged_tools(self, scope: Optional[str] = None) -> dict[str, ToolEntry]:
         """Return global tools overlaid with one profile's plugin tools."""
-        entries = {**self._tools, **self._scoped_tools.get(hermes_home_key(scope), {})}
+        entries = {**self._tools, **self._scoped_tools.get(aither_home_key(scope), {})}
         if scope is None:
             entries.update(self._scoped_tools.get(_session_slot_key(), {}))
         return entries
@@ -700,7 +700,7 @@ class ToolRegistry:
         return self._plugin_namespace_of_module(mod) if mod else None
 
     def is_builtin(self, entry: ToolEntry) -> bool:
-        """True for a tool Hermes ships: handler defined in the ``tools`` package, and not an
+        """True for a tool Aither ships: handler defined in the ``tools`` package, and not an
         MCP server's tool (those handlers live in ``tools`` too, under an ``mcp-*`` toolset)."""
         return (not entry.toolset.startswith("mcp-")
                 and self._callable_module(entry.handler).partition(".")[0] == "tools")
@@ -736,7 +736,7 @@ class ToolRegistry:
                 return max(matches, key=len)
         # Also gate plugin modules currently loading but not yet policy-recorded
         # (defensive: a handler defined in the plugin namespace is plugin code).
-        if module_namespace.startswith("hermes_plugins."):
+        if module_namespace.startswith("aither_plugins."):
             return ".".join(module_namespace.split(".")[:2])
         return None
 
@@ -882,10 +882,10 @@ class ToolRegistry:
                 return
             if not entry.toolset.startswith("mcp-"):
                 owner = self._plugin_owner_of(entry.handler)
-                # Ownership binds to the plugin package root (``hermes_plugins.{name}``), not
+                # Ownership binds to the plugin package root (``aither_plugins.{name}``), not
                 # the exact module: a submodule's handler is still the package's to remove.
-                # A handler defined in ``hermes_plugins.pkg.handlers`` is still owned by the
-                # ``hermes_plugins.pkg`` package — exact string equality would wrongly block root-module
+                # A handler defined in ``aither_plugins.pkg.handlers`` is still owned by the
+                # ``aither_plugins.pkg`` package — exact string equality would wrongly block root-module
                 # cleanup code from removing tools registered by a submodule of the same plugin (egilewski
                 # review on #55840).
                 same_plugin = bool(owner and caller_owner == owner)

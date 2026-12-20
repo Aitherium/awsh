@@ -13,7 +13,7 @@ from aither_cli.config import (
     _deep_merge, env_write_refusal, is_managed, require_readable_config_before_write, save_config, save_env_value)
 from aither_cli.config_backend import CONFIG_MUTATION_LOCK
 from aither_cli.pool_claim import claim_marker
-from hermes_constants import get_process_hermes_home
+from aither_constants import get_process_aither_home
 
 router = APIRouter()
 
@@ -53,7 +53,7 @@ def _persist(body: PoolClaimBody) -> None:
         with CONFIG_MUTATION_LOCK:
             save_config(_deep_merge(require_readable_config_before_write(), body.config))
     if body.soul is not None:
-        atomic_write_text(get_process_hermes_home() / "SOUL.md", body.soul)
+        atomic_write_text(get_process_aither_home() / "SOUL.md", body.soul)
 
 
 @router.post("/api/pool/claim")
@@ -63,7 +63,7 @@ async def claim_pool_instance(body: PoolClaimBody):
     await asyncio.to_thread(_persist, body)
     # The gateway owns the Webapp listener, the cron scheduler and the relay: it applies the rest live.
     applied = await asyncio.to_thread(
-        query_gateway_control, get_process_hermes_home(), "apply-claim", timeout=15.0)
+        query_gateway_control, get_process_aither_home(), "apply-claim", timeout=15.0)
     if not applied:
         raise HTTPException(status_code=502, detail="The gateway did not apply the claim.")
     return {"ok": True}

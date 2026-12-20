@@ -26,7 +26,7 @@ def _local_handoff_store():
 
 
 class CLIHandoffMixin:
-    """``/handoff <platform>`` for ``HermesCLI``."""
+    """``/handoff <platform>`` for ``AitherCLI``."""
 
     _HANDOFF_PENDING_TIMEOUT = 60.0
     _HANDOFF_RUNNING_TIMEOUT = 900.0  # full synthetic agent turn + delivery

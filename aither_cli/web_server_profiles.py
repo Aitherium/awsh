@@ -12,7 +12,7 @@ from contextlib import contextmanager, nullcontext
 from fastapi import HTTPException
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
-from aither_cli.config import DEFAULT_CONFIG, get_process_hermes_home
+from aither_cli.config import DEFAULT_CONFIG, get_process_aither_home
 from aither_cli.web_server_gateway import _ACTION_LOG_FILES
 
 # Same logger the code used before extraction (record parity).
@@ -33,15 +33,15 @@ def _is_current_profile(profile: Optional[str]) -> bool:
 
 
 @contextmanager
-def _hermes_home_scope(path) -> Any:
-    """Scope ``load_config``/``save_config`` (anything resolving ``get_hermes_home()`` at call
-    time) to ``path`` for the block via the context-local HERMES_HOME override."""
-    from hermes_constants import set_hermes_home_override, reset_hermes_home_override
-    token = set_hermes_home_override(str(path))
+def _aither_home_scope(path) -> Any:
+    """Scope ``load_config``/``save_config`` (anything resolving ``get_aither_home()`` at call
+    time) to ``path`` for the block via the context-local AITHER_HOME override."""
+    from aither_constants import set_aither_home_override, reset_aither_home_override
+    token = set_aither_home_override(str(path))
     try:
         yield
     finally:
-        reset_hermes_home_override(token)
+        reset_aither_home_override(token)
 
 
 def serving_profile_name() -> str:
@@ -52,7 +52,7 @@ def serving_profile_name() -> str:
     switcher has resolved: a destructive route now 400s on an unnamed profile as soon as
     the host serves more than one, and "" would otherwise mean "whichever home this
     process launched with" anyway. Naming it is only safe if the name cannot resolve
-    ELSEWHERE, so a custom HERMES_HOME outside ``profiles/`` (``get_active_profile_name()``
+    ELSEWHERE, so a custom AITHER_HOME outside ``profiles/`` (``get_active_profile_name()``
     answers ``"custom"``) returns "" and keeps the old unnamed behaviour rather than
     risking a wrong-profile write.
     """
@@ -61,7 +61,7 @@ def serving_profile_name() -> str:
         name = (profiles_mod.get_active_profile_name() or "").strip()
         if not name or name == "custom":
             return ""
-        return name if profiles_mod.profile_matches_home(name, get_process_hermes_home()) else ""
+        return name if profiles_mod.profile_matches_home(name, get_process_aither_home()) else ""
     except Exception:
         return ""
 
@@ -74,7 +74,7 @@ def _is_other_profile(profile: Optional[str]) -> bool:
         target = _resolve_profile_dir(profile.strip())
     except HTTPException:
         return True
-    return target.resolve() != get_process_hermes_home().resolve()
+    return target.resolve() != get_process_aither_home().resolve()
 
 
 def _approval_mode_of(config: dict[str, Any]) -> str:
@@ -157,7 +157,7 @@ def _fallback_profile_entry(profiles_mod, name: str, home: Path, *, is_default: 
 
 def _fallback_profile_dicts(profiles_mod) -> list[dict[str, Any]]:
     profiles: list[dict[str, Any]] = []
-    default_home = profiles_mod._get_default_hermes_home()
+    default_home = profiles_mod._get_default_aither_home()
     if default_home.is_dir():
         profiles.append(_fallback_profile_entry(
             profiles_mod, "default", default_home, is_default=True,
@@ -222,7 +222,7 @@ def _profile_scope(profile: Optional[str]):
 
 @contextmanager
 def _config_profile_scope(profile: Optional[str], *, named: bool = False):
-    """Await-safe profile scope: the task-local HERMES_HOME contextvar PLUS the profile's secret
+    """Await-safe profile scope: the task-local AITHER_HOME contextvar PLUS the profile's secret
     scope, without the process-wide lock ``_profile_scope`` adds. None/""/"current" = no override.
 
     Home alone left ``get_secret`` on the dashboard process's ``os.environ`` - the DEFAULT
@@ -242,12 +242,12 @@ def _config_profile_scope(profile: Optional[str], *, named: bool = False):
     """
     from agent.secret_scope import build_profile_secret_scope, reset_secret_scope, set_secret_scope
     from aither_cli.env_loader import hydrate_profile_secret_sources
-    from hermes_constants import get_hermes_home, get_hermes_home_override
+    from aither_constants import get_aither_home, get_aither_home_override
     from tui_gateway.launch_profile_policy import activate_multi_profile_hosting, launch_secret_scope
 
-    process_home = get_process_hermes_home()
+    process_home = get_process_aither_home()
     if not named and _is_current_profile(profile):
-        profile_dir = get_hermes_home() if get_hermes_home_override() else None
+        profile_dir = get_aither_home() if get_aither_home_override() else None
     else:
         profile_dir = _resolve_profile_dir(profile.strip())
     scoped = None if profile_dir is None or profile_dir.resolve() == process_home.resolve() else profile_dir
@@ -262,7 +262,7 @@ def _config_profile_scope(profile: Optional[str], *, named: bool = False):
         # concurrent first ``?profile=B`` request flips ``get_secret`` to fail closed mid-request,
         # and an unscoped launch request would then raise ``UnscopedSecretError`` on its next read.
         secrets = launch_secret_scope(process_home)
-    with (_hermes_home_scope(profile_dir) if profile_dir is not None else nullcontext()):
+    with (_aither_home_scope(profile_dir) if profile_dir is not None else nullcontext()):
         token = set_secret_scope(secrets, profile_home=str(profile_dir or process_home))
         try:
             yield scoped
@@ -367,10 +367,10 @@ def _aux_task_summary(aux_rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def _profile_cli_args(profile: Optional[str]) -> list[str]:
     """``["-p", <name>]`` for a validated named profile, else ``[]``. Hub actions run in
-    a fresh ``hermes`` subprocess whose ``_apply_profile_override()`` reads ``-p`` from argv —
+    a fresh ``aither`` subprocess whose ``_apply_profile_override()`` reads ``-p`` from argv —
     the only mechanism that reaches import-time-bound globals like ``skills_hub.SKILLS_DIR``.
     ``default`` is a real named target, not an alias for the dashboard's own profile:
-    selector-less argv would make the child resolve the ambient ``HERMES_HOME`` (the launch
+    selector-less argv would make the child resolve the ambient ``AITHER_HOME`` (the launch
     profile under a pooled ``-p X serve``), not the default home."""
     requested = (profile or "").strip()
     if not requested or requested.lower() == "current":
@@ -381,7 +381,7 @@ def _profile_cli_args(profile: Optional[str]) -> list[str]:
 
 
 def _hub_action_name(verb: str, key: str, profile: Optional[str] = None) -> str:
-    """Unique per-skill hub action name (+ registered log file): ``_spawn_hermes_action``
+    """Unique per-skill hub action name (+ registered log file): ``_spawn_aither_action``
     tracks one process/log per name, so a shared "skills-install" would make concurrent
     row-level actions overwrite each other. Slug (readable) + hash (collision-proof)."""
     slug = re.sub(r"[^a-z0-9]+", "-", key.lower()).strip("-")[:48] or "skill"

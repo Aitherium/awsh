@@ -107,7 +107,7 @@ def _preflight_check_provider_key(job: dict, cfg: dict) -> Optional[str]:
         return None  # fail-open: never block on a preflight-internal error
 
     requested = job.get("provider") or cron_default_provider(cfg) or None
-    model = job.get("model") or cron_env_setting("HERMES_MODEL") or ""
+    model = job.get("model") or cron_env_setting("AITHER_MODEL") or ""
 
     from aither_cli.auth import AuthError, is_rate_limited_auth_error
     try:
@@ -133,16 +133,16 @@ def _preflight_check_provider_key(job: dict, cfg: dict) -> Optional[str]:
 
 
 def _credential_store_scope_label() -> str:
-    """``[profile '<name>', HERMES_HOME <path>]`` for the home this preflight read credentials from.
+    """``[profile '<name>', AITHER_HOME <path>]`` for the home this preflight read credentials from.
 
     The verdict must name the store it judged: a scheduler process whose home differs from the
-    shell where "the same credential works" (Docker HOME vs HERMES_HOME, a multiplexed satellite
+    shell where "the same credential works" (Docker HOME vs AITHER_HOME, a multiplexed satellite
     profile, a gateway launched without the shell's env) otherwise reports a bare "No credentials
     stored" that cannot be told apart from a real login gap (#116213).
     """
     from aither_cli.profiles import get_active_profile_name
-    from hermes_constants import get_hermes_home
-    return f"[profile '{get_active_profile_name() or 'default'}', HERMES_HOME {get_hermes_home()}]"
+    from aither_constants import get_aither_home
+    return f"[profile '{get_active_profile_name() or 'default'}', AITHER_HOME {get_aither_home()}]"
 
 
 class _RoutePass:
@@ -225,9 +225,9 @@ def _primary_route_tables_for_current_home():
     dispatch table from different reads. ``([], [])`` if this IS the primary home; ``([], None)``
     if the read fails — no route then lends the shared bot (fail closed)."""
     try:
-        from hermes_constants import get_default_hermes_root, get_hermes_home
-        primary_home = get_default_hermes_root()
-        current_home = _sched.Path(get_hermes_home()).expanduser().resolve(strict=False)
+        from aither_constants import get_default_aither_root, get_aither_home
+        primary_home = get_default_aither_root()
+        current_home = _sched.Path(get_aither_home()).expanduser().resolve(strict=False)
         if primary_home.expanduser().resolve(strict=False) == current_home:
             return [], []  # this IS the primary home — nothing to consult
 
@@ -268,7 +268,7 @@ def _primary_route_tables_for_current_home():
 def _primary_routes(primary_home, *, strict_managed: bool = False) -> list:
     """Every ``profile_routes`` entry of the primary home, most-specific-first (dispatch order)."""
     # Same layers the primary gateway's own loader reads: routes pinned in the managed scope
-    # (/etc/hermes/config.yaml) never reached the raw user-file read (#121212), so preflight
+    # (/etc/aither/config.yaml) never reached the raw user-file read (#121212), so preflight
     # false-blocked and routed delivery failed closed on centrally-managed installs.
     from gateway.config_loader import read_yaml_layers
     # The caller runs inside the SATELLITE's secret scope (the gateway drain walks satellites under
@@ -683,9 +683,9 @@ def prepare_no_agent_delivery(job: dict, job_id: str) -> None:
     are not gated by preflight.
     """
     try:
-        from aither_cli.env_loader import load_hermes_dotenv
+        from aither_cli.env_loader import load_aither_dotenv
 
-        load_hermes_dotenv(hermes_home=_sched._get_hermes_home())
+        load_aither_dotenv(aither_home=_sched._get_aither_home())
     except Exception:
         logger.debug("Job '%s': no_agent .env reload failed", job_id, exc_info=True)
     try:

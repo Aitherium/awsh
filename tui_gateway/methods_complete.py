@@ -42,7 +42,7 @@ def _(rid, params: dict) -> dict:
     line_count = text.count("\n") + 1
     # The shared owner's legacy fallback serves secondary profiles too: write under the ticket's home.
     from tui_gateway.ws_legacy_fallback import connection_profile_home
-    paste_dir = Path(connection_profile_home() or _hermes_home) / "pastes"
+    paste_dir = Path(connection_profile_home() or _aither_home) / "pastes"
     paste_dir.mkdir(parents=True, exist_ok=True)
     from datetime import datetime
     paste_file = paste_dir / f"paste_{_paste_counter}_{datetime.now().strftime('%H%M%S')}.txt"
@@ -54,7 +54,7 @@ def _(rid, params: dict) -> dict:
 def _profile_mention_items(prefix: str) -> list[dict]:
     """`@<profile>` completions (multi-agent UIs route `@<profile>` text to another
     profile). Bare-word matches only, never `@kind:` directives; the primary profile
-    is also offered as 'hermes' when no real profile claims that name."""
+    is also offered as 'aither' when no real profile claims that name."""
     out: list[dict] = []
     try:
         from aither_cli.isolated_scope import isolated_launch_profile, scope_to_launch_profile
@@ -67,8 +67,8 @@ def _profile_mention_items(prefix: str) -> list[dict]:
             seen.add(name.lower())
             if name.lower().startswith(prefix.lower()):
                 out.append(_item(f"@{name}", (getattr(p, "description", "") or "").strip() or "agent profile"))
-        if "hermes".startswith(prefix.lower()) and "hermes" not in seen and isolated_launch_profile() is None:
-            out.append(_item("@hermes", "agent profile (primary)"))
+        if "aither".startswith(prefix.lower()) and "aither" not in seen and isolated_launch_profile() is None:
+            out.append(_item("@aither", "agent profile (primary)"))
     except Exception:
         return []
     return out
@@ -170,7 +170,7 @@ def _backend_dir_entries(search_dir: str, session_key: str | None) -> list[tuple
         # configured), and Desktop's ws reconnect loop turns that into model traffic from an
         # idle machine (#115478). The script is a constant and the search dir is quoted, so
         # nothing here needs an approval verdict.
-        with unmetered_backend_calls():  # Hermes' own listing, not the user's backend work
+        with unmetered_backend_calls():  # Aither' own listing, not the user's backend work
             result = json.loads(terminal_tool(
                 f"sh -c {shlex.quote(script)} sh {shlex.quote(search_dir)}", task_id=session_key, timeout=3,
                 force=True))
@@ -353,7 +353,7 @@ def _(rid, params: dict) -> dict:
         return _err(rid, 4003, f"{pconfig.name} uses {pconfig.auth_type} auth — run `aither model` to configure")
     if not pconfig.api_key_env_vars:
         return _err(rid, 4004, f"no env var defined for {pconfig.name}")
-    # Save the key to ~/.hermes/.env via the unified credential lifecycle so any stale config.yaml mirror of
+    # Save the key to ~/.aither/.env via the unified credential lifecycle so any stale config.yaml mirror of
     # the previous key (model.api_key, custom_providers[*].api_key) is rotated in the same action (#62269).
     env_var = pconfig.api_key_env_vars[0]
     from aither_cli.config import load_env

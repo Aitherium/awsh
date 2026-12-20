@@ -33,7 +33,7 @@ def _whatsapp_choose_mode(get_env_value, save_env_value):
         mode_label = "separate bot number" if current_mode == "bot" else "personal number (self-chat)"
         print(f"\n✓ Mode: {mode_label}")
         return current_mode
-    _say("", "How will you use WhatsApp with Hermes?", "",
+    _say("", "How will you use WhatsApp with Aither?", "",
          "  1. Separate bot number (recommended)",
          "     People message the bot's number directly — cleanest experience.",
          "     Requires a second phone number with WhatsApp installed on a device.", "",
@@ -138,7 +138,7 @@ def _whatsapp_bridge_dependencies_current(bridge_dir) -> bool:
 
 def _whatsapp_install_bridge(bridge_dir) -> bool:
     """Step 4 of ``aither whatsapp``: ``npm install`` the bridge when needed. False = stop."""
-    from hermes_constants import find_node_executable, with_hermes_node_path
+    from aither_constants import find_node_executable, with_aither_node_path
     from utils import env_int
     if _whatsapp_bridge_dependencies_current(bridge_dir):
         print("✓ Bridge dependencies already installed")
@@ -148,7 +148,7 @@ def _whatsapp_install_bridge(bridge_dir) -> bool:
 
     npm = find_node_executable("npm")
     try:
-        env = with_hermes_node_path()
+        env = with_aither_node_path()
         if npm is None:
             env = pm.ensure("npm", explicit=True).env
             installed = pm.installed_package("npm")
@@ -188,10 +188,10 @@ def _whatsapp_has_paired_identity(session_dir):
 
 def cmd_whatsapp(args):
     """Set up WhatsApp: choose mode, configure, install bridge, pair via QR."""
-    from aither_cli.main import _require_tty, get_hermes_home
+    from aither_cli.main import _require_tty, get_aither_home
     _require_tty("whatsapp")
     from aither_cli.config import get_env_value, save_env_value
-    from hermes_constants import ensure_private_store, find_node_executable, with_hermes_node_path
+    from aither_constants import ensure_private_store, find_node_executable, with_aither_node_path
     _say("", "◈ WhatsApp Setup", "=" * 50)
 
     wa_mode = _whatsapp_choose_mode(get_env_value, save_env_value)
@@ -223,13 +223,13 @@ def cmd_whatsapp(args):
         return
     from gateway.platforms.whatsapp_common import apply_web_version_env, web_version_from_config, whatsapp_web_version
     try:  # once, before the re-pair prompt can clear a session that a malformed pin would then fail to replace
-        version_pin = whatsapp_web_version(web_version_from_config(get_hermes_home()))
+        version_pin = whatsapp_web_version(web_version_from_config(get_aither_home()))
     except ValueError as exc:
         print(f"\n✗ {exc}")
         return
 
     # Existing session: re-pair or keep.
-    session_dir = get_hermes_home() / "whatsapp" / "session"
+    session_dir = get_aither_home() / "whatsapp" / "session"
     # The session holds the account's keys: owner-only, and the pairing child writes at that umask (#80090).
     store_umask = ensure_private_store(session_dir)
     if (session_dir / "creds.json").exists():
@@ -271,9 +271,9 @@ def cmd_whatsapp(args):
     pair_command = [node, str(bridge_script), "--pair-only", "--session", str(session_dir)]
     if getattr(args, "passkey_browser", None):
         pair_command.extend(["--passkey-browser", args.passkey_browser])
-    from terminal_backends.local import hermes_subprocess_env
-    # Pair-only bridge.js reads only the version pin below; its npm deps must not see Hermes' credentials.
-    pair_env = apply_web_version_env(with_hermes_node_path(hermes_subprocess_env()), version_pin)
+    from terminal_backends.local import aither_subprocess_env
+    # Pair-only bridge.js reads only the version pin below; its npm deps must not see Aither' credentials.
+    pair_env = apply_web_version_env(with_aither_node_path(aither_subprocess_env()), version_pin)
     pair_result = None
     with contextlib.suppress(KeyboardInterrupt):
         # health: allow HX006 -- interactive child: ends on success, failure or Ctrl+C; a fixed bound kills it mid-prompt
@@ -291,12 +291,12 @@ def cmd_whatsapp(args):
         _say("  Next steps:", "    1. Start the gateway:  aither gateway",
              "    2. Send a message to the bot's WhatsApp number",
              "    3. The agent will reply automatically", "",
-             "  Tip: Agent responses are prefixed with '◈ Hermes Agent'")
+             "  Tip: Agent responses are prefixed with '◈ Aither'")
     else:
         _say("  Next steps:", "    1. Start the gateway:  aither gateway",
              "    2. Open WhatsApp → Message Yourself",
              "    3. Type a message — the agent will reply", "",
-             "  Tip: Agent responses are prefixed with '◈ Hermes Agent'",
+             "  Tip: Agent responses are prefixed with '◈ Aither'",
              "  so you can tell them apart from your own messages.")
     _say("", "  Or install as a service: aither gateway install")
 

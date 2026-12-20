@@ -2,7 +2,7 @@
 an owned child (``spawn_owned``), talks JSON lines to it, and stops its whole process group on close.
 
 Bodies are rebound onto server.py's globals at install time (method_ctx.bind_module), so they reference
-server.py globals bare: ``_hermes_home`` and ``_SLASH_WORKER_TIMEOUT_S``. Tests patch the names on
+server.py globals bare: ``_aither_home`` and ``_SLASH_WORKER_TIMEOUT_S``. Tests patch the names on
 ``tui_gateway.server`` (``spawn_owned``, ``_stop_worker_group``, ``os``), where these bodies read them.
 """
 
@@ -19,7 +19,7 @@ import threading
 from pathlib import Path
 
 from aither_cli.process_identity import release_process_group_once_empty, spawn_owned
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 
 from .method_ctx import bind_module
 from aither_cli._startup_fast import project_root_str
@@ -27,11 +27,11 @@ from aither_cli._startup_fast import project_root_str
 
 def _prepend_tool_paths(env: dict[str, str]) -> dict[str, str]:
     """Prepend managed bin (managed-first policy for the Browser Use CLI), venv bin and
-    ~/.local/bin to PATH so slash_worker children resolve Hermes-managed CLIs under the Desktop's minimal PATH.
+    ~/.local/bin to PATH so slash_worker children resolve Aither-managed CLIs under the Desktop's minimal PATH.
     The PM store dirs go in front of all of them: a user's node/uv in ~/.local/bin never wins."""
     managed_bin = ""
     with contextlib.suppress(Exception):
-        managed_bin = str(Path(get_hermes_home()) / "bin")
+        managed_bin = str(Path(get_aither_home()) / "bin")
     venv_bin = str(Path(sys.executable).parent)  # <venv>/bin (POSIX) or <venv>/Scripts (Windows)
     parts = [p for p in (managed_bin, venv_bin, str(Path.home() / ".local" / "bin"), env.get("PATH") or "") if p]
     env["PATH"] = os.pathsep.join(parts)
@@ -43,7 +43,7 @@ def _prepend_tool_paths(env: dict[str, str]) -> dict[str, str]:
 
 
 class _SlashWorker:
-    """Persistent HermesCLI subprocess for slash commands."""
+    """Persistent AitherCLI subprocess for slash commands."""
 
     def __init__(self, session_key: str, model: str, profile_home: str | None = None,
                  provider: str | None = None, base_url: str | None = None):
@@ -61,10 +61,10 @@ class _SlashWorker:
             + (["--base-url", base_url] if base_url else [])
         self._closed = False
         from aither_cli._subprocess_compat import windows_hide_flags
-        # slash_worker runs the Hermes agent → needs provider credentials. Tier-1 secrets
+        # slash_worker runs the Aither → needs provider credentials. Tier-1 secrets
         # (gateway/GitHub/infra) are still stripped (#29157). Global-remote / multi-profile sessions: the
         # worker must resolve config/skills/state against the session's profile home, not the gateway's
-        # launch HERMES_HOME (#40677).
+        # launch AITHER_HOME (#40677).
         from terminal_backends.local import served_profile_child_env
         from agent.secret_scope import is_multiplex_active
 
@@ -75,7 +75,7 @@ class _SlashWorker:
         # a second home (multiplex flipped), its worker must name its own home or the fail-closed
         # no-target/no-scope path raises UnscopedSecretError (#115427).
         env = _prepend_tool_paths(served_profile_child_env(
-            target_home=profile_home or (_hermes_home if is_multiplex_active() else None),
+            target_home=profile_home or (_aither_home if is_multiplex_active() else None),
             inherit_credentials=True))
         # Internal slash workers must import the same checkout as their parent; -P keeps their cwd off sys.path.
         module_root = project_root_str()
@@ -88,8 +88,8 @@ class _SlashWorker:
         # a quick command's shell, and anything else the worker started in its group, running forever.
         # errors="replace": bytes invalid in the system locale (GBK Windows) must not raise
         # UnicodeDecodeError in the drain threads.
-        # Prepend the Hermes venv bin dir and the user-local bin dir to PATH so slash_worker child processes
-        # can resolve Hermes-managed CLIs (browser-use, uvx) even when the parent gateway was launched with
+        # Prepend the Aither venv bin dir and the user-local bin dir to PATH so slash_worker child processes
+        # can resolve Aither-managed CLIs (browser-use, uvx) even when the parent gateway was launched with
         # a minimal PATH (e.g. by the Desktop/Dashboard app). See #83845.
         self.proc = spawn_owned(
             argv, purpose="slash-worker", stdin=subprocess.PIPE, stdout=subprocess.PIPE,

@@ -93,8 +93,8 @@ def _purge_profile_identity(canon: str, live_mux: bool) -> bool:
     it. Never fatal to the delete, which has already happened by this point.
     """
     if live_mux:
-        from hermes_constants import get_default_hermes_root
-        root = get_default_hermes_root()
+        from aither_constants import get_default_aither_root
+        root = get_default_aither_root()
         try:
             from gateway.control_socket import purge_gateway_profile_identity
             answer = purge_gateway_profile_identity(root, canon)
@@ -115,9 +115,9 @@ def _purge_profile_identity(canon: str, live_mux: bool) -> bool:
         return False
 
     from aither_cli.profiles import get_profile_dir
-    from hermes_constants import get_default_hermes_root
+    from aither_constants import get_default_aither_root
     from persistence_assembly import open_persistence, profile_scope, store_exists, store_location
-    root = get_default_hermes_root()
+    root = get_default_aither_root()
     purged = True
     for scope in (profile_scope(home=root), profile_scope(home=get_profile_dir(canon))):
         if not store_exists(scope):
@@ -202,8 +202,8 @@ def _migrate_profile_identity(old_canon: str, new_canon: str, live_mux: bool) ->
     checkpoint_migrated = _migrate_checkpoint_identity(old_canon, new_canon)
 
     if live_mux:
-        from hermes_constants import get_default_hermes_root
-        root = get_default_hermes_root()
+        from aither_constants import get_default_aither_root
+        root = get_default_aither_root()
         try:
             from gateway.control_socket import migrate_gateway_profile_identity
             answer = migrate_gateway_profile_identity(root, old_canon, new_canon)
@@ -224,9 +224,9 @@ def _migrate_profile_identity(old_canon: str, new_canon: str, live_mux: bool) ->
         return False
 
     from aither_cli.profiles import get_profile_dir
-    from hermes_constants import get_default_hermes_root
+    from aither_constants import get_default_aither_root
     from persistence_assembly import open_persistence, profile_scope, store_exists, store_location
-    root = get_default_hermes_root()
+    root = get_default_aither_root()
     migrated = checkpoint_migrated
     for scope in (profile_scope(home=root), profile_scope(home=get_profile_dir(new_canon))):
         if not store_exists(scope):

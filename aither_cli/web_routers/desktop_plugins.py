@@ -5,7 +5,7 @@ Native Desktop reads that folder from its own disk (``desktopPluginsRoot`` in El
 browser bridge asks here instead, and the same runtime loader scans, loads and polls it.
 
 The routes answer only what the loader reads: the root, its plugin folders, and each folder's
-``plugin.js`` and ``.hermes-package.json``. Containment is checked on the path as written, then
+``plugin.js`` and ``.aither-package.json``. Containment is checked on the path as written, then
 symlinks are followed as Electron's ``readDir`` does, so ``desktop-plugins/foo -> ~/src/foo`` loads
 here too. They never go through ``/api/fs``, which follows the profile's SSH workspace and truncates
 at the preview cap. Like Electron, resolving the root first copies agent+desktop packages' desktop
@@ -29,7 +29,7 @@ from aither_cli.desktop_plugin_halves import (
     reconcile_desktop_halves_report,
 )
 from aither_cli.desktop_plugin_install import DESKTOP_PLUGINS_DIR, desktop_plugins_root
-from hermes_constants import get_default_hermes_root
+from aither_constants import get_default_aither_root
 
 router = APIRouter()
 
@@ -108,7 +108,7 @@ def _root_reconciled() -> str:
     ``desktopPluginsRoot`` does before every scan. On a host native Desktop only reaches over SSH,
     nothing else ever makes that copy."""
     root = desktop_plugins_root()
-    reconcile_desktop_halves(get_default_hermes_root(), root)
+    reconcile_desktop_halves(get_default_aither_root(), root)
     return str(root)
 
 
@@ -122,7 +122,7 @@ async def reconcile_desktop_plugins() -> dict:
     """Electron's ``reconcileDesktopPluginsReport``: re-run the copy after an install, update or removal, and
     name each package whose desktop half it refused and no later profile published, so the install tab does not
     report it as installed."""
-    return await asyncio.to_thread(reconcile_desktop_halves_report, get_default_hermes_root(), desktop_plugins_root())
+    return await asyncio.to_thread(reconcile_desktop_halves_report, get_default_aither_root(), desktop_plugins_root())
 
 
 @router.get("/api/desktop-plugins/list")

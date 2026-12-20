@@ -94,11 +94,11 @@ def _added_profile_candidate() -> Optional[Path]:
     from aither_cli.gateway_multiplex_mode import (
         AUTO_MIGRATION_OPTED_OUT_REASON, SINGLE_PROFILE_REASON, recorded_standalone_reason)
     from aither_cli.profiles import profiles_to_serve
-    from hermes_constants import get_default_hermes_root, get_process_hermes_home
+    from aither_constants import get_default_aither_root, get_process_aither_home
     if recorded_standalone_reason() not in (SINGLE_PROFILE_REASON, AUTO_MIGRATION_OPTED_OUT_REASON):
         return None
-    launch = get_process_hermes_home().resolve()
-    if launch != get_default_hermes_root().resolve():
+    launch = get_process_aither_home().resolve()
+    if launch != get_default_aither_root().resolve():
         return None  # only the default home runs the multiplexer (``_launch_home_may_multiplex``)
     if len(profiles_to_serve(multiplex=True, include_parked=True, include_run_elsewhere=True)) < 2:
         return None
@@ -178,8 +178,8 @@ class GatewayProfileReconcileMixin(GatewayPlatformReconcileMixin):
         changed since the last tick, under that home's scope: hooks consented since start register, revoked ones stop
         firing. A home seen for the first time syncs once (consent may have landed after startup
         registered). Hook registration only: adapters and sessions are never touched."""
-        from hermes_constants import get_process_hermes_home
-        homes = {Path(h) for h in (get_process_hermes_home(), *(self._served_profile_homes or {}).values())}
+        from aither_constants import get_process_aither_home
+        homes = {Path(h) for h in (get_process_aither_home(), *(self._served_profile_homes or {}).values())}
         self._hook_consent_signatures = await asyncio.to_thread(
             self._resync_changed_hook_consent, homes, self._hook_consent_signatures or {})
 
@@ -457,11 +457,11 @@ class GatewayProfileReconcileMixin(GatewayPlatformReconcileMixin):
             launch_signature = await asyncio.to_thread(profile_serve_signature, launch)
             if not self._running or getattr(self, "_draining", False):
                 return False  # shutdown began during the preflight awaits
-            from hermes_constants import hermes_home_key
+            from aither_constants import aither_home_key
             from tools.mcp.models import rekey_unscoped_connections
             from tui_gateway.launch_profile_policy import activate_multi_profile_hosting
             activate_multi_profile_hosting()
-            rekey_unscoped_connections(hermes_home_key(launch))
+            rekey_unscoped_connections(aither_home_key(launch))
             self.config.multiplex_profiles = True
             self.config._runtime_profile_homes = (("default", launch),)
             registry = getattr(self, "session_authorities", None)
@@ -632,11 +632,11 @@ class GatewayProfileReconcileMixin(GatewayPlatformReconcileMixin):
                 # ``asyncio.to_thread`` copies the context, so the surrounding
                 # ``_profile_runtime_scope`` home/secret override stays visible in the worker.
                 with _log_suppressed(logging.DEBUG, "scoped MCP shutdown failed", exc_info=True):
-                    from hermes_constants import hermes_home_key
+                    from aither_constants import aither_home_key
                     from tools.mcp.runtime import shutdown_mcp_servers
-                    await asyncio.to_thread(shutdown_mcp_servers, scope=hermes_home_key(home))
+                    await asyncio.to_thread(shutdown_mcp_servers, scope=aither_home_key(home))
                 with _log_suppressed(logging.DEBUG, "profile log handler release failed", exc_info=True):
-                    from hermes_logging import release_profile_log_handlers
+                    from aither_logging import release_profile_log_handlers
                     await asyncio.to_thread(release_profile_log_handlers, home)
             finally:
                 release_profile_home(self, home)
@@ -745,7 +745,7 @@ def _for_each_served_profile(runner, body) -> None:
     """Run ``body(profile_label)`` once per served profile, inside that profile's runtime scope.
 
     Housekeeping runs on a bare thread with no turn on the stack, so nothing binds a profile for it:
-    ``get_hermes_home()`` and ``get_secret()`` see the LAUNCH profile's values, and under
+    ``get_aither_home()`` and ``get_secret()`` see the LAUNCH profile's values, and under
     ``gateway.multiplex_profiles`` a fail-closed credential read logs ``no profile secret scope on a
     multiplexed call`` on every tick (the skills-sync pulls resolved Nous credentials this way, four
     WARNINGs per hourly tick per chore). A single-profile gateway runs ``body`` once, unscoped:

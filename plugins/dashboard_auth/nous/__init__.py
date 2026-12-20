@@ -1,7 +1,7 @@
 """NousDashboardAuthProvider — Nous Portal OAuth (authorization-code + PKCE).
 
 Implements ``nous-account-service/docs/agent-dashboard-oauth-contract.md``; registers only
-when a client_id (``dashboard.oauth.client_id`` / ``HERMES_DASHBOARD_OAUTH_CLIENT_ID``, shape
+when a client_id (``dashboard.oauth.client_id`` / ``AITHER_DASHBOARD_OAUTH_CLIENT_ID``, shape
 ``agent:{instance_id}``) is configured. Access tokens are RS256 JWTs verified against the
 Portal JWKS with ``aud`` = bare client_id. Portal issues a 24h *rotating* refresh token with
 reuse detection: the middleware MUST persist ``Session.refresh_token`` back to the cookie on
@@ -41,7 +41,7 @@ _SCOPE = "agent_dashboard:access"  # contract C3
 _EXPECTED_CONTRACT_VERSION = 1  # contract C11
 
 #: ``sid`` prefixes of the sessions the Portal's token exchange (RFC 8693) opens for its native apps:
-#: Hermes Desktop and the Hermes mobile apps. A browser login's auth-code grant carries ``acg_``.
+#: Aither Desktop and the Aither mobile apps. A browser login's auth-code grant carries ``acg_``.
 _NATIVE_APP_SID_PREFIXES = ("hdk_", "hmb_")
 #: The auth-code grant's session: a browser login on this listener can hold its token.
 _BROWSER_LOGIN_SID_PREFIX = "acg_"
@@ -117,7 +117,7 @@ class NousDashboardAuthProvider(JwtOAuthProvider):
 
     def issued_to_native_app(self, *, token: str) -> bool:
         """A Portal machine pass: minted by the token exchange for a native app (``sid`` of a Desktop
-        or mobile session) or derived from a Hermes install's login (the RFC 8693 ``act`` claim). A
+        or mobile session) or derived from a Aither install's login (the RFC 8693 ``act`` claim). A
         browser login's token (``sid`` ``acg_``, the auth-code grant) is never one, whatever else it
         carries. Read from the UNVERIFIED claims: this only admits the token, ``verify_session``
         verifies it."""
@@ -209,17 +209,17 @@ def _settings() -> dict:
     if own is not None:
         return {"client_id": own[0], "portal_url": own[1],
                 "token_leeway": parse_leeway(section.get("token_leeway"))}
-    client_id = resolve_env_or_cfg("HERMES_DASHBOARD_OAUTH_CLIENT_ID", section.get("client_id", ""))
-    portal_url = resolve_env_or_cfg("HERMES_DASHBOARD_PORTAL_URL", section.get("portal_url", "")) or _DEFAULT_PORTAL_URL
+    client_id = resolve_env_or_cfg("AITHER_DASHBOARD_OAUTH_CLIENT_ID", section.get("client_id", ""))
+    portal_url = resolve_env_or_cfg("AITHER_DASHBOARD_PORTAL_URL", section.get("portal_url", "")) or _DEFAULT_PORTAL_URL
     if not client_id:
         raise SkipRegistration(
-            "HERMES_DASHBOARD_OAUTH_CLIENT_ID is not set (and dashboard.oauth.client_id "
+            "AITHER_DASHBOARD_OAUTH_CLIENT_ID is not set (and dashboard.oauth.client_id "
             "in config.yaml is empty). Run `aither webapp register` to register a Nous Portal "
             "OAuth client for the Webapp, or set an 'agent:{instance_id}' client id via "
-            "HERMES_DASHBOARD_OAUTH_CLIENT_ID or dashboard.oauth.client_id in config.yaml.")
+            "AITHER_DASHBOARD_OAUTH_CLIENT_ID or dashboard.oauth.client_id in config.yaml.")
     if not client_id.startswith("agent:"):
         raise SkipRegistration(
-            f"HERMES_DASHBOARD_OAUTH_CLIENT_ID={client_id!r} doesn't match the contract "
+            f"AITHER_DASHBOARD_OAUTH_CLIENT_ID={client_id!r} doesn't match the contract "
             "shape 'agent:{instance_id}'. Run `aither webapp register` or set a valid "
             "client id from the Nous Portal.",
             level="warning")

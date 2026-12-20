@@ -13,7 +13,7 @@ import re
 import time
 import uuid
 from contextlib import ExitStack, contextmanager
-from hermes_dir_acl import make_user_dir, unusable_dir_remedy
+from aither_dir_acl import make_user_dir, unusable_dir_remedy
 
 from utils import atomic_json_write, fsync_directory
 from pathlib import Path
@@ -376,7 +376,7 @@ def await_delivery(
     """Poll a receipt until the owner settles it, ``timeout`` lapses, or ``should_stop`` says so.
 
     Every transport that hands a turn to a live Bot Chat owner (local ``message_agent``, the
-    Desktop relay, ``hermes peer dm`` and ``hermes peer run``) waits on the same receipt; keeping
+    Desktop relay, ``aither peer dm`` and ``aither peer run``) waits on the same receipt; keeping
     the loop here is what stops the lanes drifting (one lane returned a receipt sentence instead
     of the reply, two never waited at all). Returns the last record read — still pending when the
     budget lapsed, None when the receipt was never readable. Polls the local receipt file only, so

@@ -19,7 +19,7 @@ from typing import Any, Callable, Optional
 from urllib.parse import quote
 
 from aither_cli.sqlite_safe_read import connect_tracked
-from hermes_constants import get_default_hermes_root, get_hermes_home
+from aither_constants import get_default_aither_root, get_aither_home
 from persistence.core.keys import profile_from_session_key_namespace
 
 _log = logging.getLogger("aither_cli.web_server")
@@ -44,9 +44,9 @@ _POST_PAUSE_LINE_RES = (
     re.compile(r"^\s*→ Building the Webapp renderer\b"),
 )
 _SESSION_ROUTE_RE = re.compile(r"^agent:([^:]+):([^:]+):([^:]+)(?::(.+))?$")
-_UPDATE_START_PREFIX = "=== hermes-update started "
-_UPDATE_START_RE = re.compile(r"^=== hermes-update started \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?: ([A-Za-z0-9_-]{8,128}))? ===$")
-_UPDATE_CANCELLED_RE = re.compile(r"^=== hermes-update cancelled \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?: ([A-Za-z0-9_-]{8,128}))? ===$")
+_UPDATE_START_PREFIX = "=== aither-update started "
+_UPDATE_START_RE = re.compile(r"^=== aither-update started \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?: ([A-Za-z0-9_-]{8,128}))? ===$")
+_UPDATE_CANCELLED_RE = re.compile(r"^=== aither-update cancelled \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?: ([A-Za-z0-9_-]{8,128}))? ===$")
 
 
 def parse_session_route(session_key: Optional[str]) -> tuple[Optional[str], Optional[str], Optional[str]]:
@@ -77,7 +77,7 @@ def _profile_name_from_home(home: Optional[Any], root_home: Path) -> Optional[st
 
 
 def _profile_home_for_name(profile: Optional[str], root_home: Path) -> Path:
-    """Resolve *profile*'s home under *root_home* without hardcoding ``~/.hermes``."""
+    """Resolve *profile*'s home under *root_home* without hardcoding ``~/.aither``."""
     if not profile or profile == "default":
         return root_home
     candidate = root_home / "profiles" / profile
@@ -136,10 +136,10 @@ def _cron_title(job_id: Optional[str], home: Path) -> Optional[str]:
 
 def _candidate_gateway_homes() -> list[Path]:
     """Install-scoped gateway homes: root, active profile, and named profiles under ``root/profiles``."""
-    from hermes_constants import named_profile_has_identity
+    from aither_constants import named_profile_has_identity
 
-    current = get_hermes_home()
-    root = get_default_hermes_root(home=current)
+    current = get_aither_home()
+    root = get_default_aither_root(home=current)
     homes: list[Path] = []
     candidates: list[Path] = [root, current]
     profiles_dir = root / "profiles"
@@ -330,7 +330,7 @@ def _enrich_unit(unit: dict[str, Any], root_home: Path) -> dict[str, Any]:
 def collect_update_active_work() -> list[dict[str, Any]]:
     """Enriched active work units across the served gateway(s) for pre-flight and drain views."""
     homes = _candidate_gateway_homes()
-    root_home = homes[0] if homes else get_default_hermes_root(home=get_hermes_home())
+    root_home = homes[0] if homes else get_default_aither_root(home=get_aither_home())
     raw_units = _raw_active_work_units(homes, root_home)
     deduped: list[dict[str, Any]] = []
     seen_keys: set[tuple[Any, ...]] = set()
@@ -349,7 +349,7 @@ def collect_update_active_work() -> list[dict[str, Any]]:
 
 
 def _current_run_lines(lines: list[str]) -> list[str]:
-    """Slice *lines* from the latest ``=== hermes-update started`` header onward."""
+    """Slice *lines* from the latest ``=== aither-update started`` header onward."""
     last_start = -1
     for idx, line in enumerate(lines):
         if line.startswith(_UPDATE_START_PREFIX):
@@ -397,7 +397,7 @@ def detect_update_wait_state(
     action_id: Optional[str] = None,
     log_dir: Optional[Path] = None,
 ) -> dict[str, Any]:
-    """Classify whether an in-flight ``hermes-update`` is waiting on active work, cancelling, or safe to cancel."""
+    """Classify whether an in-flight ``aither-update`` is waiting on active work, cancelling, or safe to cancel."""
     if not running:
         return {"waiting_for_idle": False, "can_cancel": False, "cancelling": False, "wait_remaining_s": None}
 
@@ -522,7 +522,7 @@ def _current_run_has_cancel_log(lines: list[str], *, action_id: Optional[str] = 
     cancelled = False
     for raw in run_lines:
         stripped = raw.strip()
-        if stripped.startswith("=== hermes-update completed ") and allow_untagged:
+        if stripped.startswith("=== aither-update completed ") and allow_untagged:
             return False
         m = _UPDATE_CANCELLED_RE.match(stripped)
         if m:
@@ -609,4 +609,4 @@ def append_cancel_log(log_path: Path, action_id: Optional[str] = None) -> None:
     with contextlib.suppress(OSError):
         log_path.parent.mkdir(parents=True, exist_ok=True)
         with open(log_path, "ab", buffering=0) as log_file:
-            log_file.write(f"\n=== hermes-update cancelled {time.strftime('%Y-%m-%d %H:%M:%S')}{suffix} ===\n".encode())
+            log_file.write(f"\n=== aither-update cancelled {time.strftime('%Y-%m-%d %H:%M:%S')}{suffix} ===\n".encode())

@@ -53,7 +53,7 @@ STEWARD_UPDATE_MESSAGES = {
         "✗ This Aither TUI runs from a Termux APT package.\n"
         "\n"
         "The package manager owns the code tree. Update with:\n"
-        "  pkg upgrade hermes-agent"
+        "  pkg upgrade aither-agent"
     ),
 }
 
@@ -65,9 +65,9 @@ SOURCE_ON_TERMUX_UPDATE_MESSAGE = (
     "\n"
     "Source installs are not supported on Termux — `aither update` would\n"
     "build Python packages on the device. Switch to the APT package:\n"
-    "  pkg install hermes-agent"
+    "  pkg install aither-agent"
 )
-SOURCE_ON_TERMUX_UPDATE_COMMAND = "pkg install hermes-agent"
+SOURCE_ON_TERMUX_UPDATE_COMMAND = "pkg install aither-agent"
 
 
 _STEWARD_UPDATE_FALLBACK = (
@@ -99,7 +99,7 @@ _STEWARD_UNINSTALL_MESSAGES = {
         "✗ This Aither TUI was installed by a Termux APT package.\n"
         "\n"
         "The package manager owns the code tree — uninstall it with:\n"
-        "  pkg uninstall hermes-agent\n"
+        "  pkg uninstall aither-agent\n"
         "\n" +
         _STEWARD_DELETE_DATA_PREAMBLE +
         _STEWARD_DELETE_DATA_CLI
@@ -108,7 +108,7 @@ _STEWARD_UNINSTALL_MESSAGES = {
         "✗ This Aither TUI was installed by Nix.\n"
         "\n"
         "The store path is immutable — uninstall it the same way you\n"
-        "installed it: remove hermes-agent from your flake / profile\n"
+        "installed it: remove aither-agent from your flake / profile\n"
         "(e.g. `nix profile remove`), then rebuild.\n"
         "\n" +
         _STEWARD_DELETE_DATA_PREAMBLE +
@@ -129,7 +129,7 @@ _STEWARD_DESKTOP_UNINSTALL_BY_PLATFORM = {
     "darwin": (
         _STEWARD_MANAGED_BY_DESKTOP +
         "\n"
-        "Quit the app and drag Hermes.app from Applications to the Trash.\n" +
+        "Quit the app and drag Aither.app from Applications to the Trash.\n" +
         _STEWARD_DELETE_DATA_PREAMBLE +
         _STEWARD_DELETE_DATA_DESKTOP
     ),
@@ -138,7 +138,7 @@ _STEWARD_DESKTOP_UNINSTALL_BY_PLATFORM = {
 _STEWARD_DESKTOP_UNINSTALL_DEFAULT = (
     _STEWARD_MANAGED_BY_DESKTOP +
     "\n"
-    "Delete the Hermes AppImage (or app directory) from wherever you\n"
+    "Delete the Aither AppImage (or app directory) from wherever you\n"
     "saved it.\n" +
     _STEWARD_DELETE_DATA_PREAMBLE +
     _STEWARD_DELETE_DATA_DESKTOP

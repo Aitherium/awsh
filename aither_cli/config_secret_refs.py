@@ -9,10 +9,10 @@ Inline values a user already has keep working; nothing is migrated.
 
 Names follow the conventions already in the tree:
 
-- ``model.api_key`` -> ``HERMES_MODEL_API_KEY``
+- ``model.api_key`` -> ``AITHER_MODEL_API_KEY``
 - ``auxiliary.<task>.api_key`` -> ``AUXILIARY_<TASK>_API_KEY`` (the legacy aux env-var spelling;
   a task key that is not lowercase ASCII also gets ``_<HASH>``)
-- ``delegation.api_key`` -> ``HERMES_DELEGATION_API_KEY``
+- ``delegation.api_key`` -> ``AITHER_DELEGATION_API_KEY``
 - ``providers.<name>.api_key`` -> ``provider_name_key_env(name)``
 - ``custom_providers[N].api_key`` -> ``endpoint_api_key_env(row base_url)`` (by name for a row with no URL)
 - a custom endpoint the dashboard or ``aither model`` saves -> ``endpoint_api_key_env(base_url)``
@@ -21,7 +21,7 @@ The derived names carry a hash of the exact endpoint / name: a readable slug alo
 ``/``, ``:`` and ``_`` together, so ``my-host.com`` and ``my.host.com`` would share one variable and
 one host's key would be sent to the other.
 
-Every name is stripped from terminal / subprocess children (``_is_hermes_internal_secret``).
+Every name is stripped from terminal / subprocess children (``_is_aither_internal_secret``).
 """
 
 from __future__ import annotations
@@ -40,14 +40,14 @@ def _env_slug(text: str) -> str:
 
 
 def model_api_key_env() -> str:
-    return "HERMES_MODEL_API_KEY"
+    return "AITHER_MODEL_API_KEY"
 
 
 def aux_api_key_env(task: str) -> str:
     """``AUXILIARY_<TASK>_API_KEY``; ``delegation`` (stored in its own top-level section) gets
-    ``HERMES_DELEGATION_API_KEY``."""
+    ``AITHER_DELEGATION_API_KEY``."""
     if task == "delegation":
-        return "HERMES_DELEGATION_API_KEY"
+        return "AITHER_DELEGATION_API_KEY"
     # Injective over task keys: ``upper()`` is one-to-one on lowercase ASCII keys (every built-in,
     # and ``my_task`` / ``my__task`` / ``_my_task`` keep their underscores), so those keep the
     # legacy spelling. Any other key (``My_Task``, a non-ASCII letter) would fold onto another
@@ -89,7 +89,7 @@ def endpoint_identity(base_url: str) -> str:
 
 
 def endpoint_api_key_env(base_url: str) -> str:
-    """``HERMES_CUSTOM_<HOST[_PORT][_PATH]>_<HASH>_API_KEY``; ``HERMES_MODEL_API_KEY`` when the URL
+    """``AITHER_CUSTOM_<HOST[_PORT][_PATH]>_<HASH>_API_KEY``; ``AITHER_MODEL_API_KEY`` when the URL
     has no host."""
     from aither_cli.config import custom_endpoint_key_env
     identity = endpoint_identity(base_url)
@@ -97,10 +97,10 @@ def endpoint_api_key_env(base_url: str) -> str:
 
 
 def provider_name_key_env(name: str) -> str:
-    """``HERMES_PROVIDER_<NAME>_<HASH>_API_KEY`` for a credential addressed by provider NAME
+    """``AITHER_PROVIDER_<NAME>_<HASH>_API_KEY`` for a credential addressed by provider NAME
     (``providers.<name>``, a ``custom_providers`` row): its own prefix, so a name never lands on an
     endpoint's variable, and a hash of the exact name, so ``my.host`` and ``my-host`` stay apart."""
-    return f"HERMES_PROVIDER_{_env_slug(name) or 'CUSTOM'}_{_digest(str(name))}_API_KEY"
+    return f"AITHER_PROVIDER_{_env_slug(name) or 'CUSTOM'}_{_digest(str(name))}_API_KEY"
 
 
 def _credential_blocks(cfg: dict) -> list[dict]:
@@ -163,18 +163,18 @@ def _refuse_cross_endpoint_overwrite(env_name: str, value: str, base_url: str, o
 
 
 def _endpoint_key_envs(cfg: dict, base_url: str):
-    """``(name, shared)`` for each Hermes-written ``key_env`` of a block registered for ``base_url``;
+    """``(name, shared)`` for each Aither-written ``key_env`` of a block registered for ``base_url``;
     ``shared`` when another endpoint also reads the name (an older release keyed rows by host:port)."""
     wanted = _canonical_endpoint(base_url)
     for block in _credential_blocks(cfg):
         name = str(block.get("key_env") or "")
-        if (name.startswith(("HERMES_CUSTOM_", "HERMES_PROVIDER_")) and _block_base_url(block)
+        if (name.startswith(("AITHER_CUSTOM_", "AITHER_PROVIDER_")) and _block_base_url(block)
                 and _canonical_endpoint(_block_base_url(block)) == wanted):
             yield name, other_endpoint_reads(name, base_url)
 
 
 def known_endpoint_key_env(cfg: dict, base_url: str) -> str:
-    """The Hermes-written ``key_env`` of a ``providers`` / ``custom_providers`` row already registered
+    """The Aither-written ``key_env`` of a ``providers`` / ``custom_providers`` row already registered
     for ``base_url``, so a save for that endpoint updates the row's variable instead of forking a
     second one. User-chosen names (``OPENAI_API_KEY``) are never reused: they may serve elsewhere, and
     neither is a name another endpoint also reads (:func:`shared_endpoint_key_envs`)."""
@@ -200,12 +200,12 @@ def repoint_endpoint_key_env(cfg: dict, base_url: str, old_env: str, new_env: st
 
 
 def dashboard_endpoint_key_env(entry: dict, endpoint_id: str) -> str:
-    """The ``.env`` name for a dashboard ``providers.<id>`` endpoint's key: the Hermes-written
-    ``key_env`` the row already has (an older release's ``HERMES_CUSTOM_<ID>_API_KEY`` keeps
+    """The ``.env`` name for a dashboard ``providers.<id>`` endpoint's key: the Aither-written
+    ``key_env`` the row already has (an older release's ``AITHER_CUSTOM_<ID>_API_KEY`` keeps
     working), else :func:`provider_name_key_env`, whose hash keeps ``my-host`` / ``my_host`` apart.
     A user-chosen ``key_env`` (``OPENAI_API_KEY``) is never written over: it may serve elsewhere."""
     current = str(entry.get("key_env") or "")
-    if current.startswith(("HERMES_CUSTOM_", "HERMES_PROVIDER_")):
+    if current.startswith(("AITHER_CUSTOM_", "AITHER_PROVIDER_")):
         return current
     return provider_name_key_env(endpoint_id)
 

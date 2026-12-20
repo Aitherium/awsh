@@ -10,8 +10,8 @@ from typing import Optional
 from aither_cli.gateway_multiplex_mode import default_gateway_multiplexes
 from aither_cli.gateway_multiplex_served import recorded_served_profiles
 from aither_cli.profiles import profiles_to_serve
-from hermes_constants import get_default_hermes_root, get_hermes_home, hermes_home_key, profile_name_for_home
-from hermes_yaml import YAMLError
+from aither_constants import get_default_aither_root, get_aither_home, aither_home_key, profile_name_for_home
+from aither_yaml import YAMLError
 from terminal_backends.vercel_sandbox import RoutedCredentialsMissing, multiplexed_gateway_credentials
 
 _TOKEN_TUPLE_VARS = ("VERCEL_TOKEN", "VERCEL_PROJECT_ID", "VERCEL_TEAM_ID")
@@ -33,7 +33,7 @@ class VercelAuthStatus:
 
 def _home_as_default_root_spells_it(home: Path, default_root: Path) -> Path:
     """*home*, spelled as the default root when it is that directory under another spelling (case on a
-    case-insensitive volume): ``profile_name_for_home`` and ``hermes_home_key`` compare spellings, so every
+    case-insensitive volume): ``profile_name_for_home`` and ``aither_home_key`` compare spellings, so every
     comparison below must see one. Any other home, and an unreadable path, is returned unchanged."""
     try:
         return default_root if os.path.samefile(home, default_root) else home
@@ -47,16 +47,16 @@ def _gateway_missing_token_vars() -> Optional[tuple[str, ...]]:
     serve it (single-profile; a profile the live gateway's record omits; or, with no live record, one
     ``profiles_to_serve`` leaves out: ``gateway.standalone: true``, parked, or run elsewhere by a plugin) and
     the session's own resolution applies. Raises the read or parse error of the config or folder it reads."""
-    default_root = get_default_hermes_root()
-    home = _home_as_default_root_spells_it(get_hermes_home(), default_root)
+    default_root = get_default_aither_root()
+    home = _home_as_default_root_spells_it(get_aither_home(), default_root)
     recorded = recorded_served_profiles(default_root)
     if recorded is not None:
         # A live default gateway recorded who it serves: that, not the roster it could serve, decides.
         served = profile_name_for_home(home) in recorded
     else:
-        key = hermes_home_key(home)
+        key = aither_home_key(home)
         served = default_gateway_multiplexes() and any(
-            hermes_home_key(root) == key for _name, root in profiles_to_serve(True))
+            aither_home_key(root) == key for _name, root in profiles_to_serve(True))
     if not served:
         return None
     try:
@@ -115,7 +115,7 @@ def describe_vercel_auth() -> VercelAuthStatus:
     try:
         gateway_missing = _gateway_missing_token_vars()
     except (OSError, UnicodeError, YAMLError) as exc:  # a broken default config.yaml must not abort doctor/status
-        where = getattr(exc, "filename", None) or get_default_hermes_root() / "config.yaml"
+        where = getattr(exc, "filename", None) or get_default_aither_root() / "config.yaml"
         reason = f"{where} cannot be read ({type(exc).__name__})"
         return replace(session, gateway_unknown=reason, detail_lines=session.detail_lines + (
             f"warning: cannot tell whether the multi-profile gateway serves this profile: {reason}",))

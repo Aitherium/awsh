@@ -1,8 +1,8 @@
 """OSC 7577 Program Resume reporting for the interactive CLI surfaces.
 
-``terminal_notify`` encodes the sequences. This module decides which command brings Hermes back and
+``terminal_notify`` encodes the sequences. This module decides which command brings Aither back and
 keeps one pane's record in step with it: report when the command changes, clear when the user ends
-Hermes, keep the record when the terminal goes away.
+Aither, keep the record when the terminal goes away.
 """
 
 from __future__ import annotations
@@ -28,32 +28,32 @@ _ENCODE_ERRORS = (TypeError, ValueError, UnicodeError)
 
 def _entrypoint() -> list[str]:
     """The command that runs this install: the launcher this process came from, else this install's
-    own command for ``python -m`` and source runs (``resolve_hermes_bin`` would otherwise fall back to
-    whichever ``hermes`` is on PATH), which needs no PYTHONPATH from the old shell."""
+    own command for ``python -m`` and source runs (``resolve_aither_bin`` would otherwise fall back to
+    whichever ``aither`` is on PATH), which needs no PYTHONPATH from the old shell."""
     if not sys.argv[0].lower().endswith((".py", ".pyc")):
-        from aither_cli.relaunch import resolve_hermes_bin
+        from aither_cli.relaunch import resolve_aither_bin
 
-        bin_path = resolve_hermes_bin()
+        bin_path = resolve_aither_bin()
         if bin_path and _is_valid_osc7577_argv0(bin_path):
             return [bin_path]
-    from aither_cli.chat_launch import hermes_command
+    from aither_cli.chat_launch import aither_command
 
-    return hermes_command()
+    return aither_command()
 
 
 def _profile_args() -> list[str] | None:
     """``-p NAME`` for this process's home, default included: the resumed command starts in a fresh
-    environment, where a sticky profile or HERMES_HOME may differ. None for a home no ``-p`` value
-    names there: a HERMES_HOME outside the profiles root, or a custom root (Docker's /opt/data, a
-    HERMES_DATA_DIR_SUFFIX build), whose ``-p default`` means ``~/.hermes`` in a fresh environment."""
+    environment, where a sticky profile or AITHER_HOME may differ. None for a home no ``-p`` value
+    names there: a AITHER_HOME outside the profiles root, or a custom root (Docker's /opt/data, a
+    AITHER_DATA_DIR_SUFFIX build), whose ``-p default`` means ``~/.aither`` in a fresh environment."""
     import os
 
     from aither_cli.profiles import get_active_profile_name, profile_matches_home
-    from hermes_constants import get_default_hermes_root, hermes_root_for_environment
+    from aither_constants import get_default_aither_root, aither_root_for_environment
 
-    root_vars = {"HERMES_HOME", "HERMES_DATA_DIR_SUFFIX"}  # the resumed command carries neither
-    fresh_root = hermes_root_for_environment({k: v for k, v in os.environ.items() if k.upper() not in root_vars})
-    if fresh_root is None or fresh_root.resolve() != get_default_hermes_root().resolve():
+    root_vars = {"AITHER_HOME", "AITHER_DATA_DIR_SUFFIX"}  # the resumed command carries neither
+    fresh_root = aither_root_for_environment({k: v for k, v in os.environ.items() if k.upper() not in root_vars})
+    if fresh_root is None or fresh_root.resolve() != get_default_aither_root().resolve():
         return None
     name = get_active_profile_name()
     return ["-p", name] if profile_matches_home(name) else None
@@ -91,11 +91,11 @@ def resume_argv_prefix(surface: str = "cli", *flags: str) -> tuple[str, ...] | N
     can bring this session back (report nothing)."""
     import os
 
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
-    if os.environ.get("HERMES_TUI_GATEWAY_URL", "").strip():
+    if os.environ.get("AITHER_TUI_GATEWAY_URL", "").strip():
         return None  # attached to a named gateway: a fresh launch would open this machine's store instead
-    return _cached_prefix(surface, flags, str(get_hermes_home()))
+    return _cached_prefix(surface, flags, str(get_aither_home()))
 
 
 def resume_argv(session_id: str | None, surface: str = "cli", *flags: str) -> tuple[str, ...] | None:
@@ -127,7 +127,7 @@ class ProgramResumeReporter:
 
     ``sync`` reports the command when it changed; no command (None) or one that cannot be encoded
     sends a clear for a reported record so it is not resumed in its place (best effort: a failed write
-    is dropped). ``clear`` is for the user ending Hermes; ``keep`` closes
+    is dropped). ``clear`` is for the user ending Aither; ``keep`` closes
     the reporter without clearing (signal, terminal loss, relaunch handoff). A lock orders the writes: a SIGCONT
     re-report runs on its own thread and must not land after the user's clear.
     """

@@ -63,7 +63,7 @@ def render_sessions_export(sessions: Iterable[dict[str, Any]], *, fmt: str = "js
         headings = (lambda s: f"User prompts for session {_heading_text(_session_id(s))}",
                     lambda s: f"Session {_heading_text(_session_id(s))}")
     else:
-        multi_title, append_body = "Hermes sessions export", _append_session_messages
+        multi_title, append_body = "Aither sessions export", _append_session_messages
         headings = (lambda s: f"Session: {_heading_text(_session_title_or_id(s))}",) * 2
     lines: list[str] = []
     single = len(session_list) == 1
@@ -227,7 +227,7 @@ def export_timings(messages: list[dict[str, Any]], session_id: Optional[str] = N
 
     Exports get attached to bug reports; a reader should not have to infer from raw
     timestamps whether a slow turn was one long model gap or many small tool
-    intervals. Hermes persists no model/tool stopwatch samples, so message
+    intervals. Aither persists no model/tool stopwatch samples, so message
     timestamps are the durable floor (``complete`` is therefore always False).
     Ids, roles, counts and durations only: never prompt text, arguments or results.
     Corrupt timestamp cells go through ``coerce_epoch`` like every other reader: they
@@ -329,7 +329,7 @@ Formats:
 
 Options:
   filename   optional output name/path (default: auto-named;
-             CLI saves under ~/.hermes/sessions/saved/)
+             CLI saves under ~/.aither/sessions/saved/)
   redact     scrub API keys, tokens, and credentials before writing
 
 Examples:
@@ -373,4 +373,4 @@ def render_session_for_save(session: dict[str, Any], fmt: str) -> str:
 def default_save_filename(session_id: str, fmt: str) -> str:
     """Default filename for a /save export of the given session."""
     safe_id = "".join(ch for ch in str(session_id) if ch.isalnum() or ch in ("-", "_")) or "session"
-    return f"hermes_session_{safe_id}.{fmt}"
+    return f"aither_session_{safe_id}.{fmt}"

@@ -1,4 +1,4 @@
-"""``hermes.desktop.long_frames.sum``: how often the Desktop window stutters, per UTC day.
+"""``aither.desktop.long_frames.sum``: how often the Desktop window stutters, per UTC day.
 
 The renderer counts every long animation frame (``PerformanceObserver`` on ``long-animation-frame``,
 ``longtask`` where that is missing) while its window is visible, folds them into the closed duration
@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from typing import Any
 
-DESKTOP_LONG_FRAMES_MARK = DESKTOP_LONG_FRAMES_METRIC = "hermes.desktop.long_frames.sum"
+DESKTOP_LONG_FRAMES_MARK = DESKTOP_LONG_FRAMES_METRIC = "aither.desktop.long_frames.sum"
 DESKTOP_LONG_FRAME_BUCKETS = frozenset({"50ms_to_100ms", "100ms_to_250ms", "250ms_to_1s", "1s_to_5s", "gte_5s"})
 DESKTOP_LONG_FRAME_FIELDS = frozenset({"frame_bucket", "visible_minutes_bucket"})
 # Values a row's ``frame_bucket`` may carry: the duration buckets, or ``none`` for a clean visible day.

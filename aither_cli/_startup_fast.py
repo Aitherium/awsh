@@ -36,7 +36,7 @@ __all__ = [
     "is_container_startup_environment",
     "is_desktop_ssh_backend_argv",
     "is_global_fast_version_argv",
-    "normalize_hermes_home_env",
+    "normalize_aither_home_env",
     "print_fast_version_info",
     "project_root_str",
     "read_install_method",
@@ -67,23 +67,24 @@ def project_root_str() -> str:
     return parent
 
 
-def normalize_hermes_home_env() -> None:
-    """Expand ``~``/``$VAR`` in ``HERMES_HOME`` once, at process entry, and write it back.
+def normalize_aither_home_env() -> None:
+    """Expand ``~``/``$VAR`` in ``AITHER_HOME`` once, at process entry, and write it back.
 
     fish does not expand ``~`` inside ``VAR=~/...`` and every shell passes a quoted value
-    through verbatim, so a literal tilde reaches the process. ``Path("~/.hermes")`` is
-    *relative*: the many raw ``os.environ["HERMES_HOME"]`` readers (this fast path, the
+    through verbatim, so a literal tilde reaches the process. ``Path("~/.aither")`` is
+    *relative*: the many raw ``os.environ["AITHER_HOME"]`` readers (this fast path, the
     active_profile probe, profile re-home, the dotenv loader) would each resolve it against
-    cwd and scaffold a full home under ``<cwd>/~/.hermes``. One expansion here gives every
-    reader the same absolute spelling; ``hermes_constants`` expands as well for non-CLI
+    cwd and scaffold a full home under ``<cwd>/~/.aither``. One expansion here gives every
+    reader the same absolute spelling; ``aither_constants`` expands as well for non-CLI
     entry points. A relative value that is not tilde/variable-shaped is left alone.
     """
-    raw = os.environ.get("HERMES_HOME", "")
-    if not raw.strip():
-        return
-    expanded = os.path.expanduser(os.path.expandvars(raw.strip()))
-    if expanded != raw:
-        os.environ["HERMES_HOME"] = expanded
+    for key in ("AITHER_HOME", "AWSH_HOME", "AITHER_TUI_HOME", "HERMES_HOME"):
+        raw = os.environ.get(key, "")
+        if not raw.strip():
+            continue
+        expanded = os.path.expanduser(os.path.expandvars(raw.strip()))
+        if expanded != raw:
+            os.environ[key] = expanded
 
 
 def _realpath_or_self(path: str) -> str:
@@ -118,7 +119,7 @@ def is_desktop_ssh_backend_argv(argv: list[str]) -> bool:
 
     That child has a fixed identity: Desktop names the remote profile explicitly (or none for
     the root home) and hands its session token through a 0600 FILE, never the
-    ``HERMES_DASHBOARD_SESSION_TOKEN`` env var the local pool spawn uses. Every reader of
+    ``AITHER_DASHBOARD_SESSION_TOKEN`` env var the local pool spawn uses. Every reader of
     "is this process Desktop's backend" needs both shapes; this is the argv half.
     """
     return "--ssh-session-token-file" in argv
@@ -132,24 +133,24 @@ def is_container_startup_environment() -> bool:
     return "docker" in cgroup or "podman" in cgroup or "/lxc/" in cgroup
 
 
-def active_profile_may_override_home(hermes_root: str) -> bool:
-    """Cheap probe: does an active non-default profile redirect HERMES_HOME?"""
-    active = (_read_text(os.path.join(hermes_root, "active_profile")) or "").strip()
+def active_profile_may_override_home(aither_root: str) -> bool:
+    """Cheap probe: does an active non-default profile redirect AITHER_HOME?"""
+    active = (_read_text(os.path.join(aither_root, "active_profile")) or "").strip()
     return bool(active and active != "default")
 
 
 def _default_home() -> str:
-    return os.path.join(os.path.expanduser("~"), ".hermes")
+    return os.path.join(os.path.expanduser("~"), ".aither")
 
 
 def _resolved_home() -> str:
-    return os.environ.get("HERMES_HOME", "").strip() or _default_home()
+    return os.environ.get("AITHER_HOME", "").strip() or _default_home()
 
 
 # The NixOS module's root-owned copy of the routing file (``environment.etc``), outside every container
-# mount. For the module's home (its ``hermes_home=`` line) and that home's profiles it alone decides container
+# mount. For the module's home (its ``aither_home=`` line) and that home's profiles it alone decides container
 # routing; other homes still read their own ``.container-mode``. Here its presence only means "may route".
-ROOT_CONTAINER_MODE = "/etc/hermes/container-mode"
+ROOT_CONTAINER_MODE = "/etc/aither/container-mode"
 
 
 def container_mode_may_be_active() -> bool:
@@ -159,16 +160,16 @@ def container_mode_may_be_active() -> bool:
     they'd print the host's version instead of the container's — so any profile ambiguity means "may
     be active".
     """
-    if os.environ.get("HERMES_DEV") == "1" or is_container_startup_environment():
+    if os.environ.get("AITHER_DEV") == "1" or is_container_startup_environment():
         return False
     if os.path.lexists(ROOT_CONTAINER_MODE):
         return True
-    hermes_home = os.environ.get("HERMES_HOME", "").strip()
-    if hermes_home:
-        if os.path.exists(os.path.join(hermes_home, ".container-mode")):
+    aither_home = os.environ.get("AITHER_HOME", "").strip()
+    if aither_home:
+        if os.path.exists(os.path.join(aither_home, ".container-mode")):
             return True
-        parent_name = os.path.basename(os.path.dirname(os.path.normpath(hermes_home)))
-        return parent_name != "profiles" and active_profile_may_override_home(hermes_home)
+        parent_name = os.path.basename(os.path.dirname(os.path.normpath(aither_home)))
+        return parent_name != "profiles" and active_profile_may_override_home(aither_home)
     default_home = _default_home()
     return active_profile_may_override_home(default_home) or os.path.exists(
         os.path.join(default_home, ".container-mode"))

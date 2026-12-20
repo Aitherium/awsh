@@ -8,7 +8,7 @@ def build_secrets_parser(subparsers) -> None:
     secrets_parser = subparsers.add_parser(
         "secrets", help="Manage external secret sources (Bitwarden, 1Password, Proton Pass)",
         description="Pull API keys from an external secret manager at process startup "
-            "instead of storing them in ~/.hermes/.env.  Supports Bitwarden "
+            "instead of storing them in ~/.aither/.env.  Supports Bitwarden "
             "Secrets Manager, 1Password, and Proton Pass.  See: "
             "https://aitherium.io/docs/awsh")
     secrets_subparsers = secrets_parser.add_subparsers(dest="secrets_command")

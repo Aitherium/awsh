@@ -13,7 +13,7 @@ from typing import Any, Dict, Generator, List, Mapping, Optional, Set, Tuple
 
 from agent import secret_scope
 from agent.runtime_scope import bind_profile_scope
-from hermes_constants import get_hermes_home, hermes_home_key
+from aither_constants import get_aither_home, aither_home_key
 from tools.mcp import connection as _conn
 from tools.mcp import errors as _errors
 from tools.mcp import handlers as _registration
@@ -127,8 +127,8 @@ def _owner_secret_mapping(home: Path) -> dict[str, str]:
     + external sources only. A source that did not fully hydrate is retried at most once per
     interval per home: every retry is a helper subprocess, and connect/reconnect loops are tight."""
     from aither_cli import env_loader
-    from hermes_constants import hermes_home_key
-    key = hermes_home_key(home)
+    from aither_constants import aither_home_key
+    key = aither_home_key(home)
     if time.monotonic() >= _hydrate_retry_after.get(key, 0.0):
         env_loader.hydrate_profile_secret_sources(home)
         if key not in env_loader._APPLIED_HOMES:
@@ -1040,12 +1040,12 @@ class MCPManager:
 
     def __init__(self, home: Path) -> None:
         self.home: Path = home.expanduser().resolve(strict=False)
-        self.scope_key: str = hermes_home_key(self.home)
+        self.scope_key: str = aither_home_key(self.home)
         self.store: MCPRuntimeStore = _store
 
     @contextmanager
     def _bound_home(self) -> Generator[None, None, None]:
-        if hermes_home_key(get_hermes_home()) == self.scope_key:
+        if aither_home_key(get_aither_home()) == self.scope_key:
             yield
             return
         with bind_profile_scope(self.home):
@@ -1104,8 +1104,8 @@ class MCPManager:
 
 def get_mcp_manager(home: str | Path | None = None) -> MCPManager:
     """Return the cached ``MCPManager`` for ``home`` (defaulting to the active profile home)."""
-    resolved = (Path(home) if home is not None else get_hermes_home()).expanduser().resolve(strict=False)
-    key = hermes_home_key(resolved)
+    resolved = (Path(home) if home is not None else get_aither_home()).expanduser().resolve(strict=False)
+    key = aither_home_key(resolved)
     with _managers_lock:
         mgr = _managers.get(key)
         if mgr is None:

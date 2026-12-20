@@ -12,14 +12,14 @@ from pathlib import Path
 from fastapi import HTTPException
 from starlette.responses import JSONResponse
 
-HEADER = 'x-hermes-gateway-ticket'
+HEADER = 'x-aither-gateway-ticket'
 
 
 def native_profile_scope(request):
     """Resolve the request's implicit selectors (omitted / '' / 'current') in the TICKET's home.
 
     ``_own_profile`` lets those selectors through unbound; the routes then resolve
-    ``get_hermes_home()`` / ``_default_db_path()``, which is the launch home unless the
+    ``get_aither_home()`` / ``_default_db_path()``, which is the launch home unless the
     task-local override says otherwise. A secondary-profile ticket must read and write its
     own profile, never the launch profile's dashboard state. The launch profile's own ticket
     binds its home override too, so it never inherits a foreign override that happens to be
@@ -34,13 +34,13 @@ def grant_home_scope(grant):
     if grant is None:
         yield
         return
-    from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+    from aither_constants import reset_aither_home_override, set_aither_home_override
     home = Path(grant['profile_id'])
-    token = set_hermes_home_override(str(home))
+    token = set_aither_home_override(str(home))
     try:
         yield
     finally:
-        reset_hermes_home_override(token)
+        reset_aither_home_override(token)
 
 
 def _own_profile(value, profile_id, *, current=True):
@@ -154,11 +154,11 @@ def _check_registry_scope(request, profile_id, launch_home):
     if launch_home is None:
         # Fail closed: with no known launch home the guard below cannot tell it apart.
         raise PermissionError('profile_scope_mismatch')
-    from hermes_constants import get_default_hermes_root, hermes_home_key
-    # Compared by hermes_home_key, as SessionAuthorities keys homes (symlinks, case, separators).
-    launch = hermes_home_key(launch_home)
-    if hermes_home_key(profile_id) == launch and not (
-            request.method == 'PATCH' and launch == hermes_home_key(get_default_hermes_root())):
+    from aither_constants import get_default_aither_root, aither_home_key
+    # Compared by aither_home_key, as SessionAuthorities keys homes (symlinks, case, separators).
+    launch = aither_home_key(launch_home)
+    if aither_home_key(profile_id) == launch and not (
+            request.method == 'PATCH' and launch == aither_home_key(get_default_aither_root())):
         raise PermissionError('profile_scope_mismatch')
 
 
@@ -197,7 +197,7 @@ def _native_store(conn, tickets):
     descriptor = getattr(runner, 'session_runtime_descriptor', {})
     authorities = all_authorities(runner)
     store = getattr(runner, 'session_ticket_store', None)
-    peer = conn.scope.get('hermes.gateway_socket_peer')
+    peer = conn.scope.get('aither.gateway_socket_peer')
     if (len(tickets) != 1 or 'origin' in conn.headers or not peer
             or peer[0] not in {'127.0.0.1', '::1'}
             or descriptor.get('state') != 'ready'

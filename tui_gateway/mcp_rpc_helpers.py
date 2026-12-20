@@ -59,7 +59,7 @@ def start_mcp_oauth_rpc(
 ) -> tuple[dict[str, Any] | None, tuple[int, str] | None]:
     """Validate and start an MCP OAuth flow for ``mcp.servers.oauth.start``."""
     from aither_cli.config_backend import ConfigIgnoredError, user_config_ignored
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
     from tui_gateway import mcp_oauth_sessions
 
     if name not in servers:
@@ -73,10 +73,10 @@ def start_mcp_oauth_rpc(
     if cfg.get("headers") and cfg.get("auth") != "oauth":
         return None, (4001, "this server uses header/API-key auth, not OAuth")
     cfg["auth"] = "oauth"
-    hermes_home = str(get_hermes_home().expanduser().resolve(strict=False))
+    aither_home = str(get_aither_home().expanduser().resolve(strict=False))
     try:
         result = mcp_oauth_sessions.start_flow(
-            hermes_home, name, cfg, persist_config=plugin is None, client_redirect_uri=client_redirect_uri
+            aither_home, name, cfg, persist_config=plugin is None, client_redirect_uri=client_redirect_uri
         )
     except ValueError as exc:
         return None, (4001, str(exc))

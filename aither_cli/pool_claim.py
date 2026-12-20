@@ -1,6 +1,6 @@
 """Warm-pool slots: a hosted instance that boots with no owner and is handed one later, with no restart.
 
-``HERMES_POOL_CLAIM_SECRET`` in the launch environment makes the instance a slot. ``POST /api/pool/claim``
+``AITHER_POOL_CLAIM_SECRET`` in the launch environment makes the instance a slot. ``POST /api/pool/claim``
 creates ``.pool_claimed`` in its home; from then on it is an ordinary agent and the route is gone.
 """
 from __future__ import annotations
@@ -10,9 +10,9 @@ import os
 from pathlib import Path
 from typing import Optional
 
-from hermes_constants import get_process_hermes_home
+from aither_constants import get_process_aither_home
 
-POOL_CLAIM_SECRET_ENV = "HERMES_POOL_CLAIM_SECRET"
+POOL_CLAIM_SECRET_ENV = "AITHER_POOL_CLAIM_SECRET"
 
 
 def claim_secret() -> Optional[str]:
@@ -22,7 +22,7 @@ def claim_secret() -> Optional[str]:
 
 
 def claim_marker() -> Path:
-    return get_process_hermes_home() / ".pool_claimed"
+    return get_process_aither_home() / ".pool_claimed"
 
 
 def is_pool_unclaimed() -> bool:

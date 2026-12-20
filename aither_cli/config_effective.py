@@ -31,7 +31,7 @@ from aither_cli import managed_scope
 from aither_cli.config_backend import config_cache_version_or_none, read_config_doc, user_config_ignored
 from aither_cli.config_env_refs import _env_ref_lookup, one_override_scope_per_read
 from aither_cli.config_read_errors import FailedConfigRead, _warn_config_parse_failure, section_mapping
-from hermes_constants import get_default_hermes_root, get_hermes_home
+from aither_constants import get_default_aither_root, get_aither_home
 
 # path -> raw user mapping from the last successful parse in this process; served (through the
 # normal pipeline) when the file is later found mid-edit as broken YAML.
@@ -258,7 +258,7 @@ class RootConfigUnavailable(RuntimeError):
 def load_root_config() -> dict[str, Any]:
     """The root home's merged config (``DEFAULT_CONFIG`` included).
 
-    The root comes from ``HERMES_HOME`` (``get_default_hermes_root``), never from the
+    The root comes from ``AITHER_HOME`` (``get_default_aither_root``), never from the
     context-local profile override, so a multiplexed ``/p/<profile>/`` request and a process
     launched as a profile read the same file. ``${VAR}`` references resolve against the root's
     own secrets, not the caller's profile ``.env``. External secret sources are not run: a
@@ -269,9 +269,9 @@ def load_root_config() -> dict[str, Any]:
     named profile raises :class:`RootConfigUnavailable` instead of handing back the profile's
     snapshot as if it were the root's.
     """
-    root = get_default_hermes_root()
+    root = get_default_aither_root()
     if worker_config_snapshot() is not None:
-        if get_hermes_home().resolve() != root.resolve():
+        if get_aither_home().resolve() != root.resolve():
             raise RootConfigUnavailable("a managed worker serving a named profile cannot read the root config")
         # Binding the root scope would read its live .env and config.yaml (secrets, terminal
         # policy) that the worker is detached from; the snapshot read needs neither.

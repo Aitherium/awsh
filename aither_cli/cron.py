@@ -1,4 +1,4 @@
-"""Cron subcommand for hermes CLI."""
+"""Cron subcommand for aither CLI."""
 
 import contextlib
 import json
@@ -59,11 +59,11 @@ def _builtin_gateway_liveness() -> Optional[bool]:
         # inside the gateway it must never say "not running"). A crashing probe is "unknown".
         from gateway.run_sessions_only import owner_is_sessions_only, sessions_only_active
         from aither_cli.gateway import find_gateway_pids, named_profile_served_by_running_multiplexer
-        from hermes_constants import get_hermes_home
+        from aither_constants import get_aither_home
         # The dashboard relay's ``gateway run --sessions-only`` holds the lock but runs no ticker: only
         # a fresh heartbeat from a live writer (Desktop's in-process ticker) proves a scheduler beside it.
         # In that gateway's own process (the cronjob tool's turn) the process flag answers for every profile.
-        sessions_only = sessions_only_active() or owner_is_sessions_only(get_hermes_home())
+        sessions_only = sessions_only_active() or owner_is_sessions_only(get_aither_home())
         if not sessions_only:
             with contextlib.suppress(Exception):
                 from gateway.status import is_gateway_runtime_lock_active
@@ -124,7 +124,7 @@ def _next_run_overdue_seconds(next_run_at: Any) -> Optional[float]:
     the instant (mixed UTC offsets, DST folds, legacy naive stamps read as system-local).
     """
     from cron.jobs import _parse_aware
-    from hermes_time import now
+    from aither_time import now
     dt = _parse_aware(next_run_at)
     if dt is None:
         return None
@@ -434,7 +434,7 @@ def cron_incidents(args) -> int:
 
 
 _PERMISSION_HINT = ("  Hint: jobs.json may be owned by another user (e.g. rewritten by a root "
-                    "`docker exec hermes aither cron ...`). Fix ownership to match the gateway "
+                    "`docker exec aither aither cron ...`). Fix ownership to match the gateway "
                     "user, and prefer `docker exec -u <uid>:<gid>`.")
 _FD_EXHAUSTION_HINT = ("  Hint: the ticker hit file-descriptor exhaustion (EMFILE). The scheduler "
                        "now retries with backoff and attempts fd reclamation, but if the leak "
@@ -616,7 +616,7 @@ def cron_status():
                 _print_ticker_health([], restart_command="aither --profile default gateway restart")
             elif in_process_ticker:
                 print(f"  Scheduler host: an in-process ticker (aither serve / Desktop backend) ticking profile '{active}'")
-                _print_ticker_health([], restart_command="restart the Hermes Desktop app (or its serve backend)")
+                _print_ticker_health([], restart_command="restart the Aither Desktop app (or its serve backend)")
             else:
                 _print_ticker_health(pids)
         else:
@@ -907,12 +907,12 @@ def _job_action(action: str, job_id: str, success_verb: str) -> int:
     _stateless_token = None
     if action == "run":
         # One-shot CLI: a background-dispatched run (daemon thread, triggered when the CLI
-        # inherits HERMES_SESSION_KEY) would be orphaned mid-LLM-call, leaving the execution row
+        # inherits AITHER_SESSION_KEY) would be orphaned mid-LLM-call, leaving the execution row
         # stuck 'claimed'. Declaring the channel stateless forces a synchronous run; scoped to
         # this call so in-process callers (tests, embedding apps) are not tainted.
         with contextlib.suppress(Exception):
             # The background path in ``_try_dispatch_background_run`` triggers when the CLI inherits a
-            # gateway/desktop session env (HERMES_SESSION_KEY); declare the channel stateless so
+            # gateway/desktop session env (AITHER_SESSION_KEY); declare the channel stateless so
             # ``async_delivery_supported()`` gates it off and the run executes synchronously to completion
             # instead. See #86721.
             from gateway.session_context import _SESSION_ASYNC_DELIVERY
@@ -964,9 +964,9 @@ def cron_resume(args) -> int:
         return 1
     if not run_at and not run_now:
         return _job_action("resume", args.job_id, "Resumed")
-    from cron.jobs import AmbiguousJobReference, _hermes_now, rearm_oneshot
+    from cron.jobs import AmbiguousJobReference, _aither_now, rearm_oneshot
     try:
-        job = rearm_oneshot(args.job_id, _hermes_now().isoformat() if run_now else run_at)
+        job = rearm_oneshot(args.job_id, _aither_now().isoformat() if run_now else run_at)
     except (AmbiguousJobReference, ValueError) as exc:
         print(color(f"Failed to re-arm job: {exc}", Colors.RED))
         return 1

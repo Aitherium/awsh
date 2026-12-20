@@ -48,7 +48,7 @@ class GatewayUpdateNotificationsMixin:
 
     @dataclasses.dataclass
     class _UpdatePaths:
-        """Marker files ``aither update --gateway`` and its watcher exchange under HERMES_HOME."""
+        """Marker files ``aither update --gateway`` and its watcher exchange under AITHER_HOME."""
 
         pending: Path
         claimed: Path
@@ -101,12 +101,12 @@ class GatewayUpdateNotificationsMixin:
 
     @classmethod
     def _update_paths(cls) -> GatewayUpdateNotificationsMixin._UpdatePaths:
-        from gateway.run import _hermes_home
+        from gateway.run import _aither_home
         return cls._UpdatePaths(
-            pending=_hermes_home / ".update_pending.json",
-            claimed=_hermes_home / ".update_pending.claimed.json", output=_hermes_home / ".update_output.txt",
-            exit_code=_hermes_home / ".update_exit_code",
-            prompt=_hermes_home / ".update_prompt.json", response=_hermes_home / ".update_response",
+            pending=_aither_home / ".update_pending.json",
+            claimed=_aither_home / ".update_pending.claimed.json", output=_aither_home / ".update_output.txt",
+            exit_code=_aither_home / ".update_exit_code",
+            prompt=_aither_home / ".update_prompt.json", response=_aither_home / ".update_response",
         )
 
     @staticmethod

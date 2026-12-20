@@ -62,7 +62,7 @@ declaration.on_change = invalidate_check_fn_cache
 
 _NEEDS_REAUTH_MSG = (
     "MCP server '{s}' requires re-authentication.{detail} Run `aither mcp login {s}` (or delete the tokens file under "
-    "~/.hermes/mcp-tokens/ and restart). Do NOT retry this tool — ask the user to re-authenticate.")
+    "~/.aither/mcp-tokens/ and restart). Do NOT retry this tool — ask the user to re-authenticate.")
 # A server that served initialize/tools/list anonymously but 401s on tools/call (the MCP auth spec's
 # runtime challenge): no OAuth is configured, so "re-authenticate" would mislead.
 _NEEDS_SIGNIN_MSG = (
@@ -73,7 +73,7 @@ _BAD_TOKEN_MSG = (
     "were refused. Do NOT retry this tool — ask the user to check the credential in `mcp_servers.{s}.headers`.")
 _APP_TOKEN_MSG = (
     "MCP server '{s}' rejected this call with 401: the access token its app published was refused. Do NOT retry "
-    "this tool — ask the user to restart the app (or reconnect it in Hermes), then try again.")
+    "this tool — ask the user to restart the app (or reconnect it in Aither), then try again.")
 _AUTH_FAILURE_MSG_BY_SHAPE = {"anonymous": _NEEDS_SIGNIN_MSG, "headers": _BAD_TOKEN_MSG, "app": _APP_TOKEN_MSG}
 _STDIO_NO_RESPAWN_MSG = (
     "MCP server '{s}' stdio subprocess had exited (this is not a timeout — the call never reached the server). A "
@@ -84,7 +84,7 @@ _STDIO_DIED_AGAIN_MSG = (
     "cleanly — do NOT retry this tool; ask the user to check the server's command and its stderr log.")
 _STDIO_OUTCOME_UNCERTAIN_MSG = (
     "MCP server '{s}' lost its stdio subprocess after the tool call began. The operation may have completed, so "
-    "Hermes did not replay it. Do NOT retry automatically; inspect the external state first.")
+    "Aither did not replay it. Do NOT retry automatically; inspect the external state first.")
 _SESSION_OUTCOME_UNCERTAIN_MSG = (
     "The MCP transport session to '{s}' expired while this write-capable call was in flight, so the outcome is "
     "UNKNOWN — the operation may or may not have taken effect server-side. It was NOT automatically retried to "
@@ -1022,7 +1022,7 @@ def _warn_unknown_cost_keys(server_name: str, key, tool_names: list[str]) -> Non
     from tools.mcp.policy import unknown_cost_keys
     if unknown := unknown_cost_keys(_store.cost_policies.get(key), tool_names):
         logger.warning("MCP server '%s': tool_costs names %s, which the server does not offer, so those calls "
-                       "carry no cost and no spend limit. Use the server's own tool names (without Hermes' "
+                       "carry no cost and no spend limit. Use the server's own tool names (without Aither' "
                        "'mcp_%s_' prefix).", server_name, unknown, server_name)
 
 

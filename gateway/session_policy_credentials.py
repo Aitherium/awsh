@@ -244,7 +244,7 @@ def _builtin_effective_url(identity, own, read_env, main):
     block is the ``model:`` route; every other route (auxiliary task, fallback, alias) hands its own
     ``base_url`` to the client as ``explicit_base_url``, which wins over every override."""
     if identity == 'openrouter':
-        from hermes_constants import OPENROUTER_BASE_URL
+        from aither_constants import OPENROUTER_BASE_URL
         # _resolve_openrouter_runtime's precedence: explicit > CUSTOM_BASE_URL > the block's own > mirror > default.
         explicit = '' if main else own
         return (explicit or read_env('CUSTOM_BASE_URL') or own or read_env('OPENROUTER_BASE_URL')

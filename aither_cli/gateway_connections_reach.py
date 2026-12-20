@@ -3,7 +3,7 @@
 :func:`resolve_target` is the one hook the proxy calls per request: ``(base_url, headers)`` for the
 registry entry, exactly the credentials native Desktop sends for that auth mode:
 
-- token-mode remote/cloud: ``X-Hermes-Session-Token`` (``electron/main.ts`` fetchJson), plus the
+- token-mode remote/cloud: ``X-Aither-Session-Token`` (``electron/main.ts`` fetchJson), plus the
   entry's extra headers (Cloudflare Access and the like);
 - a row carrying the machine link (``cloudAccountId``/``cloudMachineId``) of an account this
   gateway holds, whatever its kind: an oauth one signs in with ``Authorization: Bearer <machine
@@ -32,7 +32,7 @@ from aither_cli import gateway_connections as store
 from aither_cli import gateway_connections_oauth as oauth
 from aither_cli.cloud_agents import passes
 
-SESSION_TOKEN_HEADER = "X-Hermes-Session-Token"
+SESSION_TOKEN_HEADER = "X-Aither-Session-Token"
 _TICKET_TIMEOUT_S = 8.0
 
 
@@ -80,7 +80,7 @@ def resolve_target(connection_id: str, *, rejected_token: str = "",
                    background: bool = False, actor_token: str = "") -> tuple[str, dict[str, str]]:
     """``(base_url, headers)`` to reach *connection_id* as a normal client of that gateway.
     *background*: no user asked for this request (a roster or keeper poll). *actor_token*: the
-    viewer a Hermes Cloud machine's pass is minted for (``passes.actor_of``).
+    viewer a Aither Cloud machine's pass is minted for (``passes.actor_of``).
 
     Raises :class:`store.NoSuchConnection` (404), :class:`store.ConnectionStoreError` (400: the
     local entry, or a remote with no URL), :class:`oauth.NotSignedIn` (the user must sign in),

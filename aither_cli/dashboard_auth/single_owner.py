@@ -1,4 +1,4 @@
-"""Hermes has one owner: every account a dashboard sign-in admits acts as that owner.
+"""Aither has one owner: every account a dashboard sign-in admits acts as that owner.
 
 Sign-in only decides whether a browser may open the dashboard or Webapp; it never creates a second
 identity, so a signed-in person gets the owner's chats, memory, agent and terminal. A provider that
@@ -21,7 +21,7 @@ def multi_account_providers() -> list[str]:
 def multi_account_warning(names: list[str]) -> str:
     """The warning for *names* (from :func:`multi_account_providers`, non-empty)."""
     return (
-        f"Dashboard sign-in through {', '.join(names)} can admit more than one account. Hermes has "
+        f"Dashboard sign-in through {', '.join(names)} can admit more than one account. Aither has "
         "one owner: everyone who signs in acts as you, with the same chats, memory, agent and "
-        "terminal. Give each person their own Hermes profile or instance. "
+        "terminal. Give each person their own Aither profile or instance. "
         f"See {DOCS_URL}")

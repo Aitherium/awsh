@@ -6,7 +6,7 @@ runners). Providers register via :meth:`PluginContext.register_terminal_environm
 / ``terminal.backend`` value that is not a built-in (built-ins stay in ``terminal_backends/``;
 third-party sandbox vendors do NOT have to live in core). :meth:`create_environment` returns
 any ``BaseEnvironment`` duck type (``execute()``, ``cleanup()`` …); the factory stamps
-``_hermes_backend_name`` on the result so file-path resolution can identify plugin backends.
+``_aither_backend_name`` on the result so file-path resolution can identify plugin backends.
 """
 
 from __future__ import annotations
@@ -32,8 +32,8 @@ class TerminalEnvironmentProvider(ProviderBase):
       passed through, host-looking cwds sanitized, file tools use container path resolution.
     * ``skip_container_guards`` — sandbox disposable enough to skip dangerous-command approval
       prompts. Defaults to ``is_container``; backends that can mount host paths override to False.
-    * ``cache_path_base`` — where auto-synced ``~/.hermes/cache`` files land inside the backend
-      (``"~/.hermes"``, ``"/root/.hermes"``), or ``None`` when host paths remain correct.
+    * ``cache_path_base`` — where auto-synced ``~/.aither/cache`` files land inside the backend
+      (``"~/.aither"``, ``"/root/.aither"``), or ``None`` when host paths remain correct.
     * ``strip_env_keys`` — vendor credential env vars, stripped from every subprocess the agent
       spawns so a model-authored command can never read them.
     * ``session_isolated_when_nonpersistent`` — non-persistent mode gives each session its own
@@ -54,11 +54,11 @@ class TerminalEnvironmentProvider(ProviderBase):
       hosted scope refuses any backend without it (built-ins included). See below.
 
     ``default_cwd`` home resolution and ``exec_prefix`` need the environment object itself, so they
-    work for in-process plugins only; under ``plugins.isolation: host`` the environment reaches Hermes
+    work for in-process plugins only; under ``plugins.isolation: host`` the environment reaches Aither
     as an opaque placeholder and Bot Desktop placement refuses a ``supports_streams`` backend.
 
     **Hosted scopes** (``terminal_backends/hosted_scope.py``). With a hosted
-    :class:`hermes_scope.Scope` bound, the sandbox is the agent's: its identity is
+    :class:`aither_scope.Scope` bound, the sandbox is the agent's: its identity is
     ``SandboxIdentity(scope.tenant, scope.agent)`` and nothing else, so one agent has one sandbox
     whatever task or session a tool call carries. :meth:`create_environment` then also receives
     ``scope=`` (the bound scope) and ``sandbox=`` (the identity), and ``task_id`` is the identity's

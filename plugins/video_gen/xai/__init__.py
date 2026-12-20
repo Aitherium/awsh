@@ -85,9 +85,9 @@ def _resolve_xai_credentials() -> tuple[str, str]:
 
 
 def _xai_headers(api_key: str) -> dict[str, str]:
-    from aither_cli.version_info import hermes_user_agent
+    from aither_cli.version_info import aither_user_agent
     return {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json",
-            "User-Agent": hermes_user_agent("Hermes-Agent")}
+            "User-Agent": aither_user_agent("Aither-Agent")}
 
 
 def _xai_error(error: str, error_type: str, prompt: str, model: str = "", aspect_ratio: str = "") -> dict[str, Any]:
@@ -96,7 +96,7 @@ def _xai_error(error: str, error_type: str, prompt: str, model: str = "", aspect
 
 def _media_ref_to_xai_url(value: str, *, kind: str, fallback_mime: str) -> str:
     """URL/data URI accepted by xAI for ``kind`` (``image``/``video``) inputs: remote URLs and matching data URIs pass
-    through; a readable local file of the right MIME class is inlined as base64 (after Hermes' read deny-list /
+    through; a readable local file of the right MIME class is inlined as base64 (after Aither' read deny-list /
     credential-store guard, which fails open if unavailable); anything else is returned as-is so the caller rejects it."""
     ref = (value or "").strip()
     path = Path(ref).expanduser()
@@ -272,7 +272,7 @@ async def _submit_xai_video_payload(api_key: str, base_url: str, endpoint: str, 
     prompt, resolved_model = payload["prompt"], payload["model"]
     try:
         from plugins.image_gen.xai.storage import build_xai_storage_options, maybe_mark_xai_storage_notice_seen, read_xai_imagine_storage_config
-        storage_options = build_xai_storage_options("video_gen", filename_prefix="hermes-xai-video", extension="mp4")
+        storage_options = build_xai_storage_options("video_gen", filename_prefix="aither-xai-video", extension="mp4")
         storage_notice = maybe_mark_xai_storage_notice_seen("video_gen")
         storage_cfg = read_xai_imagine_storage_config("video_gen")
     except Exception:

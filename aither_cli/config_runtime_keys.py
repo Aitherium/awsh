@@ -9,7 +9,7 @@ Four owners supply them:
 * Core-owned unseeded keys outside that table, each listed with its reader (:data:`CORE_RUNTIME_KEYS`).
 * MoA preset fields under any preset name (:func:`aither_cli.moa_config.is_preset_field_path`). Only a
   preset's own fields and its aggregator slot fields qualify, not arbitrary descendants of ``moa.presets``.
-* ACTIVE plugins: a ``config_keys`` list in ``plugin.yaml`` (or ``extensions.com.nousresearch.hermes``
+* ACTIVE plugins: a ``config_keys`` list in ``plugin.yaml`` (or ``extensions.com.aitherium.aither``
   in a portable ``plugin.json``) names core-section paths the plugin's code reads, e.g.
   ``memory.mem0``. Plugins are found and gated by the loader's own discovery
   (``plugins_discovery``), plus the memory provider ``memory.provider`` selects. A declared path is
@@ -33,7 +33,7 @@ CORE_RUNTIME_KEYS: dict[str, str] = {
     "dashboard.kanban": "plugins/kanban/dashboard/plugin_api.py (bundled dashboard tab preferences)",
     # Open dict read by available_personalities(); root ``personalities`` is the schema twin.
     "agent.personalities": "aither_cli/personality.py available_personalities()",
-    "dashboard.sessions": "aither_cli/web_server_session_relay.py sessions_mode() (legacy|gateway; unset = gateway, legacy on Hermes Cloud)",
+    "dashboard.sessions": "aither_cli/web_server_session_relay.py sessions_mode() (legacy|gateway; unset = gateway, legacy on Aither Cloud)",
 }
 
 
@@ -77,7 +77,7 @@ def _active_manifests() -> Iterator:
         _get_disabled_plugins, _get_enabled_plugins, collect_directory_manifests, discover_entrypoint_manifests,
         gate_manifest, resolve_manifest_winners,
     )
-    from aither_cli.plugins_manifest import manifest_key, requires_hermes_error
+    from aither_cli.plugins_manifest import manifest_key, requires_aither_error
 
     manifests = collect_directory_manifests()
     # Same merge as PluginManager._discover_and_load_inner: a directory install keeps its identity.
@@ -87,7 +87,7 @@ def _active_manifests() -> Iterator:
     winners = resolve_manifest_winners(manifests)
     for manifest in winners.values():
         verdict = gate_manifest(manifest, disabled, enabled, frozenset(winners))
-        if (verdict.action != "placeholder" or verdict.enabled) and requires_hermes_error(manifest) is None:
+        if (verdict.action != "placeholder" or verdict.enabled) and requires_aither_error(manifest) is None:
             yield manifest
     memory = _selected_memory_provider_manifest()
     if memory is not None:

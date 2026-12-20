@@ -538,7 +538,7 @@ def _stop_stray_gateway(run: Run, *, consent: bool) -> None:
 
 
 def _replace_legacy_units(run: Run, plan: BackendPlan) -> list[str]:
-    """Remove each legacy ``hermes.service`` the plan replaces (stop, disable, delete), after recording its
+    """Remove each legacy ``aither.service`` the plan replaces (stop, disable, delete), after recording its
     state and a private copy of its unit file for a rollback or --restore. Returns its ``Environment=`` /
     ``EnvironmentFile=`` lines (in memory only: values may be credentials) for the gateway service."""
     host, m = run.host, run.data
@@ -605,7 +605,7 @@ def apply(host, plan: BackendPlan, *, detached: bool = False, force_interrupt: b
         else:
             print(f"✗ Nothing changed: {missing} (pid {plan.rec.get('pid')}), so a rollback could not start it "
                   f"again as it ran. Check that this user can read the environment and working directory of pid "
-                  f"{plan.rec.get('pid')} (or start it with an absolute `hermes` command), then re-run.")
+                  f"{plan.rec.get('pid')} (or start it with an absolute `aither` command), then re-run.")
         if detached:
             record_refusal(host, mode="apply", reason=missing, exit_code=EXIT_BLOCKED)
         return EXIT_BLOCKED
@@ -636,9 +636,9 @@ def apply(host, plan: BackendPlan, *, detached: bool = False, force_interrupt: b
            else f"old address unavailable for {outage:.1f}s")
     print(f"\n✓ Migrated: the gateway's Webapp now serves {run.data['new_address']} ({gap}).")
     print(_LAUNCHD_NOTE if run.data["gateway"].get("kind") == "launchd" else _linger_note(linger))
-    from aither_cli.gateway_migrate_backends_plan import hermes_command
+    from aither_cli.gateway_migrate_backends_plan import aither_command
     print("  Sign in again once in each browser/app (new cookies). Undo with: "
-          f"{hermes_command(host.home, powershell=os.name == 'nt')} gateway migrate --backends --restore")
+          f"{aither_command(host.home, powershell=os.name == 'nt')} gateway migrate --backends --restore")
     return EXIT_OK
 
 
@@ -696,7 +696,7 @@ def _put_back(home: Path, m: dict, key: str, name: str) -> None:
     """Write ``home/name`` back from its backup, checked immediately before the write: only while it is
     exactly as this migration wrote it and the backup can be read. Otherwise nothing is written (the
     caller keeps the old backend down and prints the manual steps). ``.env`` is checked and written under
-    the ``.env`` write lock Hermes' own writers take, as the apply's write is."""
+    the ``.env`` write lock Aither' own writers take, as the apply's write is."""
     from aither_cli.config import _env_write_lock
     with _env_write_lock(Path(home) / name) if name == ".env" else contextlib.nullcontext():
         _put_back_checked(home, m, key, name)
@@ -749,15 +749,15 @@ def _replayed_multiplex_write(data: bytes) -> Optional[str]:
     """sha256 of *data* after the gateway's ``gateway.multiplex_profiles: true`` write, else None.
 
     The gateway's own writer (``gateway_migrate.set_multiplex_flag``) on a copy in a fresh temporary
-    directory, published with ``atomic_config_replace`` instead of ``_write_user_config`` (no Hermes-home
-    skeleton or metrics side effects): nothing is created in any Hermes home. A copy that cannot be read,
+    directory, published with ``atomic_config_replace`` instead of ``_write_user_config`` (no Aither-home
+    skeleton or metrics side effects): nothing is created in any Aither home. A copy that cannot be read,
     parsed or written proves nothing (None)."""
     try:
-        with tempfile.TemporaryDirectory(prefix="hermes-multiplex-replay-") as scratch:
+        with tempfile.TemporaryDirectory(prefix="aither-multiplex-replay-") as scratch:
             copy = Path(scratch) / "config.yaml"
             copy.write_bytes(data)
             set_multiplex_flag(copy, True, atomic_config_replace)
-            return hashlib.sha256(copy.read_bytes()).hexdigest()  # config-reader: ok — a private scratch copy, no Hermes home's config
+            return hashlib.sha256(copy.read_bytes()).hexdigest()  # config-reader: ok — a private scratch copy, no Aither home's config
     except (OSError, RuntimeError, ValueError, TypeError):  # a refused read or write, an unwritable copy
         logger.debug("could not replay the gateway's multiplex write", exc_info=True)
         return None
@@ -839,7 +839,7 @@ def _relative_path(word: str) -> bool:
 def _launch_needs_cwd(argv: list) -> Optional[str]:
     """What in *argv* depends on the working directory it was started in, else None: a relative launcher
     path, or after a Python interpreter ``-m`` (module mode imports from it) or a relative script. A word
-    after a non-Python launcher (``hermes -m MODEL``) is that program's own option; after ``-c`` the words
+    after a non-Python launcher (``aither -m MODEL``) is that program's own option; after ``-c`` the words
     are the inline code's arguments (code that itself uses the working directory is not detected)."""
     from aither_cli.gateway_migrate_backends_plan import _PYTHON_EXE, _SHORT_C_CLUSTER
     if _relative_path(str(argv[0])):
@@ -920,11 +920,11 @@ def _respawn_dies_here(host) -> Optional[str]:
     """Why a hand-started backend may not be started again by this run, else None: a ``--detach`` run's
     transient unit stops every process it started when the run ends."""
     from aither_cli.gateway_migrate_backends_host import DETACHED_UNIT_PREFIX
-    from aither_cli.gateway_migrate_backends_plan import hermes_command
+    from aither_cli.gateway_migrate_backends_plan import aither_command
     if not (unit := host.own_unit() or "").startswith(DETACHED_UNIT_PREFIX):
         return None
     return (f"this background run is in {unit}, which stops what it starts when the run ends; start it again "
-            f"from a terminal, without --detach: {hermes_command(host.home, powershell=os.name == 'nt')} "
+            f"from a terminal, without --detach: {aither_command(host.home, powershell=os.name == 'nt')} "
             f"gateway migrate --backends --restore")
 
 
@@ -978,7 +978,7 @@ def _undo(run: Run, errors: list[str]) -> None:
             attempt("disabled the gateway service again", lambda: host.gateway_verb("disable"))
         if m.get("linger") is False and host.linger() is True:
             attempt("turned lingering off again", lambda: host.set_linger(False))
-        if safe[0]:  # a replaced hermes.service comes back only once the gateway service is proven stopped
+        if safe[0]:  # a replaced aither.service comes back only once the gateway service is proven stopped
             _put_back_legacy(host, m, attempt)
     if _entered(m, "start_gateway") and gw_before["active"] and safe[0]:
         # It runs the restored config again: not on the old backend's address.
@@ -1266,7 +1266,7 @@ def _launchd_manual_rollback_step(m: dict, rec: dict) -> str:
     )
 
 
-def _manual_close_step(m: dict, hermes: str, raw_home: Optional[str]) -> str:
+def _manual_close_step(m: dict, aither: str, raw_home: Optional[str]) -> str:
     """Final manual-recovery step telling the operator how to verify recovery and close the manifest."""
     record = str(manifest_path(Path(raw_home))) if raw_home else MANIFEST_NAME
     addr = m.get("old_address") or "its address"
@@ -1280,23 +1280,23 @@ def _manual_close_step(m: dict, hermes: str, raw_home: Optional[str]) -> str:
         # The steps above start the old backend again, and `--restore` would first finish this rollback,
         # which never starts the old backend beside a listener it cannot identify: it would refuse.
         return f"# {when}, move {record} aside to close the failed migration record"
-    return (f"# {when}, run `{hermes} gateway migrate --backends --restore` to verify recovery and close the "
+    return (f"# {when}, run `{aither} gateway migrate --backends --restore` to verify recovery and close the "
             f"failed migration record (or move {record} aside)")
 
 
 def _manual_rollback_steps(m: dict, *, home: Optional[Path] = None) -> list[str]:
     """The numbered-by-the-caller steps that finish a rollback by hand, from the recorded state. Every
-    ``hermes`` command names this run's profile (``aither -p NAME``), so it acts on this home."""
-    from aither_cli.gateway_migrate_backends_plan import hermes_command
+    ``aither`` command names this run's profile (``aither -p NAME``), so it acts on this home."""
+    from aither_cli.gateway_migrate_backends_plan import aither_command
     rec = m["old_backend"]
     raw_home = m.get("home") or (str(home) if home is not None else None)
-    home_text = raw_home or "the Hermes home"
-    hermes = hermes_command(raw_home, powershell=os.name == 'nt')
-    steps = [f"{hermes} gateway stop", *(_file_step(m, home_text, key, name) for key, name in _RESTORED_FILES)]
+    home_text = raw_home or "the Aither home"
+    aither = aither_command(raw_home, powershell=os.name == 'nt')
+    steps = [f"{aither} gateway stop", *(_file_step(m, home_text, key, name) for key, name in _RESTORED_FILES)]
     if not m["gateway"]["installed"]:
-        steps.append(f"{hermes} gateway uninstall")
+        steps.append(f"{aither} gateway uninstall")
     elif m["gateway"]["active"]:
-        steps.append(f"{hermes} gateway start")
+        steps.append(f"{aither} gateway start")
     steps += _legacy_manual_steps(m)
     if m.get("old_unit_dropin"):
         steps.append(f"rm -f {m['old_unit_dropin']} && systemctl --user daemon-reload")
@@ -1313,7 +1313,7 @@ def _manual_rollback_steps(m: dict, *, home: Optional[Path] = None) -> list[str]
             pid = f" (it was pid {rec['pid']})" if rec.get("pid") else ""
             steps.append(f"start the old backend again the way you started it before{pid}, so it serves "
                          f"{m.get('old_address') or 'its address'} again")
-    steps.append(_manual_close_step(m, hermes, raw_home))
+    steps.append(_manual_close_step(m, aither, raw_home))
     return steps
 
 
@@ -1384,13 +1384,13 @@ def rollback(host, run: Run, *, reason: str, final_state: str = "rolled_back") -
 def _detached_respawn_refused(host, m: Optional[dict]) -> Optional[str]:
     """Why ``--restore --detach`` refuses before starting the background run, else None: under systemd the
     run is a transient unit, and a hand-started backend it started again would be stopped with it."""
-    from aither_cli.gateway_migrate_backends_plan import hermes_command
+    from aither_cli.gateway_migrate_backends_plan import aither_command
     rec = (m or {}).get("old_backend") or {}
     if rec.get("supervisor") != "manual" or not rec.get("was_active") or host.gateway_kind() != "systemd":
         return None
     return (f"the old backend was started by hand, and a background run is a transient systemd unit that stops "
             f"what it starts when the run ends; run it from a terminal, without --detach: "
-            f"{hermes_command(host.home, powershell=os.name == 'nt')} gateway migrate --backends --restore")
+            f"{aither_command(host.home, powershell=os.name == 'nt')} gateway migrate --backends --restore")
 
 
 def _restore_refused(host, m: dict, detached: bool) -> Optional[int]:
@@ -1582,9 +1582,9 @@ def _plan_exit(plan: BackendPlan, *, dry_run: bool, as_json: bool) -> Optional[i
 
 
 def _unfinished_dry_run(host, m: dict, as_json: bool) -> int:
-    from aither_cli.gateway_migrate_backends_plan import hermes_command
+    from aither_cli.gateway_migrate_backends_plan import aither_command
     message = (f"An earlier run is unfinished (state {m.get('state')}, step {m.get('step')}); "
-               f"{hermes_command(host.home, powershell=os.name == 'nt')} gateway migrate --backends --apply rolls it back first. Nothing changed.")
+               f"{aither_command(host.home, powershell=os.name == 'nt')} gateway migrate --backends --apply rolls it back first. Nothing changed.")
     if as_json:
         print(json.dumps({"applied": False, "dry_run": True, "unfinished_run": True, "message": message,
                           "run": status_payload_from(None, m), "plan": None, "steps": []}, indent=2))
@@ -1645,7 +1645,7 @@ def _plan_changed(host, plan: BackendPlan, expected: str, *, as_json: bool, deta
 def _non_file_config_backend() -> Optional[str]:
     """Why the selected config backend cannot be migrated (its settings live outside config.yaml), else None.
     Read from this process's environment, so a ``--detach`` parent checks it too: its background run does not
-    inherit ``HERMES_CONFIG_BACKEND``."""
+    inherit ``AITHER_CONFIG_BACKEND``."""
     from aither_cli.config_backend import _FILE_BACKEND, BACKEND_ENV, get_config_backend
     if (backend := get_config_backend()) is _FILE_BACKEND:
         return None
@@ -1655,19 +1655,19 @@ def _non_file_config_backend() -> Optional[str]:
 
 
 def _gateway_service_blockers(host, plan: BackendPlan) -> None:
-    """Refusals about the gateway service itself (another home's unit, a legacy ``hermes.service``): they
+    """Refusals about the gateway service itself (another home's unit, a legacy ``aither.service``): they
     hold for any plan, a manual-only one too."""
-    from aither_cli.gateway_migrate_backends_plan import hermes_command
+    from aither_cli.gateway_migrate_backends_plan import aither_command
     if (other := host.foreign_gateway_home()) is not None:
         unit = (plan.gateway or {}).get("unit") or "the gateway service"
-        plan.blockers.append(f"{unit} belongs to another Hermes home (it runs HERMES_HOME={other}): the move "
+        plan.blockers.append(f"{unit} belongs to another Aither home (it runs AITHER_HOME={other}): the move "
                              f"would restart, stop or remove that home's gateway. Run the migration from that "
                              f"home, or remove its service there first, then run this again. Nothing changed.")
     # An automatic move replaces the legacy units it can (plan._legacy, which blocks on the others).
     if host.legacy_gateway_units() and not (plan.rec and (plan.legacy_units or any("legacy" in b for b in plan.blockers))):
-        plan.blockers.append("A legacy Hermes gateway unit (hermes.service) is installed: installing the gateway "
+        plan.blockers.append("A legacy Aither gateway unit (aither.service) is installed: installing the gateway "
                              "would stop, disable and delete it, and a rollback or --restore could not bring it "
-                             f"back. Run `{hermes_command(host.home, powershell=os.name == 'nt')} gateway "
+                             f"back. Run `{aither_command(host.home, powershell=os.name == 'nt')} gateway "
                              "migrate-legacy` first, then run this again. Nothing changed.")
 
 
@@ -1768,8 +1768,8 @@ def _in_gateway_unit(host, m: Optional[dict]) -> Optional[str]:
 def _refuse_recovery_here(host, m: dict, args, *, as_json: bool, detached: bool) -> Optional[int]:
     """The rollback of an unfinished run is a change too: refuse it where it must not run (exit with
     instructions, nothing changed); None when it may go ahead."""
-    from aither_cli.gateway_migrate_backends_plan import hermes_command
-    restore = f"{hermes_command(host.home, powershell=os.name == 'nt')} gateway migrate --backends --restore"
+    from aither_cli.gateway_migrate_backends_plan import aither_command
+    restore = f"{aither_command(host.home, powershell=os.name == 'nt')} gateway migrate --backends --restore"
     if (linked := _symlinked(host.home)) is not None:
         reason = f"an earlier run is unfinished and its rollback restores these files, but {linked}"
         code = EXIT_BLOCKED
@@ -1796,10 +1796,10 @@ def _refuse_recovery_here(host, m: dict, args, *, as_json: bool, detached: bool)
 def _already_migrated(host, m: dict, *, as_json: bool, dry_run: bool) -> int:
     """A finished migration is the record of this home: a second ``--apply`` never plans over it (the
     retired unit may still be found, a ``static`` one stays listed) and never replaces its backups."""
-    from aither_cli.gateway_migrate_backends_plan import hermes_command
+    from aither_cli.gateway_migrate_backends_plan import aither_command
     message = (f"Nothing to migrate: already migrated ({m.get('new_address')} is served by the gateway; the old "
                f"backend {(m.get('old_backend') or {}).get('unit') or ''} is retired). To move it back: "
-               f"{hermes_command(host.home, powershell=os.name == 'nt')} gateway migrate --backends --restore")
+               f"{aither_command(host.home, powershell=os.name == 'nt')} gateway migrate --backends --restore")
     if as_json:
         print(json.dumps({"applied": False, "dry_run": dry_run, "nothing_to_do": True, "already_migrated": True,
                           "message": message, "plan": None, "steps": [], "expect_token": None}, indent=2))
@@ -1922,11 +1922,11 @@ def cmd_restore(host, args) -> int:
 def cmd_backends(args) -> None:
     """Dispatch for every ``--backends`` mode beyond the read-only report."""
     from aither_cli.gateway_migrate_backends_host import SystemHost
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
     if (err := _usage_error(args)) is not None:
         print(f"✗ {err}", file=sys.stderr)
         sys.exit(EXIT_USAGE)
-    host = SystemHost(get_hermes_home())
+    host = SystemHost(get_aither_home())
     if getattr(args, "status", False):
         sys.exit(print_status(host, bool(getattr(args, "json", False))))
     from aither_cli.profiles_run_elsewhere import run_elsewhere_refusal

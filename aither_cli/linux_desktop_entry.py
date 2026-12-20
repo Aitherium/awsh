@@ -26,19 +26,19 @@ from typing import Callable, Mapping, Optional
 # `appId` into extraMetadata.desktopName, and Electron hands that string to the compositor
 # verbatim (Wayland app_id, CHROME_DESKTOP). GNOME links a window to a launcher by StartupWMClass
 # or by a `<app_id>.desktop` file name, so the entry has to carry the same id — under the old
-# "hermes.desktop" name a packaged launch matches neither rung and lands on the placeholder icon.
-APP_ID = "com.nousresearch.hermes"
+# "aither.desktop" name a packaged launch matches neither rung and lands on the placeholder icon.
+APP_ID = "com.aitherium.aither"
 DESKTOP_ENTRY_NAME = f"{APP_ID}.desktop"
 
 # Entry name written before the app-id rename; a successful install converts it into a hidden
 # alias (NoDisplay=true) so pre-rename taskbar pins keep resolving (see _alias_legacy_desktop_entry).
-LEGACY_DESKTOP_ENTRY_NAME = "hermes.desktop"
+LEGACY_DESKTOP_ENTRY_NAME = "aither.desktop"
 
 # XDG startup notification: set by an app-grid / menu launch, absent for terminal and detached
 # (updater relaunch) launches. See launched_from_shell().
 SHELL_LAUNCH_ENV_VAR = "DESKTOP_STARTUP_ID"
 # Write end of the reveal pipe handed to Electron; one byte means "main window is on screen".
-READY_FD_ENV_VAR = "HERMES_DESKTOP_READY_FD"
+READY_FD_ENV_VAR = "AITHER_DESKTOP_READY_FD"
 REVEAL_BYTE = b"r"  # what linux-launcher-ready.ts writes; anything else is finish()'s wake-up
 
 _SHELL_NAMES = ("bash", "sh", "dash", "zsh", "ksh")
@@ -84,7 +84,7 @@ def _running_interpreter() -> str:
 _probe_cache: dict[str, bool] = {}
 
 
-def _can_import_hermes_cli(interpreter: Path) -> bool:
+def _can_import_aither_cli(interpreter: Path) -> bool:
     """Whether *interpreter* can import ``aither_cli.main`` unaided.
 
     Runs under ``-I`` (no user site, no PYTHONPATH, no cwd on ``sys.path``) from a neutral cwd, so
@@ -115,13 +115,13 @@ def _running_interpreter_fallback() -> str:
 def resolve_exec_command(project_root: Optional[Path] = None) -> str:
     """Build the absolute ``Exec=`` command line for ``aither desktop``.
 
-    Prefer the real ``hermes`` launcher; fall back to ``<python> -m aither_cli.main desktop``.
+    Prefer the real ``aither`` launcher; fall back to ``<python> -m aither_cli.main desktop``.
     """
-    from aither_cli.relaunch import resolve_hermes_bin
+    from aither_cli.relaunch import resolve_aither_bin
 
-    bin_path = _resolve_hermes_bin_for_desktop_entry(resolve_hermes_bin, checkout_root=project_root)
+    bin_path = _resolve_aither_bin_for_desktop_entry(resolve_aither_bin, checkout_root=project_root)
     interpreter = _running_interpreter()
-    if not _can_import_hermes_cli(Path(interpreter)):
+    if not _can_import_aither_cli(Path(interpreter)):
         # Persisting an interpreter that can't import the CLI writes a dead entry (the DE spawns
         # Exec in a cold environment where exactly this import must succeed).
         # The candidate interpreter cannot actually import aither_cli.main (checked in isolated mode from a
@@ -134,7 +134,7 @@ def resolve_exec_command(project_root: Optional[Path] = None) -> str:
     argv = [interpreter, "-m", "aither_cli.main", *_desktop_argv_tail(project_root)]
     if bin_path:
         resolved = Path(bin_path).resolve()
-        # A Python launcher whose shebang points OUTSIDE the venv (e.g. the repo's `hermes` script
+        # A Python launcher whose shebang points OUTSIDE the venv (e.g. the repo's `aither` script
         # with `#!/usr/bin/env python3`) would die silently on the first third-party import under
         # Terminal=false — run it under the venv interpreter explicitly.
         prefix = [interpreter] if _needs_interpreter(resolved) else []
@@ -160,7 +160,7 @@ def _desktop_argv_tail(project_root: Optional[Path]) -> list[str]:
     packaged = any(
         (release / dist / name).exists()
         for dist in ("linux-unpacked", "linux-arm64-unpacked")
-        for name in ("hermes", "Hermes")
+        for name in ("aither", "Aither")
     )
     return ["desktop", "--skip-build"] if packaged else ["desktop"]
 
@@ -184,7 +184,7 @@ def _inside_checkout(candidate: str, checkout_root: Path, original_argv0: str) -
         path = Path(candidate).resolve()
     except OSError:
         return False
-    # Anything shipped in the tree (e.g. the repo `hermes` script) is checkout-internal. Compare
+    # Anything shipped in the tree (e.g. the repo `aither` script) is checkout-internal. Compare
     # against BOTH the lexical and resolved roots: candidates resolve, so a symlinked home needs
     # the resolved comparison too.
     try:
@@ -225,13 +225,13 @@ def _is_this_checkout_managed_cli(candidate: str, checkout_root: Path) -> bool:
     return path == generations or generations in path.parents
 
 
-def _resolve_hermes_bin_for_desktop_entry(
+def _resolve_aither_bin_for_desktop_entry(
     resolve_fn=None,
     checkout_root: Optional[Path] = None,
 ) -> Optional[str]:
     """Resolve the launcher binary for the persisted ``.desktop`` entry.
 
-    Wraps :func:`aither_cli.relaunch.resolve_hermes_bin` with one rule: an ``argv[0]`` inside this
+    Wraps :func:`aither_cli.relaunch.resolve_aither_bin` with one rule: an ``argv[0]`` inside this
     checkout is a launch-context artifact, not a durable installed launcher — persisting it makes
     the entry depend on how the previous launch happened (a bootstrap loop). Skip such candidates
     and fall through to PATH, then to the installer's known wrapper locations. A candidate that
@@ -242,7 +242,7 @@ def _resolve_hermes_bin_for_desktop_entry(
     See #90492.
     """
     if resolve_fn is None:
-        from aither_cli.relaunch import resolve_hermes_bin as resolve_fn
+        from aither_cli.relaunch import resolve_aither_bin as resolve_fn
 
     if checkout_root is None:
         checkout_root = _project_root()
@@ -253,7 +253,7 @@ def _resolve_hermes_bin_for_desktop_entry(
     module_lexical_root = _project_root()
     original_argv0 = sys.argv[0]
 
-    # An external primary (another install's /opt/.../bin/hermes, a venv console script) wins
+    # An external primary (another install's /opt/.../bin/aither, a venv console script) wins
     # BEFORE any known-location probing, which could silently switch the entry to a different
     # installation. Only rerun the resolver with argv[0] hidden when the primary could actually
     # be checkout-internal (also shortens the window a concurrent reader sees mutated sys.argv).
@@ -272,7 +272,7 @@ def _resolve_hermes_bin_for_desktop_entry(
         return primary
 
     # A primary that is NOT checkout-internal and not the invoking interpreter is an external launcher (e.g.
-    # /opt/.../bin/hermes from another install method, or a venv console script). It must be evaluated
+    # /opt/.../bin/aither from another install method, or a venv console script). It must be evaluated
     # BEFORE any known-location probing: probing first could silently switch the entry to a different
     # installation (#94443 review case 3).
     # Only reroute when argv[0] actually drove the resolution: re-run the resolver with argv[0] hidden and
@@ -285,7 +285,7 @@ def _resolve_hermes_bin_for_desktop_entry(
         sys.argv[0] = original_argv0
 
     # A resolver miss (argv[0] is ``-c`` under ``python -m`` on a cold relaunch AND PATH has no
-    # ``hermes``) must NOT return None here: that skipped the durable-wrapper probe below and persisted
+    # ``aither``) must NOT return None here: that skipped the durable-wrapper probe below and persisted
     # the module form, so the entry's bytes flipped on every alternating launch context — and
     # gnome-shell 50.x crashes when the entry changes while its ShellApp is STARTING (#110885).
     # ``primary is None`` implies ``rerouted is None`` (the rerun only hides argv[0]), so only the
@@ -407,7 +407,7 @@ def _wrapper_targets_checkout(wrapper: Path, checkout_root: Path) -> bool:
     )
 
 
-_HERMES_CODE_MARKERS = ("aither_cli", "workspace/aither_cli")
+_AITHER_CODE_MARKERS = ("aither_cli", "workspace/aither_cli")
 _DESKTOP_APP_ENTRIES = ("apps/desktop/package.json", "workspace/apps/desktop/package.json")
 
 
@@ -423,7 +423,7 @@ def _launcher_tree(path: Path) -> Path:
 def _tree_desktop_state(tree: Path) -> Optional[bool]:
     """``True`` when *tree* can serve ``aither desktop``, ``False`` when it provably cannot, else ``None``.
 
-    ``False`` is reserved for a tree that IS a hermes code tree (carries ``aither_cli``) yet has no
+    ``False`` is reserved for a tree that IS a aither code tree (carries ``aither_cli``) yet has no
     desktop app beside it — the managed runtime env layout, whose launcher runs but dies with
     "Desktop GUI source not found". Unfamiliar shapes stay ``None`` (accepted) so no install
     method is rejected for looking exotic.
@@ -434,7 +434,7 @@ def _tree_desktop_state(tree: Path) -> Optional[bool]:
 
     if is_bundled_payload(tree):
         return True
-    if any((tree / marker).is_dir() for marker in _HERMES_CODE_MARKERS):
+    if any((tree / marker).is_dir() for marker in _AITHER_CODE_MARKERS):
         return False
     return None
 
@@ -505,15 +505,15 @@ def _known_wrapper_candidates():
     """Durable installed-launcher locations, most likely first.
 
     Mirrors the installer's ``get_command_link_dir()`` layouts: Termux (``$PREFIX/bin``), root FHS
-    (``/usr/local/bin``), and user (``~/.local/bin``). The wrapper is always named ``hermes``.
+    (``/usr/local/bin``), and user (``~/.local/bin``). The wrapper is always named ``aither``.
     """
     candidates = []
     prefix = os.environ.get("PREFIX")
     if prefix:
-        candidates.append(Path(prefix) / "bin" / "hermes")
+        candidates.append(Path(prefix) / "bin" / "aither")
     if hasattr(os, "geteuid") and os.geteuid() == 0:
-        candidates.append(Path("/usr/local/bin/hermes"))
-    candidates.append(Path.home() / ".local" / "bin" / "hermes")
+        candidates.append(Path("/usr/local/bin/aither"))
+    candidates.append(Path.home() / ".local" / "bin" / "aither")
     return candidates
 
 
@@ -582,9 +582,9 @@ def render_desktop_entry(exec_command: str, icon: str) -> str:
     return (
         "[Desktop Entry]\n"
         "Type=Application\n"
-        "Name=Hermes\n"
-        "GenericName=Hermes Desktop\n"
-        "Comment=Launch Hermes Desktop\n"
+        "Name=Aither\n"
+        "GenericName=Aither Desktop\n"
+        "Comment=Launch Aither Desktop\n"
         f"Exec={exec_command}\n"
         f"Icon={icon}\n"
         "Terminal=false\n"
@@ -663,7 +663,7 @@ def _hicolor_subdir(dimensions: Optional[tuple[int, int]]) -> str:
 
 
 def _hicolor_icon_dest(subdir: str) -> Path:
-    return _xdg_data_home() / "icons" / "hicolor" / subdir / "apps" / "hermes.png"
+    return _xdg_data_home() / "icons" / "hicolor" / subdir / "apps" / "aither.png"
 
 
 def _remove_stale_scalable_icon() -> bool:
@@ -723,7 +723,7 @@ def _write_hicolor_pngs(files: dict[str, bytes]) -> bool:
 
 
 def _install_icon_to_hicolor(icon: Path) -> bool:
-    """Install the app icon into the user's hicolor tree so ``Icon=hermes`` resolves without an
+    """Install the app icon into the user's hicolor tree so ``Icon=aither`` resolves without an
     absolute checkout path. Raster PNGs go to indexed fixed-size dirs, never ``scalable``."""
     try:
         raw = icon.read_bytes()
@@ -768,11 +768,11 @@ def _launcher_entry_management_enabled() -> bool:
 
 
 def _alias_legacy_desktop_entry(applications_dir: Path, exec_command: str, icon: str) -> bool:
-    """Keep the pre-rename ``hermes.desktop`` as a hidden alias of the app-id entry.
+    """Keep the pre-rename ``aither.desktop`` as a hidden alias of the app-id entry.
 
     Shells resolve a taskbar pin by the entry file name it was pinned against: deleting the
     file makes GNOME drop the favourite and Plasma leave an inert item, and nothing can
-    re-pin for the user. The alias stays launchable for old pins without listing Hermes
+    re-pin for the user. The alias stays launchable for old pins without listing Aither
     twice. Only a file that still names this app is converted; anything else at that path
     is left alone. True when the legacy file was (re)written.
     """
@@ -781,7 +781,7 @@ def _alias_legacy_desktop_entry(applications_dir: Path, exec_command: str, icon:
         text = legacy.read_text(encoding="utf-8-sig")
     except OSError:
         return False
-    if not any(line.strip() == "Name=Hermes" for line in text.splitlines()):
+    if not any(line.strip() == "Name=Aither" for line in text.splitlines()):
         return False
     alias_contents = _render_legacy_alias_entry(exec_command, icon)
     if text == alias_contents:
@@ -799,7 +799,7 @@ def _alias_legacy_desktop_entry(applications_dir: Path, exec_command: str, icon:
 def install_desktop_entry(project_root: Path) -> Optional[Path]:
     """Create or refresh the app-id entry, respecting the opt-out for existing entries.
 
-    Only the app-id entry is written; a pre-rename ``hermes.desktop`` beside it is converted
+    Only the app-id entry is written; a pre-rename ``aither.desktop`` beside it is converted
     into a hidden alias once the new entry exists, and only while launcher management is
     enabled — deleting it instead would silently kill existing taskbar pins (#124492).
     ``None`` on non-Linux platforms, when the write fails, or when the resolved ``Exec``
@@ -827,9 +827,9 @@ def install_desktop_entry(project_root: Path) -> Optional[Path]:
     # Prefer the themed name: the icon is COPIED into the hicolor tree, so the entry outlives the
     # checkout (an absolute Icon= path breaks when the checkout moves). Absolute path only when
     # the copy is impossible (read-only tree); themed name when the checkout has no icon at all.
-    icon_value = str(icon) if icon.is_file() else "hermes"
+    icon_value = str(icon) if icon.is_file() else "aither"
     if icon.is_file() and _install_icon_to_hicolor(icon):
-        icon_value = "hermes"
+        icon_value = "aither"
     contents = render_desktop_entry(exec_command, icon_value)
 
     try:
@@ -875,7 +875,7 @@ class DeferredDesktopEntryInstall:
     """Install the entry once the desktop window is on screen — never while the shell's
     ShellApp is STARTING.
 
-    The launcher hands Electron the write end of a pipe (``HERMES_DESKTOP_READY_FD``); Electron
+    The launcher hands Electron the write end of a pipe (``AITHER_DESKTOP_READY_FD``); Electron
     writes one byte when the main window is revealed and a worker thread then installs the entry.
     An exit without a reveal (boot crash, early quit) does NOT heal: gnome-shell keeps the ShellApp
     in STARTING until the startup-notification sequence completes or times out (mutter, ~15 s),

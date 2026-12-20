@@ -32,13 +32,13 @@ def _is_bundle_path_text(text: str) -> bool:
     return _BUNDLE_PAYLOAD_MARKER in lowered or "/windowsapps/" in lowered
 
 
-def _profile_homes(hermes_home: Path) -> list[tuple[str, Path]]:
+def _profile_homes(aither_home: Path) -> list[tuple[str, Path]]:
     """Return ``(profile_name, home_path)`` for the default root and live named profiles."""
-    homes: list[tuple[str, Path]] = [("default", hermes_home)]
-    profiles_dir = hermes_home / "profiles"
+    homes: list[tuple[str, Path]] = [("default", aither_home)]
+    profiles_dir = aither_home / "profiles"
     if not profiles_dir.is_dir():
         return homes
-    from hermes_constants import PROFILE_ID_RE, named_profile_has_identity, named_profile_is_deleted
+    from aither_constants import PROFILE_ID_RE, named_profile_has_identity, named_profile_is_deleted
 
     try:
         entries = sorted(profiles_dir.iterdir(), key=lambda p: p.name)
@@ -56,7 +56,7 @@ def _extract_path_candidates(text: str) -> list[str]:
     """Extract normalized path-like tokens from unit files, wrappers, and command lines.
 
     Uses quote-preserving tokenization without POSIX backslash stripping so both quoted paths
-    with spaces (``"/home/u/hermes-agent dev/..."``) and Windows backslashes survive intact.
+    with spaces (``"/home/u/aither-agent dev/..."``) and Windows backslashes survive intact.
     """
     candidates: list[str] = []
     for raw_line in text.splitlines():
@@ -106,7 +106,7 @@ def _token_matches_install_key(token_norm: str, sha16_norm: str) -> bool:
 
 def _source_match_targets(
     source_root: Path,
-    hermes_home: Path,
+    aither_home: Path,
     *,
     platform: str | None = None,
 ) -> tuple[list[str], str | None]:
@@ -120,7 +120,7 @@ def _source_match_targets(
 
         install_sha16 = _norm_slash_path(install_key(source_root))
     if (platform or sys.platform) == "win32":
-        win_bin = _norm_slash_path(str((hermes_home / "bin" / "hermes").resolve()))
+        win_bin = _norm_slash_path(str((aither_home / "bin" / "aither").resolve()))
         path_markers.extend((win_bin, f"{win_bin}.exe", f"{win_bin}.cmd"))
     return path_markers, install_sha16
 
@@ -128,7 +128,7 @@ def _source_match_targets(
 def _argv_references_source(
     argv: list[str] | tuple[str, ...],
     source_root: Path,
-    hermes_home: Path,
+    aither_home: Path,
     *,
     platform: str | None = None,
 ) -> bool:
@@ -137,7 +137,7 @@ def _argv_references_source(
         return False
     if any(_is_bundle_path_text(arg) for arg in argv):
         return False
-    path_markers, install_sha16 = _source_match_targets(source_root, hermes_home, platform=platform)
+    path_markers, install_sha16 = _source_match_targets(source_root, aither_home, platform=platform)
     for arg in argv:
         if not arg:
             continue
@@ -152,13 +152,13 @@ def _argv_references_source(
 def _text_references_source(
     text: str,
     source_root: Path,
-    hermes_home: Path,
+    aither_home: Path,
     *,
     platform: str | None = None,
 ) -> bool:
     if not text or _is_bundle_path_text(text):
         return False
-    path_markers, install_sha16 = _source_match_targets(source_root, hermes_home, platform=platform)
+    path_markers, install_sha16 = _source_match_targets(source_root, aither_home, platform=platform)
     for raw_tok in _extract_path_candidates(text):
         norm_tok = _norm_slash_path(raw_tok)
         if any(_token_matches_path_prefix(norm_tok, marker) for marker in path_markers):

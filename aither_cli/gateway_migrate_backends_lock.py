@@ -88,8 +88,8 @@ def release() -> None:
 
 def status_command(home: Path) -> str:
     """``--status`` for this home's profile (``aither -p NAME ...``)."""
-    from aither_cli.gateway_migrate_backends_plan import hermes_command
-    return STATUS_COMMAND.replace("hermes", hermes_command(home, powershell=os.name == 'nt'), 1)
+    from aither_cli.gateway_migrate_backends_plan import aither_command
+    return STATUS_COMMAND.replace("aither", aither_command(home, powershell=os.name == 'nt'), 1)
 
 
 def busy_message(home: Path) -> str:

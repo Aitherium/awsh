@@ -86,7 +86,7 @@ class DeviceEnvironment(BaseEnvironment):
                     return f"{NOT_RUN_PREFIX}: {exc.message}]", _NOT_RUN_EXIT
                 output = str(answer.get("output") or "")
                 if answer.get("truncated"):
-                    output = "[earlier output was cut by the Hermes Desktop app]\n" + output
+                    output = "[earlier output was cut by the Aither Desktop app]\n" + output
                 return output, int(answer.get("exit_code", 1))
             return f"{NOT_RUN_PREFIX}]", _NOT_RUN_EXIT
 
@@ -112,7 +112,7 @@ class DeviceEnvironment(BaseEnvironment):
             raise FileFetchError(f"{remote_path!r} exceeds the {max_bytes // (1024 * 1024)} MB delivery limit")
         data = bytearray()
         for offset in range(0, size, _FETCH_CHUNK_BYTES):
-            marker = f"__HERMES_FETCH_{uuid.uuid4().hex[:12]}__"
+            marker = f"__AITHER_FETCH_{uuid.uuid4().hex[:12]}__"
             chunk = self.execute(f"echo {marker}; tail -c +{offset + 1} < {quoted} | head -c {_FETCH_CHUNK_BYTES} | base64; "
                                  f"echo {marker}", timeout=60, rewrite_compound_background=False)
             output = str(chunk.get("output") or "")

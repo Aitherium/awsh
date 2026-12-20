@@ -31,7 +31,7 @@ def _print_dry_run_preview(inspection: SourceInstallInspection, *, keep_checkout
         print(f"  CLI shims to remove: {', '.join(shims)}")
     if inspection.downgrade_risk.warning:
         print(f"  Warning: {inspection.downgrade_risk.warning}")
-    print(f"  User data preserved: {inspection.hermes_home}")
+    print(f"  User data preserved: {inspection.aither_home}")
 
 
 def _confirm_cli_migration(
@@ -67,7 +67,7 @@ def _confirm_cli_migration(
         print(f"Source services to replace: {', '.join(s.identifier for s in inspection.services)}")
     if inspection.downgrade_risk.warning:
         print(f"WARNING: {inspection.downgrade_risk.warning}")
-    print(f"User data ({inspection.hermes_home}) will NOT be touched.")
+    print(f"User data ({inspection.aither_home}) will NOT be touched.")
     try:
         reply = input("Type 'yes' to continue: ")
     except (EOFError, KeyboardInterrupt):

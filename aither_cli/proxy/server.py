@@ -49,7 +49,7 @@ MAX_REQUEST_BYTES = 10_000_000
 
 # Lets the operator pin the caller token (from .env) over the published one; it is the
 # proxy's own token, never the upstream credential, and is never forwarded upstream.
-PROXY_TOKEN_ENV = "HERMES_PROXY_TOKEN"
+PROXY_TOKEN_ENV = "AITHER_PROXY_TOKEN"
 
 
 class PublicationError(RuntimeError):

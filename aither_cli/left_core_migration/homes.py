@@ -37,7 +37,7 @@ def _isolation_remedy() -> str:
 def _isolation_notice(lost: str) -> Callable[..., str]:
     """Core ran its bundled plugins in-process under ``plugins.isolation: host``; a catalog plugin runs in the
     profile's plugin host, where *lost* is not available. Said on every migration outcome, never weakened
-    away: the profile chose to keep non-bundled code out of the Hermes process."""
+    away: the profile chose to keep non-bundled code out of the Aither process."""
     def notice(home: Path, *, process_env: bool = False) -> str:
         if not _host_isolated(home):
             return ""
@@ -103,7 +103,7 @@ def _toolset_listed(config: dict, names: frozenset[str], *, own_platform: str = 
 
     *own_platform*'s row is skipped: it scopes that platform's own sessions, which only exist once the
     platform is on (:func:`platform_configured_on`). The installers copy cli-config.yaml.example into
-    config.yaml, and it carried ``homeassistant: [hermes-homeassistant]`` until Home Assistant left core,
+    config.yaml, and it carried ``homeassistant: [aither-homeassistant]`` until Home Assistant left core,
     so that row alone is not use."""
     rows = config.get("platform_toolsets")
     # Only platform rows were string-saved by older builds (the runtime parses those); the top level is list-only.
@@ -163,12 +163,12 @@ def _home_env(home: Path, name: str, *, process_env: bool) -> str:
     else, with *process_env* and for the launch home only, the process environment."""
     from agent.secret_scope import current_secret_scope, current_secret_scope_home
     from aither_cli.env_loader import resolve_home_dotenv
-    from hermes_constants import get_routing_process_hermes_home, hermes_home_key
+    from aither_constants import get_routing_process_aither_home, aither_home_key
     value = resolve_home_dotenv(home).get(name, "").strip()
     scope_home = current_secret_scope_home()
-    if not value and scope_home and hermes_home_key(scope_home) == hermes_home_key(home):
+    if not value and scope_home and aither_home_key(scope_home) == aither_home_key(home):
         value = str((current_secret_scope() or {}).get(name) or "").strip()
-    if not value and process_env and hermes_home_key(home) == hermes_home_key(get_routing_process_hermes_home()):
+    if not value and process_env and aither_home_key(home) == aither_home_key(get_routing_process_aither_home()):
         value = os.environ.get(name, "").strip()
     return value
 

@@ -1,6 +1,6 @@
-"""Image-authored deployment provenance for immutable Hermes runtimes.
+"""Image-authored deployment provenance for immutable Aither runtimes.
 
-The image bakes ``/etc/hermes/image-provenance.json`` outside ``$HERMES_HOME`` and the checkout, so a
+The image bakes ``/etc/aither/image-provenance.json`` outside ``$AITHER_HOME`` and the checkout, so a
 bind-mounted checkout cannot hide the build fact and env/config cannot forge it. Absence preserves every
 source/package install path. Presence fails closed: an unreadable, non-regular, or malformed marker still
 means image-managed — an integrity defect, never permission to mutate the image in place."""
@@ -15,13 +15,13 @@ from typing import Any, Optional
 
 from aither_platform.host.facts import os_family
 
-IMAGE_PROVENANCE_PATH = Path("/etc/hermes/image-provenance.json")
+IMAGE_PROVENANCE_PATH = Path("/etc/aither/image-provenance.json")
 IMAGE_PROVENANCE_SCHEMA = 1
 
 
 def reads_image_markers(platform: str) -> bool:
-    """The Linux Docker image bakes its markers under ``/etc/hermes``. Not on Windows (``platform`` is
-    ``sys.platform``'s value): no image runs there, and that path is ``<drive>:\\etc\\hermes``, a folder
+    """The Linux Docker image bakes its markers under ``/etc/aither``. Not on Windows (``platform`` is
+    ``sys.platform``'s value): no image runs there, and that path is ``<drive>:\\etc\\aither``, a folder
     any local account may create."""
     return platform != "win32"
 

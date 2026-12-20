@@ -1,4 +1,4 @@
-"""``hermes photon ...`` CLI subcommands (registered via ``ctx.register_cli_command()``):
+"""``aither photon ...`` CLI subcommands (registered via ``ctx.register_cli_command()``):
 setup (device login + project + user + sidecar), status, install-sidecar (npm install in
 the sidecar dir), telemetry [on|off]. Device login is the first step of ``setup`` (no
 standalone ``login`` verb); inbound is the gRPC stream, so there are no webhook subcommands.
@@ -16,17 +16,17 @@ from aither_cli.colors import Colors, color
 
 from . import auth as photon_auth
 from .adapter import sidecar_deps_installed
-from hermes_constants import find_node_executable, with_hermes_node_path
+from aither_constants import find_node_executable, with_aither_node_path
 from .sidecar_paths import _NPM_ERROR_LOG_MAX_CHARS, _is_in_sealed_bundle, _npm_error_log, _sidecar_dir
 from .sidecar_paths import sealed_bundle_deps_missing
 import contextlib
 
 
 def register_cli(parser: argparse.ArgumentParser) -> None:
-    """Wire up `hermes photon ...` subcommands."""
+    """Wire up `aither photon ...` subcommands."""
     subs = parser.add_subparsers(dest="photon_command", required=False)
     p_setup = subs.add_parser("setup", help="First-time setup (device login + project + user + sidecar)")
-    p_setup.add_argument("--project-name", default=None, help="Project name (default: 'Hermes Agent')")
+    p_setup.add_argument("--project-name", default=None, help="Project name (default: 'Aither')")
     p_setup.add_argument("--phone", default=None, help="Your E.164 phone number (e.g. +15551234567)")
     p_setup.add_argument("--first-name", default=None)
     p_setup.add_argument("--last-name", default=None)
@@ -192,7 +192,7 @@ def _cmd_setup(args: argparse.Namespace) -> int:
             routing_live = False
             print(f"      ⚠ No iMessage line is assigned to {phone} yet — skipping the opt-in wait.\n"
                   f"        Once the Photon dashboard shows your line, text it once from {phone},\n"
-                  "        then check with `hermes photon status`.")
+                  "        then check with `aither photon status`.")
         else:
             opted = _wait_for_opt_in(dashboard_id, secret, phone, agent_number)
             routing_live = opted is not None
@@ -234,11 +234,11 @@ def _cmd_setup(args: argparse.Namespace) -> int:
         print(f"      (could not enable Photon in config: {e})", file=sys.stderr)
     if not phone:  # saved, but nothing can route until a number is registered and opted in
         print("\n⚠ Photon setup saved, but iMessage routing is NOT live: no phone number is registered.\n"
-              "  Finish with:  hermes photon setup --phone +15551234567")
+              "  Finish with:  aither photon setup --phone +15551234567")
         return 0
     if not routing_live:  # saved, but not "complete": the gateway cannot reach this number yet
         print(f"\n⚠ Photon setup saved, but iMessage routing is NOT live: text {agent_number or 'your assigned line'} "
-              f"once from {phone}.\n  Check with `hermes photon status`; start the gateway once it shows opted in.")
+              f"once from {phone}.\n  Check with `aither photon status`; start the gateway once it shows opted in.")
         return 0
     print("\n✓ Photon setup complete.\n  Start the gateway:  aither gateway start")
     return 0
@@ -266,7 +266,7 @@ def _wait_for_opt_in(dashboard_id: str, secret: str, phone: str, agent_number: O
           f"      Photon assigned to it:\n        1. Open Messages on {phone}.\n"
           f"        2. Text {line_hint} — one message of any content is enough.")
     if not sys.stdin.isatty():  # scripted setup / CI: nobody can answer the poll
-        print("      Non-interactive run — skipping the opt-in wait. Verify later with `hermes photon status`.")
+        print("      Non-interactive run — skipping the opt-in wait. Verify later with `aither photon status`.")
         return None
     print(f"      Setup waits here (up to {_OPT_IN_WAIT_S // 60} minutes) and continues once the opt-in lands.\n"
           "      (Ctrl-C to skip — re-running setup resumes where it left off.)")
@@ -283,7 +283,7 @@ def _wait_for_opt_in(dashboard_id: str, secret: str, phone: str, agent_number: O
         print()
     if opted is None:
         print(f"      ⚠ {why}\n        {phone} is not opted in yet: text {line_hint} once from it, then re-run\n"
-              "        `hermes photon setup` (it resumes where it left off).")
+              "        `aither photon setup` (it resumes where it left off).")
         return None
     print("  ✓ opt-in landed — routing is live")
     return opted
@@ -322,14 +322,14 @@ def _cmd_status(_args: argparse.Namespace) -> int:
     photon_auth.print_credential_summary(print)
     node_bin = find_node_executable("node")
     print(f"  node binary         : {node_bin or '✗ missing (install Node 18+)'}")
-    print(f"  sidecar deps        : {'✓ installed' if sidecar_deps_installed() else '✗ run `hermes photon install-sidecar`'}")
-    print(f"  telemetry           : {'on' if _telemetry_enabled() else 'off'} (`hermes photon telemetry on|off`)")
+    print(f"  sidecar deps        : {'✓ installed' if sidecar_deps_installed() else '✗ run `aither photon install-sidecar`'}")
+    print(f"  telemetry           : {'on' if _telemetry_enabled() else 'off'} (`aither photon telemetry on|off`)")
     photon_auth.print_routing_status(print)
     return 0
 
 
 def _telemetry_enabled() -> bool:
-    """PHOTON_TELEMETRY from env / ~/.hermes/.env; truthy set mirrors the sidecar's."""
+    """PHOTON_TELEMETRY from env / ~/.aither/.env; truthy set mirrors the sidecar's."""
     try:
         from aither_cli.config import get_env_value
         raw = get_env_value("PHOTON_TELEMETRY")
@@ -342,7 +342,7 @@ def _cmd_telemetry(args: argparse.Namespace) -> int:
     state = getattr(args, "state", None)
     if state is None:
         print(f"Photon telemetry: {'on' if _telemetry_enabled() else 'off'}")
-        print("  Toggle with `hermes photon telemetry on` / `hermes photon telemetry off`.")
+        print("  Toggle with `aither photon telemetry on` / `aither photon telemetry off`.")
         return 0
     try:
         from aither_cli.config import save_env_value
@@ -350,7 +350,7 @@ def _cmd_telemetry(args: argparse.Namespace) -> int:
     except Exception as e:
         print(f"could not save PHOTON_TELEMETRY: {e}", file=sys.stderr)
         return 1
-    print(f"✓ Spectrum telemetry turned {state} (PHOTON_TELEMETRY in ~/.hermes/.env)")
+    print(f"✓ Spectrum telemetry turned {state} (PHOTON_TELEMETRY in ~/.aither/.env)")
     print("  Restart the gateway for the sidecar to pick it up:  aither gateway restart")
     return 0
 
@@ -366,7 +366,7 @@ def _install_sidecar() -> int:
         return 1
     try:
         npm = find_node_executable("npm")
-        env = with_hermes_node_path()
+        env = with_aither_node_path()
         if npm is None:
             env = pm.ensure("npm", explicit=True).env
             installed = pm.installed_package("npm")
@@ -411,7 +411,7 @@ _COMMANDS = {
 
 def gateway_setup() -> None:
     """Run Photon first-time setup from the unified `aither gateway setup` wizard (same flow
-    as ``hermes photon setup``; phone is prompted when stdin is a TTY)."""
+    as ``aither photon setup``; phone is prompted when stdin is a TTY)."""
     _cmd_setup(argparse.Namespace(
         photon_command="setup", project_name=None, phone=None, first_name=None, last_name=None,
         email=None, no_browser=False, skip_sidecar_install=False))

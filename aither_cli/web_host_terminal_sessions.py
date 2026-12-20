@@ -3,7 +3,7 @@
 This is a separate capability namespace from Dashboard's client-selected chat IDs.
 The existing PTY registry owns processes/drains; this module owns host admission.
 A shell dies with its profile: once a named home is missing or deleted (main's
-tombstone rule, ``hermes_constants.assert_named_profile_home_live``) its input is
+tombstone rule, ``aither_constants.assert_named_profile_home_live``) its input is
 refused and the reaper closes it.
 """
 from __future__ import annotations
@@ -25,7 +25,7 @@ from aither_cli.pty_session import (
     WS_CLOSE_VIEWER_STALLED_REASON, PtySession, PtySessionRegistry, RegistryFull, _close_ws, run_reaper,
 )
 from aither_cli.web_host_terminal import META_PREFIX
-from hermes_constants import assert_named_profile_home_live, get_hermes_home
+from aither_constants import assert_named_profile_home_live, get_aither_home
 
 # No survival across backend restart. Disconnects retain a bounded ANSI tail.
 RETENTION_SECONDS = 15 * 60
@@ -95,7 +95,7 @@ class HostOwner:
 
 def _request_identity(ws: WebSocket) -> tuple[str, str]:
     """``(provider, user)`` from the admitted host-terminal ticket, or relay ticket for SSH."""
-    identity = getattr(ws, "_hermes_auth_identity", None) or {}
+    identity = getattr(ws, "_aither_auth_identity", None) or {}
     user, provider = identity.get("user_id"), identity.get("provider")
     if not isinstance(user, str) or not user or not isinstance(provider, str) or not provider:
         raise TerminalDenied()
@@ -107,7 +107,7 @@ def _request_home(profile: str | None) -> Path:
     requested = (profile or "").strip()
     return (
         _resolve_profile_dir(requested)
-        if requested and requested.lower() != "current" else get_hermes_home()
+        if requested and requested.lower() != "current" else get_aither_home()
     ).resolve()
 
 
@@ -471,7 +471,7 @@ async def _resize(session: PtySession, ws: WebSocket, size: tuple[int, int], und
     """Apply ``size``; return what the next resize needs to tell whether it undoes this one.
 
     A program can read the size well after its SIGWINCH (Node, behind its event loop, and reports a
-    'resize', which Hermes' TUI redraws on, only when the size it reads has changed). A step undone
+    'resize', which Aither' TUI redraws on, only when the size it reads has changed). A step undone
     before it looks is never seen: both signals find the size it already had. So a resize back to
     the size before the previous one first waits until the program has written output since that
     one, as a program that redraws on a resize does, or ``_RESIZE_ANSWER_SECONDS`` for one that

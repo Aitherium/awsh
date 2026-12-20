@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Hermes Agent CLI — interactive terminal interface (``python cli.py --help`` for usage)."""
+"""Aither CLI — interactive terminal interface (``python cli.py --help`` for usage)."""
 
 # Must be the very first import (UTF-8 stdio on Windows). Missing only mid-``aither update``.
 try:
-    import hermes_bootstrap
+    import aither_bootstrap
 except ModuleNotFoundError as exc:
-    if exc.name != "hermes_bootstrap" and not "hermes_bootstrap".startswith(f"{exc.name}."):
+    if exc.name != "aither_bootstrap" and not "aither_bootstrap".startswith(f"{exc.name}."):
         raise  # the bootstrap exists but cannot load: skipping it would skip PM activation
 
 import logging
@@ -28,10 +28,10 @@ from typing import List, Dict, Any, Optional
 
 logger = logging.getLogger(__name__)
 
-os.environ["HERMES_QUIET"] = "1"  # suppress our modules' startup chatter
+os.environ["AITHER_QUIET"] = "1"  # suppress our modules' startup chatter
 
 
-from agent.turn_lineage import launched_by_hermes_turn
+from agent.turn_lineage import launched_by_aither_turn
 from aither_cli.cli_agent_setup_mixin import CLIAgentSetupMixin
 from aither_cli.cli_commands_mixin import CLICommandsMixin
 from aither_cli.cli_billing_mixin import CLIBillingMixin
@@ -175,7 +175,7 @@ from aither_cli.cli_terminal_input import (
     _estimate_tui_input_height,
     _file_drop_result,
     _format_image_attachment_badges,
-    _hermes_call_output_screen_diff,
+    _aither_call_output_screen_diff,
     _is_backslash_line_continuation,
     _is_ghostty_terminal,
     _preserve_ctrl_enter_newline,
@@ -327,14 +327,14 @@ realign_markdown_tables = _lazy_shim("agent.markdown_tables", "realign_markdown_
 _COMMAND_SPINNER_FRAMES = ("⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏")
 
 
-# ~/.hermes/.env first, project .env as dev fallback; user env files override stale shell exports.
-from hermes_constants import get_hermes_home
-from aither_cli.env_loader import load_hermes_dotenv
+# ~/.aither/.env first, project .env as dev fallback; user env files override stale shell exports.
+from aither_constants import get_aither_home
+from aither_cli.env_loader import load_aither_dotenv
 from agent.i18n import t as _t
 
-_hermes_home = get_hermes_home()
+_aither_home = get_aither_home()
 _project_env = Path(project_root_str()) / '.env'
-load_hermes_dotenv(hermes_home=_hermes_home, project_env=_project_env)
+load_aither_dotenv(aither_home=_aither_home, project_env=_project_env)
 
 
 CLI_CONFIG = load_cli_config()
@@ -594,7 +594,7 @@ def _cleanup_worktree(info: dict[str, str] | None = None) -> None:
 
 
 # Light/dark terminal detection (mirrors ui-tui/src/theme.ts detectLightMode()). Priority:
-# HERMES_LIGHT/HERMES_TUI_LIGHT env, HERMES_TUI_THEME, HERMES_TUI_BACKGROUND, COLORFGBG
+# AITHER_LIGHT/AITHER_TUI_LIGHT env, AITHER_TUI_THEME, AITHER_TUI_BACKGROUND, COLORFGBG
 # (bg slot 7/15 = light), OSC 11 query, default dark. Cached so the terminal is queried once.
 _LIGHT_MODE_CACHE: bool | None = None
 
@@ -770,16 +770,16 @@ def _parse_skills_argument(skills: str | list[str] | tuple[str, ...] | None) -> 
 
 
 def save_config_value(key_path: str, value: any) -> bool:
-    """Persist dot-separated ``key_path`` = value into HERMES_HOME/config.yaml; True on success.
+    """Persist dot-separated ``key_path`` = value into AITHER_HOME/config.yaml; True on success.
 
     Never the repo's cli-config.yaml: no config reader loads it, so the value would vanish.
     """
-    config_path = get_hermes_home() / 'config.yaml'
+    config_path = get_aither_home() / 'config.yaml'
 
     from aither_cli.config_backend import ConfigIgnoredError, write_config_key
     try:
-        from hermes_constants import mkdir_under_hermes_home
-        mkdir_under_hermes_home(config_path.parent)
+        from aither_constants import mkdir_under_aither_home
+        mkdir_under_aither_home(config_path.parent)
         write_config_key(config_path, key_path, value)
         try:  # owner-only: config files contain API keys
             os.chmod(config_path, 0o600)
@@ -855,8 +855,8 @@ class _LeftoverSteerMessage(_SeededQueryMessage):
 
 def _should_seed_interactive(query, image, quiet: bool, oneshot: bool) -> bool:
     """``-q`` seeds an interactive session only on a real TTY without ``--oneshot``/``-Q`` (automation answers and exits).
-    A ``-q`` a Hermes turn ran stays single-query even under a pty: its turn is that turn's request."""
-    if not (query or image) or oneshot or quiet or launched_by_hermes_turn():
+    A ``-q`` a Aither turn ran stays single-query even under a pty: its turn is that turn's request."""
+    if not (query or image) or oneshot or quiet or launched_by_aither_turn():
         return False
     try:
         return bool(sys.stdin.isatty() and sys.stdout.isatty())
@@ -889,8 +889,8 @@ from aither_cli.cli_chat_turn_mixin import CLIChatTurnMixin
 _PASTE_REF_RE = re.compile(r'\[Pasted text #\d+: \d+ lines \u2192 (.+?)\]')
 
 
-class HermesCLI(CLIBacktrackMixin, CLIInitMixin, CLITuiRuntimeMixin, CLIProcessNotificationsMixin, CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin, CLITuiMixin, CLIStatusBarMixin, CLIVoiceMixin, CLIModelSwitchMixin, CLISessionMixin, CLIStreamMixin, CLIModalMixin, CLITerminalMixin, CLIInfoMixin, CLILoopsMixin, CLIChatTurnMixin):
-    """Interactive REPL for the Hermes Agent."""
+class AitherCLI(CLIBacktrackMixin, CLIInitMixin, CLITuiRuntimeMixin, CLIProcessNotificationsMixin, CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin, CLITuiMixin, CLIStatusBarMixin, CLIVoiceMixin, CLIModelSwitchMixin, CLISessionMixin, CLIStreamMixin, CLIModalMixin, CLITerminalMixin, CLIInfoMixin, CLILoopsMixin, CLIChatTurnMixin):
+    """Interactive REPL for the Aither."""
 
     # Seeded -q first message (see _should_seed_interactive); run() re-creates
     # _pending_input, so it is enqueued only after the fresh queue exists.
@@ -1037,7 +1037,7 @@ class HermesCLI(CLIBacktrackMixin, CLIInitMixin, CLITuiRuntimeMixin, CLIProcessN
 
             _, unavailable = check_tool_availability()
             # Only toolsets this CLI session actually has. The selection is usually a composite bundle
-            # (``hermes-cli``), so expand it to tool names before matching — a raw name comparison
+            # (``aither-cli``), so expand it to tool names before matching — a raw name comparison
             # matched nothing on a default install and silently dropped the terminal notice.
             unavailable = filter_to_enabled_toolsets(unavailable, self.enabled_toolsets or [], resolve_toolset)
             lines = tool_availability_warning_lines(
@@ -1059,11 +1059,11 @@ class HermesCLI(CLIBacktrackMixin, CLIInitMixin, CLITuiRuntimeMixin, CLIProcessN
         terminal_cwd = os.getenv("TERMINAL_CWD", os.getcwd())
         terminal_timeout = os.getenv("TERMINAL_TIMEOUT") or cfg_get(DEFAULT_CONFIG, "terminal", "timeout")
 
-        config_path = _hermes_home / 'config.yaml'
+        config_path = _aither_home / 'config.yaml'
         config_status = _t("cli.config.loaded") if config_exists(config_path) else _t("cli.config.not_found")
         from aither_cli.config_backend import get_config_backend
         if not get_config_backend().supports_file_tooling():  # no local file: name where config comes from
-            config_path, config_status = get_config_backend().describe(_hermes_home), ""
+            config_path, config_status = get_config_backend().describe(_aither_home), ""
 
         # ``api_key`` may be a callable bearer provider (Entra ID, Vertex OAuth, key_cmd, ...):
         # label it by its tagged source and never invoke it (that would mint a token just to mask
@@ -1483,11 +1483,11 @@ class HermesCLI(CLIBacktrackMixin, CLIInitMixin, CLITuiRuntimeMixin, CLIProcessN
             import prompt_toolkit.renderer as _pt_renderer
             from prompt_toolkit.renderer import _output_screen_diff as _orig_osd
 
-            if not getattr(_pt_renderer, "_hermes_osd_patched", False):
+            if not getattr(_pt_renderer, "_aither_osd_patched", False):
                 _pt_renderer._output_screen_diff = functools.partial(
-                    _hermes_call_output_screen_diff, _orig_osd
+                    _aither_call_output_screen_diff, _orig_osd
                 )
-                _pt_renderer._hermes_osd_patched = True
+                _pt_renderer._aither_osd_patched = True
         except Exception:
             pass
 
@@ -1560,7 +1560,7 @@ class HermesCLI(CLIBacktrackMixin, CLIInitMixin, CLITuiRuntimeMixin, CLIProcessN
 
 
 def _build_cli_from_args(model, toolsets, provider, reasoning, api_key, base_url, max_turns, run_budget, verbose, compact, resume, checkpoints, pass_session_id, ignore_rules, skills):
-    """Resolve the toolset list (explicit / coding posture / platform default), construct HermesCLI, and start the background skills preload."""
+    """Resolve the toolset list (explicit / coding posture / platform default), construct AitherCLI, and start the background skills preload."""
     toolsets_list = None
     if isinstance(toolsets, str) and toolsets:
         toolsets_list = [t.strip() for t in toolsets.split(",")]
@@ -1582,7 +1582,7 @@ def _build_cli_from_args(model, toolsets, provider, reasoning, api_key, base_url
     parsed_skills = _parse_skills_argument(skills)
 
     try:
-        cli = HermesCLI(
+        cli = AitherCLI(
             model=model,
             toolsets=toolsets_list,
             provider=provider,
@@ -1600,7 +1600,7 @@ def _build_cli_from_args(model, toolsets, provider, reasoning, api_key, base_url
         )
     except ImportError as e:
         # Direct `python cli.py` bypasses cmd_chat's partial-update ImportError handler.
-        from hermes_constants import emit_partial_update_hint
+        from aither_constants import emit_partial_update_hint
 
         if emit_partial_update_hint(e):
             sys.exit(1)
@@ -1612,7 +1612,7 @@ def _build_cli_from_args(model, toolsets, provider, reasoning, api_key, base_url
 
     # skills.auto_load rides the same background preload as -s; --ignore-rules skips it with
     # the rest of the auto-injected context. Resolved here (not lazily in the agent) so the
-    # session id is real for ${HERMES_SESSION_ID} and -s can dedupe against it.
+    # session id is real for ${AITHER_SESSION_ID} and -s can dedupe against it.
     from agent.skill_commands import build_auto_load_prompt, resolve_auto_load_skills
     auto_load_names = [] if getattr(cli, "ignore_rules", ignore_rules) else resolve_auto_load_skills(CLI_CONFIG)
     if not auto_load_names:
@@ -1649,7 +1649,7 @@ def _run_legacy_gateway():
     from aither_cli.resource_limits import apply_malloc_arena_max
     apply_malloc_arena_max()  # before the watchdog thread: glibc latches its arena limit
     with suppress(Exception):
-        from hermes_startup_watchdog import arm_startup_watchdog
+        from aither_startup_watchdog import arm_startup_watchdog
         arm_startup_watchdog()
     from gateway.run import _exit_after_graceful_shutdown, start_gateway
     from gateway.run_exit_backstop import exit_after_teardown
@@ -1673,7 +1673,7 @@ def _start_worktree_setup(list_tools, list_toolsets, worktree, w):
     if list_tools or list_toolsets or not (worktree or w or CLI_CONFIG.get("worktree", False)):
         return None
     # Overlap tool discovery with the I/O-bound worktree setup so show_banner() hits a warm
-    # cache (~0.4s). Only on the -w path: plain `hermes` has no I/O wait to hide.
+    # cache (~0.4s). Only on the -w path: plain `aither` has no I/O wait to hide.
     def _prewarm_tools() -> None:
         try:
             from tools import schemas as tool_schemas
@@ -1751,7 +1751,7 @@ def main(
     ignore_rules: bool = False,
 ):
     """
-    Hermes Agent CLI - Interactive AI Assistant
+    Aither CLI - Interactive AI Assistant
     
     Args:
         query: Query to run. On a real TTY this seeds an interactive session
@@ -1780,7 +1780,7 @@ def main(
     Examples:
         python cli.py                            # Start interactive mode
         python cli.py --toolsets web,terminal    # Use specific toolsets
-        python cli.py --skills hermes-agent-dev,github-auth
+        python cli.py --skills aither-agent-dev,github-auth
         python cli.py -q "What is Python?"       # Single query mode
         python cli.py -q "Describe this" --image ~/storage/shared/Pictures/cat.png
         python cli.py --list-tools               # List tools and exit
@@ -1793,7 +1793,7 @@ def main(
         from aither_cli.stdio import configure_windows_stdio
         configure_windows_stdio()
 
-    os.environ["HERMES_INTERACTIVE"] = "1"  # terminal_tool: interactive sudo prompts with timeout
+    os.environ["AITHER_INTERACTIVE"] = "1"  # terminal_tool: interactive sudo prompts with timeout
 
     if gateway:
         _run_legacy_gateway()

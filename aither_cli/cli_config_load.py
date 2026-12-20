@@ -33,7 +33,7 @@ def _load_prefill_messages(file_path: str, base_dir: Path | None = None) -> list
         return []
     path = Path(file_path).expanduser()
     if not path.is_absolute():
-        path = (base_dir or _cli()._hermes_home) / path
+        path = (base_dir or _cli()._aither_home) / path
     if not path.exists():
         logger.warning("Prefill messages file not found: %s", path)
         return []
@@ -54,7 +54,7 @@ def _resolve_prefill_messages_file(config: dict[str, Any]) -> str:
     from agent.session_client_env import session_env
     agent_cfg = config.get("agent", {})
     return (
-        session_env("HERMES_PREFILL_MESSAGES_FILE").strip()
+        session_env("AITHER_PREFILL_MESSAGES_FILE").strip()
         or str(config.get("prefill_messages_file", "") or "").strip()
         or (str(agent_cfg.get("prefill_messages_file", "") or "").strip() if isinstance(agent_cfg, dict) else "")
     )
@@ -62,7 +62,7 @@ def _resolve_prefill_messages_file(config: dict[str, Any]) -> str:
 
 def _parse_reasoning_config(effort) -> dict | None:
     """Parse a reasoning effort level (string or YAML bool; ``false``/``off`` = disabled)."""
-    from hermes_constants import parse_reasoning_effort
+    from aither_constants import parse_reasoning_effort
     result = parse_reasoning_effort(effort)
     if effort and str(effort).strip() and result is None:
         logger.warning("Unknown reasoning_effort '%s', using default (medium)", effort)
@@ -149,7 +149,7 @@ def _mirror_config_to_env(config, user, file_has_terminal_config):
     terminal["env_type"] = terminal["backend"] = resolved_backend
 
     # Classic CLI local launch-dir rule: local backend runs in os.getcwd() (beating stale .env)
-    # unless THIS process imported gateway.run (whose _HERMES_GATEWAY marker is inherited by child
+    # unless THIS process imported gateway.run (whose _AITHER_GATEWAY marker is inherited by child
     # shells, so `aither chat` launched from a gateway terminal must still use its own cwd).
     if not _is_gateway:
         if resolved_backend == "local":
@@ -175,15 +175,15 @@ def _mirror_config_to_env(config, user, file_has_terminal_config):
     from aither_cli.config import cfg_get
     redact = cfg_get(user, "security", "redact_secrets")
     if redact is not None:
-        os.environ["HERMES_REDACT_SECRETS"] = str(redact).lower()
-    # Session-search index knob (hermes_state reads the env carrier).
+        os.environ["AITHER_REDACT_SECRETS"] = str(redact).lower()
+    # Session-search index knob (aither_state reads the env carrier).
     slow_ms = cfg_get(user, "sessions", "search_slow_ms", default=_UNSET)
     if slow_ms is not _UNSET:
-        os.environ["HERMES_SEARCH_SLOW_MS"] = str(slow_ms)
+        os.environ["AITHER_SEARCH_SLOW_MS"] = str(slow_ms)
 
 
 def _apply_cli_defaults(config: dict[str, Any], user: dict[str, Any]) -> None:
-    """The model section as a mapping (HermesCLI reads ``model.default``), then :data:`_CLI_DEFAULTS`."""
+    """The model section as a mapping (AitherCLI reads ``model.default``), then :data:`_CLI_DEFAULTS`."""
     from aither_cli.config import cfg_get
     model = config.get("model")
     model = {"default": model} if isinstance(model, str) else model if isinstance(model, dict) else {}
@@ -194,7 +194,7 @@ def _apply_cli_defaults(config: dict[str, Any], user: dict[str, Any]) -> None:
 
 
 def load_cli_config() -> dict[str, Any]:
-    """``load_config()`` (defaults, ~/.hermes/config.yaml, managed scope; ``--ignore-user-config``
+    """``load_config()`` (defaults, ~/.aither/config.yaml, managed scope; ``--ignore-user-config``
     skips the file) with the CLI's own defaults, mirrored into env vars.
     """
     from collections.abc import Mapping
@@ -218,7 +218,7 @@ def _init_logging_and_display_from_config() -> None:
         return _cli().CLI_CONFIG.get("display", {}).get(key, default)
 
     for step in (
-        lambda: _im("hermes_logging").setup_logging(mode="cli"),
+        lambda: _im("aither_logging").setup_logging(mode="cli"),
         lambda: _im("aither_cli.config").print_config_warnings(),
         lambda: _im("aither_cli.skin_engine").init_skin_from_config(_cli().CLI_CONFIG),
         lambda: _im("agent.display").set_tool_preview_max_len(int(_display("tool_preview_length", 0) or 0)),

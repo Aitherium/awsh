@@ -41,7 +41,7 @@ def stale_system_unit_home(svc_name: str, scope: str) -> str | None:
     comparison fails (logged; the unit then restarts as before). ``os.environ`` is left as found."""
     if scope != "system":
         return None
-    launch_home = os.environ.get("HERMES_HOME")
+    launch_home = os.environ.get("AITHER_HOME")
     try:
         return _stale_own_system_unit_home(svc_name)
     except Exception:  # advisory: one unreadable unit must not abort the rest of the fleet restart
@@ -50,9 +50,9 @@ def stale_system_unit_home(svc_name: str, scope: str) -> str | None:
         return None
     finally:
         if launch_home is None:
-            os.environ.pop("HERMES_HOME", None)
+            os.environ.pop("AITHER_HOME", None)
         else:
-            os.environ["HERMES_HOME"] = launch_home
+            os.environ["AITHER_HOME"] = launch_home
 
 
 def _stale_own_system_unit_home(svc_name: str) -> str | None:
@@ -69,16 +69,16 @@ def _stale_own_system_unit_home(svc_name: str) -> str | None:
     # No ExecStart command in the unit file: nothing to compare.
     if not installed or systemd_unit_is_current(system=True):
         return None
-    # systemd_unit_is_current adopted the unit's HERMES_HOME, if it pins one.
-    unit_home = os.environ.get("HERMES_HOME", "")
+    # systemd_unit_is_current adopted the unit's AITHER_HOME, if it pins one.
+    unit_home = os.environ.get("AITHER_HOME", "")
     return unit_home if installed != _expected_exec_start(unit_path) else None
 
 
 def warn_stale_system_unit_left_running(svc_name: str, unit_home: str) -> None:
-    # sudo normally drops HERMES_HOME, and the home names the unit (hashed service names): pin it.
-    home_arg = f"env HERMES_HOME={shlex.quote(unit_home)} " if unit_home else ""
+    # sudo normally drops AITHER_HOME, and the home names the unit (hashed service names): pin it.
+    home_arg = f"env AITHER_HOME={shlex.quote(unit_home)} " if unit_home else ""
     print(
-        f"  ⚠ {svc_name} launches a different command than this Hermes install generates, and this\n"
+        f"  ⚠ {svc_name} launches a different command than this Aither install generates, and this\n"
         f"    non-root update cannot rewrite /etc/systemd/system. Restarting it could boot the previous\n"
         f"    interpreter against the new dependencies, so this update did not restart it.\n"
         f"    Refresh and restart it as root:\n"

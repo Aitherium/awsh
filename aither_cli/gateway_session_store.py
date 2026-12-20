@@ -1,4 +1,4 @@
-"""``HermesCLI._session_db`` backed by the shared gateway session (CALLMAP §3.5).
+"""``AitherCLI._session_db`` backed by the shared gateway session (CALLMAP §3.5).
 
 Main's classic CLI holds a ``SessionDB`` writer. Rewired, the gateway is the single writer:
 
@@ -92,9 +92,9 @@ class GatewaySessionStore:
         """The read-only reader, opened on first use. No state.db yet (the gateway creates it on its
         first start, after the CLI's startup maintenance probe) is retried on the next read."""
         if self._reader is None:
-            from hermes_constants import get_hermes_home
+            from aither_constants import get_aither_home
             from persistence_assembly import open_persistence_reader, profile_scope, store_location
-            home = get_hermes_home()
+            home = get_aither_home()
             location = store_location(profile_scope(home=home))
             if location is not None and not location.exists():
                 return None

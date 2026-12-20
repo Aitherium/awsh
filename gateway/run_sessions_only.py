@@ -79,9 +79,9 @@ def owner_is_sessions_only(home: Path, expected_pid: int | None = None) -> bool:
     """The live gateway answering for *home* runs ``--sessions-only`` (so it ticks no cron): *home*'s own
     gateway, else the default root's, which serves a satellite that has no gateway.pid of its own."""
     from gateway.status import get_running_pid
-    from hermes_constants import get_default_hermes_root
+    from aither_constants import get_default_aither_root
     try:
-        for owner in (Path(home), Path(get_default_hermes_root(home=home))):
+        for owner in (Path(home), Path(get_default_aither_root(home=home))):
             pid = get_running_pid(owner / "gateway.pid", cleanup_stale=False)
             if pid is not None and (expected_pid is None or pid == expected_pid):
                 return running_gateway_is_sessions_only(owner, pid)

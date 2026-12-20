@@ -41,9 +41,9 @@ def _expected_windows_pe_machines() -> NoReturn:
     stop_historical_updater("aither_cli.old_updater_main._expected_windows_pe_machines")
 
 
-def _hermes_exe_shims(scripts_dir: Path) -> NoReturn:
+def _aither_exe_shims(scripts_dir: Path) -> NoReturn:
     # Shim to stop the old updater doing work until relaunch, not select files to rename.
-    stop_historical_updater("aither_cli.old_updater_main._hermes_exe_shims")
+    stop_historical_updater("aither_cli.old_updater_main._aither_exe_shims")
 
 
 def _insert_python_pin(args: list[str]) -> NoReturn:
@@ -66,11 +66,11 @@ def _parse_pe_machine(path: Path) -> NoReturn:
     stop_historical_updater("aither_cli.old_updater_main._parse_pe_machine")
 
 
-def _quarantine_running_hermes_exe(
+def _quarantine_running_aither_exe(
     scripts_dir: Path, *, max_attempts: int = 4, failed_out: list[str] | None = None,
 ) -> NoReturn:
     # Shim to stop the old updater doing work until relaunch, not rename live executables.
-    stop_historical_updater("aither_cli.old_updater_main._quarantine_running_hermes_exe")
+    stop_historical_updater("aither_cli.old_updater_main._quarantine_running_aither_exe")
 
 
 def _repair_broken_lazy_refresh_imports(

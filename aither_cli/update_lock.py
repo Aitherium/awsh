@@ -1,8 +1,8 @@
-"""Cross-process mutual exclusion for in-flight Hermes updates.
+"""Cross-process mutual exclusion for in-flight Aither updates.
 
 Two artifacts, one authority each:
 
-* The update marker ``<root aither home>/.hermes-update-in-progress`` (contract C1, format v2)
+* The update marker ``<root aither home>/.aither-update-in-progress`` (contract C1, format v2)
   is shared with the Tauri updater (``UpdateMarkerGuard`` in
   ``apps/bootstrap-installer/src-tauri/src/update.rs``), the Electron gate
   (``electron/update-marker.ts``) and the Desktop hand-off scripts. Body::
@@ -11,7 +11,7 @@ Two artifacts, one authority each:
 
   An owner is live while its pid is alive and its creation time still matches: never by age
   (the 20-minute ceiling only ages out v1 markers, which carry no creation time).
-* The checkout lock ``<git common dir>/hermes-update.lock`` (``<install root>/.hermes-update.lock``
+* The checkout lock ``<git common dir>/aither-update.lock`` (``<install root>/.aither-update.lock``
   for a ZIP install with no ``.git``) — a kernel lock (flock / msvcrt) that ``aither update``
   holds for its whole process tree, so two updates of one checkout started from different
   homes exclude each other and a killed updater whose completion child still runs keeps the
@@ -57,15 +57,15 @@ _WHOLE_SECOND_CT = 1.0
 # empty marker this young is a claim in flight, not a dead one (contract A3).
 EMPTY_MARKER_GRACE_SECONDS = 5.0
 
-MARKER_NAME = ".hermes-update-in-progress"
-CHECKOUT_LOCK_NAME = ".hermes-update.lock"
-GIT_CHECKOUT_LOCK_NAME = "hermes-update.lock"
+MARKER_NAME = ".aither-update-in-progress"
+CHECKOUT_LOCK_NAME = ".aither-update.lock"
+GIT_CHECKOUT_LOCK_NAME = "aither-update.lock"
 
-# Set by an orchestrating updater (Tauri `hermes-setup --update`) to its own pid before
+# Set by an orchestrating updater (Tauri `aither-setup --update`) to its own pid before
 # spawning `aither update` as a child stage; the parent holds the marker for its whole run,
 # so without this the child would refuse its own parent's lock. Keep in sync with
 # update_child_env in apps/bootstrap-installer/src-tauri/src/update.rs.
-HANDOFF_PID_ENV = "HERMES_UPDATE_HANDOFF_PID"
+HANDOFF_PID_ENV = "AITHER_UPDATE_HANDOFF_PID"
 
 # Bound on the parent chain walked by _is_ancestor_pid. Real ancestries are a
 # handful of links (init -> desktop -> staged updater -> shim -> us); the cap
@@ -74,7 +74,7 @@ _MAX_ANCESTRY_DEPTH = 128
 
 # Exit code meaning "another updater/instance owns this install right now" — the same
 # contract as the Windows shim / venv-holder guards in _cmd_update_impl, matched by the
-# Tauri updater (UPDATE_EXIT_CONCURRENT in update.rs) to show "Hermes is still running".
+# Tauri updater (UPDATE_EXIT_CONCURRENT in update.rs) to show "Aither is still running".
 UPDATE_EXIT_CONCURRENT = 2
 
 # msvcrt locks a byte range; lock one byte far past the holder record so other processes can
@@ -92,17 +92,17 @@ _FILETIME_UNIX_EPOCH = 116444736000000000
 def update_marker_path() -> Path:
     """Path of the shared update marker: always the profile-tree ROOT home.
 
-    A sticky or ``-p`` profile re-homes ``HERMES_HOME`` to ``<root>/profiles/<p>``; the Desktop,
+    A sticky or ``-p`` profile re-homes ``AITHER_HOME`` to ``<root>/profiles/<p>``; the Desktop,
     the hand-off scripts and the Tauri updater all look at the root, so a profile-scoped marker
     would be one the other owners never see.
     """
     try:
-        from hermes_constants import get_default_hermes_root
+        from aither_constants import get_default_aither_root
     except ImportError:  # a partial tree (an -I -S completion child of a stubbed checkout)
-        home = Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes")
+        home = Path(os.environ.get("AITHER_HOME") or Path.home() / ".aither")
         root = home.parent.parent if home.parent.name == "profiles" else home
         return root / MARKER_NAME
-    return get_default_hermes_root() / MARKER_NAME
+    return get_default_aither_root() / MARKER_NAME
 
 
 def _default_install_root() -> Path:
@@ -473,7 +473,7 @@ def _is_ancestor_pid(pid: int) -> bool:
     The orchestrating updater spawns ``aither update`` as a (grand)child, so a live marker
     owned by one of our ancestors can only be the claim we are already running under — an
     unrelated concurrent updater is never in our parent chain. This heals the fleet of staged
-    ``hermes-setup`` binaries that predate the HANDOFF_PID_ENV export and can never send it.
+    ``aither-setup`` binaries that predate the HANDOFF_PID_ENV export and can never send it.
 
     The chain is walked one link at a time and each ancestor is tested as it is
     discovered. ``psutil.Process.parents()`` cannot be used here: it builds the
@@ -536,16 +536,16 @@ def _is_ancestor_pid(pid: int) -> bool:
 
 
 def _is_runtime_host(cmdline: list[str]) -> bool:
-    """A long-lived Hermes host (``gateway run`` / ``serve`` / ``dashboard``), by the canonical
+    """A long-lived Aither host (``gateway run`` / ``serve`` / ``dashboard``), by the canonical
     command-line matchers (profile flags, ``aither_cli/main.py`` paths, inline bootstraps)."""
     from gateway.status import looks_like_gateway_command_line
-    from aither_cli.update_cmd_windows import _hermes_holder_subcommand
+    from aither_cli.update_cmd_windows import _aither_holder_subcommand
     line = " ".join(cmdline)
-    return looks_like_gateway_command_line(line) or _hermes_holder_subcommand(line) in ("serve", "dashboard")
+    return looks_like_gateway_command_line(line) or _aither_holder_subcommand(line) in ("serve", "dashboard")
 
 
 def _runtime_host_below(holder_pid: int) -> bool:
-    """True when a Hermes gateway/serve/dashboard sits between us and *holder_pid* (or anywhere
+    """True when a Aither gateway/serve/dashboard sits between us and *holder_pid* (or anywhere
     above us when the holder is not reached).
 
     Such a host is relaunched BY an update and outlives its stages; a ``aither update`` its agent
@@ -972,7 +972,7 @@ def _reclaim_dead(path: Path, install_root: Path | str | None = None) -> str:
 
 
 def legacy_profile_claims(root: Path | None = None) -> list[UpdateHolder]:
-    """Live claims in pre-root-marker ``<root>/profiles/<p>/.hermes-update-in-progress`` files (R11).
+    """Live claims in pre-root-marker ``<root>/profiles/<p>/.aither-update-in-progress`` files (R11).
 
     Before the marker moved to the profile-tree root, an update under a named profile claimed
     its PROFILE home and never took the checkout lock. During the transition such an update can
@@ -1009,7 +1009,7 @@ def describe_holder(holder: UpdateHolder | None) -> str:
     if holder is not None and holder.held:
         who = "; its owner exited but a process it started still holds the checkout"
     return (
-        f"✗ Another Hermes update is already running (started {elapsed} ago{who}).\n"
+        f"✗ Another Aither update is already running (started {elapsed} ago{who}).\n"
         "\n"
         "  Running two at once would corrupt the install. Wait for it to finish\n"
         "  (watch `aither logs`), or close the Desktop/dashboard window that\n"
@@ -1409,7 +1409,7 @@ def new_kill_on_close_job(limit_flags: int) -> int:
 
 
 def call_relaunched(command: list[str]) -> int:
-    """Windows: ``subprocess.call(command)`` for a relaunch, in a job like the one hermes.exe gave us.
+    """Windows: ``subprocess.call(command)`` for a relaunch, in a job like the one aither.exe gave us.
 
     The launcher runs this interpreter in a KILL_ON_JOB_CLOSE | SILENT_BREAKAWAY_OK job, so a plain
     child silently breaks away into the nearest enclosing job that forbids silent breakaway (an IDE or

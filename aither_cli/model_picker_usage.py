@@ -4,7 +4,7 @@ On a usage-window plan every listed model is included, so the picker shows how m
 is used instead of per-token prices. Each priced model row carries the gateway's cost multiplier
 against one base model (``usage_multiplier`` on ``/v1/models``, already rounded), shown as ``3×`` /
 ``0.4×`` (``<0.1×`` below 0.1); $0 rows say ``Free``. The base model is named beside ``data``
-(``usage_basis``, shown as ``1× = <name> price``). Hermes
+(``usage_basis``, shown as ``1× = <name> price``). Aither
 only formats what the gateway sends: it never derives a multiplier or a tier from prices.
 
 Every other account (credit-grant, pay-as-you-go, free tier) gets nothing from here.
@@ -38,7 +38,7 @@ SECTION_OTHER = "Other models"
 
 _BP_FULL = 10_000
 
-# The server's allowance ids Hermes has its own words for (agent/usage_gauges.py); any other id
+# The server's allowance ids Aither has its own words for (agent/usage_gauges.py); any other id
 # renders with the server's label.
 GAUGE_TODAY = "day"
 GAUGE_WEEK = "week"
@@ -483,7 +483,7 @@ def plan_gauge_lines(usage: PickerUsage) -> list[str]:
     stays readable at a normal terminal width."""
     from agent.usage_gauges import paused_for_payment
     paused = (" (paused: renewal unpaid)" if paused_for_payment(usage.paused_reason) else " (paused)") if usage.paused_reason else ""
-    head = (usage.plan or "Hermes plan") + paused
+    head = (usage.plan or "Aither plan") + paused
     label_w = max((len(_gauge_name(g)) for g in usage.gauges), default=4)
     return [head, *(
         f"{_gauge_name(g):<{label_w}}  {g.bar}  {g.percent_used + ' used':<9}  {format_resets_in(g.resets_at_ms)}"

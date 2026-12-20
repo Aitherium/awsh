@@ -5,7 +5,7 @@ request scoped to another served profile (its native grant, a ``?profile=`` sele
 profile's own plugins: discovered under its own home and the root, gated by its own ``plugins.enabled`` /
 ``plugins.disabled``, and run in its own plugin host (bound to its home and secret scope) whatever
 its ``plugins.isolation`` says, so another profile's plugin code never enters this process. Bundled
-plugins are Hermes code and stay in-process. The host protocol is request/response, so a secondary
+plugins are Aither code and stay in-process. The host protocol is request/response, so a secondary
 profile's plugin websockets are refused by name until it carries them.
 """
 
@@ -27,13 +27,13 @@ from starlette import status
 from starlette._utils import get_route_path
 from starlette.websockets import WebSocket
 
-from aither_cli.config import get_process_hermes_home
+from aither_cli.config import get_process_aither_home
 
 _log = logging.getLogger("aither_cli.web_server")
 
 # Valid for every served profile, so a profile's plugin code must never receive them.
 _GATEWAY_CREDENTIAL_HEADERS = frozenset({
-    "authorization", "cookie", "host", "x-hermes-gateway-ticket", "x-hermes-session-token"})
+    "authorization", "cookie", "host", "x-aither-gateway-ticket", "x-aither-session-token"})
 # Every query credential the gateway accepts (``web_server_chat._ws_auth_ok``, ``_has_valid_query_token``,
 # the display bridge, the PTY reattach key) and the profile selector; compared after URL-decoding.
 _GATEWAY_QUERY_KEYS = frozenset({"token", "ticket", "internal", "display_ticket", "attach", "profile"})
@@ -63,9 +63,9 @@ _cookie_droppers: set[tuple[str, str]] = set()
 
 def secondary_profile_home() -> Optional[Path]:
     """The active scope's home when it is a profile other than the launch profile, else None."""
-    from hermes_constants import get_hermes_home, hermes_home_key
-    home = get_hermes_home()
-    return None if hermes_home_key(home) == hermes_home_key(get_process_hermes_home()) else Path(home)
+    from aither_constants import get_aither_home, aither_home_key
+    home = get_aither_home()
+    return None if aither_home_key(home) == aither_home_key(get_process_aither_home()) else Path(home)
 
 
 def _scan_profile_plugins(home: Path) -> list:
@@ -73,10 +73,10 @@ def _scan_profile_plugins(home: Path) -> list:
     root's (as a standalone ``aither --profile <name> serve`` scanned them; the profile's own copy
     wins a same-name conflict), then the bundled ones."""
     from aither_cli.plugins import get_bundled_plugins_dir
-    from aither_cli.profiles import _get_default_hermes_home
+    from aither_cli.profiles import _get_default_aither_home
     from aither_cli.web_server_dashboard import _discover_dashboard_plugins
     bundled, own = get_bundled_plugins_dir(), Path(home) / "plugins"
-    dirs = [own] + [r for r in [_get_default_hermes_home() / "plugins"]
+    dirs = [own] + [r for r in [_get_default_aither_home() / "plugins"]
                     if r.resolve(strict=False) != own.resolve(strict=False)]
     return _discover_dashboard_plugins(
         [(d, "user") for d in dirs] + [(bundled / "memory", "bundled"), (bundled, "bundled")])
@@ -95,8 +95,8 @@ def profile_dashboard_plugins(home: Path, force_rescan: bool = False) -> list:
     """Dashboard plugins of the profile at ``home`` (:func:`_scan_profile_plugins`), cached per home
     like the launch profile's list. An explicit rescan also forgets the profile's cached misses."""
     from aither_cli.plugin_isolation import home_moved_refusal
-    from hermes_constants import hermes_home_key
-    key = hermes_home_key(home)
+    from aither_constants import aither_home_key
+    key = aither_home_key(home)
     with _profile_plugins_lock:
         if force_rescan:
             _profile_rescans[key] = _profile_rescans.get(key, 0) + 1
@@ -119,8 +119,8 @@ def rescanned_plugin(home: Path, name: str) -> Optional[dict]:
     """The profile at ``home``'s entry for ``name`` after a rescan, or None; a name found missing
     within the last :data:`_UNKNOWN_PLUGIN_RESCAN_SECS` is answered without one. Blocking: the
     request gate runs it on a worker thread."""
-    from hermes_constants import hermes_home_key
-    home_key, now = hermes_home_key(home), time.monotonic()
+    from aither_constants import aither_home_key
+    home_key, now = aither_home_key(home), time.monotonic()
     key = (home_key, name)
     with _profile_plugins_lock:
         if _unknown_plugins.get(key, now) > now:
@@ -154,7 +154,7 @@ def _in_process_api_file(name: str) -> Optional[Path]:
     from aither_cli.web_server import _get_dashboard_plugins, app
     from aither_cli.web_server_dashboard import _launch_profile_scope, _plugin_api_mounted
     if _plugin_api_mounted(app, name):
-        file = getattr(sys.modules.get(f"hermes_dashboard_plugin_{name}"), "__file__", None)
+        file = getattr(sys.modules.get(f"aither_dashboard_plugin_{name}"), "__file__", None)
         return Path(file).resolve() if file else None
     with _launch_profile_scope():
         return plugin_api_path(_named(_get_dashboard_plugins(), name))
@@ -221,8 +221,8 @@ def hosted_response(result: dict[str, Any], home: Path, name: str) -> Response:
 
 
 def _note_dropped_cookie(home: Path, name: str) -> None:
-    from hermes_constants import hermes_home_key
-    key = (hermes_home_key(home), name)
+    from aither_constants import aither_home_key
+    key = (aither_home_key(home), name)
     with _profile_plugins_lock:
         if key in _cookie_droppers:
             return
@@ -232,8 +232,8 @@ def _note_dropped_cookie(home: Path, name: str) -> None:
 
 
 def _hosted_executor(home: Path) -> ThreadPoolExecutor:
-    from hermes_constants import hermes_home_key
-    key = hermes_home_key(home)
+    from aither_constants import aither_home_key
+    key = aither_home_key(home)
     with _profile_plugins_lock:
         executor = _hosted_executors.get(key)
         if executor is None:

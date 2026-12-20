@@ -1,4 +1,4 @@
-"""Relay/connector support package for the Hermes gateway.
+"""Relay/connector support package for the Aither gateway.
 
 EXPERIMENTAL gateway side of the "Gateway Gateway" relay design: a generic
 ``RelayAdapter`` plus the wire-serializable ``CapabilityDescriptor`` the connector
@@ -108,9 +108,9 @@ def _launch_profile_scope():
     if not is_multiplex_active():
         return contextlib.nullcontext()
     from gateway.run import _profile_runtime_scope  # late import to avoid cycle
-    from hermes_constants import get_process_hermes_home
+    from aither_constants import get_process_aither_home
 
-    return _profile_runtime_scope(get_process_hermes_home())
+    return _profile_runtime_scope(get_process_aither_home())
 
 
 def _env_or_cfg(env_var: str, cfg_key: str) -> str:
@@ -138,9 +138,9 @@ def relay_explicitly_disabled() -> bool:
     from gateway.config_loader import (
         bridge_platform_shared_keys, merge_platform_sections, read_yaml_layers, with_yaml_fallback,
     )
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
-    home = get_hermes_home()
+    home = get_aither_home()
 
     def explicitly_disabled() -> bool:
         cfg = read_yaml_layers(home)
@@ -280,10 +280,10 @@ def relay_display_name() -> Optional[str]:
         except Exception:
             value = ""
         # The stock brand is identical on every default install: forwarding it would
-        # prefix every reply "**Hermes Agent:**" and shadow the connector's
+        # prefix every reply "**Aither:**" and shadow the connector's
         # linked-owner fallback, which actually disambiguates. Only a customized
         # name is forwarded.
-        if value == "Hermes Agent":
+        if value == "Aither":
             value = ""
     # Mirror the connector's ingest sanitization (trim + 64-char cap).
     return value[:64] or None
@@ -558,7 +558,7 @@ def self_provision_relay() -> bool:
     identity token, POSTs ``/relay/provision`` for EACH fronted platform and sets
     ``GATEWAY_RELAY_ID`` / ``_SECRET`` / ``_DELIVERY_KEY`` in ``os.environ`` for
     ``register_relay_adapter()``. Creds live ONLY in process memory (never
-    ``~/.hermes/.env``), so a hosted container re-provisions every boot; the
+    ``~/.aither/.env``), so a hosted container re-provisions every boot; the
     connector's rotation window covers a still-connected prior instance. The trigger
     is deliberately NOT ``is_managed()`` (False on a NAS-hosted Fly agent): "pointed
     at a connector without a pinned secret" is the real signal and self-guards (an
@@ -619,7 +619,7 @@ def _self_provision() -> str:
         host = socket.gethostname().strip()
     except OSError:
         host = ""
-    gateway_id = os.environ.get("GATEWAY_RELAY_ID", "").strip() or f"gw-{host or 'hermes'}"
+    gateway_id = os.environ.get("GATEWAY_RELAY_ID", "").strip() or f"gw-{host or 'aither'}"
     endpoint = relay_endpoint()
     route_keys = relay_route_keys()
     instance_id = relay_instance_id()

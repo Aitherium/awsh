@@ -43,7 +43,7 @@ from persistence.sqlite._state.common import stat_db_file_identity as _stat_db_f
 if TYPE_CHECKING:  # pragma: no cover - import cycle guard, typed only
     from persistence.sqlite._holder import StoreHolder
 
-logger = logging.getLogger("hermes_state_registry")
+logger = logging.getLogger("aither_state_registry")
 
 
 class _TeardownBarrier:

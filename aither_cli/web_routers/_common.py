@@ -23,7 +23,7 @@ log = logging.getLogger("aither_cli.web_server")
 
 _profile_scope = late("_profile_scope", "aither_cli.web_server_profiles")
 _config_profile_scope = late("_config_profile_scope", "aither_cli.web_server_profiles")
-_spawn_hermes_action = late("_spawn_hermes_action", "aither_cli.web_server_gateway")
+_spawn_aither_action = late("_spawn_aither_action", "aither_cli.web_server_gateway")
 
 
 def client_error(text: Any) -> str:
@@ -138,7 +138,7 @@ def spawn_profile_action(
     """Spawn a background ``aither -p <profile> <argv>`` action; a spawn
     failure is logged and becomes ``500 "<prefix>: <exc>"``."""
     with http_failure(log_msg, 500, prefix):
-        proc = _spawn_hermes_action(_profile_cli_args(profile) + argv, name)
+        proc = _spawn_aither_action(_profile_cli_args(profile) + argv, name)
     return {"ok": True, "pid": proc.pid, "name": name}
 
 
@@ -197,13 +197,13 @@ CORRUPT_STORE_DETAIL = {
 # lives would repair the wrong generation in place, so it is deliberately NOT suggested here.
 DELETED_WAL_DETAIL = {
     "error": "state_db_deleted_wal",
-    "message": "another Hermes process still holds an old copy of the session database's write-ahead log — "
-               "quit every Hermes process on this profile, run `aither doctor` (it names the holders), "
-               "then start Hermes again. Do not run `aither doctor --fix` while they run.",
+    "message": "another Aither process still holds an old copy of the session database's write-ahead log — "
+               "quit every Aither process on this profile, run `aither doctor` (it names the holders), "
+               "then start Aither again. Do not run `aither doctor --fix` while they run.",
 }
 STATE_DB_REPLACED_DETAIL = {
     "error": "state_db_replaced",
-    "message": "state.db was replaced while Hermes was running — stop Hermes, run `aither doctor`, "
+    "message": "state.db was replaced while Aither was running — stop Aither, run `aither doctor`, "
                "then start it again. Do not run `aither doctor --fix`, which would repair the wrong file in place.",
 }
 # Every other bucket a malformed image can classify as ("corrupt", "fts_index") is the corrupt payload.

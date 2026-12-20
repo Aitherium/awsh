@@ -149,7 +149,7 @@ let
   # Python source: everything except JS/TS/docs/infra directories.
   pythonSrc = lib.cleanSourceWith {
     src = repoRoot;
-    name = "hermes-python-source";
+    name = "aither-python-source";
     filter =
       path: type:
       let
@@ -178,15 +178,15 @@ let
             "plans"
             # Nix build definitions (Python build doesn't need these)
             "nix"
-            # Skills are shipped via HERMES_BUNDLED_SKILLS /
-            # HERMES_OPTIONAL_SKILLS (see hermes-agent.nix), not via the
+            # Skills are shipped via AITHER_BUNDLED_SKILLS /
+            # AITHER_OPTIONAL_SKILLS (see aither-agent.nix), not via the
             # wheel's data_files — setup.py's _data_file_tree returns []
             # for a missing dir, so the wheel builds fine without them.
             # This keeps SKILL.md edits from rebuilding the Python venv.
             "skills"
             "optional-skills"
             # locales/ is a bare data dir (no __init__.py) shipped via
-            # symlink + HERMES_BUNDLED_LOCALES, not via the wheel; excluding it
+            # symlink + AITHER_BUNDLED_LOCALES, not via the wheel; excluding it
             # keeps locale edits from rebuilding the Python venv.
             "locales"
           ];
@@ -211,7 +211,7 @@ let
           "SECURITY.md"
           "README.zh-CN.md"
           ".gitignore"
-          "setup-hermes.sh"
+          "setup-aither.sh"
         ];
       in
       if relPath == "" then
@@ -255,7 +255,7 @@ let
   # nix/pnpm-deps-hash: after a pnpm-lock.yaml change, run
   # `nix run .#update-pnpm-lockfile` (CI prints the expected hash too).
   pnpmDeps = fetchPnpmDeps {
-    pname = "hermes-agent";
+    pname = "aither-agent";
     src = pnpmDepsSrc;
     inherit pnpm;
     # pnpm >= 11 keeps the store index in SQLite, which only fetcher
@@ -298,7 +298,7 @@ let
   # too, e.g. apps/desktop depends on apps/shared.
   #
   # Usage:
-  #   hermesNpmLib.buildPnpmPackage {
+  #   aitherNpmLib.buildPnpmPackage {
   #     dirs = [ "apps/desktop" "apps/shared" ];
   #     buildPhase = '' ... '';
   #     installPhase = '' ... '';

@@ -1,4 +1,4 @@
-"""Pydantic request/response models for the Hermes dashboard web server."""
+"""Pydantic request/response models for the Aither dashboard web server."""
 
 from __future__ import annotations
 
@@ -470,7 +470,7 @@ class ImportRequest(BaseModel):
     # --force: the spawned `aither import` has stdin=DEVNULL, so its "Continue? [y/N]" prompt would
     # hit EOF and abort; the dashboard confirms in its own modal.
     force: bool = False
-    # --keep-host: replace the agent but keep what its host provisioned (Hermes Cloud transfer/undo).
+    # --keep-host: replace the agent but keep what its host provisioned (Aither Cloud transfer/undo).
     keep_host: bool = False
 
 class HookCreate(BaseModel):
@@ -516,7 +516,7 @@ class ProfileCreate(BaseModel):
     mirror_credentials: bool = True
     share_auth: bool = True
     # Installed async via `aither -p <name> skills install` (skills_hub.SKILLS_DIR is import-time-bound,
-    # so HERMES_HOME can't redirect it); PIDs go back for the UI to poll.
+    # so AITHER_HOME can't redirect it); PIDs go back for the UI to poll.
     hub_skills: list[str] = []
 
 class ProfileRename(BaseModel):
@@ -524,7 +524,7 @@ class ProfileRename(BaseModel):
 
 class ProfileExport(BaseModel):
     extra_files: dict[str, str] = {}  # extra root-level files, filename → text
-    output: str = ""  # archive path; empty → a staging path under HERMES_HOME
+    output: str = ""  # archive path; empty → a staging path under AITHER_HOME
 
 class ProfileImport(BaseModel):
     archive: str  # profile .tar.gz on the backend's filesystem

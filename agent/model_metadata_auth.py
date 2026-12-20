@@ -6,7 +6,7 @@ account), else the key the runtime sends there (``model.base_url``'s credential,
 own key of the ``providers:`` entry owning the URL; a ``key_cmd`` token is never minted for a probe,
 and no saved key goes beside a live credential source or an Entra ID main endpoint),
 plus the headers configured for it (``model.default_headers`` on the main endpoint, the owning
-entry's ``extra_headers``). A caller that drops the key (pricing in ``hermes insights``, a restored
+entry's ``extra_headers``). A caller that drops the key (pricing in ``aither insights``, a restored
 session) then no longer sends a keyless probe that a gated endpoint answers with 401 (#75479,
 #158099, #148852), and nothing configured for one URL reaches another. SECURITY: values are
 credentials; never log them.
@@ -28,7 +28,7 @@ from aither_cli.config_backend import ConfigBackendUnavailable, config_cache_ver
 from aither_cli.config_providers import get_custom_provider_extra_headers
 from aither_cli.route_identity import normalize_route_base_url
 from aither_cli.runtime_provider_custom import _is_model_base_url, _named_entry_probe_key, _owning_entry, _rp, main_endpoint_probe_selection
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +61,7 @@ def _configured_headers(cfg: dict[str, Any], model_cfg: dict[str, Any], base_url
 
 
 def _resolve(base_url: str) -> tuple[str, dict[str, str]]:
-    slot, now = (str(get_hermes_home()), base_url.strip().rstrip("/")), time.monotonic()
+    slot, now = (str(get_aither_home()), base_url.strip().rstrip("/")), time.monotonic()
     try:  # a remote config backend's version read can raise its outage (a SystemExit) too
         version = config_cache_version_or_none(get_config_path())
         hit = _resolved.get(slot)

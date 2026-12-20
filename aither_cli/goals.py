@@ -1,4 +1,4 @@
-"""Persistent session goals — the Ralph loop for Hermes.
+"""Persistent session goals — the Ralph loop for Aither.
 
 A goal is a free-form objective that stays active across turns; after each turn an auxiliary-model
 judge decides whether it is satisfied. The continuation prompt is a normal user message appended via
@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from aither_cli._subprocess_compat import noninteractive_git_env
-from hermes_time import safe_strftime
+from aither_time import safe_strftime
 
 logger = logging.getLogger(__name__)
 
@@ -491,7 +491,7 @@ def _gate_env(gate: GoalGate):
     if not gate.frozen:
         yield None
         return
-    from hermes_constants import get_scratch_dir
+    from aither_constants import get_scratch_dir
     from terminal_backends.local import build_subprocess_env
 
     with tempfile.TemporaryDirectory(prefix="goal-gate-pycache-", dir=get_scratch_dir(prune=False)) as cache:
@@ -647,16 +647,16 @@ def _bootstrap_session_db(home: str, done: threading.Event) -> None:
 
 
 def _get_session_db() -> Optional[Any]:
-    """Cached store handle per HERMES_HOME (profile switches pick the right store); None on any failure.
+    """Cached store handle per AITHER_HOME (profile switches pick the right store); None on any failure.
 
     Never opens the store on an event-loop thread: a cache miss there kicks a one-shot background
     bootstrap and waits a bounded grace window (the kick call waits ``_DB_BOOTSTRAP_INIT_WAIT_S`` so a
     healthy cold init completes and the first write isn't dropped).
     """
     try:
-        from hermes_constants import get_hermes_home
+        from aither_constants import get_aither_home
 
-        home = str(get_hermes_home())
+        home = str(get_aither_home())
     except Exception as exc:  # pragma: no cover
         logger.debug("GoalManager: store bootstrap failed (%s)", exc)
         return None
@@ -1179,7 +1179,7 @@ def _decision(status, should_continue: bool, prompt: Optional[str], verdict: str
 
 
 _JUDGE_CONFIG_HINT = (
-    "~/.hermes/config.yaml:\n  auxiliary:\n    goal_judge:\n      provider: {provider}\n      model: {model}\n"
+    "~/.aither/config.yaml:\n  auxiliary:\n    goal_judge:\n      provider: {provider}\n      model: {model}\n"
     "Then /goal resume to continue."
 )
 

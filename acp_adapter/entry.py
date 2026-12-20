@@ -1,26 +1,26 @@
-"""CLI entry point for the hermes-agent ACP adapter.
+"""CLI entry point for the aither-agent ACP adapter.
 
-Loads ``~/.hermes/.env``, routes logging to stderr (stdout is reserved for ACP
+Loads ``~/.aither/.env``, routes logging to stderr (stdout is reserved for ACP
 JSON-RPC), and starts the ACP agent server.
 
 Usage::
 
-    python -m acp_adapter.entry   # or: aither acp / hermes-acp
+    python -m acp_adapter.entry   # or: aither acp / aither-acp
 """
 
-# IMPORTANT: hermes_bootstrap must be the very first import — UTF-8 stdio
-# on Windows.  No-op on POSIX.  See hermes_bootstrap.py for full rationale.
+# IMPORTANT: aither_bootstrap must be the very first import — UTF-8 stdio
+# on Windows.  No-op on POSIX.  See aither_bootstrap.py for full rationale.
 try:
-    import hermes_bootstrap
+    import aither_bootstrap
 except ModuleNotFoundError as exc:
     # Partial ``aither update`` (git-reset landed, ``uv pip install -e .`` did not).
-    if exc.name != "hermes_bootstrap" and not "hermes_bootstrap".startswith(f"{exc.name}."):
+    if exc.name != "aither_bootstrap" and not "aither_bootstrap".startswith(f"{exc.name}."):
         raise  # the bootstrap exists but cannot load: skipping it would skip PM activation
 else:
-    # Stop a ``utils/``/``proxy/``/``ui/`` package in the launch cwd from shadowing Hermes modules.
-    hermes_bootstrap.harden_import_path()
+    # Stop a ``utils/``/``proxy/``/``ui/`` package in the launch cwd from shadowing Aither modules.
+    aither_bootstrap.harden_import_path()
 
-# `hermes-acp` runs without aither_cli.main: repair a `aither update` killed mid-pull here, before
+# `aither-acp` runs without aither_cli.main: repair a `aither update` killed mid-pull here, before
 # importing anything else from the checkout (a no-op under `aither acp`, which already did).
 from aither_cli import _early_recovery
 
@@ -32,7 +32,7 @@ import asyncio
 import logging
 import os
 import sys
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 from aither_cli._startup_fast import project_root_str
 
 
@@ -79,24 +79,24 @@ def _setup_logging() -> None:
 
 
 def _load_env() -> None:
-    """Load .env from HERMES_HOME (default ``~/.hermes``)."""
-    from aither_cli.env_loader import load_hermes_dotenv
+    """Load .env from AITHER_HOME (default ``~/.aither``)."""
+    from aither_cli.env_loader import load_aither_dotenv
 
-    hermes_home = get_hermes_home()
-    loaded = load_hermes_dotenv(hermes_home=hermes_home)
+    aither_home = get_aither_home()
+    loaded = load_aither_dotenv(aither_home=aither_home)
     log = logging.getLogger(__name__)
     for env_file in loaded or ():
         log.info("Loaded env from %s", env_file)
     if not loaded:
-        log.info("No .env found at %s, using system env", hermes_home / ".env")
+        log.info("No .env found at %s, using system env", aither_home / ".env")
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(prog="hermes-acp", description="Run Hermes Agent as an ACP stdio server.")
-    parser.add_argument("--version", action="store_true", help="Print Hermes version and exit")
+    parser = argparse.ArgumentParser(prog="aither-acp", description="Run Aither as an ACP stdio server.")
+    parser.add_argument("--version", action="store_true", help="Print Aither version and exit")
     parser.add_argument("--check", action="store_true", help="Verify ACP dependencies and adapter imports, then exit")
     parser.add_argument("--setup", action="store_true",
-                        help="Run interactive Hermes provider/model setup for ACP terminal auth")
+                        help="Run interactive Aither provider/model setup for ACP terminal auth")
     parser.add_argument("--setup-browser", action="store_true",
                         help="Prepare PM's pinned Chromium for browser_exec.")
     parser.add_argument("--yes", "-y", action="store_true", dest="assume_yes",
@@ -112,18 +112,18 @@ def _print_version() -> None:
 
 def _run_check() -> None:
     import acp
-    from acp_adapter.server import HermesACPAgent
+    from acp_adapter.server import AitherACPAgent
 
-    print("Hermes ACP check OK")
+    print("Aither ACP check OK")
 
 
 def _run_setup() -> None:
-    from aither_cli.main import main as hermes_main
+    from aither_cli.main import main as aither_main
 
     old_argv = sys.argv[:]
     try:
-        sys.argv = [old_argv[0] if old_argv else "hermes", "model"]
-        hermes_main()
+        sys.argv = [old_argv[0] if old_argv else "aither", "model"]
+        aither_main()
     finally:
         sys.argv = old_argv
 
@@ -163,10 +163,10 @@ def _warm_memory_provider_import(logger: logging.Logger) -> None:
 def main(argv: list[str] | None = None) -> None:
     """Entry point: load env, configure logging, run the ACP agent."""
     if argv is None and "aither_cli.main" not in sys.modules:
-        sys.argv = [sys.argv[0] if sys.argv else "hermes-acp", "acp", *sys.argv[1:]]
-        from aither_cli.main import main as hermes_main
+        sys.argv = [sys.argv[0] if sys.argv else "aither-acp", "acp", *sys.argv[1:]]
+        from aither_cli.main import main as aither_main
 
-        return hermes_main()
+        return aither_main()
     args = _parse_args(argv)
     for flag, action in (("version", _print_version), ("check", _run_check), ("setup", _run_setup)):
         if getattr(args, flag):
@@ -180,7 +180,7 @@ def main(argv: list[str] | None = None) -> None:
     _load_env()
 
     logger = logging.getLogger(__name__)
-    logger.info("Starting hermes-agent ACP adapter")
+    logger.info("Starting aither-agent ACP adapter")
 
     # Ensure the project root is on sys.path so ``from run_agent import AIAgent`` works
     project_root = project_root_str()
@@ -195,7 +195,7 @@ def main(argv: list[str] | None = None) -> None:
     install_truststore()
 
     import acp
-    from .server import HermesACPAgent
+    from .server import AitherACPAgent
 
     # Windows: import the configured memory provider (and numpy) on the main thread before
     # the ACP stdin-reader thread starts. A first-time native-extension import racing another
@@ -204,7 +204,7 @@ def main(argv: list[str] | None = None) -> None:
         _warm_memory_provider_import(logger)
 
     # MCP discovery and execution belong to the gateway daemon; this process is a viewer.
-    agent = HermesACPAgent()
+    agent = AitherACPAgent()
 
     async def serve():
         # MCP and execution belong to the daemon. Close only this viewer, while

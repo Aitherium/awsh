@@ -45,8 +45,8 @@ def _token_status(source: str, source_label: str, creds: dict[str, Any]) -> dict
     }
 
 
-def is_hermes_minted_anthropic_oauth(row: Any) -> bool:
-    """A pooled OAuth row Hermes minted (``aither auth add anthropic``, the PKCE file's seed): the rows
+def is_aither_minted_anthropic_oauth(row: Any) -> bool:
+    """A pooled OAuth row Aither minted (``aither auth add anthropic``, the PKCE file's seed): the rows
     this card's sign-in is made of, and the only rows its disconnect removes.
 
     ``claude_code`` rows belong to the claude-code card, ``env:*`` rows to the env-var leg below (which
@@ -59,12 +59,12 @@ def is_hermes_minted_anthropic_oauth(row: Any) -> bool:
     return source != "claude_code" and not source.startswith("env:")
 
 
-def _is_hermes_owned_anthropic_login(row: Any) -> bool:
-    """A usable pooled sign-in this card owns: a Hermes-minted OAuth row with an access token, not
+def _is_aither_owned_anthropic_login(row: Any) -> bool:
+    """A usable pooled sign-in this card owns: a Aither-minted OAuth row with an access token, not
     marked dead, and not expired with nothing to refresh it."""
     from agent.credential_pool import STATUS_DEAD
 
-    if not is_hermes_minted_anthropic_oauth(row) or not row.get("access_token") or row.get("last_status") == STATUS_DEAD:
+    if not is_aither_minted_anthropic_oauth(row) or not row.get("access_token") or row.get("last_status") == STATUS_DEAD:
         return False
     expires_at_ms = row.get("expires_at_ms")
     expired = isinstance(expires_at_ms, (int, float)) and expires_at_ms <= time.time() * 1000
@@ -105,14 +105,14 @@ def login_inherited_from_root(provider_id: str) -> bool:
 
 
 def _anthropic_pool_status() -> Optional[dict[str, Any]]:
-    """Status of the first Hermes-owned Anthropic sign-in in the credential pool, or None.
+    """Status of the first Aither-owned Anthropic sign-in in the credential pool, or None.
 
     ``aither auth add anthropic`` writes ONLY the pool (never ``.anthropic_oauth.json``), so
     without this leg the card reads "Not connected" while that login serves every request (#130480).
     Raw read (``read_credential_pool``): no seeding or persist from a status poll."""
     from aither_cli.auth import read_credential_pool
 
-    rows = [row for row in read_credential_pool("anthropic") if _is_hermes_owned_anthropic_login(row)]
+    rows = [row for row in read_credential_pool("anthropic") if _is_aither_owned_anthropic_login(row)]
     if not rows:
         return None
     row = min(rows, key=lambda item: item.get("priority") if isinstance(item.get("priority"), int) else 0)
@@ -127,19 +127,19 @@ def _anthropic_pool_status() -> Optional[dict[str, Any]]:
 
 
 def _anthropic_oauth_status() -> dict[str, Any]:
-    """Status for the "Anthropic Account" card: Hermes-managed PKCE credentials first,
+    """Status for the "Anthropic Account" card: Aither-managed PKCE credentials first,
     then the credential pool and registry-ordered env vars.
 
     Claude Code's ``~/.claude/.credentials.json`` is deliberately NOT read here; it has its own
     ``claude-code`` entry, and counting it here would shadow a real ANTHROPIC_API_KEY.
     """
     try:
-        from agent.anthropic_credentials import read_hermes_oauth_credentials, _get_hermes_oauth_file
-        hermes_creds = read_hermes_oauth_credentials()
+        from agent.anthropic_credentials import read_aither_oauth_credentials, _get_aither_oauth_file
+        aither_creds = read_aither_oauth_credentials()
     except Exception:
-        hermes_creds = None
-    if hermes_creds and hermes_creds.get("accessToken"):
-        return _token_status("hermes_pkce", f"Hermes PKCE ({_get_hermes_oauth_file()})", hermes_creds)
+        aither_creds = None
+    if aither_creds and aither_creds.get("accessToken"):
+        return _token_status("hermes_pkce", f"Aither PKCE ({_get_aither_oauth_file()})", aither_creds)
 
     pool_status = _anthropic_pool_status()
     if pool_status is not None:
@@ -187,17 +187,17 @@ def _external_process_cli_command(provider_id: str, default: str) -> str:
     (its profile's ``process_command_env_vars`` override); others get ``default`` untouched.
 
     The first-token swap only fits defaults that are the provider CLI's own template (curated
-    rows like ``copilot login``). Plugin rows default to the *Hermes* command ``aither auth add
+    rows like ``copilot login``). Plugin rows default to the *Aither* command ``aither auth add
     <slug>``; swapping its first token mints a command neither CLI understands (``agy auth add
-    <slug>``), so a ``hermes``-led default becomes the re-login every other surface names for these
+    <slug>``), so a ``aither``-led default becomes the re-login every other surface names for these
     plugins: the CLI login the plugin declares (even beside an ``auth_handler``), which changes no
-    Hermes config (#136071), and survives verbatim only for a handler with no declared login."""
+    Aither config (#136071), and survives verbatim only for a handler with no declared login."""
     try:
         from aither_cli.auth import PROVIDER_REGISTRY, get_external_process_provider_status
         pconfig = PROVIDER_REGISTRY.get(provider_id)
         if not pconfig or pconfig.auth_type != "external_process":
             return default
-        if default.split(" ", 1)[0] == "hermes":
+        if default.split(" ", 1)[0] == "aither":
             # The plugin's declared CLI login, else `aither model` when `auth add` would exit with
             # "ships no auth_handler"; a handler with no declared login keeps `aither auth add`.
             from agent.turn_failure_copy import external_cli_relogin_command
@@ -215,7 +215,7 @@ def _external_process_cli_command(provider_id: str, default: str) -> str:
 
 def _scoped_card(entry: dict[str, Any]) -> dict[str, Any]:
     """A curated card rendered in the caller's profile scope: a discontinued login's command is its remedy,
-    ``hermes [-p <profile> ]model``, which must change THIS profile's model, not the sticky one."""
+    ``aither [-p <profile> ]model``, which must change THIS profile's model, not the sticky one."""
     from agent.turn_failure_copy import discontinued_login_remedy, oauth_relogin_command
 
     card = dict(entry)
@@ -428,7 +428,7 @@ def _nous_sign_in_poller(session_id: str, sess: dict[str, Any]) -> None:
         with contextlib.suppress(Exception):
             gen.close()     # unwinds the suspended HTTP client if we leave early
     if completed:
-        # The install's Nous login changed: list its Hermes Cloud machines now, so they are saved
+        # The install's Nous login changed: list its Aither Cloud machines now, so they are saved
         # (and appear in every app) without anyone opening the Machines page first. Off this
         # thread: the sign-in's verdict never waits on, or fails with, the portal listing.
         threading.Thread(target=contextvars.copy_context().run, args=(cloud_machines.list_in_background,),

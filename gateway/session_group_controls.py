@@ -443,7 +443,7 @@ def _profiles(authority, actor, home, params, siblings=()):
     """The Bots roster: this profile's row, then every profile it can name. ``siblings`` is
     ``_roster_siblings``' snapshot; a sibling with a reader carries the same session fields."""
     from aither_cli.profiles import _profile_info
-    import hermes_yaml as yaml
+    import aither_yaml as yaml
     include_sessions = params.get('include_sessions', True)
     if type(include_sessions) is not bool:
         raise AuthorityRefusal('invalid_params')
@@ -504,8 +504,8 @@ def _profiles(authority, actor, home, params, siblings=()):
     # (RT-38): a host running one gateway per profile serves no siblings, and Desktop drops every
     # union agent the active source leaves out, so a default-only answer hid the other bots.
     # Metadata only, like any discovery above.
-    from aither_cli.profiles import _get_default_hermes_home
-    root = _get_default_hermes_home()
+    from aither_cli.profiles import _get_default_aither_home
+    root = _get_default_aither_home()
     if root.is_dir():
         discovered('default', root)
     for target in _named_profile_dirs():
@@ -544,7 +544,7 @@ def _lstat_key(path):
 
 def _named_profile_dirs():
     from aither_cli.profiles import _get_profiles_root, _iter_named_profile_dirs
-    from hermes_constants import _PROFILE_IDENTITY_MARKERS, profile_tombstone_path
+    from aither_constants import _PROFILE_IDENTITY_MARKERS, profile_tombstone_path
     profiles_root = _get_profiles_root()
     try:
         with os.scandir(profiles_root) as entries:
@@ -595,7 +595,7 @@ def _ui_meta_revisions(meta):
 def _discovered_profile_meta(name, meta_path):
     """A sibling's parsed ``profile.yaml``, or ``{}``. One unreadable file (a legacy code page,
     bad YAML, a permission error) degrades that row to basic metadata; it never fails the roster."""
-    import hermes_yaml as yaml
+    import aither_yaml as yaml
     try:
         raw = meta_path.read_bytes()
     except (FileNotFoundError, NotADirectoryError, IsADirectoryError):

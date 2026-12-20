@@ -23,7 +23,7 @@ from agent.turn_api_call import stop_thinking_spinner
 from agent.turn_failure_copy import content_policy_copy, provider_label_for, site_copy, stamp_failure
 from agent.turn_retry_state import TurnRetryState
 from agent.usage_pricing import normalize_usage
-from hermes_constants import PARTIAL_STREAM_STUB_ID
+from aither_constants import PARTIAL_STREAM_STUB_ID
 
 logger = logging.getLogger("agent.conversation_loop")
 
@@ -380,7 +380,7 @@ def _continue_text(st: _Trunc, _retry: TurnRetryState, assistant_message: Any) -
 
 
 def _model_output_limit(agent: Any) -> Optional[int]:
-    """The model's real max output tokens when Hermes knows it, else None: Claude on the Messages wire
+    """The model's real max output tokens when Aither knows it, else None: Claude on the Messages wire
     and on Bedrock Converse (the Converse builder sends that same ceiling when no cap is configured)."""
     model = getattr(agent, "model", None) or ""
     api_mode = getattr(agent, "api_mode", None)

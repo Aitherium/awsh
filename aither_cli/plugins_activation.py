@@ -155,11 +155,11 @@ def activate_plugin_now(name: str, *, in_process: bool = True) -> dict[str, Any]
     generation an enable just installed, so only restarting that process loads them. ``backend_error``,
     when present, reports a separate dashboard / Desktop activation failure even if the gateway
     reloaded successfully."""
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
     activation: Optional[dict[str, Any]] = load_and_go_live(name) if in_process else None
     backend = None
     if not in_process:
-        backend = notify_serve_backend(name, Path(get_hermes_home()))
+        backend = notify_serve_backend(name, Path(get_aither_home()))
         activation = (backend or {}).get("activation")
     answer = reload_running_gateway()
     reloaded = bool(answer and answer.get("reloaded"))
@@ -189,11 +189,11 @@ def reload_running_gateway() -> Optional[dict[str, Any]]:
     gateway now. The ``reload-plugins`` answer, or None when no gateway answered."""
     try:
         from gateway.control_socket import reload_gateway_plugins
-        from hermes_constants import get_default_hermes_root, get_hermes_home
-        home = Path(get_hermes_home())
+        from aither_constants import get_default_aither_root, get_aither_home
+        home = Path(get_aither_home())
         answer = reload_gateway_plugins(home)
         if answer is None:
-            root = Path(get_default_hermes_root())
+            root = Path(get_default_aither_root())
             if root.resolve() != home.resolve():  # a served secondary: the multiplexer's socket
                 answer = reload_gateway_plugins(root, profile_home=home)
         return answer
@@ -267,9 +267,9 @@ def _go_live(name: str) -> tuple[Optional[dict[str, Any]], bool]:
     server = sys.modules.get("tui_gateway.server")  # loaded == this process hosts chats
     note = live_notice(activation)
     if server is not None and (servers or note):
-        from hermes_constants import get_hermes_home
+        from aither_constants import get_aither_home
         try:
-            server.refresh_plugin_sessions(Path(get_hermes_home()), activation["key"], note)
+            server.refresh_plugin_sessions(Path(get_aither_home()), activation["key"], note)
         except Exception:
             logger.warning("open chats were not refreshed after activating %r", name, exc_info=True)
     return activation, False
@@ -302,7 +302,7 @@ def notify_serve_backend(name: str, home: Path) -> Optional[dict[str, Any]]:
             f"http://{format_url_host(hr.dial_host(record))}:{record.port}"
             "/api/dashboard/agent-plugins/activate",
             data=json.dumps({"name": name, "home": str(home)}).encode("utf-8"), method="POST",
-            headers={"Content-Type": "application/json", "X-Hermes-Session-Token": token})
+            headers={"Content-Type": "application/json", "X-Aither-Session-Token": token})
         with urllib.request.urlopen(request, timeout=60) as response:
             result = json.loads(response.read().decode("utf-8"))
             if not isinstance(result, dict):
@@ -323,14 +323,14 @@ def _gateway_present() -> bool:
     gateway service is installed for it."""
     from gateway.status import get_running_pid
     from aither_cli.gateway import _installed_service_kind
-    from hermes_constants import get_default_hermes_root, get_hermes_home
-    homes = {Path(get_hermes_home()).resolve(), Path(get_default_hermes_root()).resolve()}
+    from aither_constants import get_default_aither_root, get_aither_home
+    homes = {Path(get_aither_home()).resolve(), Path(get_default_aither_root()).resolve()}
     return (any(get_running_pid(home / "gateway.pid", cleanup_stale=False) for home in homes)
             or _installed_service_kind() is not None)
 
 
 _RESTART_LINES = {"gateway": "  aither gateway restart",
-                  "backend": "  quit and reopen the Hermes desktop app (or restart aither dashboard)"}
+                  "backend": "  quit and reopen the Aither desktop app (or restart aither dashboard)"}
 
 
 def dependency_restart_hint(missing: list[str], processes: list[str]) -> str:

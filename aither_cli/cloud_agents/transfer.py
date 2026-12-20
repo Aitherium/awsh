@@ -1,7 +1,7 @@
-"""Transfer this Hermes into a Hermes Cloud agent without Desktop: ``hermes cloud transfer``.
+"""Transfer this Aither into a Aither Cloud agent without Desktop: ``aither cloud transfer``.
 
 The same steps Settings ▸ Backup & Transfer runs (``apps/desktop/src/lib/agent-transfer.ts``), with
-this machine as the source: ``aither backup`` of the whole Hermes home, its bytes posted to the
+this machine as the source: ``aither backup`` of the whole Aither home, its bytes posted to the
 cloud agent's ``/api/ops/transfer/chunk`` 8 MB at a time, then ``/api/ops/transfer/restore``, which
 runs ``aither import --keep-host --messaging-off --routines-paused`` there and reports the undo
 point the cloud agent took of itself first. Every request to the cloud agent carries a machine pass
@@ -141,7 +141,7 @@ def _retry(work: Callable[[], dict[str, Any]], sleep: Callable[[float], None]) -
 def dashboard_for(agent: dict[str, Any]) -> AgentDashboard:
     """The agent's dashboard, refused for an agent with no dialable address or for this machine."""
     if own_identity().matches(agent):
-        raise TransferError(f"{agent['name']} is this Hermes itself.")
+        raise TransferError(f"{agent['name']} is this Aither itself.")
     url = sync.url_key(agent.get("dashboardUrl"))
     if not url or not sync.connectable(agent):
         raise TransferError(f"{agent['name']} has no dashboard address yet.")
@@ -167,7 +167,7 @@ def wait_ready(agent_id: str, progress: Progress, *, sleep: Callable[[float], No
             last_status = status
         if time.monotonic() > deadline:
             raise TransferError(f"{agent['name']} is still {status.lower()} after {int(timeout_s // 60)} minutes. "
-                                "It stays in your Hermes Cloud agents; run the transfer again once it is running.")
+                                "It stays in your Aither Cloud agents; run the transfer again once it is running.")
         sleep(_READY_POLL_S)
 
 
@@ -214,7 +214,7 @@ def wait_reachable(dashboard: AgentDashboard, progress: Progress, *, sleep: Call
 
 def check_receivable(status: dict[str, Any], name: str) -> None:
     if not status.get("import_keep_host"):
-        raise TransferError(f"{name} needs a Hermes update before it can receive a transfer.")
+        raise TransferError(f"{name} needs a Aither update before it can receive a transfer.")
     # Its restore writes config.yaml; a cloud agent on remote configuration has none and refuses it.
     if status.get("config_file_tooling") is False:
         raise TransferError(f"{name} keeps its settings in remote configuration, so it cannot receive a transfer.")
@@ -223,15 +223,15 @@ def check_receivable(status: dict[str, Any], name: str) -> None:
 # --- backup, copy, restore -------------------------------------------------------------------------
 
 def back_up(progress: Progress) -> tuple[Path, int]:
-    """A full ``aither backup --routines-paused`` of this Hermes home into its ``backups/`` folder,
+    """A full ``aither backup --routines-paused`` of this Aither home into its ``backups/`` folder,
     and how many scheduled jobs it carries paused. Pausing them in the archive, not only in the
     receiver's restore, keeps a cloud agent older than ``--routines-paused`` from running them."""
     from aither_cli.backup import run_backup
     from aither_cli.backup_keep_host import ROUTINES_PAUSED_LINE
-    from hermes_constants import get_default_hermes_root
+    from aither_constants import get_default_aither_root
 
-    out = get_default_hermes_root() / "backups" / f"hermes-transfer-{datetime.now():%Y-%m-%d-%H%M%S}.zip"
-    progress("Backing up this Hermes ...")
+    out = get_default_aither_root() / "backups" / f"aither-transfer-{datetime.now():%Y-%m-%d-%H%M%S}.zip"
+    progress("Backing up this Aither ...")
     printed = io.StringIO()
     try:
         with contextlib.redirect_stdout(printed):
@@ -354,9 +354,9 @@ def restore(dashboard: AgentDashboard, size: int, upload_id: str, progress: Prog
 def transfer(dashboard: AgentDashboard, name: str, progress: Progress,
              on_fraction: Callable[[float], None], *, source: contextvars.Context,
              sleep: Callable[[float], None] = time.sleep) -> TransferResult:
-    """Back up this Hermes, copy it to the cloud agent and restore it there. The backup runs in
+    """Back up this Aither, copy it to the cloud agent and restore it there. The backup runs in
     *source*, the caller's context from before :func:`accounts.default_scope`: that scope is the
-    Nous sign-in's home, not necessarily the Hermes home this command was run for."""
+    Nous sign-in's home, not necessarily the Aither home this command was run for."""
     check_receivable(wait_reachable(dashboard, progress, sleep=sleep), name)
     archive, paused = source.run(back_up, progress)
     try:

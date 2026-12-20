@@ -211,7 +211,7 @@ def _marker_owner_is_live(marker: Path) -> bool:
 # once git has exited (a kill is the only exit that keeps it). Git rewrites the tree file by file and
 # moves HEAD last, so an update killed in between leaves HEAD on the old commit with a prefix of the
 # files already new; that mixed tree fails at import in every entry point, ``aither update`` included.
-INTERRUPTED_PULL_MARKER = "hermes-update-pull"
+INTERRUPTED_PULL_MARKER = "aither-update-pull"
 # A fast-forward takes seconds; past this a "live" owner pid is a recycled one.
 _INTERRUPTED_PULL_MAX_AGE_SECONDS = 10 * 60
 # The user (or a killed updater) is mid-operation: its own state files own the tree.
@@ -250,13 +250,13 @@ def interrupted_pull_marker(root: Path) -> Path:
     return _git_dir(root) / INTERRUPTED_PULL_MARKER
 
 
-# The repair's own code is in the tree a killed move tears (``hermes_bootstrap``, this module, the
+# The repair's own code is in the tree a killed move tears (``aither_bootstrap``, this module, the
 # package initializer, the lock/custody modules). ``update_cmd_commit.arm_tree_move`` publishes this
 # closure, as committed at the marker's ``pre``, beside the marker before git writes; a minted
 # launcher whose checkout import fails runs the repair from there, reading the same files from git's
 # objects first when no updater published them (``_launchers._CLOSURE_REPAIR``).
 # The modules import only the stdlib and each other; the package initializer is published empty.
-RECOVERY_CLOSURE_DIR = "hermes-update-recovery"
+RECOVERY_CLOSURE_DIR = "aither-update-recovery"
 RECOVERY_CLOSURE = ("aither_cli/_early_recovery.py", "aither_cli/update_lock.py", "aither_cli/update_custody.py")
 
 
@@ -300,7 +300,7 @@ def _git_executable(recorded_by_updater: str = "") -> str:
     """The git ``aither update`` runs (``_subprocess_compat.expose_pm_git``), without installing it.
 
     The absolute git the killed updater recorded in its marker first: finding PM's copy needs
-    ``pm``, which imports ``hermes_constants``, and a merge killed while writing that module (or
+    ``pm``, which imports ``aither_constants``, and a merge killed while writing that module (or
     anything else ``pm`` imports) leaves only this path to the repair. Then PATH's git. A Windows install whose only git is the one install.ps1 staged in PM's store
     has none on PATH until the updater exposes it, so this falls back to that copy: PM's recorded
     entry, or the lockfile's pinned entry the installer extracted without recording it. A bare
@@ -482,7 +482,7 @@ def _paths_git_wrote(git, root: Path, pre: str, target: str) -> tuple[list[str],
 # the user's CLI) restore one at a time: the claim holder owns the git index, the rest wait for it and
 # relaunch from its tree. An OS lock, not a pid file: the kernel drops it with its owner, so a dead
 # launch's claim is broken without a check-then-unlink race.
-_RESTORE_CLAIM = "hermes-update-pull.claim"
+_RESTORE_CLAIM = "aither-update-pull.claim"
 _RESTORE_CLAIM_WAIT_SECONDS = 10.0
 _merge_advice_shown = False
 
@@ -612,7 +612,7 @@ def _checkout_places(*paths: Path | str | None) -> tuple[str, ...]:
 
 
 def _path_within(path: str, places: tuple[str, ...]) -> bool:
-    """``path`` is one of ``places`` or under it, by PATH COMPONENTS (``/x/hermes-backup`` is not in ``/x/hermes``).
+    """``path`` is one of ``places`` or under it, by PATH COMPONENTS (``/x/aither-backup`` is not in ``/x/aither``).
 
     Lexical: another process's cwd is already the kernel's resolved path, and resolving a stranger's
     path would touch whatever it names."""
@@ -900,7 +900,7 @@ def _release_dead_lock(lock: Path, root: Path | None = None, *, any_git: bool = 
 # The ZIP update's equivalent of the interrupted-pull marker (``_early_recovery_zip``): a journal in the
 # install root naming every entry the swap stages/renames. Its name stays here: the launch fast path
 # stats it without importing the ZIP code.
-ZIP_SWAP_JOURNAL = ".hermes-update-zip-swap"
+ZIP_SWAP_JOURNAL = ".aither-update-zip-swap"
 
 
 def write_durable_text(path: Path, text: str) -> None:
@@ -946,10 +946,10 @@ def restore_interrupted_pull(project_root: Path | None = None, *, after_failure:
     edits are never touched; the updater's autostash (if any) stays in ``git stash list``. Concurrent
     launches take turns (``_restore_claim``); a launch that waited out another's restore relaunches.
 
-    A torn ``hermes_bootstrap.py``, ``aither_cli/__init__.py`` or recovery/lock/custody module fails
+    A torn ``aither_bootstrap.py``, ``aither_cli/__init__.py`` or recovery/lock/custody module fails
     before (or inside) the checkout's copy of this code: a minted launcher then runs the copy the
     updater published beside the marker (``RECOVERY_CLOSURE``). Limits, by design: other entry points
-    (``python -m``, the ``hermes-agent`` hook's ``agent/__init__.py``) have no such fallback, and a
+    (``python -m``, the ``aither-agent`` hook's ``agent/__init__.py``) have no such fallback, and a
     launcher minted before that fallback existed has none either. A file git also changes that the user deleted, emptied or cut to a prefix of git's version
     looks exactly like git's own half-written file and is restored too, as is a user edit to a
     conflicted path or, on git < 2.38, to a path both sides of a custom-branch merge changed.
@@ -982,7 +982,7 @@ def restore_interrupted_pull(project_root: Path | None = None, *, after_failure:
                 # The tree is still torn (the marker is there): importing checkout code now would run
                 # the half-written files. Fail closed like unprovable custody does, as one line and
                 # exit 1 (SystemExit's message), never a traceback (F20).
-                raise SystemExit("hermes: another Hermes launch is finishing an interrupted `aither update`; "
+                raise SystemExit("aither: another Aither launch is finishing an interrupted `aither update`; "
                                  "launch again in a moment.")
             if not marker.is_file():
                 return True  # another launch finished while this one started: rerun from its tree
@@ -1019,7 +1019,7 @@ def _checkout_custody(root: Path):
             "Cannot safely repair the interrupted update: checkout custody is unavailable "
             f"({type(exc).__name__}: {exc}). The recovery marker was kept. "
             "Wait for any running update to finish; if this persists, repair the checkout "
-            "before launching Hermes again."
+            "before launching Aither again."
         ) from exc
     holder = update_lock._acquire_checkout(Path(root))
     if holder is not None and not update_lock.checkout_lock_held(Path(root)):
@@ -1065,7 +1065,7 @@ def _resume_killed_rollback(git, fields: dict[str, str], git_dir: Path, root: Pa
         back = (f"`git -C {root} checkout {ref}`" if ref
                 else f"`git -C {root} checkout --detach {fields.get('target', '').strip()[:10] or pre[:10]}`")
         print(f"⚠ An interrupted `aither update` rollback to {pre[:10]} was not resumed: HEAD now names "
-              f"another branch. Switch back with {back}, then launch `hermes` again to finish it.",
+              f"another branch. Switch back with {back}, then launch `aither` again to finish it.",
               file=sys.stderr)
         return None
     # A syntax rollback killed before it moved HEAD back: redo that step (HEAD and index, no file),
@@ -1102,7 +1102,7 @@ def _custody_git(root: Path, recorded: str):
         raise RuntimeError(
             "Cannot safely repair the interrupted update: child custody is unavailable "
             f"({type(exc).__name__}: {exc}). The recovery marker was kept. "
-            "Repair the checkout before launching Hermes again."
+            "Repair the checkout before launching Aither again."
         ) from exc
 
     def git(*args: str, stdin: str | None = None, text: bool = True) -> subprocess.CompletedProcess:
@@ -1327,9 +1327,9 @@ def _put_back_paths(git, root: Path, restore: list[str], added: list[str],
 
 
 def _keep_aside(file: Path) -> Path:
-    """Rename ``file`` to a free ``<name>.hermes-update-kept[-N]`` beside it (never importable, never clobbered)."""
+    """Rename ``file`` to a free ``<name>.aither-update-kept[-N]`` beside it (never importable, never clobbered)."""
     n = 1
-    while os.path.lexists(aside := file.with_name(f"{file.name}.hermes-update-kept" + (f"-{n}" if n > 1 else ""))):
+    while os.path.lexists(aside := file.with_name(f"{file.name}.aither-update-kept" + (f"-{n}" if n > 1 else ""))):
         n += 1
     os.rename(file, aside)
     return aside
@@ -1338,7 +1338,7 @@ def _keep_aside(file: Path) -> Path:
 def relaunch_after_restore() -> None:
     """Re-run this command from the restored tree; never returns.
 
-    Everything imported so far (this package, ``hermes_bootstrap``, ``aither_cli.main`` itself) may
+    Everything imported so far (this package, ``aither_bootstrap``, ``aither_cli.main`` itself) may
     be the killed git's new files, and they would run against the restored old tree.
     """
     argv = [sys.executable, *sys.orig_argv[1:]]
@@ -1434,16 +1434,16 @@ def recover_if_needed(project_root: Path | None = None, argv: list[str] | None =
         if any(_marker_owner_is_live(marker) for marker in markers):
             return False
         if not explicit and any(_read_marker_attempts(marker) >= _EARLY_CORE_INSTALL_MAX_ATTEMPTS for marker in markers):
-            print("hermes: automatic dependency repair retry limit reached; run `aither pm repair`", file=sys.stderr)
+            print("aither: automatic dependency repair retry limit reached; run `aither pm repair`", file=sys.stderr)
             return False
         from pm.recovery import repair_dependencies
 
-        print("hermes: repairing the recorded dependency environment...", file=sys.stderr)
+        print("aither: repairing the recorded dependency environment...", file=sys.stderr)
         repair_dependencies(root)
         for marker in markers:
             marker.unlink(missing_ok=True)
         _UPDATE_RETRY_RECOVERED = args[:1] == ["update"]
-        print("hermes: dependency environment repaired", file=sys.stderr)
+        print("aither: dependency environment repaired", file=sys.stderr)
         return True
     except Exception as exc:
         from pm.environments import install_state_permission_message
@@ -1452,7 +1452,7 @@ def recover_if_needed(project_root: Path | None = None, argv: list[str] | None =
             raise  # The bootstrap or PM CLI reports the access error once.
         for marker in markers:
             _count_failed_attempt(marker)
-        print(f"hermes: dependency repair failed: {exc}; run `aither pm repair`", file=sys.stderr)
+        print(f"aither: dependency repair failed: {exc}; run `aither pm repair`", file=sys.stderr)
         return False
     finally:
         os.close(lock)

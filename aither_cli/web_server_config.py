@@ -113,8 +113,8 @@ _SCHEMA_OVERRIDES: dict[str, dict[str, Any]] = {
     "auth.adopt_external_logins": {
         "type": "boolean",
         "description": (
-            "Borrow and refresh the Codex CLI / Claude Code logins when Hermes has no usable login of its own. "
-            "Off: Hermes uses only its own logins (`aither auth add <provider>`)."
+            "Borrow and refresh the Codex CLI / Claude Code logins when Aither has no usable login of its own. "
+            "Off: Aither uses only its own logins (`aither auth add <provider>`)."
         ),
         "category": "security",
     },
@@ -155,7 +155,7 @@ _SCHEMA_OVERRIDES: dict[str, dict[str, Any]] = {
         "", "minimal", "low", "medium", "high", "xhigh", "max", "ultra",
     ),
     "updates.non_interactive_local_changes": _select(
-        "When the chat app / gateway updates Hermes (no terminal prompt), "
+        "When the chat app / gateway updates Aither (no terminal prompt), "
         "what to do with uncommitted local source edits. 'stash' keeps them "
         "and re-applies them after the update; 'discard' throws them away. "
         "Terminal updates always ask, regardless of this setting.",
@@ -449,7 +449,7 @@ _AUX_TASK_SLOTS: tuple[str, ...] = (
 
 def _plugin_aux_tasks() -> list[dict[str, Any]]:
     """Auxiliary tasks registered by plugins (``PluginContext.register_auxiliary_task``) for the
-    Hermes home active in this context.
+    Aither home active in this context.
 
     Callers run inside ``_profile_scope`` / ``_config_profile_scope``, and ``get_plugin_manager()``
     keys its manager on the same context-local home, so a request for profile B enumerates
@@ -504,13 +504,13 @@ def _dashboard_skew_restart_hint() -> str:
 
     See #97046.
     """
-    if os.environ.get("HERMES_SERVE_HEADLESS") == "1":
+    if os.environ.get("AITHER_SERVE_HEADLESS") == "1":
         return (
             "restart the Desktop-owned backend to load the new code "
-            "(use Restart backend in Hermes Desktop, or quit and reopen the app)"
+            "(use Restart backend in Aither Desktop, or quit and reopen the app)"
         )
     return (
-        "restart this Hermes process to load the new code "
+        "restart this Aither process to load the new code "
         "(aither dashboard --port <port>, or the equivalent service restart for this install)"
     )
 
@@ -742,10 +742,10 @@ def _normalize_aux_reasoning_effort(value: Optional[str]) -> Optional[str]:
     canonical level (``none`` for a disable), 400 on an unknown level."""
     if value is None:
         return None
-    from hermes_constants import parse_reasoning_effort
+    from aither_constants import parse_reasoning_effort
     parsed = parse_reasoning_effort(value)
     if parsed is None:
-        from hermes_constants import VALID_REASONING_EFFORTS
+        from aither_constants import VALID_REASONING_EFFORTS
         raise HTTPException(status_code=400,
                             detail=f"reasoning_effort must be one of: none, {', '.join(VALID_REASONING_EFFORTS)}")
     return "none" if parsed.get("enabled") is False else parsed["effort"]

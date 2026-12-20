@@ -2,7 +2,7 @@
 
 ``CreateProcess`` resolves a bare ``whoami.exe`` through the application directory, the parent's
 current directory and only then the system directory, so a same-named program reachable first
-(Git for Windows' GNU coreutils ``usr\\bin\\whoami.exe``, a copy planted in the repo Hermes works
+(Git for Windows' GNU coreutils ``usr\\bin\\whoami.exe``, a copy planted in the repo Aither works
 in) runs with other semantics. Spawning the absolute path never searches. The system directory
 comes from ``GetSystemDirectoryW``, never from ``%SystemRoot%``, which the process environment
 can carry stale or missing.

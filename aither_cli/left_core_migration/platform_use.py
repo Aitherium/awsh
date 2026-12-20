@@ -18,7 +18,7 @@ from aither_cli.profile_env import load_env_file
 def homeassistant_in_use(home: Path, *, process_env: bool = False) -> bool:
     """What made core run Home Assistant for *home*: ``HASS_TOKEN`` in its ``.env`` (it enabled both
     the gateway platform and the tools), the platform on in its gateway config
-    (:func:`platform_configured_on`), or the ``homeassistant`` / ``hermes-homeassistant`` toolset selected for
+    (:func:`platform_configured_on`), or the ``homeassistant`` / ``aither-homeassistant`` toolset selected for
     another platform or in the top-level ``toolsets`` list. *process_env* (the active home at startup only)
     also counts a ``HASS_TOKEN`` the process received from its environment (systemd unit, Docker, shell export)."""
     if (load_env_file(home / ".env").get("HASS_TOKEN") or "").strip():
@@ -33,7 +33,7 @@ def homeassistant_in_use(home: Path, *, process_env: bool = False) -> bool:
     if platform_configured_on(home, "homeassistant"):
         return True
     return _toolset_listed(
-        _read_config(home), frozenset({"homeassistant", "hermes-homeassistant"}), own_platform="homeassistant")
+        _read_config(home), frozenset({"homeassistant", "aither-homeassistant"}), own_platform="homeassistant")
 
 
 # A credential field: (block key, env name, legacy env names...). A credential set is a tuple of fields that
@@ -84,9 +84,9 @@ def platform_in_use(platform: str, *, plugin_keys: tuple[str, ...] = (),
 yuanbao_in_use = platform_in_use(
     "yuanbao", plugin_keys=("platforms/yuanbao", "yuanbao-platform"),
     cred_sets=((("app_id", "YUANBAO_APP_ID", "YUANBAO_APP_KEY"), ("app_secret", "YUANBAO_APP_SECRET")),),
-    toolsets=("yuanbao", "hermes-yuanbao"))
+    toolsets=("yuanbao", "aither-yuanbao"))
 
-# Weixin, read the way core's gateway ran it (hermes-weixin carried only core tools, so no toolset counts):
+# Weixin, read the way core's gateway ran it (aither-weixin carried only core tools, so no toolset counts):
 # the adapter was created for the platform when enabled, and connected when it had an account and a token.
 # Enabled: ``enabled: true`` in a block, either of WEIXIN_TOKEN / WEIXIN_ACCOUNT_ID in env (the EnvCred row
 # took ANY of them), or account_id + token in the block's extra (the enable pass's is_connected probe saw
@@ -137,23 +137,23 @@ def _weixin_notice(home: Path, *, process_env: bool = False) -> str:
 
 
 # QQ Bot: core's is_connected took app_id + client_secret from the block's extra, else QQ_APP_ID + QQ_CLIENT_SECRET.
-# ``hermes-qqbot`` carried only core tools; selected for another platform it is still use, as hermes-homeassistant
+# ``aither-qqbot`` carried only core tools; selected for another platform it is still use, as aither-homeassistant
 # was: it resolves again once the plugin registers the platform.
 qqbot_in_use = platform_in_use(
     "qqbot", plugin_keys=("platforms/qqbot", "qqbot-platform"),
     cred_sets=((("app_id", "QQ_APP_ID"), ("client_secret", "QQ_CLIENT_SECRET")),),
-    toolsets=("hermes-qqbot",))
+    toolsets=("aither-qqbot",))
 
 
 # DingTalk: core's ``_is_connected`` / env gate needed Client ID + Client Secret (block ``extra`` or env). Its
-# ``hermes-dingtalk`` bundle carried only core tools; a platform that selected it keeps resolving it once the
+# ``aither-dingtalk`` bundle carried only core tools; a platform that selected it keeps resolving it once the
 # plugin registers the platform. A bare ``dingtalk`` in plugins.disabled did not stop core's adapter. The
 # bundled plugin's standalone sender (cron / cross-platform delivery) also ran on the robot webhook alone.
 _DINGTALK_PLUGIN_KEYS = ("platforms/dingtalk", "dingtalk-platform")
 _dingtalk_stream_or_tools_in_use = platform_in_use(
     "dingtalk", plugin_keys=_DINGTALK_PLUGIN_KEYS,
     cred_sets=((("client_id", "DINGTALK_CLIENT_ID"), ("client_secret", "DINGTALK_CLIENT_SECRET")),),
-    toolsets=("hermes-dingtalk",))
+    toolsets=("aither-dingtalk",))
 
 
 def dingtalk_in_use(home: Path, *, process_env: bool = False) -> bool:
@@ -182,7 +182,7 @@ wecom_callback_in_use = platform_in_use(
                (("corp_id", "WECOM_CALLBACK_CORP_ID"), ("corp_secret", "WECOM_CALLBACK_CORP_SECRET"))))
 
 
-_WECOM_NOTICE = ("WeCom is now a Hermes Labs plugin: built by Nous Research, not supported, and likely not "
+_WECOM_NOTICE = ("WeCom is now a Aither Labs plugin: built by Nous Research, not supported, and likely not "
                  "maintained going forward. Fixes from the community are welcome.")
 
 
@@ -211,7 +211,7 @@ def _core_platforms_except(platform: str, *others: str) -> tuple[str, ...]:
     return tuple(sorted({*PLATFORMS, *bundled, *_GATEWAY_ONLY_PLATFORMS, "acp", *others} - {platform}))
 
 
-_DINGTALK_NOTICE = ("DingTalk is now a Hermes Labs plugin: built by Nous Research, not supported, and likely not "
+_DINGTALK_NOTICE = ("DingTalk is now a Aither Labs plugin: built by Nous Research, not supported, and likely not "
                     "maintained going forward. Fixes from the community are welcome.")
 
 
@@ -221,7 +221,7 @@ def _dingtalk_notice(home: Path, *, process_env: bool = False) -> str:
     return _DINGTALK_NOTICE
 
 
-_YUANBAO_NOTICE = ("Yuanbao is now a Hermes Labs plugin: built by Nous Research, not supported, and likely not "
+_YUANBAO_NOTICE = ("Yuanbao is now a Aither Labs plugin: built by Nous Research, not supported, and likely not "
                    "maintained going forward. Fixes from the community are welcome.")
 
 
@@ -252,7 +252,7 @@ FEISHU_PRIVATE_ENV = ("FEISHU_APP_ID", "FEISHU_DOMAIN", "FEISHU_ALLOWED_USERS", 
 feishu_in_use = platform_in_use(
     "feishu", plugin_keys=("platforms/feishu", "feishu-platform"),
     cred_sets=((("", "FEISHU_APP_ID"), ("", "FEISHU_APP_SECRET")), (("app_id",),)),
-    toolsets=("feishu_doc", "feishu_drive", "hermes-feishu"))
+    toolsets=("feishu_doc", "feishu_drive", "aither-feishu"))
 
 
 def _feishu_notice(home: Path, *, process_env: bool = False) -> str:
@@ -267,10 +267,10 @@ def _feishu_notice(home: Path, *, process_env: bool = False) -> str:
 
 
 def _feishu_override_notice(home: Path, *, process_env: bool = False) -> str:
-    """The community ``hermes-tag`` plugin overrides Feishu by importing core's bundled adapter, gone here."""
-    if not plugin_present("hermes-tag", home):
+    """The community ``aither-tag`` plugin overrides Feishu by importing core's bundled adapter, gone here."""
+    if not plugin_present("aither-tag", home):
         return ""
-    return ("The community 'hermes-tag' plugin in this profile extends the Feishu adapter Hermes core no longer "
+    return ("The community 'aither-tag' plugin in this profile extends the Feishu adapter Aither core no longer "
             "ships, so its Feishu override cannot load. The replacement is the official 'feishu' plugin, which uses the "
-            "same FEISHU_* settings. Update hermes-tag once it supports the feishu plugin, or remove it "
-            "(`aither plugins remove hermes-tag`).")
+            "same FEISHU_* settings. Update aither-tag once it supports the feishu plugin, or remove it "
+            "(`aither plugins remove aither-tag`).")

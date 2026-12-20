@@ -50,7 +50,7 @@ def _sqlite_partial_completion_lines(sqlite_version: str) -> list[str]:
     from aither_cli.update_cmd import _m
     return [
         f"⚠ Update partially complete — your Python's SQLite ({sqlite_version}) has a known "
-        "corruption bug. Hermes works, but sessions could be damaged.",
+        "corruption bug. Aither works, but sessions could be damaged.",
         f"  Fix: run the installer again ({_REINSTALL_ONE_LINER[bool(_m()._is_windows())]}) "
         "which installs a safe Python, then run `aither doctor` to confirm.",
     ]
@@ -64,7 +64,7 @@ def _load_updates_cfg() -> dict:
     return updates if isinstance(updates, dict) else {}
 
 
-def _purge_stale_hermes_modules() -> None:
+def _purge_stale_aither_modules() -> None:
     """Historical updater hook; module-graph surgery cannot complete an update."""
     from aither_cli._old_updater import stop_for_relaunch
     stop_for_relaunch(incomplete=True)
@@ -121,12 +121,12 @@ def _print_fts_optimize_available_notice() -> None:
         return
 
     try:
-        from hermes_constants import get_hermes_home
+        from aither_constants import get_aither_home
         from persistence.core.admin import AdminUnsupported
         from persistence_assembly import open_store_admin, profile_scope, store_location
     except Exception:
         return
-    scope = profile_scope(home=get_hermes_home())
+    scope = profile_scope(home=get_aither_home())
     db_path = store_location(scope)
     if db_path is None or not db_path.exists():
         return
@@ -273,12 +273,12 @@ def _refresh_dashboard_after_update(*, already_restarted_units: set[str] | None 
     See #83595.
     """
     from aither_cli.update_cmd import _m, _record_update_step
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
     try:
         stop_result = _m()._kill_stale_dashboard_processes(
             restart_managed=True, already_restarted_units=already_restarted_units,
-            scope_home=str(get_hermes_home()),
+            scope_home=str(get_aither_home()),
         )
     except Exception as exc:
         # Isolated like every sibling post-update step: a failure here (#112604) used to abort
@@ -290,7 +290,7 @@ def _refresh_dashboard_after_update(*, already_restarted_units: set[str] | None 
         print()
         print(f"⚠ Could not refresh running dashboard/serve process(es): {exc}")
         print("  If one is still running, restart it so it serves the updated code:")
-        print("    aither dashboard --port <port>   (or: systemctl --user restart hermes-dashboard)")
+        print("    aither dashboard --port <port>   (or: systemctl --user restart aither-dashboard)")
         return set()
     unrecovered = {int(pid) for pid in stop_result.get("unrecovered") or ()}
     if not unrecovered:
@@ -311,9 +311,9 @@ def _print_update_completion(message: str) -> None:
     """
     from aither_cli.update_cmd import _branch_head_suffix
     print(f"{message}{_branch_head_suffix()}")
-    action_id = os.environ.get("HERMES_ACTION_ID", "")
+    action_id = os.environ.get("AITHER_ACTION_ID", "")
     if len(action_id) == 32 and all(char in "0123456789abcdef" for char in action_id):
-        print(f"=== hermes-update completed {action_id} ===")
+        print(f"=== aither-update completed {action_id} ===")
 
 
 def _read_project_version() -> str | None:
@@ -370,7 +370,7 @@ def _post_update_sqlite_runtime_status():
 
 
 def _print_verified_update_completion(message: str) -> bool:
-    """Print a success completion only after probing the next Hermes runtime."""
+    """Print a success completion only after probing the next Aither runtime."""
     from aither_cli.update_cmd import _post_update_sqlite_runtime_status
     if not message.startswith("✓"):
         _print_update_completion(message)
@@ -662,8 +662,8 @@ def _verify_and_restore_state_dbs_post_update(snapshot_id: str | None = None) ->
 
     See #97994.
     """
-    from aither_cli.update_cmd import get_hermes_home
-    home = get_hermes_home()
+    from aither_cli.update_cmd import get_aither_home
+    home = get_aither_home()
     _verify_and_restore_one_state_db(home, label="default home", snapshot_id=snapshot_id)
     with _best_effort('Sibling-profile state.db guard sweep failed: %s'):
         from aither_cli.backup import _sibling_profile_homes
@@ -682,8 +682,8 @@ def _invalidate_live_plugin_catalog_caches() -> None:
     TTL (#119340). Mirrors the state.db guard's home + siblings iteration. Never raises —
     :func:`plugin_catalog.invalidate_live_cache_for_home` is best-effort per home.
     """
-    from aither_cli.update_cmd import get_hermes_home
-    home = get_hermes_home()
+    from aither_cli.update_cmd import get_aither_home
+    home = get_aither_home()
     from aither_cli.plugin_catalog import invalidate_live_cache_for_home
     invalidate_live_cache_for_home(home)
     with suppress(Exception):
@@ -694,10 +694,10 @@ def _invalidate_live_plugin_catalog_caches() -> None:
 
 def _report_catalog_plugin_updates() -> None:
     from aither_cli.backup import _sibling_profile_homes
-    from aither_cli.plugins_auto_update import report_catalog_updates_after_hermes_update
-    from aither_cli.update_cmd import get_hermes_home
-    home = get_hermes_home()
-    report_catalog_updates_after_hermes_update(home, _sibling_profile_homes(home))
+    from aither_cli.plugins_auto_update import report_catalog_updates_after_aither_update
+    from aither_cli.update_cmd import get_aither_home
+    home = get_aither_home()
+    report_catalog_updates_after_aither_update(home, _sibling_profile_homes(home))
 
 
 def _print_bundled_skills_sync_report() -> None:
@@ -722,7 +722,7 @@ def _print_bundled_skills_sync_report() -> None:
 def _ensure_fhs_path_guard() -> None:
     """Ensure /usr/local/bin is on PATH for RHEL-family root non-login shells (su, sudo -s,
     tmux), where neither /etc/bashrc nor .bash_profile adds it. Mirrors install.sh. Idempotent;
-    no-op on non-Linux/non-root/non-FHS or when ``bash -i -c 'command -v hermes'`` resolves."""
+    no-op on non-Linux/non-root/non-FHS or when ``bash -i -c 'command -v aither'`` resolves."""
     from aither_cli.update_cmd import _m
     if _m().sys.platform != "linux":
         return
@@ -731,8 +731,8 @@ def _ensure_fhs_path_guard() -> None:
             return
     except AttributeError:
         return
-    # Only for FHS-layout installs (link at /usr/local/bin/hermes).
-    fhs_link = Path("/usr/local/bin/hermes")
+    # Only for FHS-layout installs (link at /usr/local/bin/aither).
+    fhs_link = Path("/usr/local/bin/aither")
     if not fhs_link.is_symlink() and not fhs_link.exists():
         return
 
@@ -749,7 +749,7 @@ def _ensure_fhs_path_guard() -> None:
                 "bash",
                 "-i",
                 "-c",
-                "command -v hermes",
+                "command -v aither",
             ],
             # Fallback: blunt systemctl restart. This is what the old code always did; we get here only when
             # the graceful path failed (unit missing SIGUSR1 wiring, drain exceeded the budget,
@@ -769,7 +769,7 @@ def _ensure_fhs_path_guard() -> None:
         return  # already on PATH, nothing to do
 
     path_line = 'export PATH="/usr/local/bin:$PATH"'
-    path_comment = "# Hermes Agent — ensure /usr/local/bin is on PATH (RHEL non-login shells)"
+    path_comment = "# Aither — ensure /usr/local/bin is on PATH (RHEL non-login shells)"
     wrote_any = False
     for candidate in (".bashrc", ".bash_profile"):
         cfg = Path(home) / candidate
@@ -841,9 +841,9 @@ def _verify_state_db_after_snapshot(snapshot_id: str) -> None:
     """Verify live state.db after the snapshot: a concurrent process (antivirus, killed
     gateway, Windows filter driver) can corrupt it and we'd otherwise exit 0 silently."""
     from aither_cli.backup import _quick_snapshot_root, verify_sqlite_integrity
-    from aither_cli.config import get_hermes_home
+    from aither_cli.config import get_aither_home
     from persistence_assembly import profile_scope, store_location
-    _src_path = store_location(profile_scope(home=get_hermes_home()))
+    _src_path = store_location(profile_scope(home=get_aither_home()))
     if _src_path is None or not _src_path.exists():
         return
     _integrity = verify_sqlite_integrity(
@@ -852,7 +852,7 @@ def _verify_state_db_after_snapshot(snapshot_id: str) -> None:
     if _integrity.get("valid") is not False:  # None: unreadable now, re-checked after the update
         return
     print(f"  ⚠ state.db integrity check FAILED after snapshot: {_integrity.get('message', 'unknown error')}")
-    _snap_state = _quick_snapshot_root(get_hermes_home()) / snapshot_id / "state.db"
+    _snap_state = _quick_snapshot_root(get_aither_home()) / snapshot_id / "state.db"
     if not _snap_state.exists():
         print("  ⚠ Snapshot does not contain state.db (was skipped or too large).")
     elif (_snap_ok := verify_sqlite_integrity(_snap_state, check_header=True, run_pragma=True).get("valid")):
@@ -897,7 +897,7 @@ def _run_quick_snapshots() -> Optional[str]:
 
 
 def _run_full_backup() -> None:
-    """Zip HERMES_HOME under ``backups/`` (restorable via ``aither import``). Never raises."""
+    """Zip AITHER_HOME under ``backups/`` (restorable via ``aither import``). Never raises."""
     try:
         from aither_cli.backup import create_pre_update_backup
     except Exception as exc:
@@ -932,10 +932,10 @@ def _run_full_backup() -> None:
         size_bytes = 0
 
     from aither_cli.sizefmt import format_bytes
-    # display_hermes_home so the user sees ~/.hermes/...
+    # display_aither_home so the user sees ~/.aither/...
     try:
-        from hermes_constants import get_hermes_home, display_hermes_home
-        display_path = f"{display_hermes_home()}/{out_path.relative_to(get_hermes_home())}"
+        from aither_constants import get_aither_home, display_aither_home
+        display_path = f"{display_aither_home()}/{out_path.relative_to(get_aither_home())}"
     except Exception:
         display_path = str(out_path)
 
@@ -950,7 +950,7 @@ def _run_pre_update_backup(args) -> Optional[str]:
 
     ``off`` — nothing. ``quick`` (default) — snapshot of critical small files under
     ``state-snapshots/``, files over 1 GiB skipped so a bloated state.db can't stall the update.
-    ``full`` — quick snapshot PLUS a zip of HERMES_HOME under ``backups/`` (``aither import``).
+    ``full`` — quick snapshot PLUS a zip of AITHER_HOME under ``backups/`` (``aither import``).
 
     Explicit user opt-out is honored fully. See #34600.
     """
@@ -1076,7 +1076,7 @@ def _profile_skill_sync_status(r) -> str:
 def _sync_profiles_after_update() -> None:
     """Best-effort per-profile syncs: bundled skills, ``.env`` backfill."""
     # All profiles incl. the active one: seed_profile_skills() subprocesses with an explicit
-    # HERMES_HOME, so sync_skills()'s module-level HERMES_HOME cache can't skew it.
+    # AITHER_HOME, so sync_skills()'s module-level AITHER_HOME cache can't skew it.
     with suppress(Exception):
         from aither_cli.profiles import list_profiles, seed_profile_skills
         all_profiles = list_profiles()
@@ -1105,7 +1105,7 @@ def _refresh_cua_driver_after_update() -> None:
 
     if not _load_updates_cfg().get("refresh_cua_driver", True):
         return
-    if os.environ.get("HERMES_CUA_DRIVER_CMD", "").strip():
+    if os.environ.get("AITHER_CUA_DRIVER_CMD", "").strip():
         return
     if pm.installed_package("cua-driver", allow_outdated=True) is None:
         return
@@ -1141,7 +1141,7 @@ def _install_default_tools_after_update() -> None:
     from pm.paths import lockfile_path
 
     # Sealed payloads ship their tools; the lazy-install policy (config or the
-    # Docker/test bridge) means the user asked Hermes not to fetch on its own.
+    # Docker/test bridge) means the user asked Aither not to fetch on its own.
     if sealed() or not lazy_installs_allowed():
         return
     for name in default_packages(Lockfile(lockfile_path()).names()):
@@ -1191,7 +1191,7 @@ def _print_post_update_notices_and_self_heals() -> None:
         ('cua-driver refresh failed: %s', _refresh_cua_driver_after_update),
         ('Default PM tool install failed: %s', _install_default_tools_after_update),
         ('Checkpoint footprint notice failed: %s', _print_checkpoint_footprint_notice),
-        # Legacy HERMES_NEMO_RELAY_ATIF_*/ATOF_* vars produce no traces since the Relay cutover;
+        # Legacy AITHER_NEMO_RELAY_ATIF_*/ATOF_* vars produce no traces since the Relay cutover;
         # generate each profile's relay-plugins.toml instead of leaving exports silently dead.
         ('Relay exporter migration failed: %s', _migrate_relay_exporter_env),
     ):
@@ -1240,9 +1240,9 @@ def _run_post_update_maintenance(
     if sys.platform == "darwin" and had_desktop_app_before_update:
         print()
         print(
-            "  ℹ macOS: if Hermes re-prompts for permissions you already "
+            "  ℹ macOS: if Aither re-prompts for permissions you already "
             "granted (toggle shows ON), the stored grant is stale — run "
-            "`tccutil reset ScreenCapture com.nousresearch.hermes` (repeat "
+            "`tccutil reset ScreenCapture com.aitherium.aither` (repeat "
             "per affected service), toggle it ON in System Settings, then "
             "fully quit & relaunch once."
         )

@@ -29,10 +29,10 @@ _lease_listener_installed = threading.Event()
 
 
 def _display_snapshot() -> dict:
-    from hermes_constants import hermes_home_key
+    from aither_constants import aither_home_key
     from bots.desktop import lease as _bd_lease, runtime as _bd_runtime
     st = _bd_runtime.status()
-    return {**st.as_dict(), "lease": _bd_lease.public_view(_bd_lease.get()), "profile_key": hermes_home_key()}
+    return {**st.as_dict(), "lease": _bd_lease.public_view(_bd_lease.get()), "profile_key": aither_home_key()}
 
 
 def _install_lease_listener() -> None:
@@ -152,7 +152,7 @@ def _(rid, params: dict) -> dict:
     """Mint a single-use, 30 s ticket for ``/api/display/ws``. The ticket carries the profile home so
     the bridge dials THIS profile's RFB socket, and a server-minted viewer id (returned to the caller,
     who passes it to ``display.lease.acquire`` / ``release``) so the lease can name the holder."""
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
     from aither_cli.dashboard_auth.ws_tickets import mint_ticket
     from aither_cli.web_session_sockets import admission_of
     from bots.desktop import runtime as _bd_runtime
@@ -161,7 +161,7 @@ def _(rid, params: dict) -> dict:
         if _bd_runtime.rfb_socket_path() is None and not _bd_runtime.sandbox_screen_running():
             return _err(rid, _DISPLAY_ERR, "this profile's Bot Desktop is not running; call display.start first")
         viewer_id = _mint_viewer_id(str(params.get("viewer_id") or "").strip())
-        extra = {"hermes_home": str(get_hermes_home()), "viewer_id": viewer_id}
+        extra = {"aither_home": str(get_aither_home()), "viewer_id": viewer_id}
         # A viewer a browser tab opens watches and can drive this screen: it signs out with that tab,
         # so the ticket carries the credential digest the tab's socket was admitted with.
         if (admitted := admission_of(getattr(current_transport(), "ws", None))) is not None:
@@ -192,7 +192,7 @@ def _(rid, params: dict) -> dict:
 def _(rid, params: dict) -> dict:
     """Start the package install in the background; the renderer follows ``display.install.log`` /
     ``display.install.done``. Refused while one is already running for this profile."""
-    from hermes_constants import hermes_home_key
+    from aither_constants import aither_home_key
     from bots.desktop import install as _bd_install, runtime as _bd_runtime
     from tui_gateway.transport import current_transport
     if not _bd_runtime.is_supported_host():
@@ -203,7 +203,7 @@ def _(rid, params: dict) -> dict:
                                        "instead of installing on the gateway host")
     if _bd_runtime.install_command() is None:
         return _err(rid, _DISPLAY_ERR, "no supported package manager (apt-get, dnf, pacman) on this host")
-    profile_key = hermes_home_key()
+    profile_key = aither_home_key()
     caller = current_transport()
 
     def _ask_password() -> str:

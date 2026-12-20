@@ -1,4 +1,4 @@
-"""Slash command registry for the Hermes CLI and gateway.
+"""Slash command registry for the Aither CLI and gateway.
 
 Every consumer -- CLI help, gateway dispatch, Telegram BotCommands, Slack
 subcommand mapping, autocomplete -- derives from ``COMMAND_REGISTRY``. To add a
@@ -15,7 +15,7 @@ from typing import Optional
 
 from utils import is_truthy_value
 from agent.i18n import t
-from hermes_constants import INDICATOR_STYLES
+from aither_constants import INDICATOR_STYLES
 
 logger = logging.getLogger(__name__)
 
@@ -548,7 +548,7 @@ def is_gateway_known_command(name: str | None) -> bool:
 def is_command_on_input(name: str | None) -> bool:
     """True when a typed ``name`` must reach the gateway as a command, never as chat: a gateway
     command or alias, a plugin command, or a retired name (the gateway answers its rename notice).
-    The rule every adapter's input normalizer (``!cmd``, Slack ``/hermes <cmd>``) uses; menus list
+    The rule every adapter's input normalizer (``!cmd``, Slack ``/aither <cmd>``) uses; menus list
     the registry, never retired names."""
     return is_gateway_known_command(name) or retired_command(name) is not None
 

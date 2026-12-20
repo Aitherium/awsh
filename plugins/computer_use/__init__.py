@@ -1,5 +1,5 @@
 """Computer-use provider discovery: bundled ``plugins/computer_use/<name>/`` (the built-in ``cua`` driver lives
-here too) then user ``$HERMES_HOME/plugins/<name>/`` (bundled wins on collision). Exactly one provider is active:
+here too) then user ``$AITHER_HOME/plugins/<name>/`` (bundled wins on collision). Exactly one provider is active:
 ``computer_use.backend`` in the active profile's config.yaml names its directory (default ``cua``), read per call.
 Only that provider is imported; the others stay on disk, so a plugin that is installed but not selected is just an
 option in ``aither tools``. A configured name that resolves to nothing fails; there is no fallback driver."""
@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 DEFAULT_BACKEND = "cua"
 _CU_PLUGINS_DIR = Path(__file__).parent
 # Synthetic parent package for user-installed providers (keeps them out of the bundled namespace).
-_USER_NAMESPACE = "_hermes_user_computer_use"
+_USER_NAMESPACE = "_aither_user_computer_use"
 
 
 def _is_computer_use_dir(path: Path) -> bool:
@@ -104,5 +104,5 @@ def get_active_provider() -> ComputerUseProvider:
         state = "could not be loaded (see the log)" if find_provider_dir(name) else "is not installed"
         raise LookupError(
             f"computer_use.backend is {name!r}, but that computer-use provider {state} (available: {available}). "
-            "Install it under ~/.hermes/plugins/<name>/ or pick a backend with `aither tools`.")
+            "Install it under ~/.aither/plugins/<name>/ or pick a backend with `aither tools`.")
     return provider

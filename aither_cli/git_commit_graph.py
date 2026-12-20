@@ -1,7 +1,7 @@
 """Keep a checkout's commit-graph fresh: the ``aither -w`` pass and every ``aither update``.
 
 Generation numbers in the commit-graph keep ``git tag --merged HEAD`` (the version lookup) and
-ancestry checks off a full history walk: on hermes-agent a graph two months behind cost 0.33 s
+ancestry checks off a full history walk: on aither-agent a graph two months behind cost 0.33 s
 per lookup, a fresh one 0.04 s. Partial clones have git's own graph writers switched off
 (gitlock._TREE0_MAINTENANCE_OFF, #127711), so nothing else refreshes it there. Without Bloom data
 the write reads commits only, never trees, so it cannot start that lazy-fetch loop, and it costs
@@ -53,10 +53,10 @@ _WRITE = ("commit-graph", "write", "--reachable", "--split", "--no-changed-paths
 _MAX_AGE = 24 * 3600
 _TIMEOUT = 600
 _MIN_INTERVAL = 6 * 3600
-_LOCK = "hermes-commit-graph.lock"
+_LOCK = "aither-commit-graph.lock"
 # A write with no new commits leaves git's files untouched; this stamp records that it succeeded,
 # so an idle repo is not rewritten on every slot.
-_FRESH_STAMP = "hermes-commit-graph.fresh"
+_FRESH_STAMP = "aither-commit-graph.fresh"
 # git deletes its lock and tmp files on SIGTERM; a SIGKILLed writer strands commit-graph-chain.lock
 # and tmp_graph_*, and that lock fails every later write until the stale-lock sweep removes it.
 _KILL_GRACE = 5.0
@@ -244,10 +244,10 @@ class _LogDirOnFailureHandler(logging.FileHandler):
 
     def emit(self, record: logging.LogRecord) -> None:
         if self.stream is None:
-            from hermes_constants import mkdir_under_hermes_home
+            from aither_constants import mkdir_under_aither_home
 
             try:
-                mkdir_under_hermes_home(Path(self.baseFilename).parent)
+                mkdir_under_aither_home(Path(self.baseFilename).parent)
                 self.stream = self._open()
             except OSError:  # a missing/deleted named profile is FileNotFoundError
                 self.handleError(record)
@@ -262,7 +262,7 @@ def refresh_in_child(repo_root: str, git_dir: str, log_file: str) -> None:
     side effects a git maintenance child has no business having in a profile mid-update.
     """
     handler = _LogDirOnFailureHandler(log_file, encoding="utf-8", delay=True)
-    from hermes_logging import DisplayNameFormatter
+    from aither_logging import DisplayNameFormatter
     handler.setFormatter(DisplayNameFormatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
     logging.getLogger().addHandler(handler)
     try:
@@ -279,14 +279,14 @@ def spawn_commit_graph_refresh(repo_root: Path) -> bool:
     because the write takes seconds and must neither delay the update nor die with it. A spawn that
     fails gives the slot back, so the next update retries instead of waiting out the interval.
     """
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
     git_dir = common_git_dir(repo_root)
     if git_dir is None or not (git_dir / "objects").is_dir() or not claim_commit_graph_refresh(git_dir):
         return False
     code_root = Path(project_root_str())
     argv = [sys.executable, "-c", _CHILD, str(code_root), str(repo_root), str(git_dir),
-            str(get_hermes_home() / "logs" / "agent.log")]
+            str(get_aither_home() / "logs" / "agent.log")]
     kwargs: dict = dict(cwd=str(repo_root), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL, close_fds=True)
     try:

@@ -1,6 +1,6 @@
-"""Which Hermes Cloud machine this gateway IS, so it is never saved, relayed to, or counted twice.
+"""Which Aither Cloud machine this gateway IS, so it is never saved, relayed to, or counted twice.
 
-A Hermes Cloud machine knows its own machine id (:func:`aither_cli.hosting.own_cloud_machine_id`). A
+A Aither Cloud machine knows its own machine id (:func:`aither_cli.hosting.own_cloud_machine_id`). A
 listed machine whose normalized ``dashboardUrl`` is one of this gateway's public URLs
 (``dashboard.public_url``, the Webapp listener's ``webapp.public_url``) is this machine too. Every
 caller gets the same complete identity, with or without the serving app's state: the Webapp's own
@@ -33,9 +33,9 @@ def own_identity(app_state: Any = None) -> SelfIdentity:
     state (the Webapp listener declares its own public URL there)."""
     from gateway.webapp_listener import webapp_settings
     from aither_cli.dashboard_auth.prefix import resolve_public_url
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
-    urls = {url_key(resolve_public_url(None)), url_key(webapp_settings(get_hermes_home()).public_url)}
+    urls = {url_key(resolve_public_url(None)), url_key(webapp_settings(get_aither_home()).public_url)}
     if app_state is not None:
         urls.add(url_key(resolve_public_url(app_state)))
     return SelfIdentity(machine_id=own_cloud_machine_id(), urls=frozenset(u for u in urls if u))

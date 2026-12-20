@@ -80,9 +80,9 @@ def _config_document(home: Path) -> dict:
     ``aither webapp`` reads about the gateway it targets, before asking that gateway itself."""
     from aither_cli.config import load_config_readonly, read_user_config_raw
     from aither_cli.managed_scope import apply_managed_overlay
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
     try:
-        own = home.resolve() == Path(get_hermes_home()).resolve()
+        own = home.resolve() == Path(get_aither_home()).resolve()
     except OSError:
         own = False
     return load_config_readonly() if own else apply_managed_overlay(read_user_config_raw(home / "config.yaml"))
@@ -332,7 +332,7 @@ def listener_plan(home, *, listen: str | None = None) -> tuple[str, int, WebappM
 def use_own_sign_in(webapp: WebappMount):
     """Sign the Webapp's browsers in to Nous with the Portal client Web Access registered for it
     (``aither_cli.webapp_access.sign_in_client``), never the dashboard's
-    ``HERMES_DASHBOARD_OAUTH_CLIENT_ID``, until the returned undo runs. None, changing nothing, when
+    ``AITHER_DASHBOARD_OAUTH_CLIENT_ID``, until the returned undo runs. None, changing nothing, when
     Web Access registered no client of its own (Nous sign-in set up by hand keeps the configured
     client) or the Nous sign-in plugin is not enabled."""
     from aither_cli.dashboard_auth import listener_client
@@ -408,7 +408,7 @@ def _one_use_links_work(platform: str = sys.platform) -> bool:
     neither does WSL: the Windows browser reaches the port through WSL's localhost relay, whose end of
     the connection belongs to root, and so can any Windows account. There the link is printed for the
     user to open by hand and spends without that proof."""
-    from hermes_constants import is_wsl
+    from aither_constants import is_wsl
 
     return platform == "win32" or (platform == "linux" and not is_wsl())
 
@@ -416,7 +416,7 @@ def _one_use_links_work(platform: str = sys.platform) -> bool:
 #: How every missing-bundle reason starts; ``aither webapp --status`` asks for no restart after it.
 NOT_BUILT = "The Webapp is not built"
 #: Why a bundle ``aither update`` could not rebuild is not served (``aither_cli.webapp.mark_webapp_stale``).
-NOT_REBUILT = (f"{NOT_BUILT} for this version of Hermes: aither update could not rebuild it. "
+NOT_REBUILT = (f"{NOT_BUILT} for this version of Aither: aither update could not rebuild it. "
                "Run aither webapp to rebuild it.")
 
 
@@ -500,7 +500,7 @@ def register_control_verbs(runner, home, server=None, *, links_checked: bool | N
 
     def webapp_launch(params, _peer):
         from aither_cli.web_routers.webapp import LAUNCH_TICKET_TTL_SECONDS, launch_url
-        from hermes_constants import PROFILE_ID_RE
+        from aither_constants import PROFILE_ID_RE
         profile = params.get("profile")
         if profile is not None and not (isinstance(profile, str) and PROFILE_ID_RE.match(profile)):
             raise ValueError("profile must be a profile name")

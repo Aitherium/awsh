@@ -112,10 +112,10 @@ def version_age_bucket(now: float | None = None) -> str:
 def behind_bucket(home: Path | None = None, now: float | None = None) -> str:
     """Commits/releases behind, from the update check's cached result for this exact revision."""
     from aither_cli.update_channel import install_id
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
     root = _project_root()
-    cache_file = (home or get_hermes_home()) / "source-checks" / f"{install_id(root)}.json"
+    cache_file = (home or get_aither_home()) / "source-checks" / f"{install_id(root)}.json"
     try:
         cached = json.loads(cache_file.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
@@ -201,22 +201,22 @@ def local_model_provider_used(config: dict[str, Any]) -> str:
 
 
 def install_hosting() -> str:
-    """``nous_cloud`` when the hosting platform says so (``HERMES_HOSTING``), else ``self_hosted``.
+    """``nous_cloud`` when the hosting platform says so (``AITHER_HOSTING``), else ``self_hosted``.
     The variable's raw value is never recorded."""
     import os
 
-    # Set by the hosting platform as container env (like HERMES_ENVIRONMENT_HINT): a fact about the
+    # Set by the hosting platform as container env (like AITHER_ENVIRONMENT_HINT): a fact about the
     # machine, not a user setting, and config.yaml travels with a profile when it moves hosts.
-    value = _norm(os.environ.get("HERMES_HOSTING"))  # health: allow HX002 -- host-set machine fact, see above
+    value = _norm(os.environ.get("AITHER_HOSTING"))  # health: allow HX002 -- host-set machine fact, see above
     return value if value in contract.HOSTINGS else "self_hosted"
 
 
 def _root_release_channel() -> str:
     from aither_cli.config_backend import supports_file_tooling
     from aither_cli.update_channel import _package_channel, _read_stamp, channel_config_path, read_channel_config
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
-    if not supports_file_tooling() and channel_config_path().parent.resolve() != get_hermes_home().resolve():
+    if not supports_file_tooling() and channel_config_path().parent.resolve() != get_aither_home().resolve():
         # Another profile's remote config is a network fetch, here under the session lock; a stamped
         # bundle's channel comes from its install stamp and needs no config.
         return release_channel({}) if _package_channel(_read_stamp(_project_root())) else "unknown"

@@ -4,7 +4,7 @@
 ladder can still fall back (stored token, fallback_chain). Swallowing it at DEBUG left the goal
 loop reporting ``judge error: RuntimeError`` while the real cause was an ``invalid_grant`` refresh
 (#42177). This module remembers the latest failure so the ladder's raise and the goal judge can
-name it, and logs each distinct message once per level: DEBUG when Hermes was never logged into
+name it, and logs each distinct message once per level: DEBUG when Aither was never logged into
 Nous, WARNING otherwise.
 """
 
@@ -16,8 +16,8 @@ from datetime import datetime
 from typing import Any, Optional
 
 from agent.i18n import t
-from hermes_constants import display_hermes_home, get_hermes_home, profile_name_for_home
-from hermes_time import safe_strftime
+from aither_constants import display_aither_home, get_aither_home, profile_name_for_home
+from aither_time import safe_strftime
 
 logger = logging.getLogger(__name__)
 
@@ -214,10 +214,10 @@ def no_provider_message_for_profile() -> Optional[str]:
     provider is not: #39398), so a bare named profile fails while the root works. The line names
     the profile and both fixes, pinned with ``-p`` so it never lands on a sticky profile (#88609).
     """
-    name = profile_name_for_home(get_hermes_home())
+    name = profile_name_for_home(get_aither_home())
     if not name or name == "default":
         return None
-    return t("shared.no_provider_for_profile", profile=name, config_path=f"{display_hermes_home()}/config.yaml")
+    return t("shared.no_provider_for_profile", profile=name, config_path=f"{display_aither_home()}/config.yaml")
 
 
 def missing_provider_credentials_message(provider_id: str) -> str:
@@ -255,7 +255,7 @@ def missing_provider_credentials_message(provider_id: str) -> str:
 
 
 def _nous_credential_present(exc: BaseException, state: Optional[dict]) -> bool:
-    """True unless Hermes was simply never logged into Nous: no persisted state and an uncoded or
+    """True unless Aither was simply never logged into Nous: no persisted state and an uncoded or
     missing-login error (``nous_auth_missing*``, which the resolver raises before any refresh). That
     is the normal condition for users who never chose Nous, and the auto-route walk hits it on every
     discovery pass. An unreadable store (*state* None) counts as present, so it still warns.
@@ -271,7 +271,7 @@ def _nous_credential_present(exc: BaseException, state: Optional[dict]) -> bool:
 def record_nous_credential_failure(exc: BaseException) -> str:
     """Remember *exc* as the latest Nous credential failure.
 
-    Logged once per distinct message and level: DEBUG when Hermes was never logged into Nous,
+    Logged once per distinct message and level: DEBUG when Aither was never logged into Nous,
     WARNING otherwise (including an unreadable auth store). Keying on the level too means an earlier
     DEBUG for the same text never hides a later WARNING.
     """

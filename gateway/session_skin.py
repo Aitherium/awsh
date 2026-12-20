@@ -18,8 +18,8 @@ def resolved_skin() -> dict:
     try:
         from aither_cli.config_effective import load_user_config_effective
         from aither_cli.skin_engine import get_active_skin, init_skin_from_config
-        from hermes_constants import get_hermes_home
-        init_skin_from_config(load_user_config_effective(get_hermes_home() / "config.yaml"))
+        from aither_constants import get_aither_home
+        init_skin_from_config(load_user_config_effective(get_aither_home() / "config.yaml"))
         skin = get_active_skin()
         return {
             "name": skin.name, "colors": skin.colors,

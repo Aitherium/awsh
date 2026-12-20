@@ -223,14 +223,14 @@ async def test_mcp_server(name: str, profile: Optional[str] = None, refresh: boo
 async def auth_mcp_server(name: str, request: Request, profile: Optional[str] = None):
     """Start MCP OAuth and hand the authorization URL to the dashboard browser."""
     from aither_cli.mcp_config import _get_mcp_servers
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
     from tools.mcp.auth.flows import DashboardOAuthFlow, exception_message
 
     _require_token(request)
     _gc_mcp_oauth_flows()
 
     def _home() -> str:
-        return str(get_hermes_home().expanduser().resolve(strict=False))
+        return str(get_aither_home().expanduser().resolve(strict=False))
 
     process_home = _home()
 
@@ -262,7 +262,7 @@ async def auth_mcp_server(name: str, request: Request, profile: Optional[str] = 
     flow = DashboardOAuthFlow(
         flow_id=flow_id,
         server_name=name,
-        hermes_home=flow_home,
+        aither_home=flow_home,
         redirect_uri=(cfg.get("oauth") or {}).get("redirect_uri") or _mcp_oauth_callback_url(request, name),
         reconnect_live=flow_home == process_home,
         persist_config=plugin is None,
@@ -271,7 +271,7 @@ async def auth_mcp_server(name: str, request: Request, profile: Optional[str] = 
         live = [f for f in _mcp_oauth_flows.values() if not f.worker_done]
         if len(live) >= _MAX_PENDING_MCP_OAUTH_FLOWS:
             raise HTTPException(status_code=429, detail="Too many MCP OAuth flows are already in progress")
-        if any(f.server_name == name and f.hermes_home == flow_home for f in live):
+        if any(f.server_name == name and f.aither_home == flow_home for f in live):
             raise HTTPException(status_code=409, detail=f"MCP OAuth for '{name}' is already in progress")
         _mcp_oauth_flows[flow_id] = flow
     threading.Thread(target=_run_dashboard_mcp_oauth, args=(flow, cfg), daemon=True, name=f"mcp-oauth-{name}").start()
@@ -285,14 +285,14 @@ async def auth_mcp_server(name: str, request: Request, profile: Optional[str] = 
 def _lookup_mcp_oauth_flow(flow_id: str, profile: Optional[str]):
     """Return ``flow_id`` only when it belongs to the caller's resolved profile scope. No ``profile``
     is the request's own home (as on the start route), so the comparison always runs."""
-    from hermes_constants import get_hermes_home, hermes_home_key
+    from aither_constants import get_aither_home, aither_home_key
 
     flow = _mcp_oauth_flows.get(flow_id)
     if flow is None:
         return None
     with _profile_secret_scope(profile):
-        expected_home = hermes_home_key(get_hermes_home())
-    return flow if hermes_home_key(flow.hermes_home) == expected_home else None
+        expected_home = aither_home_key(get_aither_home())
+    return flow if aither_home_key(flow.aither_home) == expected_home else None
 
 
 @router.get("/api/mcp/oauth/flows/{flow_id}")
@@ -344,7 +344,7 @@ async def mcp_oauth_callback(
         return HTMLResponse(
             render_oauth_callback_page(
                 heading="Sign-in link expired.",
-                subtitle="Return to Hermes Agent and start sign-in again.",
+                subtitle="Return to Aither and start sign-in again.",
                 status="error",
                 pill=server_name,
             ),
@@ -369,7 +369,7 @@ async def mcp_oauth_callback(
         return HTMLResponse(
             render_oauth_callback_page(
                 heading="Sign-in canceled." if canceled else "Authorization failed.",
-                subtitle="Return to Hermes Agent for details.",
+                subtitle="Return to Aither for details.",
                 status="canceled" if canceled else "error",
                 pill=server_name,
             ),
@@ -379,7 +379,7 @@ async def mcp_oauth_callback(
     return HTMLResponse(
         render_oauth_callback_page(
             heading="Authorization received.",
-            subtitle="You can close this tab and return to Hermes Agent.",
+            subtitle="You can close this tab and return to Aither.",
             status="success",
             pill=server_name,
         ),

@@ -1,4 +1,4 @@
-"""Shared platform registry for Hermes Agent."""
+"""Shared platform registry for Aither."""
 
 from collections import OrderedDict
 from typing import NamedTuple
@@ -12,20 +12,20 @@ class PlatformInfo(NamedTuple):
 
 # Ordered so that TUI menus are deterministic.
 PLATFORMS: OrderedDict[str, PlatformInfo] = OrderedDict([
-    ("cli",            PlatformInfo(label="🖥️  CLI",            default_toolset="hermes-cli")),
-    ("telegram",       PlatformInfo(label="📱 Telegram",        default_toolset="hermes-telegram")),
-    ("discord",        PlatformInfo(label="💬 Discord",         default_toolset="hermes-discord")),
-    ("slack",          PlatformInfo(label="💼 Slack",           default_toolset="hermes-slack")),
-    ("whatsapp",       PlatformInfo(label="📱 WhatsApp",        default_toolset="hermes-whatsapp")),
-    ("whatsapp_cloud", PlatformInfo(label="📱 WhatsApp Business (Cloud)", default_toolset="hermes-whatsapp")),
-    ("signal",         PlatformInfo(label="📡 Signal",          default_toolset="hermes-signal")),
-    ("bluebubbles",    PlatformInfo(label="💙 BlueBubbles",     default_toolset="hermes-bluebubbles")),
-    ("email",          PlatformInfo(label="📧 Email",           default_toolset="hermes-email")),
-    ("mattermost",     PlatformInfo(label="💬 Mattermost",      default_toolset="hermes-mattermost")),
-    ("matrix",         PlatformInfo(label="💬 Matrix",          default_toolset="hermes-matrix")),
-    ("webhook",        PlatformInfo(label="🔗 Webhook",         default_toolset="hermes-webhook")),
-    ("api_server",     PlatformInfo(label="🌐 API Server",      default_toolset="hermes-api-server")),
-    ("cron",           PlatformInfo(label="⏰ Cron",            default_toolset="hermes-cron")),
+    ("cli",            PlatformInfo(label="🖥️  CLI",            default_toolset="aither-cli")),
+    ("telegram",       PlatformInfo(label="📱 Telegram",        default_toolset="aither-telegram")),
+    ("discord",        PlatformInfo(label="💬 Discord",         default_toolset="aither-discord")),
+    ("slack",          PlatformInfo(label="💼 Slack",           default_toolset="aither-slack")),
+    ("whatsapp",       PlatformInfo(label="📱 WhatsApp",        default_toolset="aither-whatsapp")),
+    ("whatsapp_cloud", PlatformInfo(label="📱 WhatsApp Business (Cloud)", default_toolset="aither-whatsapp")),
+    ("signal",         PlatformInfo(label="📡 Signal",          default_toolset="aither-signal")),
+    ("bluebubbles",    PlatformInfo(label="💙 BlueBubbles",     default_toolset="aither-bluebubbles")),
+    ("email",          PlatformInfo(label="📧 Email",           default_toolset="aither-email")),
+    ("mattermost",     PlatformInfo(label="💬 Mattermost",      default_toolset="aither-mattermost")),
+    ("matrix",         PlatformInfo(label="💬 Matrix",          default_toolset="aither-matrix")),
+    ("webhook",        PlatformInfo(label="🔗 Webhook",         default_toolset="aither-webhook")),
+    ("api_server",     PlatformInfo(label="🌐 API Server",      default_toolset="aither-api-server")),
+    ("cron",           PlatformInfo(label="⏰ Cron",            default_toolset="aither-cron")),
 ])
 
 
@@ -55,7 +55,7 @@ def get_all_platforms() -> OrderedDict[str, PlatformInfo]:
         from gateway.platform_registry import platform_registry
         for entry in platform_registry.plugin_entries():
             if entry.name not in merged:
-                merged[entry.name] = PlatformInfo(_plugin_label(entry), f"hermes-{entry.name}")
+                merged[entry.name] = PlatformInfo(_plugin_label(entry), f"aither-{entry.name}")
     except Exception:
         pass
     return merged

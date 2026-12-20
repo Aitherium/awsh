@@ -1,7 +1,7 @@
 """Modal overlays for the interactive CLI: clarify, approval, sudo/secret capture, command palette,
 slash-confirm, external editor.
 
-Mixin split out of ``cli.py``; bound onto ``HermesCLI`` via the MRO. cli.py-internal symbols are
+Mixin split out of ``cli.py``; bound onto ``AitherCLI`` via the MRO. cli.py-internal symbols are
 imported LAZILY inside each method — the mixin never imports ``cli`` at module load time (cycle).
 """
 
@@ -913,7 +913,7 @@ class CLIModalMixin:
                     self._paint_now()
 
         from agent.memory_provider import spawn_context_thread
-        spawn_context_thread(_run, name="hermes-connection-answer").start()
+        spawn_context_thread(_run, name="aither-connection-answer").start()
 
     def _connection_answer(self, *, approve: bool) -> None:
         state = self._connection_state

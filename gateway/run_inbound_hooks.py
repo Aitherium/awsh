@@ -259,8 +259,8 @@ class GatewayInboundHooksMixin:
         (``load_gateway_config_for_runner``); None for this process's own."""
         if not getattr(getattr(self, "config", None), "multiplex_profiles", False):
             return None
-        from hermes_constants import get_default_hermes_root
-        return str(get_default_hermes_root())
+        from aither_constants import get_default_aither_root
+        return str(get_default_aither_root())
 
     async def _hm_run_exec_quick_command(
         self, command: str, exec_cmd: str, cwd: Optional[str] = None, *, home: Optional[str] = None,
@@ -379,7 +379,7 @@ class GatewayInboundHooksMixin:
         the handler raises (``gateway/session_commands.py`` resolves the exact registered name).
         *args* is the argument as typed (a local session's command); otherwise the message's
         command arguments, with the messaging dash repair of ``get_command_args``."""
-        # The agent-turn path binds HERMES_SESSION_* via _set_session_env; this dispatch
+        # The agent-turn path binds AITHER_SESSION_* via _set_session_env; this dispatch
         # sits before it, so a handler reading get_session_env() would see an empty or a
         # foreign (cron agent's os.environ) session (#108698). A local session's command
         # passes its live *session_entry* (key and id, as its turns bind them); a messaging
@@ -388,7 +388,7 @@ class GatewayInboundHooksMixin:
         # the liveness watchdog and the process exits 75 mid-handler (#105279).
         if session_entry is None and getattr(self, "session_store", None) is not None:
             # The chat's current session, if it has one (lookup only: a command never creates one), so
-            # HERMES_SESSION_ID / session_id name what a later /new reports as old_session_id (#123245).
+            # AITHER_SESSION_ID / session_id name what a later /new reports as old_session_id (#123245).
             session_entry = await self.async_session_store.lookup_by_session_key(
                 self._session_key_for_source(source))
         _plugin_context = build_session_context(source, self.config, session_entry)

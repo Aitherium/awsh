@@ -400,7 +400,7 @@ class GatewayModelCommandsMixin:
         """Slash dispatch does not install the routed profile's scope, so a multiplexed runner binds
         the owning home for the switch row and its switch_away friction."""
         from aither_cli.observability.shared_metrics_events import record_model_switch
-        from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+        from aither_constants import reset_aither_home_override, set_aither_home_override
 
         home = None
         if getattr(getattr(self, "config", None), "multiplex_profiles", False):
@@ -409,14 +409,14 @@ class GatewayModelCommandsMixin:
         session_id = None
         with contextlib.suppress(Exception):
             session_id = getattr(self._cached_agent_for(ctx.session_key), "session_id", None)
-        token = set_hermes_home_override(str(home)) if home else None
+        token = set_aither_home_override(str(home)) if home else None
         try:
             record_model_switch(
                 from_provider=ctx.route_provider, to_provider=result.target_provider, surface="gateway",
                 from_model=ctx.current_model, session_id=session_id)
         finally:
             if token is not None:
-                reset_hermes_home_override(token)
+                reset_aither_home_override(token)
 
     async def _commit_model_switch_locked(self, result, ctx: _ModelSwitchContext, *, source, picker: bool) -> str:
         one_turn = False if picker else ctx.one_turn
@@ -428,7 +428,7 @@ class GatewayModelCommandsMixin:
             # only commit, landing at the next turn boundary (this command is the running turn).
             if one_turn:
                 return t("gateway.model.error_prefix", error=t("gateway.model.err_once_local"))
-            from hermes_constants import parse_reasoning_effort
+            from aither_constants import parse_reasoning_effort
             effort = (ctx.reasoning_effort or "").strip().lower()
             level = effort if parse_reasoning_effort(effort) is not None else ""
             await asyncio.to_thread(defer_local_model_pick, authority, live, result, level)
@@ -500,7 +500,7 @@ class GatewayModelCommandsMixin:
         from aither_cli.runtime_provider import resolve_requested_provider
 
         def _detect() -> str:
-            # The turn's own request order (config, then HERMES_INFERENCE_PROVIDER, else auto),
+            # The turn's own request order (config, then AITHER_INFERENCE_PROVIDER, else auto),
             # resolved read-only: an env-pinned provider must be named, not auto-detect's pick.
             if profile_home is None:
                 return resolve_provider(resolve_requested_provider())
@@ -613,7 +613,7 @@ class GatewayModelCommandsMixin:
             return await self._handle_model_command_locked(event)
 
     async def _handle_model_command_locked(self, event: MessageEvent) -> Optional[str]:
-        from gateway.run import _hermes_home
+        from gateway.run import _aither_home
         from aither_cli.model_switch import parse_model_switch_args, resolve_persist_behavior
 
         profile_home = None
@@ -639,14 +639,14 @@ class GatewayModelCommandsMixin:
             # mid-history-copy, since each append_message call a few lines down is independently
             # best-effort) leaves the branch permanently unroutable: unreachable by chat/thread lookup, and
             # unreachable via /resume's IDOR guard too (which requires the row's chat_id/thread_id to match
-            # the caller's). user_id is critical for the fallback lookup path (hermes_state.py:1994-2009)
+            # the caller's). user_id is critical for the fallback lookup path (aither_state.py:1994-2009)
             # that searches by the complete peer tuple when session_key doesn't match. origin_json and
             # display_name complete the identity (same shape as the reset path's db_create_kwargs in
             # gateway/session.py, #82633) so consumers that read routing/presentation data from state.db
             # (the mcp-serve plugin, mirror, channel directory) see the branch row fully formed with zero backfill gap.
             session_key=session_key,
             source=source,
-            config_path=(profile_home or _hermes_home) / "config.yaml",
+            config_path=(profile_home or _aither_home) / "config.yaml",
             persist_global=resolve_persist_behavior(
                 request.is_global, request.is_session, is_once=request.is_once,
                 explicit_provider=request.explicit_provider,
@@ -745,7 +745,7 @@ class GatewayModelCommandsMixin:
         Runs as the adapter's post-delivery callback, so the offer always lands under the reply (the reply
         is sent after this turn returns). The tap switches this session only (never the default) and
         re-sends the refused message, like /retry. No credits button in a chat: anyone in the room could
-        spend the owner's credits, so the Portal is named instead. Hermes never switches on its own."""
+        spend the owner's credits, so the Portal is named instead. Aither never switches on its own."""
         try:
             adapter = self._delivery_adapter_for(event.source) if event.source is not None else None
             register = getattr(adapter, "register_post_delivery_callback", None)
@@ -801,14 +801,14 @@ class GatewayModelCommandsMixin:
                                          offer: Optional[tuple[str, int]] = None) -> str:
         """The tap: switch this session to *model_id* on Nous, then re-send the refused message.
         ``offer`` is the refused turn's ``(session_key, run_generation)``."""
-        from gateway.run import _hermes_home
+        from gateway.run import _aither_home
         source = await asyncio.to_thread(self._normalize_source_for_session_key, event.source)
         session_key = self._session_key_for_source(source)
         profile_home = None
         if getattr(getattr(self, "config", None), "multiplex_profiles", False):
             profile_home = self._resolve_profile_home_for_source(event.source)
         ctx = _ModelSwitchContext(session_key=session_key, source=source,
-                                  config_path=(profile_home or _hermes_home) / "config.yaml", persist_global=False)
+                                  config_path=(profile_home or _aither_home) / "config.yaml", persist_global=False)
 
         async def _switch() -> str:
             ctx.read_config()
@@ -942,7 +942,7 @@ class GatewayModelCommandsMixin:
         self, session_key: str, platform_key: str, value: str, persist_global: bool = False,
     ) -> str:
         """Apply a /reasoning argument (typed or picked) and return the reply."""
-        from hermes_constants import parse_reasoning_effort
+        from aither_constants import parse_reasoning_effort
 
         value = (value or "").strip().lower()
         from gateway.session_setting_commands import local_live_for_route
@@ -1025,7 +1025,7 @@ class GatewayModelCommandsMixin:
         if args:  # typed path — same applier the picker uses
             return self._apply_reasoning_selection(session_key, platform_key, args, persist_global=persist_global)
         rc = self._reasoning_config
-        # Labels tell the truth about the route: a Hermes-internal step (``ultra``) that the wire
+        # Labels tell the truth about the route: a Aither-internal step (``ultra``) that the wire
         # clamps is shown as "ultra (sends max on this route)" instead of a distinct level (#61634).
         from agent.reasoning_effort import effort_display_label
         from gateway.run import _load_gateway_config

@@ -257,8 +257,8 @@ def _session_browse_picker(sessions: list, store=None) -> Optional[str]:
 
     def _delete_session(session_id: str) -> bool:
         try:
-            from aither_cli.sessions_cmd import get_hermes_home
-            sessions_dir = get_hermes_home() / "sessions"
+            from aither_cli.sessions_cmd import get_aither_home
+            sessions_dir = get_aither_home() / "sessions"
         except Exception:
             sessions_dir = None
         try:

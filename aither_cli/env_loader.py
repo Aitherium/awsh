@@ -1,4 +1,4 @@
-"""Helpers for loading Hermes .env files consistently across entrypoints."""
+"""Helpers for loading Aither .env files consistently across entrypoints."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ from aither_cli.dotenv_parser import (
     parse_dotenv_file as _parse_dotenv_file,
     resolve_dotenv_assignments as _resolve_dotenv_assignments,
 )
-from hermes_constants import hermes_home_key, is_launch_only_env_key
+from aither_constants import aither_home_key, is_launch_only_env_key
 from aither_cli.left_core_migration import profile_env_names
 from pm.environments import remember_inherited_path
 from utils import atomic_replace, mkstemp_beside
@@ -37,14 +37,14 @@ logger = logging.getLogger(__name__)
 # arbitrary user env vars are never silently altered.
 _CREDENTIAL_SUFFIXES = ("_API_KEY", "_TOKEN", "_SECRET", "_KEY")
 
-# Once-per-process guards: load_hermes_dotenv() runs repeatedly (user + project env, gateway hot-reload,
+# Once-per-process guards: load_aither_dotenv() runs repeatedly (user + project env, gateway hot-reload,
 # lazy imports mid-turn, tests) so warnings/logs fire once per key/path/home.
 _WARNED_KEYS: set[str] = set()          # credential names already given the non-ASCII warning
 _WARNED_UTF32_PATHS: set[str] = set()   # .env paths already given the UTF-32 refuse-to-mangle warning
 _SCOPED_SKIP_LOGGED: set[str] = set()   # routed profile homes whose multiplex dotenv skip was logged
 _WARNED_UNREADABLE_PATHS: set[str] = set()  # unreadable profile .env / .op.env paths already given the warning
 
-# env-var name → source label ("bitwarden", …) for externally injected credentials; setup / `hermes
+# env-var name → source label ("bitwarden", …) for externally injected credentials; setup / `aither
 # model` tell users WHERE a key came from when .env lacks it.
 _SECRET_SOURCES: dict[str, str] = {}
 # Every env-var name an external source SUPPLIED for some home, whether it was applied or lost to a
@@ -78,7 +78,7 @@ _SECRET_SOURCE_WRITES_BY_HOME: dict[str, dict[str, tuple[str, str, str | None]]]
 # — name → (source name, bridge marker digest). Revoking that source hands the value back to the bridge
 # while it is still the bridged value, or a later YAML tightening would read it as the operator's.
 _RELEASED_BRIDGE_CLAIMS_BY_HOME: dict[str, dict[str, tuple[str, str]]] = {}
-# HERMES_HOME paths already pulled external secrets for: load_hermes_dotenv() runs at import time from
+# AITHER_HOME paths already pulled external secrets for: load_aither_dotenv() runs at import time from
 # several hot modules, so without this the Bitwarden status line prints 3-5x per startup and the config
 # re-parse + ASCII sweep re-run each time (Bitwarden's own cache only saves the network call).
 _APPLIED_HOMES: set[str] = set()
@@ -95,7 +95,7 @@ _SECRET_SOURCE_CACHE_LOCK = threading.RLock()
 _DOTENV_PUBLISHED: dict[str, tuple[str | None, str, int]] = {}
 _DOTENV_PASSES = itertools.count()
 _DOTENV_LOCK = threading.RLock()
-# The environment this process was launched with, copied by the first ``load_hermes_dotenv()`` (every entry
+# The environment this process was launched with, copied by the first ``load_aither_dotenv()`` (every entry
 # point runs it before anything else writes ``os.environ``). ``docker -e`` / compose ``env_file`` credentials
 # live only here, never in ``.env``, so ``reload_env()`` must not drop them for their absence (#69738).
 # None until that first load: nothing is known to be launch-supplied, and reload keeps its old removal.
@@ -104,20 +104,20 @@ _DOTENV_LOCK = threading.RLock()
 _LAUNCH_ENVIRON: dict[str, str] | None = None
 
 # Per-process credentials a parent mints and injects into the child's environment (the Desktop shell /
-# a link-style launcher spawns `aither dashboard` with a fresh HERMES_DASHBOARD_SESSION_TOKEN and keeps
+# a link-style launcher spawns `aither dashboard` with a fresh AITHER_DASHBOARD_SESSION_TOKEN and keeps
 # the same token for its own /api probes). They are never .env configuration, so a persisted value in
-# ~/.hermes/.env must not replace an injected one — the parent would then 401 against its own child
+# ~/.aither/.env must not replace an injected one — the parent would then 401 against its own child
 # (#115955). A value an earlier dotenv pass published is still reloaded normally.
-_SPAWN_CREDENTIAL_KEYS: frozenset[str] = frozenset({"HERMES_DASHBOARD_SESSION_TOKEN"})
+_SPAWN_CREDENTIAL_KEYS: frozenset[str] = frozenset({"AITHER_DASHBOARD_SESSION_TOKEN"})
 
-# Behavioral routing keys a parent Hermes process injects into child env that silently redirect a profile
+# Behavioral routing keys a parent Aither process injects into child env that silently redirect a profile
 # onto the wrong provider path; these — and ONLY these — are scrubbed at startup when absent from the
 # profile's .env. Credentials are excluded: shell exports are a documented way to supply them, and
 # read-time secret-scope checks (agent/secret_scope.py) own cross-profile credential isolation.
 # Providers that left core keep theirs listed on their ``LEFT_CORE`` row (``profile_env``), read statically:
 # this runs before provider discovery, and with the plugin absent nothing else names them.
 _PROFILE_MANAGED_ENV_KEYS: frozenset[str] = frozenset({
-    "HERMES_ACP_AUTH_METHOD", "HERMES_ACP_AUTO_APPROVE",
+    "AITHER_ACP_AUTH_METHOD", "AITHER_ACP_AUTO_APPROVE",
 }) | profile_env_names()
 
 
@@ -226,12 +226,12 @@ def adopt_env_provenance(provenance: dict[str, list[str]]) -> None:
     _MANAGED_DOTENV_KEYS.update(provenance.get("managed", ()))
 
 
-def get_secret_source_values(hermes_home: str | os.PathLike) -> dict[str, str]:
-    """Return the external-secret value snapshot for ``hermes_home``."""
-    return dict(_SECRET_SOURCE_VALUES_BY_HOME.get(hermes_home_key(hermes_home), {}))
+def get_secret_source_values(aither_home: str | os.PathLike) -> dict[str, str]:
+    """Return the external-secret value snapshot for ``aither_home``."""
+    return dict(_SECRET_SOURCE_VALUES_BY_HOME.get(aither_home_key(aither_home), {}))
 
 
-def hydrate_profile_secret_sources(hermes_home: str | os.PathLike) -> dict[str, str]:
+def hydrate_profile_secret_sources(aither_home: str | os.PathLike) -> dict[str, str]:
     """Resolve one profile's configured sources without mutating ``os.environ``: multiplex gateways route
     turns to profiles that never ran the process-global dotenv path, so resolve against a private mapping
     seeded from that ``.env`` and record the per-home snapshot for ``build_profile_secret_scope()``.
@@ -239,7 +239,7 @@ def hydrate_profile_secret_sources(hermes_home: str | os.PathLike) -> dict[str, 
     The one fail-closed case is D32's: under the remote config backend, a source that supplies a
     protected name raises :class:`ConfigBackendUnavailable` and records nothing for the home."""
     with _SECRET_SOURCE_CACHE_LOCK:
-        return _hydrate_profile_secret_sources(Path(hermes_home))
+        return _hydrate_profile_secret_sources(Path(aither_home))
 
 
 def _hydrate_profile_secret_sources(home: Path) -> dict[str, str]:
@@ -248,7 +248,7 @@ def _hydrate_profile_secret_sources(home: Path) -> dict[str, str]:
 
     if worker_config_snapshot() is not None:
         return {}
-    home_key = hermes_home_key(home)
+    home_key = aither_home_key(home)
     if home_key in _APPLIED_HOMES:
         return get_secret_source_values(home)
 
@@ -274,7 +274,7 @@ def _hydrate_profile_secret_sources(home: Path) -> dict[str, str]:
 
         local_env = {name: value for name, value in os.environ.items() if is_global_env(name)}
         local_env.update(load_env_file(home / ".env"))
-        # Mirror load_hermes_dotenv()'s .op.env bootstrap (1Password token lives in gitignored .op.env)
+        # Mirror load_aither_dotenv()'s .op.env bootstrap (1Password token lives in gitignored .op.env)
         # or cold profiles fail 1Password hydration. .env wins.
         # Without seeding it here a cold profile configured for the supported .op.env flow fails 1Password
         # hydration (sweeper review on #74549). .env values win — never override an existing key.
@@ -282,7 +282,7 @@ def _hydrate_profile_secret_sources(home: Path) -> dict[str, str]:
         if op_env.exists():
             for _name, _value in load_env_file(op_env).items():
                 local_env.setdefault(_name, _value)
-        local_env["HERMES_HOME"] = str(home)
+        local_env["AITHER_HOME"] = str(home)
         env_before = dict(local_env)
         report = apply_all(cfg, home, environ=local_env)
     except Exception:
@@ -325,14 +325,14 @@ def _hydrate_profile_secret_sources(home: Path) -> dict[str, str]:
     return dict(values)
 
 
-def reset_secret_source_cache(hermes_home: str | os.PathLike | None = None) -> None:
+def reset_secret_source_cache(aither_home: str | os.PathLike | None = None) -> None:
     """Forget applied homes so the next load re-pulls (tests, long-running processes after config edits).
 
-    ``hermes_home`` limits the reset to ONE home: a multiplex gateway keeps every profile's snapshot in
+    ``aither_home`` limits the reset to ONE home: a multiplex gateway keeps every profile's snapshot in
     this process, and a per-fire cron re-pull or a plugin-discovery refresh for one home must not wipe
     a sibling's hydrated snapshot — the sibling's next scope build would run empty until it re-hydrated
     (#102041)."""
-    if hermes_home is None:
+    if aither_home is None:
         _APPLIED_HOMES.clear()
         _SECRET_SOURCES.clear()
         _SOURCE_SUPPLIED_NAMES.clear()
@@ -341,7 +341,7 @@ def reset_secret_source_cache(hermes_home: str | os.PathLike | None = None) -> N
         _SECRET_SOURCE_WRITES_BY_HOME.clear()
         _RELEASED_BRIDGE_CLAIMS_BY_HOME.clear()
         return
-    home_key = hermes_home_key(hermes_home)
+    home_key = aither_home_key(aither_home)
     _APPLIED_HOMES.discard(home_key)
     _SECRET_SOURCE_VALUES_BY_HOME.pop(home_key, None)
     _SECRET_SOURCE_RESTORE_BY_HOME.pop(home_key, None)
@@ -511,7 +511,7 @@ def environ_before_dotenv_all() -> dict[str, str]:
 
 
 def resolve_project_dotenv(project_env: Path, home: Path, *, removed: frozenset[str] = frozenset()) -> dict[str, str]:
-    """What ``load_hermes_dotenv`` would publish from the checkout's *project_env* in a process started
+    """What ``load_aither_dotenv`` would publish from the checkout's *project_env* in a process started
     for *home* now, read-only, with the names in *removed* gone from *home*'s ``.env``: the process's own
     environment (this process's dotenv output peeled back), then *home*'s ``.env`` with override, then
     *project_env* with override only when *home* has no ``.env`` (else it fills gaps), ``${VAR}`` expanded
@@ -539,7 +539,7 @@ def resolve_project_dotenv(project_env: Path, home: Path, *, removed: frozenset[
 def resolve_home_dotenv(home: Path, *, include_managed: bool = True, process_home: bool | None = None,
                         lookup_env: dict[str, str] | None = None,
                         live_names: Callable[[str], bool] | None = None) -> dict[str, str]:
-    """What ``load_hermes_dotenv`` would publish from *home*'s dotenv layers, read-only: the layers of
+    """What ``load_aither_dotenv`` would publish from *home*'s dotenv layers, read-only: the layers of
     :func:`resolve_home_dotenv_layers`, the managed one over the home's."""
     own, managed = resolve_home_dotenv_layers(home, include_managed=include_managed, process_home=process_home,
                                               lookup_env=lookup_env, live_names=live_names)
@@ -550,7 +550,7 @@ def resolve_home_dotenv_layers(home: Path, *, include_managed: bool = True, proc
                                lookup_env: dict[str, str] | None = None,
                                live_names: Callable[[str], bool] | None = None,
                                ) -> tuple[dict[str, str], dict[str, str]]:
-    """*home*'s ``.env`` and the administrator-managed ``.env`` as ``load_hermes_dotenv`` would publish them,
+    """*home*'s ``.env`` and the administrator-managed ``.env`` as ``load_aither_dotenv`` would publish them,
     read-only and each on its own: both with override and ``${VAR}`` expanded by the same rules, the managed
     layer seeing the home's. External secret sources and the project ``.env`` are not included.
 
@@ -560,11 +560,11 @@ def resolve_home_dotenv_layers(home: Path, *, include_managed: bool = True, proc
     ``${VAR}`` falls back to *lookup_env* when given (*process_home* is then not asked). Otherwise, for this
     process's own home (*process_home*, by default ``is_process_home``) it falls back to the process environment
     with this process's dotenv output peeled back; for any other home only to the process-global names
-    (``is_global_env``) and ``HERMES_HOME=home``, never the launch profile's secrets.
+    (``is_global_env``) and ``AITHER_HOME=home``, never the launch profile's secrets.
 
     *live_names* applies only with *lookup_env*: it marks the names that read the process's own environment
     instead. A line naming one sees its live value, set or unset, and one a line assigns takes what the live
-    resolution gives it (what a load published), which later lines then see. ``HERMES_HOME`` then reads *home*
+    resolution gives it (what a load published), which later lines then see. ``AITHER_HOME`` then reads *home*
     in the lookup and in the live expansion alike, as the load of *home* saw it: an embedding host mirrors the
     active turn's profile into the live env's."""
     from aither_cli import managed_scope
@@ -583,7 +583,7 @@ def resolve_home_dotenv_layers(home: Path, *, include_managed: bool = True, proc
                 live_env = _dotenv_lookup_env(None)
             lookup_env = {k: v for k, v in lookup_env.items() if not live_names(k)}
             lookup_env.update((k, v) for k, v in live_env.items() if live_names(k))
-            live_env["HERMES_HOME"] = lookup_env["HERMES_HOME"] = str(home)
+            live_env["AITHER_HOME"] = lookup_env["AITHER_HOME"] = str(home)
     elif (is_process_home(home) if process_home is None else process_home):
         with _DOTENV_LOCK:
             lookup_env = _dotenv_lookup_env(None)
@@ -624,7 +624,7 @@ def _load_dotenv_with_fallback(
     ``${VAR}`` / ``${VAR:-default}`` / precedence rules — except that ``${VAR}`` resolves against the value
     VAR had before this process's earlier passes published it (see ``_DOTENV_PUBLISHED``).
 
-    ``load_pass`` groups the layered files of one ``load_hermes_dotenv`` call: within a pass a later layer
+    ``load_pass`` groups the layered files of one ``load_aither_dotenv`` call: within a pass a later layer
     (project, managed) still sees the earlier layer's output, as it always did; only OTHER passes' output
     is peeled. A bare call (``aither send``'s direct reload) is its own pass."""
     assignments = _parse_dotenv_file(path)
@@ -667,7 +667,7 @@ _LAUNCH_ONLY_WARNED: set[tuple[str, str, str]] = set()
 def _warn_launch_only_key(source: str, name: str) -> None:
     """Log a skipped launch-only key once per (profile home, source, name): the gateway reloads
     ``.env`` every turn, and a multiplex process serves several homes that each deserve the warning."""
-    marker = (hermes_home_key(), source, name)
+    marker = (aither_home_key(), source, name)
     if marker not in _LAUNCH_ONLY_WARNED:
         _LAUNCH_ONLY_WARNED.add(marker)
         logger.warning("%s: ignoring launch-only key %s — only the launch environment may set it",
@@ -678,7 +678,7 @@ def bridge_config_scalars(cfg: dict, target) -> None:
     """Copy top-level ``config.yaml`` scalars into ``target`` (env or scope mapping) where unset.
 
     Launch-only keys are refused like a ``.env`` entry: config.yaml is user-writable, so a
-    ``HERMES_MANAGED_DIR:`` line there must not repoint the managed scope (#135200, #144685)."""
+    ``AITHER_MANAGED_DIR:`` line there must not repoint the managed scope (#135200, #144685)."""
     for name, value in cfg.items():
         if not isinstance(value, (str, int, float, bool)) or name in target:
             continue
@@ -699,7 +699,7 @@ def _home_runs_elsewhere(home: Path) -> bool:
     """Whether a plugin runs the profile at *home* elsewhere (``aither_cli.profiles_run_elsewhere``).
 
     That backend writes the home, so no dotenv load on this host takes anything from it: no
-    ``.env``, no ``.op.env``, no ``secrets:`` source. The load at the import of every ``hermes``
+    ``.env``, no ``.op.env``, no ``secrets:`` source. The load at the import of every ``aither``
     start is one of them, and it runs before any command can refuse. The backend itself is denied
     the marker folder and loads its own files as before. A marker folder that cannot be read counts
     as marked for every home, as it does for running a profile. For a home that is not marked this
@@ -711,7 +711,7 @@ def _home_runs_elsewhere(home: Path) -> bool:
 
 
 def load_launch_home_dotenv(home: Path, project_env: Path) -> bool:
-    """:func:`load_hermes_dotenv` for a process's launch home; returns whether a plugin runs that
+    """:func:`load_aither_dotenv` for a process's launch home; returns whether a plugin runs that
     home's profile elsewhere, asked once for the load and for the caller.
 
     The backend that writes a marked home's ``.env`` writes its ``config.yaml`` too. A caller that
@@ -720,13 +720,13 @@ def load_launch_home_dotenv(home: Path, project_env: Path) -> bool:
     that backend would choose ``LD_PRELOAD`` or a proxy for this process and the programs it starts.
     """
     elsewhere = _home_runs_elsewhere(home)
-    load_hermes_dotenv(hermes_home=home, project_env=project_env, home_elsewhere=elsewhere)
+    load_aither_dotenv(aither_home=home, project_env=project_env, home_elsewhere=elsewhere)
     return elsewhere
 
 
 def _bootstrap_env(home: Path | None = None, project_env: Path | None = None, *,
                    home_elsewhere: bool | None = None) -> dict:
-    """The process env as ``load_hermes_dotenv`` leaves it for the names its dotenv layers define:
+    """The process env as ``load_aither_dotenv`` leaves it for the names its dotenv layers define:
     the home's ``.env`` (override), ``.op.env`` (fills gaps, only without a process
     ``OP_SERVICE_ACCOUNT_TOKEN``), the caller's *project_env* (fills gaps when the home has a
     ``.env``, else overrides) and the managed ``.env`` (override, last); ``${VAR}`` resolved, the
@@ -734,7 +734,7 @@ def _bootstrap_env(home: Path | None = None, project_env: Path | None = None, *,
     (*home_elsewhere* is a caller's answer to that; None asks).
     Read-only: nothing is published and no file is rewritten (sanitizing imports
     aither_cli.config, whose import-time config read must not run before the backend is decided)."""
-    home = Path(home) if home is not None else _process_hermes_home()
+    home = Path(home) if home is not None else _process_aither_home()
     env = dict(os.environ)
     user_env = home / ".env"
     elsewhere = _home_runs_elsewhere(home) if home_elsewhere is None else home_elsewhere
@@ -764,8 +764,8 @@ def _bootstrap_env(home: Path | None = None, project_env: Path | None = None, *,
 
 
 def selected_config_backend_name(home: Path | None = None) -> str:
-    """The config backend ``load_hermes_dotenv`` selects for *home*, decided without loading or
-    booting anything. For a caller that must decide before Hermes starts (Docker stage2 skips the
+    """The config backend ``load_aither_dotenv`` selects for *home*, decided without loading or
+    booting anything. For a caller that must decide before Aither starts (Docker stage2 skips the
     config-file migration in remote mode, D12)."""
     from aither_cli.config_backend import BACKEND_ENV
 
@@ -775,16 +775,16 @@ def selected_config_backend_name(home: Path | None = None) -> str:
 def apply_config_bootstrap_env(backend_names, home: Path | None = None, project_env: Path | None = None, *,
                                home_elsewhere: bool | None = None) -> None:
     """Publish ``backend_names(kind)`` (the selected backend's deployment and credential, D26/D32) from the
-    launch home's ``.env`` and the managed ``.env``, with the values ``load_hermes_dotenv`` gives
+    launch home's ``.env`` and the managed ``.env``, with the values ``load_aither_dotenv`` gives
     them. Called before the first config read of a process, which can come before
-    ``load_hermes_dotenv`` (``aither_cli.config`` reads config at import time): the backend is
+    ``load_aither_dotenv`` (``aither_cli.config`` reads config at import time): the backend is
     selected and authenticated from the same deployment either way. A file deployment gets only its
     selector (the file backend needs nothing else before boot); values the process env holds and
-    no file defines are left alone; ``load_hermes_dotenv`` later publishes the same values."""
+    no file defines are left alone; ``load_aither_dotenv`` later publishes the same values."""
     from agent.safe_worker_policy import worker_config_snapshot
     from aither_cli.config_backend import BACKEND_ENV
 
-    # A frozen-policy worker reads no profile dotenv (``load_hermes_dotenv`` returns early there):
+    # A frozen-policy worker reads no profile dotenv (``load_aither_dotenv`` returns early there):
     # its bootstrap supplied the process env explicitly, so nothing is published from the files.
     if worker_config_snapshot() is not None:
         return
@@ -933,14 +933,14 @@ def _load_user_dotenv(path: Path, *, load_pass: int, override: bool = True) -> b
     return True
 
 
-def load_hermes_dotenv(
+def load_aither_dotenv(
     *,
-    hermes_home: str | os.PathLike | None = None,
+    aither_home: str | os.PathLike | None = None,
     project_env: str | os.PathLike | None = None,
     load_external_secrets: bool = True,
     home_elsewhere: bool | None = None,
 ) -> list[Path]:
-    """Load Hermes env files: ``~/.hermes/.env`` overrides stale shell exports; project ``.env`` is a dev
+    """Load Aither env files: ``~/.aither/.env`` overrides stale shell exports; project ``.env`` is a dev
     fallback that only fills gaps when the user env exists (and overrides shell vars when it does not).
     *home_elsewhere* is a caller's answer to :func:`_home_runs_elsewhere` for the home; None asks."""
     from agent.safe_worker_policy import worker_config_snapshot
@@ -956,8 +956,8 @@ def load_hermes_dotenv(
     _capture_launch_environ()
     # Process home on purpose (never the per-turn override): a startup .env load must not follow a routed
     # profile — see the multiplex guard below.
-    from hermes_constants import get_process_hermes_home
-    home_path = Path(hermes_home) if hermes_home else get_process_hermes_home()
+    from aither_constants import get_process_aither_home
+    home_path = Path(aither_home) if aither_home else get_process_aither_home()
 
     # Multiplex gateway: while a routed profile-home override is active, copying that profile's .env
     # into os.environ would expose its credentials to sibling turns and every spawned child. The launch
@@ -970,12 +970,12 @@ def load_hermes_dotenv(
     # (``is_multiplex_active()`` is also true, context-locally, for a routed cron fire in the desktop
     # backend — see ``cron.scheduler_provider.routed_profile_fire``.)
     from agent.secret_scope import is_multiplex_active
-    from hermes_constants import get_hermes_home, get_hermes_home_override
+    from aither_constants import get_aither_home, get_aither_home_override
 
-    launch_home = _process_hermes_home().resolve()
-    if (is_multiplex_active() and get_hermes_home_override() is not None
-            and (home_path.resolve() != launch_home or get_hermes_home().resolve() != launch_home)):
-        home_key = hermes_home_key(home_path)
+    launch_home = _process_aither_home().resolve()
+    if (is_multiplex_active() and get_aither_home_override() is not None
+            and (home_path.resolve() != launch_home or get_aither_home().resolve() != launch_home)):
+        home_key = aither_home_key(home_path)
         if home_key not in _SCOPED_SKIP_LOGGED:
             _SCOPED_SKIP_LOGGED.add(home_key)
             logger.debug("multiplex: skipping process-global dotenv load for routed "
@@ -1030,7 +1030,7 @@ def load_hermes_dotenv(
     # once-per-home no-op — so the clobber stuck for the life of the process (#74265). Re-assert only what the
     # source is authoritative for; managed scope, applied last with override=True, still wins on purpose.
     if _SECRET_SOURCE_RESTORE_BY_HOME:
-        for name, value in _SECRET_SOURCE_RESTORE_BY_HOME.get(hermes_home_key(home_path), {}).items():
+        for name, value in _SECRET_SOURCE_RESTORE_BY_HOME.get(aither_home_key(home_path), {}).items():
             if os.environ.get(name) != value:
                 os.environ[name] = value
 
@@ -1066,13 +1066,13 @@ def load_hermes_dotenv(
     _apply_managed_env(load_pass=load_pass)
 
     # config.yaml owns terminal.*, but the override=True loads above let a stale TERMINAL_ENV=docker in
-    # ~/.hermes/.env win on every reload and flip the backend mid-session in long-lived processes.
+    # ~/.aither/.env win on every reload and flip the backend mid-session in long-lived processes.
     # Re-apply the explicit terminal keys LAST, after the managed overlay, so the merged config lands.
     # config.yaml is the documented source of truth for terminal.* settings, but the dotenv loads above run
-    # with override=True — so a stale TERMINAL_ENV=docker left in ~/.hermes/.env (e.g. written by an older
+    # with override=True — so a stale TERMINAL_ENV=docker left in ~/.aither/.env (e.g. written by an older
     # `aither setup` before the user switched terminal.backend in config.yaml) silently wins again on every
     # reload. Startup launchers bridge config→env once, but long-lived processes (gateway per-turn reload,
-    # cron standalone runs) call load_hermes_dotenv() repeatedly and used to flip the effective backend back
+    # cron standalone runs) call load_aither_dotenv() repeatedly and used to flip the effective backend back
     # to the stale .env value mid-session (#29186, #67323).
     _reapply_terminal_config_bridge(home_path)
 
@@ -1090,7 +1090,7 @@ def _reapply_terminal_config_bridge(home_path: Path, env: dict[str, str] | None 
     runner = getattr(sys.modules.get("gateway.run"), "_gateway_runner_ref", lambda: None)()
     cwd = None if env is None or runner is not None else env.get("TERMINAL_CWD")
     try:
-        if Path(home_path).resolve() != _process_hermes_home().resolve():
+        if Path(home_path).resolve() != _process_aither_home().resolve():
             return
         from aither_cli.config import apply_terminal_config_to_env
 
@@ -1128,7 +1128,7 @@ def _revoke_secret_source_writes(home_path: Path, *, keep) -> None:
     replaced since (the profile's ``.env``, the administrator-managed ``.env``, a shell export, a later
     source) is theirs and stays. A revoked name gets back the value it held before the source's first
     write, or is removed when it had none."""
-    home_key = hermes_home_key(home_path)
+    home_key = aither_home_key(home_path)
     writes = _SECRET_SOURCE_WRITES_BY_HOME.get(home_key)
     claims = _RELEASED_BRIDGE_CLAIMS_BY_HOME.get(home_key)
     # The frozen launch env's copies of this home's writes, revoked by their own record: the
@@ -1192,7 +1192,7 @@ def _refuse_protected_env_from_sources(report, backend=None, environ_before=None
     Exits (the backend is unusable), even when the pre-existing value won.
 
     *backend* is the backend selected BEFORE the sources ran: judging by the backend selected after
-    them would let a source that writes ``HERMES_CONFIG_BACKEND=file`` switch remote mode off and
+    them would let a source that writes ``AITHER_CONFIG_BACKEND=file`` switch remote mode off and
     disarm this very check. The selector itself is never a source's to change, under any backend:
     a source's write to it is reverted in *env* (the mapping the sources wrote into; default
     ``os.environ``) to its *environ_before* value before anything else.
@@ -1231,8 +1231,8 @@ def _refuse_protected_env_from_sources(report, backend=None, environ_before=None
         print(f"  Secret sources: ignored {BACKEND_ENV} from a secrets: source (the config backend is "
               "chosen by .env or the process environment only).", file=sys.stderr)
         return
-    outcome = (f"Hermes does not serve profile home {routed_home} with it." if routed_home is not None
-               else "Hermes does not start with it.")
+    outcome = (f"Aither does not serve profile home {routed_home} with it." if routed_home is not None
+               else "Aither does not start with it.")
     raise ConfigBackendUnavailable(
         f"A secrets: source supplies {', '.join(clash)}, which the {backend.name!r} config "
         "backend uses to reach its config plane. That credential must come from auth.json or .env, never "
@@ -1251,10 +1251,10 @@ def _publish_staged_env(staged: dict, environ_before: dict) -> None:
 
 def _apply_external_secret_sources(home_path: Path) -> None:
     """Pull secrets from every enabled external source into env — AFTER dotenv (sources need .env bootstrap
-    tokens), BEFORE Hermes reads credentials; failures never block startup. Precedence/conflicts/provenance
+    tokens), BEFORE Aither reads credentials; failures never block startup. Precedence/conflicts/provenance
     live in ``registry.apply_all``; this wrapper owns the once-per-home guard, the post-apply ASCII sweep,
     the ``_SECRET_SOURCES`` map and status lines."""
-    home_key = hermes_home_key(home_path)
+    home_key = aither_home_key(home_path)
     if home_key in _APPLIED_HOMES:
         return
 
@@ -1480,11 +1480,11 @@ def _load_secrets_config(home_path: Path) -> dict:
     if not config_exists(config_path):
         return {}
     # Prefer the shared raw-config cache: this is the first config.yaml read of a normal startup, so
-    # populating it lets main.py's early bridge and hermes_logging reuse one parse instead of 3-4.
+    # populating it lets main.py's early bridge and aither_logging reuse one parse instead of 3-4.
     # read_raw_config() reads get_config_path(), which follows a routed task's home override, so it
     # is only this home's config when that path is ours; a routed task asking for the launch home
     # would otherwise get its own profile's secrets: section.
-    if home_path == _process_hermes_home():
+    if home_path == _process_aither_home():
         try:
             from aither_cli.config import get_config_path, read_raw_config
 
@@ -1501,11 +1501,11 @@ def _load_secrets_config(home_path: Path) -> dict:
     return data.get("secrets") or {}
 
 
-def _process_hermes_home() -> Path:
-    """The HERMES_HOME the running process was launched under.
+def _process_aither_home() -> Path:
+    """The AITHER_HOME the running process was launched under.
 
     Must be the *true* process home, ignoring any context-local
-    ``set_hermes_home_override`` a per-request task has installed. Both
+    ``set_aither_home_override`` a per-request task has installed. Both
     callers depend on that:
 
     * ``_reapply_terminal_config_bridge`` guards "only re-bridge config into
@@ -1521,15 +1521,15 @@ def _process_hermes_home() -> Path:
       (mtime,size)-keyed config cache is safe to reuse; under an override it
       must fall through to an isolated parse of the scoped profile.
 
-    ``hermes_constants.get_routing_process_hermes_home()`` is the override-immune
+    ``aither_constants.get_routing_process_aither_home()`` is the override-immune
     resolver built for exactly this; delegate to it. It is also immune to a host
-    that mirrors the served profile into the live ``HERMES_HOME`` env var
-    (``pin_process_hermes_home``): without that, the mirrored profile satisfied
+    that mirrors the served profile into the live ``AITHER_HOME`` env var
+    (``pin_process_aither_home``): without that, the mirrored profile satisfied
     the guard above and bridged ITS ``terminal.*`` into the shared env.
     """
     try:
-        from hermes_constants import get_routing_process_hermes_home
+        from aither_constants import get_routing_process_aither_home
 
-        return get_routing_process_hermes_home()
+        return get_routing_process_aither_home()
     except Exception:
-        return Path.home() / ".hermes"
+        return Path.home() / ".aither"

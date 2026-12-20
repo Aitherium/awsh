@@ -153,7 +153,7 @@ def _public_host_redirect(request: Request) -> RedirectResponse | None:
 def _provider_pkce_segments(cookie_payload: dict[str, str]) -> dict[str, str]:
     """Parse a provider's flat ``state=…;verifier=…`` PKCE string into a dict — the ONE place
     the flat form is parsed; :func:`set_pkce_cookie` encodes the dict."""
-    flat = cookie_payload.get("hermes_session_pkce", "")
+    flat = cookie_payload.get("aither_session_pkce", "")
     return dict(seg.split("=", 1) for seg in flat.split(";") if "=" in seg)
 
 
@@ -221,8 +221,8 @@ def _login_success(request: Request, session: Session, provider: str) -> None:
 def _externalize_post_login_target(target: str, prefix: str) -> str:
     """Prepend *prefix* to *target* when behind a reverse proxy.
 
-    When the dashboard is mounted at a sub-path (e.g. ``/hermes``) via
-    ``X-Forwarded-Prefix``, a bare ``/`` landing must become ``/hermes/``
+    When the dashboard is mounted at a sub-path (e.g. ``/aither``) via
+    ``X-Forwarded-Prefix``, a bare ``/`` landing must become ``/aither/``
     so the browser stays inside the mount. Paths that already carry the
     prefix are returned unchanged; the native loopback redirect (an
     absolute ``http://127.0.0.1...`` URL) never matches and is untouched.

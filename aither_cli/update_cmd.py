@@ -1,4 +1,4 @@
-"""Hermes update pipeline: dispatchers (``_cmd_update_impl``/``_cmd_update_check``) + git plumbing.
+"""Aither update pipeline: dispatchers (``_cmd_update_impl``/``_cmd_update_check``) + git plumbing.
 
 Each concern lives in ``update_cmd_<concern>.py`` and is re-imported here so
 ``aither_cli.update_cmd.<name>`` keeps resolving (and stays monkeypatchable). Imports are one-way:
@@ -19,7 +19,7 @@ from typing import NoReturn
 
 # Old updaters load _no_prompt_git_kwargs from here after the checkout swap (frozen surface).
 from aither_cli._subprocess_compat import no_prompt_git_kwargs as _no_prompt_git_kwargs
-from aither_cli.config import get_hermes_home
+from aither_cli.config import get_aither_home
 from aither_cli import update_handoff as _update_handoff
 from aither_cli.update_cmd_common import _best_effort, _record_stop
 # Captured BEFORE a checkout swap: parent transport/lifecycle never imports new code.
@@ -42,7 +42,7 @@ from aither_cli.update_abort_recovery import (
 from aither_cli.update_cmd_windows import (
     _HOLDER_VALUE_FLAGS_FALLBACK,
     _cold_start_windows_gateway_after_update, _desktop_owns_gateway_lifecycle,
-    _detect_venv_python_processes, _hermes_holder_subcommand, _holder_value_flags,
+    _detect_venv_python_processes, _aither_holder_subcommand, _holder_value_flags,
     _holder_value_flags_cache, _looks_like_desktop_control_plane,
     _pause_windows_gateways_for_update,
     _refresh_bootstrap_cache_scripts, _refresh_windows_gateway_launchers,
@@ -112,7 +112,7 @@ from aither_cli.update_cmd_maint import (
     _print_curator_first_run_notice, _print_curator_recent_run_notice,
     _print_fts_optimize_available_notice, _print_update_completion, _print_update_summary,
     _prepare_updated_checkout,
-    _print_verified_update_completion, _purge_stale_hermes_modules, _read_project_version,
+    _print_verified_update_completion, _purge_stale_aither_modules, _read_project_version,
     _reload_process_scan_modules, _reload_updated_runtime_modules,
     _resolve_pre_update_backup_mode, _restore_state_db_from_snapshot,
     _run_post_update_maintenance, _run_pre_update_backup,
@@ -123,9 +123,9 @@ from datetime import UTC
 logger = logging.getLogger(__name__)
 
 
-def get_default_hermes_root() -> NoReturn:
+def get_default_aither_root() -> NoReturn:
     # Shim to suppress old updater work until relaunch. No path is safe to invent.
-    stop_historical_updater("aither_cli.update_cmd.get_default_hermes_root")
+    stop_historical_updater("aither_cli.update_cmd.get_default_aither_root")
 
 
 def _ensure_uv_for_termux(pip_cmd: list[str]) -> NoReturn:
@@ -205,14 +205,14 @@ def _map_ssl_cert_file_for_git(git_cmd) -> None:
 # Startup files of a tree that does not declare its own (pyproject ``[tool.aither_tui]
 # update-startup-files``, read by ``update_cmd_commit.startup_files``): every release before the
 # declaration has this layout, so the list stays as it is when files move. The first rows are what
-# the launcher and ``hermes_bootstrap`` import before any application code (review G3).
+# the launcher and ``aither_bootstrap`` import before any application code (review G3).
 _UPDATE_CRITICAL_FILES = (
-    "hermes_bootstrap.py", "aither_cli/_parser.py", "aither_cli/_launchers.py",
+    "aither_bootstrap.py", "aither_cli/_parser.py", "aither_cli/_launchers.py",
     "aither_cli/_early_recovery.py", "aither_cli/update_lock.py", "aither_cli/update_custody.py",
     "aither_cli/update_handoff.py", "aither_cli/venv_sync.py", "pm/__init__.py", "pm/environments.py",
     "aither_cli/main.py", "aither_cli/config.py", "aither_cli/__init__.py",
     "aither_cli/web_server.py", "cli.py", "run_agent.py", "model_tools.py", "toolsets.py",
-    "hermes_constants.py")
+    "aither_constants.py")
 
 
 def _record_update_step(step: str, ok: bool, detail: str = "") -> None:
@@ -336,7 +336,7 @@ def _validate_python_files_syntax(
     import tempfile
 
     root = Path(root)
-    with tempfile.TemporaryDirectory(prefix="hermes-syntax-check-") as tmpdir:
+    with tempfile.TemporaryDirectory(prefix="aither-syntax-check-") as tmpdir:
         for relpath in relpaths:
             path = root / relpath
             if not path.exists():
@@ -369,12 +369,12 @@ def _gateway_prompt(prompt_text: str, default: str = "", timeout: float = 300.0)
     """
     import json as _json
     import uuid as _uuid
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
     if _posix_pause.gateways_paused():  # the gateway that would relay it is stopped for the update
         print(f"  → {prompt_text} → {default or '(empty)'} (gateways are paused for the update)")
         return default
-    home = get_hermes_home()
+    home = get_aither_home()
     prompt_path = home / ".update_prompt.json"
     response_path = home / ".update_response"
 
@@ -471,7 +471,7 @@ def _format_update_failure_stage(exc: subprocess.CalledProcessError) -> str:
 def _should_zip_fallback_on_update_error(exc: BaseException) -> bool:
     """ZIP fallback is for Windows git file-I/O breakage, not later stages.
 
-    A dependency-install failure (locked ``hermes.exe`` / ``uv pip install``
+    A dependency-install failure (locked ``aither.exe`` / ``uv pip install``
     exit 2) is not a git failure. The pull has already succeeded by then, so
     re-downloading the source ZIP cannot fix the install and would replace
     every top-level entry except ``venv`` / ``node_modules`` / ``.git`` /
@@ -528,7 +528,7 @@ def _filter_non_gateway_concurrent_instances(
 
 
 def _log_only_write(text: str) -> None:
-    """Write ``text`` to ``~/.hermes/logs/update.log`` only, never the terminal.
+    """Write ``text`` to ``~/.aither/logs/update.log`` only, never the terminal.
 
     During ``aither update`` ``sys.stdout`` is an ``_UpdateOutputStream`` that
     mirrors to both the terminal and ``update.log``. Loud, low-signal
@@ -543,9 +543,9 @@ def _log_only_write(text: str) -> None:
     log_file = getattr(stream, "_log", None)
     with suppress(Exception):
         if log_file is None:
-            from hermes_constants import get_default_hermes_root
+            from aither_constants import get_default_aither_root
 
-            log_path = get_default_hermes_root() / "logs" / "update.log"  # the root home's tee
+            log_path = get_default_aither_root() / "logs" / "update.log"  # the root home's tee
             log_path.parent.mkdir(parents=True, exist_ok=True)
             with log_path.open("a", encoding="utf-8") as fallback:
                 fallback.write(text)
@@ -695,7 +695,7 @@ def _source_completion_request(opts, plan, snapshot_id, windows_resume, desktop,
         current = _completion_receipt._current.get()
     return {
         "schema": 1, "source": str(_m().PROJECT_ROOT.resolve()),
-        "home": str(get_hermes_home()), "branch": "main", "desktop": desktop,
+        "home": str(get_aither_home()), "branch": "main", "desktop": desktop,
         "assume_yes": opts.assume_yes, "gateway_mode": gateway_mode,
         "no_gateway_restart": getattr(opts, "no_gateway_restart", False),
         "pre_update_version": opts.pre_update_version, "snapshot_id": snapshot_id,
@@ -855,7 +855,7 @@ def _reconcile_diverged_checkout(git_cmd, branch: str, pre_pull_sha, *, target_r
         # SHA suffix so two updates in the same second get distinct refs.
         kind = "diverged" if has_common_ancestor else "orphan"
         rescue_ref = (
-            f"refs/hermes-update-backups/{kind}-{branch}-"
+            f"refs/aither-update-backups/{kind}-{branch}-"
             f"{_dt.now(UTC).strftime('%Y%m%d-%H%M%S')}-{pre_pull_sha[:12]}")
         head = (
             f"  ⚠ Local history has diverged from origin/{branch} — "
@@ -965,7 +965,7 @@ def _roll_back_broken_update(git_cmd, pre_pull_sha, failing_path, syntax_error, 
                 print(f"    ({rollback_result.stderr.strip().splitlines()[0]})")
             if interrupted_pull_marker(root).is_file():
                 _commit.owe_restore_of(root, pre_pull_sha)
-                print(f"  The next `hermes` launch also finishes the rollback to {pre_pull_sha[:10]} on its own.")
+                print(f"  The next `aither` launch also finishes the rollback to {pre_pull_sha[:10]} on its own.")
     else:
         print("  Could not capture pre-pull SHA — recover manually with:")
         print(f"    cd {_m().PROJECT_ROOT} && git reflog && git reset --hard <prev-sha>")
@@ -1268,7 +1268,7 @@ def _exit_after_failed_branch_switch(
     """
     detail = (track_result.stderr or "").strip()
     if interrupted_pull_marker(_m().PROJECT_ROOT).is_file():
-        print(f"✗ Switching to '{branch}' stopped part-way; the next `hermes` launch puts the checkout back.")
+        print(f"✗ Switching to '{branch}' stopped part-way; the next `aither` launch puts the checkout back.")
         if detail:
             print(f"  {detail.splitlines()[0]}")
         if auto_stash_ref is not None:
@@ -1549,7 +1549,7 @@ def _begin_update_receipt_and_plan(args):
 
     # Plan phase: snapshot runtimes/supervisors/version (read-only; probe failure records
     # nothing). Re-read AFTER the restart phase to reconcile — the plan is the worklist.
-    # Plan phase (#91277 Phase 2): snapshot the pre-update fleet — every running Hermes runtime, its
+    # Plan phase (#91277 Phase 2): snapshot the pre-update fleet — every running Aither runtime, its
     # supervisor, and its running code version — into the receipt, so a post-mortem can compare what the
     # update SAW against what it did. ``_pre_update_plan`` is read again AFTER the restart phase to
     # reconcile every planned runtime against the phase's bookkeeping (restart via declared mechanism — the
@@ -1636,7 +1636,7 @@ def _verify_head_after_pull(
     # completed, not that the update applied: a checkout that is pinned to a raw SHA (detached HEAD) can
     # report "N new commit(s)" against origin yet still sit on the old commit afterward (the branch-switch
     # step re-detaches to the SHA). Before this guard, ``aither update`` printed "✓ Code updated!" and
-    # reinstalled deps + rebuilt the desktop app against the stale tree — no error, no warning, ``hermes
+    # reinstalled deps + rebuilt the desktop app against the stale tree — no error, no warning, ``aither
     # doctor`` healthy. Compare pre-pull and post-pull HEAD; if they match, surface the no-op instead of
     # claiming success.
     post_pull_sha = _capture_head_sha(git_cmd, _m().PROJECT_ROOT)
@@ -1697,7 +1697,7 @@ def _handle_update_called_process_error(
             print(f"✗ {stage} (the code update itself succeeded).")
             _print_called_process_error_tail(e)
             print()
-            print("  Hermes may not start until the dependencies are installed. Fix the error above")
+            print("  Aither may not start until the dependencies are installed. Fix the error above")
             print("  (usually network or disk space), then run `aither update` again.")
             if _m()._is_windows():
                 print("  If `aither update` itself will not start, retry through the venv interpreter:")
@@ -1808,7 +1808,7 @@ def _check_wheel_update() -> None:
         _cur = _pkg_version("awsh-tui")
     except Exception:
         try:
-            from hermes_cli.version import VERSION as _cur
+            from aither_cli.version import VERSION as _cur
         except Exception:
             _cur = "unknown"
     print(f"◈ Checking for Aither TUI updates (installed: v{_cur})...")
@@ -1971,7 +1971,7 @@ def _cmd_update_impl(args, gateway_mode: bool):
     # Marks this frame as the CURRENT updater for
     # _old_updater.in_historical_update(); historical on-disk updaters do not
     # declare this local, so only they hand off through retired shims.
-    _hermes_current_updater_frame = True
+    _aither_current_updater_frame = True
     _commit.begin_update_attempt()  # nothing an earlier update in this process armed is ours (O5)
     from aither_cli.update_proxy_env import prefer_dotenv_proxy_env
     prefer_dotenv_proxy_env()  # the .env loaded at import beats a system proxy the Desktop injected
@@ -2020,7 +2020,7 @@ def _cmd_update_impl(args, gateway_mode: bool):
         import atexit as _atexit
         _atexit.register(_m()._resume_windows_gateways_after_update, _windows_gateway_resume)
     desktop_dir = _m().PROJECT_ROOT / "apps" / "desktop"
-    # An installed Hermes.app only this update refreshes counts even with no release/ build
+    # An installed Aither.app only this update refreshes counts even with no release/ build
     # beside it: without one it was never rebuilt, so it never got newer (#52339).
     had_desktop_app_before_update = (
         _m()._desktop_packaged_executable(desktop_dir) is not None

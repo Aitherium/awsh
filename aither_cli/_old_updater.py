@@ -51,7 +51,7 @@ def _is_historical_update_frame(frame: Any) -> bool:
 def in_historical_update() -> bool:
     """True when an ancestor frame is a historical updater entrypoint.
 
-    The current tree's updater sets ``_hermes_current_updater_frame`` in its
+    The current tree's updater sets ``_aither_current_updater_frame`` in its
     entrypoints; no historical on-disk version contains that local, so its
     presence proves the caller is current code that must keep running rather
     than hand control to a takeover child.
@@ -60,7 +60,7 @@ def in_historical_update() -> bool:
     try:
         while frame is not None:
             if (_is_historical_update_frame(frame)
-                    and "_hermes_current_updater_frame" not in frame.f_code.co_varnames):
+                    and "_aither_current_updater_frame" not in frame.f_code.co_varnames):
                 return True
             frame = frame.f_back
     finally:
@@ -124,15 +124,15 @@ def _historical_context() -> tuple[dict, list[dict], Any]:
 def _run_child(request: dict) -> tuple[int, dict]:
     """One JSON exchange; the old process never imports the updated graph."""
     root = Path(__file__).resolve().parents[1]
-    home = os.environ.get("HERMES_HOME")
-    constants = sys.modules.get("hermes_constants")
-    # The running process may hold any historical hermes_constants: older ones keep the override in
-    # a module ContextVar, newer ones behind get_hermes_home_override() (the runtime scope state).
-    override = vars(constants).get("_HERMES_HOME_OVERRIDE") if constants else None
+    home = os.environ.get("AITHER_HOME")
+    constants = sys.modules.get("aither_constants")
+    # The running process may hold any historical aither_constants: older ones keep the override in
+    # a module ContextVar, newer ones behind get_aither_home_override() (the runtime scope state).
+    override = vars(constants).get("_AITHER_HOME_OVERRIDE") if constants else None
     if override is not None:
         value = override.get()
     else:
-        read_override = getattr(constants, "get_hermes_home_override", None) if constants else None
+        read_override = getattr(constants, "get_aither_home_override", None) if constants else None
         value = read_override() if callable(read_override) else None
     if isinstance(value, (str, Path)) and value:
         home = str(value)
@@ -140,15 +140,15 @@ def _run_child(request: dict) -> tuple[int, dict]:
     env = {key: value for key, value in os.environ.items()
            if not key.startswith(("PYTHON", "UV_")) and key != "VIRTUAL_ENV"}
     if home:
-        env["HERMES_HOME"] = home
-    env.setdefault("HERMES_UPDATE_HANDOFF_PID", str(os.getpid()))
+        env["AITHER_HOME"] = home
+    env.setdefault("AITHER_UPDATE_HANDOFF_PID", str(os.getpid()))
     # Everything the user saw so far came from the OLD updater; say so before the
     # new one (package manager) takes over, so logs show where the switch happened.
     # ASCII only, like every line printed before the child starts: a Windows pipe encodes this
     # process's stdout in the ANSI code page, and a non-cp1252 character raised here, before the
     # takeover ever ran (review S1).
     print("-> Handing off to the new updater (package manager) for the rest of this update...", flush=True)
-    with tempfile.TemporaryDirectory(prefix="hermes-update-takeover-") as directory:
+    with tempfile.TemporaryDirectory(prefix="aither-update-takeover-") as directory:
         context = Path(directory) / "request.json"
         result = Path(directory) / "result.json"
         context.write_text(json.dumps(request), encoding="utf-8")
@@ -218,7 +218,7 @@ def stop_for_relaunch(*, incomplete: bool = False) -> NoReturn:
         if record is not None:
             record("old_version_handoff")
         print(
-            "You're updating from an older version of Hermes Agent. "
+            "You're updating from an older version of Aither. "
             "To complete this update, run `aither update` again.",
             file=sys.stderr,
         )

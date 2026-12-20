@@ -1,8 +1,8 @@
 """The welcome trial: free inference on ``nous/welcome`` for a first install, once per OS user.
 
-Two surfaces may claim it: the backend the desktop spawned on this machine, and first-run ``hermes
+Two surfaces may claim it: the backend the desktop spawned on this machine, and first-run ``aither
 setup`` when a person answers it in a real terminal (``_CLAIM_SURFACES``; never a container, CI, a
-piped or spawned run). Either way only when this OS user has never used Hermes here (``install_state``)
+piped or spawned run). Either way only when this OS user has never used Aither here (``install_state``)
 and with no provider and no Nous identity yet. The claim
 mints a guest stamped with ``WELCOME_CLAIM_FLAG`` in the mint's own write and writes the OS user's
 marker, so the trial is never claimed twice for that user. Another OS account on the same computer is
@@ -65,7 +65,7 @@ def _person_at_cli_setup() -> bool:
     container, not CI, and not a run the dashboard or Desktop spawned. stdout is not checked: a user
     who logs the installer through ``tee`` is still at the keyboard."""
     from aither_cli.setup import is_interactive_stdin, is_noninteractive
-    from hermes_constants import is_container
+    from aither_constants import is_container
 
     return (is_interactive_stdin() and not is_noninteractive()
             and not is_container() and not os.environ.get("CI"))
@@ -96,7 +96,7 @@ _CLAIM_BLOCKERS: tuple[tuple[str, Callable[[_Ask], bool]], ...] = (
     ("a Nous identity exists", lambda _ask: _has_nous_identity()),
     ("a provider is configured",
      lambda ask: provider_configured() if ask.configured is None else ask.configured),
-    ("Hermes was used on this machine", lambda ask: _machine_is_used(ask.assume_fresh)),
+    ("Aither was used on this machine", lambda ask: _machine_is_used(ask.assume_fresh)),
 )
 
 

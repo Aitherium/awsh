@@ -1,1 +1,1 @@
-# Hermes plugins package
+# Aither plugins package

@@ -1,7 +1,7 @@
 """Scoped bundle-safe cleanup for migrating an existing source install to a bundled Desktop app.
 
 Never calls ``aither_cli.uninstall._perform_uninstall`` wholesale:
-- preserves all user data under ``HERMES_HOME`` and Electron ``userData``;
+- preserves all user data under ``AITHER_HOME`` and Electron ``userData``;
 - preserves ``~/.local/bin`` on shell ``PATH`` so bundled CLI symlinks keep working;
 - never touches the running bundled app or bundled ``agent-payload`` symlinks;
 - refuses to delete dirty, unpushed, forked, or custom-path checkouts;
@@ -71,11 +71,11 @@ def _remove_source_shims(shim_paths: tuple[str, ...], *, platform: str, warnings
     return removed
 
 
-def _source_path_prefixes(source_root: Path, hermes_home: Path) -> set[str]:
+def _source_path_prefixes(source_root: Path, aither_home: Path) -> set[str]:
     raw_targets = {
         str(source_root).rstrip("/"),
         str(source_root.resolve()).rstrip("/"),
-        str((hermes_home / "node").resolve()).rstrip("/"),
+        str((aither_home / "node").resolve()).rstrip("/"),
     }
     home_str = str(Path.home().resolve()).rstrip("/")
     expanded: set[str] = set()
@@ -158,7 +158,7 @@ def _rewrite_fish_path_line(line: str, prefixes: set[str]) -> str | None:
     return indent + " ".join(shlex.quote(t) if " " in t else t for t in (*header, *kept))
 
 
-def _strip_source_only_shell_path_lines(source_root: Path, hermes_home: Path, warnings: list[str]) -> list[str]:
+def _strip_source_only_shell_path_lines(source_root: Path, aither_home: Path, warnings: list[str]) -> list[str]:
     """Strip only *source_root* and legacy ``<home>/node`` entries from shell rc PATH lines.
 
     Preserves sibling entries on shared PATH lines and NEVER removes ``~/.local/bin``.
@@ -166,7 +166,7 @@ def _strip_source_only_shell_path_lines(source_root: Path, hermes_home: Path, wa
     from aither_cli.uninstall import find_shell_configs
     from utils import atomic_write_text
 
-    prefixes = _source_path_prefixes(source_root, hermes_home)
+    prefixes = _source_path_prefixes(source_root, aither_home)
     updated: list[str] = []
     configs = [*find_shell_configs()]
     fish_cfg = Path.home() / ".config" / "fish" / "config.fish"
@@ -211,7 +211,7 @@ def _path_is_same_or_inside(entry_norm: str, removed_norm: str) -> bool:
 
 
 def _clean_windows_source_env(
-    hermes_home: Path,
+    aither_home: Path,
     *,
     removed_dirs: list[Path],
     removed_portable_git: bool,
@@ -245,18 +245,18 @@ def _clean_windows_source_env(
     if removed_portable_git:
         def _drop_git_bash(winreg, key, removed):
             try:
-                winreg.QueryValueEx(key, "HERMES_GIT_BASH_PATH")
-                winreg.DeleteValue(key, "HERMES_GIT_BASH_PATH")
-                removed.append("HERMES_GIT_BASH_PATH")
+                winreg.QueryValueEx(key, "AITHER_GIT_BASH_PATH")
+                winreg.DeleteValue(key, "AITHER_GIT_BASH_PATH")
+                removed.append("AITHER_GIT_BASH_PATH")
             except OSError:
                 return
 
-        cleaned.extend(_edit_user_environment(_drop_git_bash, warn_label="Could not clear HERMES_GIT_BASH_PATH"))
+        cleaned.extend(_edit_user_environment(_drop_git_bash, warn_label="Could not clear AITHER_GIT_BASH_PATH"))
     return cleaned
 
 
 def _prune_stale_update_installs(
-    hermes_home: Path,
+    aither_home: Path,
     keys_to_prune: tuple[str, ...],
     warnings: list[str],
 ) -> list[str]:
@@ -266,11 +266,11 @@ def _prune_stale_update_installs(
     from aither_cli.config_backend import CONFIG_FILENAME, get_config_backend
 
     backend = get_config_backend()
-    if not backend.exists(hermes_home):
+    if not backend.exists(aither_home):
         return []
-    cfg_path = hermes_home / CONFIG_FILENAME
+    cfg_path = aither_home / CONFIG_FILENAME
     try:
-        cfg = backend.read_user_doc(hermes_home)
+        cfg = backend.read_user_doc(aither_home)
     except (OSError, ValueError) as exc:
         warnings.append(f"Could not read {cfg_path} to prune update.installs: {exc}")
         return []
@@ -303,7 +303,7 @@ def _prune_stale_update_installs(
 
 def _remove_source_runtime_trees(
     source_root: Path,
-    hermes_home: Path,
+    aither_home: Path,
     *,
     platform: str,
     warnings: list[str],
@@ -312,7 +312,7 @@ def _remove_source_runtime_trees(
     removed: list[str] = []
     if platform == "win32":
         for sub in ("git", "node"):
-            target = hermes_home / sub
+            target = aither_home / sub
             if target.exists():
                 try:
                     _remove_path_safe(target)
@@ -322,15 +322,15 @@ def _remove_source_runtime_trees(
     else:
         from aither_cli.uninstall import remove_legacy_runtime_trees, remove_node_symlinks
 
-        for path in remove_node_symlinks(hermes_home):
+        for path in remove_node_symlinks(aither_home):
             removed.append(str(path))
-        for path in remove_legacy_runtime_trees(hermes_home):
+        for path in remove_legacy_runtime_trees(aither_home):
             removed.append(str(path))
 
     try:
         from pm.environments import install_key
 
-        state_dir = hermes_home / "installs" / install_key(source_root)
+        state_dir = aither_home / "installs" / install_key(source_root)
         if state_dir.is_dir():
             _remove_path_safe(state_dir)
             removed.append(str(state_dir))
@@ -524,7 +524,7 @@ def _cleanup_dangling_artifacts_only(
 def migrate_from_source(
     *,
     source_root: Path | None = None,
-    hermes_home: Path | None = None,
+    aither_home: Path | None = None,
     delete_checkout: bool = True,
     force_stop: bool = False,
     re_register_service: bool = True,
@@ -540,18 +540,18 @@ def migrate_from_source(
     reregister_service_fn: Callable[[str, bool, Path], bool] | None = None,
 ) -> MigrationResult:
     """Execute a scoped, bundle-safe migration off a source install (keeping all user data)."""
-    from hermes_constants import get_default_hermes_root
+    from aither_constants import get_default_aither_root
 
     lock_home = (
-        Path(hermes_home).expanduser().resolve()
-        if hermes_home is not None
-        else get_default_hermes_root().resolve()
+        Path(aither_home).expanduser().resolve()
+        if aither_home is not None
+        else get_default_aither_root().resolve()
     )
     try:
         with bundle_migration_lock(lock_home):
             return _migrate_from_source_locked(
                 source_root=source_root,
-                hermes_home=lock_home,
+                aither_home=lock_home,
                 delete_checkout=delete_checkout,
                 force_stop=force_stop,
                 re_register_service=re_register_service,
@@ -579,7 +579,7 @@ def migrate_from_source(
 def _migrate_from_source_locked(
     *,
     source_root: Path | None,
-    hermes_home: Path,
+    aither_home: Path,
     delete_checkout: bool,
     force_stop: bool,
     re_register_service: bool,
@@ -596,7 +596,7 @@ def _migrate_from_source_locked(
 ) -> MigrationResult:
     plat = platform or sys.platform
     inspection = inspect_source_install(
-        hermes_home,
+        aither_home,
         explicit_source_root=source_root,
         running_bundle_root=running_bundle_root,
         running_app_path=running_app_path,
@@ -606,7 +606,7 @@ def _migrate_from_source_locked(
         platform=plat,
         git_cmd=git_cmd,
     )
-    home = Path(inspection.hermes_home)
+    home = Path(inspection.aither_home)
     warnings: list[str] = list(inspection.warnings)
 
     if not inspection.found:
@@ -634,7 +634,7 @@ def _migrate_from_source_locked(
     assert inspection.source_root is not None
     target_root = Path(inspection.source_root)
 
-    if not is_valid_source_checkout(target_root, hermes_home=home, running_bundle_root=running_bundle_root):
+    if not is_valid_source_checkout(target_root, aither_home=home, running_bundle_root=running_bundle_root):
         return MigrationResult(
             ok=False,
             status="refused",

@@ -1,4 +1,4 @@
-"""Hermes Agent — Web UI server: FastAPI app assembly, auth/host middleware, ``start_server``.
+"""Aither — Web UI server: FastAPI app assembly, auth/host middleware, ``start_server``.
 
 Route handlers live in ``web_routers/``; their helpers live in the sibling
 ``web_server_<concern>`` modules and are re-imported here so ``web_server.<name>``
@@ -37,7 +37,7 @@ PROJECT_ROOT = Path(project_root_str())
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from hermes_constants import WEBAPP_ATTACHMENT_MAX_BYTES
+from aither_constants import WEBAPP_ATTACHMENT_MAX_BYTES
 from aither_cli.config import load_config
 from aither_cli.version_info import get_version_info
 
@@ -60,10 +60,10 @@ except ImportError:
     except Exception:
         raise SystemExit(
             "Web UI requires fastapi and uvicorn.\n"
-            "Run aither pm repair, then restart Hermes."
+            "Run aither pm repair, then restart Aither."
         )
 
-WEB_DIST = Path(os.environ["HERMES_WEB_DIST"]) if "HERMES_WEB_DIST" in os.environ else Path(__file__).parent / "web_dist"
+WEB_DIST = Path(os.environ["AITHER_WEB_DIST"]) if "AITHER_WEB_DIST" in os.environ else Path(__file__).parent / "web_dist"
 _log = logging.getLogger(__name__)
 
 
@@ -116,10 +116,10 @@ def _start_desktop_cron_ticker(stop_event: threading.Event, interval: int = 60) 
     sleeping profile could be idle" — community report, Aug 2026).
     """
     from cron.scheduler_provider import InProcessCronScheduler, effective_cron_scheduler
-    from hermes_constants import get_hermes_home, profile_name_for_home
+    from aither_constants import get_aither_home, profile_name_for_home
 
     provider = effective_cron_scheduler()
-    own_home = Path(get_hermes_home())
+    own_home = Path(get_aither_home())
     own_name = profile_name_for_home(own_home) or "default"
     # Ownership is re-checked every tick, not once at startup, so Desktop takes over when the
     # gateway stops (#126822). A profile a plugin runs elsewhere is never ticked here, even through
@@ -144,7 +144,7 @@ def _start_desktop_cron_ticker(stop_event: threading.Event, interval: int = 60) 
                 # Desktop races its dedicated gateway for the same cron store.
                 start_kwargs["profile_homes"] = profile_homes
                 start_kwargs["profile_gate"] = profile_gate
-                from hermes_logging import enable_profile_log_routing
+                from aither_logging import enable_profile_log_routing
 
                 enable_profile_log_routing(initial_profile_homes)
                 _log.info(
@@ -172,7 +172,7 @@ def _start_desktop_cron_ticker(stop_event: threading.Event, interval: int = 60) 
 
         if _owned():
             _log.info(
-                "Desktop cron scheduler waiting: live gateway owns cron on this HERMES_HOME; "
+                "Desktop cron scheduler waiting: live gateway owns cron on this AITHER_HOME; "
                 "the gateway ticks with live adapters (re-probing every %ds)", interval,
             )
             while True:
@@ -215,7 +215,7 @@ def _get_pty_active_session_files(app: FastAPI) -> dict[str, Path]:
     return _app_state_default(app, "pty_active_session_files", dict)
 
 
-app = FastAPI(title="Hermes Agent", version=get_version_info().base_version, lifespan=app_lifespan)
+app = FastAPI(title="Aither", version=get_version_info().base_version, lifespan=app_lifespan)
 
 from aither_cli.dashboard_auth.body_limit import AuthBodyLimitMiddleware
 
@@ -232,7 +232,7 @@ app.include_router(_memory_oauth_router)
 # web_server_session_token sibling; it dies with the process unless provisioned. No page carries
 # it: a browser receives it through a one-use launch link (``web_routers.webapp``).
 _SESSION_TOKEN = resolve_session_token()
-_SESSION_HEADER_NAME = "X-Hermes-Session-Token"
+_SESSION_HEADER_NAME = "X-Aither-Session-Token"
 _SSH_OWNER_NONCE: Optional[str] = None
 _SSH_RUNTIME_PURELIB: Optional[tuple[str, int, int]] = None
 _SSH_RUNTIME_MARKER: Optional[str] = None
@@ -259,7 +259,7 @@ def _apply_ssh_owner_nonce(nonce: Optional[str]) -> None:
         # snapshot alone is NOT enough: ext4 reuses directory inodes at once,
         # so `rm -rf venv && uv venv` can land on the same inode undetected.
         try:
-            marker = os.path.join(purelib, f".hermes-ssh-runtime-{nonce}")
+            marker = os.path.join(purelib, f".aither-ssh-runtime-{nonce}")
             with open(marker, "w", encoding="utf-8") as fh:
                 fh.write(f"pid={os.getpid()}\n")
             _SSH_RUNTIME_MARKER = marker
@@ -690,7 +690,7 @@ _FS_DATA_URL_MAX_BYTES = WEBAPP_ATTACHMENT_MAX_BYTES
 _UPLOAD_CHUNK_BYTES = 1024 * 1024
 
 # Stable install identity for /api/status: one uuid4 hex per physical install,
-# persisted under the ROOT Hermes home (not the profile HERMES_HOME) so every
+# persisted under the ROOT Aither home (not the profile AITHER_HOME) so every
 # profile reports the same id and the desktop can collapse duplicate roster rows
 # for one backend. Must never change across restarts, so cached per process.
 _INSTALL_ID_CACHE: dict[str, Optional[str]] = {"root": None, "value": None}
@@ -752,7 +752,7 @@ def _spawn_gateway_restart(profile: Optional[str] = None, *, interrupt: bool = F
             )
             return recent_proc, True
 
-    proc = _gateway_mod._spawn_hermes_action(subcommand, "gateway-restart")
+    proc = _gateway_mod._spawn_aither_action(subcommand, "gateway-restart")
     _LAST_GATEWAY_RESTART = (time.monotonic(), proc, tuple(subcommand))
     return proc, False
 
@@ -942,7 +942,7 @@ def _no_auth_provider_message(host: str) -> str:
         fix_hint = (
             "If this dashboard should be LOCAL-ONLY (no reverse "
             f"proxy), remove {setting} from config.yaml "
-            + ("(and unset HERMES_DASHBOARD_PUBLIC_URL) " if own_url is None else "")
+            + ("(and unset AITHER_DASHBOARD_PUBLIC_URL) " if own_url is None else "")
             + "to restore the unauthenticated loopback mode.\n"
         )
     else:
@@ -953,7 +953,7 @@ def _no_auth_provider_message(host: str) -> str:
         "  • OAuth: run `aither webapp register` (Nous Portal) or "
         "install a DashboardAuthProvider plugin.\n"
         if own_url is not None
-        else "  • OAuth: set dashboard.oauth.client_id / HERMES_DASHBOARD_OAUTH_CLIENT_ID "
+        else "  • OAuth: set dashboard.oauth.client_id / AITHER_DASHBOARD_OAUTH_CLIENT_ID "
         "(or run `aither dashboard register` for the legacy standalone dashboard, or "
         "`aither webapp register` for the gateway Webapp), or install a "
         "DashboardAuthProvider plugin.\n"
@@ -963,7 +963,7 @@ def _no_auth_provider_message(host: str) -> str:
         "  • Password: run `aither webapp password` (stores a password hash "
         "under dashboard.basic_auth in config.yaml).\n"
         + oauth_hint
-        + "  • Deployment token: provision HERMES_DASHBOARD_SESSION_TOKEN "
+        + "  • Deployment token: provision AITHER_DASHBOARD_SESSION_TOKEN "
         "(a literal token, or 'file:<path>' naming a secret-manager-decrypted "
         "token file) — the bundled session-token provider then authorizes "
         "bearer REST + /api/ws ?token= for token-mode clients such as the "
@@ -1057,7 +1057,7 @@ def _configure_auth_gate(
     else:
         app.state.auth_required = should_require_dashboard_auth(host, app.state.trusted_public_hosts)
 
-    # ``--insecure`` no longer disables the gate (June 2026 hermes-0day
+    # ``--insecure`` no longer disables the gate (June 2026 aither-0day
     # hardening); warn that it is a no-op rather than silently ignore it.
     if allow_public and host not in _LOOPBACK_HOST_VALUES:
         _log.warning(
@@ -1300,7 +1300,7 @@ def _on_server_started(
     # ledger + spawner provably dead); anything alive or unprovable is untouched.
     _best_effort("orphan MCP helper reap", _reap_mcp_helpers)
 
-    # No-op for standalone `aither serve` (no HERMES_PARENT_PID).
+    # No-op for standalone `aither serve` (no AITHER_PARENT_PID).
     _start_parent_death_watchdog()
     # SSH-isolated backends are detached from any parent on purpose (#91668); their liveness signal
     # is "does a client still hold a WebSocket" (#101626).
@@ -1365,23 +1365,23 @@ def _on_server_started(
     # Port-discovery sentinel parsed by the Desktop spawn. Written to fd 1:
     # tui_gateway.server redirects sys.stdout to stderr at import, and the
     # Desktop watches child.stdout (#96282). A headless `serve` announces the
-    # neutral token FIRST and the legacy HERMES_DASHBOARD_READY one after it:
+    # neutral token FIRST and the legacy AITHER_DASHBOARD_READY one after it:
     # a packaged Desktop artifact whose parser predates the neutral token
     # (#60772) still matches the legacy sentinel, while current parsers match
     # either. The legacy `dashboard` backend keeps its own single token.
     if headless:
-        _write_machine_sentinel_line(f"HERMES_BACKEND_READY port={actual_port}")
-        _write_machine_sentinel_line(f"HERMES_DASHBOARD_READY port={actual_port}")
+        _write_machine_sentinel_line(f"AITHER_BACKEND_READY port={actual_port}")
+        _write_machine_sentinel_line(f"AITHER_DASHBOARD_READY port={actual_port}")
     else:
-        _write_machine_sentinel_line(f"HERMES_DASHBOARD_READY port={actual_port}")
+        _write_machine_sentinel_line(f"AITHER_DASHBOARD_READY port={actual_port}")
     if headless:
         # Auth-gated JSON-RPC/WS only — announce the bind, not a URL. flush:
         # a piped stdout otherwise surfaces this minutes after the sentinel.
-        print(f"  Hermes backend listening on {host}:{actual_port}", flush=True)
+        print(f"  Aither backend listening on {host}:{actual_port}", flush=True)
     else:
         from aither_cli.url_utils import format_url_host
 
-        print(f"  Hermes Web UI → http://{format_url_host(host)}:{actual_port}")
+        print(f"  Aither Web UI → http://{format_url_host(host)}:{actual_port}")
     from aither_cli.subcommands.dashboard import print_deprecation_notice  # after the sentinel: it stays line 1
     print_deprecation_notice(headless=headless, isolated=isolated)
     if not headless and private_launch(app.state):
@@ -1514,7 +1514,7 @@ def _start_server_runtime(
 
     ``initial_profile`` is appended to the auto-opened URL as ``?profile=<name>``
     (profile alias ``<profile> dashboard``). ``headless`` is the ``serve`` path:
-    JSON-RPC/WS backend, no UI build, no SPA mount (``HERMES_SERVE_HEADLESS``).
+    JSON-RPC/WS backend, no UI build, no SPA mount (``AITHER_SERVE_HEADLESS``).
     ``isolated`` (``--isolated``) is recorded in the spawn ledger so attach-first
     discovery never adopts this process.
     ``ssh_session_token``/``ssh_owner_nonce`` are process-local Desktop SSH
@@ -1558,7 +1558,7 @@ def _start_server_runtime(
     app.state.initial_profile = str(initial_profile or "")
     if headless:  # the JSON-RPC/WS backend: none of the browser surface's handoff routes
         app.state.ui_surface = "serve"
-    # Before multi-profile activation can mirror a turn's profile into HERMES_HOME.
+    # Before multi-profile activation can mirror a turn's profile into AITHER_HOME.
     from aither_cli.isolated_scope import record_launch_scope
     record_launch_scope(isolated=isolated, desktop_owned=is_desktop_owned_backend())
 

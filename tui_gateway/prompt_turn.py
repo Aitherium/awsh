@@ -28,7 +28,7 @@ def _rebuild_for_user_device(sid: str, session: dict) -> None:
     # Turn preparation already owns this scope when the session key is bound: clear_session_vars() is not
     # nestable, so opening and clearing another scope would empty the rest of the turn's route.
     from gateway.session_context import get_session_env  # health: allow PLC0415 -- bind_module rebinds this body onto server.py's globals, which do not carry it
-    owned = get_session_env("HERMES_SESSION_KEY", "") == session["session_key"]
+    owned = get_session_env("AITHER_SESSION_KEY", "") == session["session_key"]
     tokens = [] if owned else _set_session_context(  # ty: ignore[unresolved-reference]
         session["session_key"], cwd=_session_cwd(session), ui_session_id=sid)  # ty: ignore[unresolved-reference]
     try:
@@ -673,11 +673,11 @@ def _stage_first_contact_onboarding_note(session: dict, agent, history_empty: bo
     try:
         from agent.onboarding import first_contact_turn_note
         from aither_cli.config import load_config as _load_onboarding_config
-        from hermes_constants import get_hermes_home
+        from aither_constants import get_aither_home
 
         note = first_contact_turn_note(
             _load_onboarding_config() or {},
-            get_hermes_home() / "config.yaml",
+            get_aither_home() / "config.yaml",
             session_history_empty=history_empty,
             install_has_prior_sessions=_install_has_prior_sessions(session),
             onboarding_run_active="setup_beat" in (getattr(agent, "valid_tool_names", None) or ()),
@@ -1263,7 +1263,7 @@ def _run_prompt_submit(
             _recover_turn_exception(sid, session, st, e)
         finally:
             _release_turn_scopes(sid, session, st)
-            try:  # a raising settle step must not skip the trim / HERMES_HOME reset
+            try:  # a raising settle step must not skip the trim / AITHER_HOME reset
                 _current_runtime_session_record.reset(runtime_session_token)
                 reset_transport(transport_token)
                 # A stale interim closure must not fire during a later turn.

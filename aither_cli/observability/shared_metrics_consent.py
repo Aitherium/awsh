@@ -10,7 +10,7 @@ the reason, and any response (Esc or dismiss included) settles it for good. A co
 from before the offer dropped that choice stays decided: nothing is sent, and it is not asked again.
 Desktop paints the offer as a composer strip (``consent-strip.tsx`` over the ``shared_metrics.*``
 RPCs). The terminal asks at the end of every ``aither setup`` flow and, for a profile that never
-answered, once before an interactive ``hermes`` / ``aither --tui`` chat (which also covers the
+answered, once before an interactive ``aither`` / ``aither --tui`` chat (which also covers the
 dashboard's Chat tab, a PTY-hosted TUI). The messaging gateway never asks: a chat participant is
 not the install owner.
 """
@@ -36,7 +36,7 @@ _OFFER_DESCRIPTION = "\n".join((
     "fixed-list reason when a memory write, compression, update or install fails),",
     "model routes, token totals, feature use, which settings differ from their defaults",
     "(by name; an on/off setting's name shows which way it is set, and one left at a",
-    "value an older Hermes shipped is marked as such) and coarse machine facts. Never",
+    "value an older Aither shipped is marked as such) and coarse machine facts. Never",
     "prompts, files, paths, error text or other setting values. Sharing sends them to",
     "Nous once a day. Apart from a one-time install note,",
     "data from before you opt in is never sent.",
@@ -58,7 +58,7 @@ OFFER_VERSION = 2
 
 def upstream_telemetry_allowed() -> bool:
     """awsh-tui is sovereign-first: upstream Nous Research shared-metrics telemetry
-    and its interactive 'Help improve Hermes?' prompt are hard-disabled by default.
+    and its interactive 'Help improve Aither?' prompt are hard-disabled by default.
     """
     return os.environ.get("AWSH_ALLOW_UPSTREAM_TELEMETRY", "").strip() == "1"
 
@@ -128,11 +128,11 @@ def save_consent(enabled: bool, send: bool, config: dict | None = None) -> None:
     # Unconditional: a send key already false may still have an open consent window.
     _record_send_consent_change(enabled=send)
     if not enabled:
-        from hermes_constants import get_hermes_home
+        from aither_constants import get_aither_home
 
         from .shared_metrics_process import purge_pending_receipts
 
-        purge_pending_receipts(get_hermes_home())
+        purge_pending_receipts(get_aither_home())
 
 
 def offer_consent(config: dict | None = None, *, reask: bool = False) -> bool:
@@ -144,11 +144,11 @@ def offer_consent(config: dict | None = None, *, reask: bool = False) -> bool:
     from aither_cli.cli_output import print_info, print_success
     from aither_cli.curses_ui import curses_radiolist, flush_stdin
 
-    # The offer appears seconds into startup; an Enter typed while Hermes booted would otherwise
+    # The offer appears seconds into startup; an Enter typed while Aither booted would otherwise
     # answer it ("No thanks") before it was ever on screen, so the user was never really asked.
     flush_stdin()
     idx = curses_radiolist(
-        "Help improve Hermes?", [label for label, _, _ in OFFER_CHOICES], selected=_NO_THANKS, cancel_returns=-1,
+        "Help improve Aither?", [label for label, _, _ in OFFER_CHOICES], selected=_NO_THANKS, cancel_returns=-1,
         description=f"{_REASK_NOTE}\n{_OFFER_DESCRIPTION}" if reask else _OFFER_DESCRIPTION,
     )
     if idx < 0 and reask:
@@ -156,7 +156,7 @@ def offer_consent(config: dict | None = None, *, reask: bool = False) -> bool:
         print_info("Kept \"No thanks\". Change it any time with `aither setup telemetry`.")
         return True
     if idx < 0:
-        print_info("Not answered; Hermes will ask again. Decide any time with `aither setup telemetry`.")
+        print_info("Not answered; Aither will ask again. Decide any time with `aither setup telemetry`.")
         return False
     _, enabled, send = OFFER_CHOICES[idx]
     save_consent(enabled, send, config)
@@ -198,7 +198,7 @@ def offer_consent_before_chat(args: Any) -> None:
         return
     if getattr(args, "safe_mode", False) or getattr(args, "ignore_user_config", False) or user_config_ignored():
         return  # the answer could not be saved
-    if os.environ.get("HERMES_DESKTOP") or is_noninteractive():
+    if os.environ.get("AITHER_DESKTOP") or is_noninteractive():
         return
     if not (sys.stdin.isatty() and sys.stdout.isatty()) or is_managed():
         return

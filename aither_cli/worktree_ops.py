@@ -32,7 +32,7 @@ from aither_cli.git_commit_graph import (
     refresh_commit_graph,
     run_bounded_git,
 )
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 from utils import atomic_json_write
 
 logger = logging.getLogger("cli")
@@ -136,7 +136,7 @@ _REPACK_TIMEOUT = 1800
 # used to start its own ``git repack -a`` of the whole store; on a multi-agent box that stacked 50+
 # concurrent multi-GB repacks (each too slow under the others to ever finish inside the timeout).
 _REPACK_MIN_INTERVAL = 6 * 3600
-_REPACK_LOCK = "hermes-repack.lock"
+_REPACK_LOCK = "aither-repack.lock"
 
 
 def _claim_repack_slot(git_dir: Path) -> bool:
@@ -400,10 +400,10 @@ def _record_branch_owner(repo_root: str, branch_name: str) -> None:
     """
     from gateway.session_context import get_session_env
 
-    session_id = get_session_env("HERMES_SESSION_ID").strip()
+    session_id = get_session_env("AITHER_SESSION_ID").strip()
     if not session_id:
         return
-    for key, value in (("hermes-session", session_id), ("hermes-home", str(get_hermes_home()))):
+    for key, value in (("aither-session", session_id), ("aither-home", str(get_aither_home()))):
         _git_quiet(["config", f"branch.{branch_name}.{key}", value], repo_root,
                    log="Failed to record the owning session on the branch")
 
@@ -413,7 +413,7 @@ def _setup_worktree(repo_root: str | None = None, sync_base: bool = True,
     """Create an isolated git worktree -> ``{path, branch, repo_root, base}``, or None on failure.
 
     *sync_base* branches from the fetched remote tip (``_resolve_worktree_base``), else local
-    HEAD. *name* replaces the random ``hermes-<id>``; named trees lack the ``hermes-`` prefix so
+    HEAD. *name* replaces the random ``aither-<id>``; named trees lack the ``aither-`` prefix so
     the pruner ages them on its slower schedule. *retain_db* (``-w``, ``--tui -w``) records the tree
     for resume and names the profile store in the lock. A ``--tui -w`` tree outlives its launcher
     while a session there can resume in it; a classic ``-w`` row's cwd is the repo root, so its
@@ -428,8 +428,8 @@ def _setup_worktree(repo_root: str | None = None, sync_base: bool = True,
         return None
 
     wt_name = ((name and re.sub(r"[^A-Za-z0-9._-]+", "-", name).strip("-._")[:40])
-               or f"hermes-{uuid.uuid4().hex[:8]}")
-    branch_name = f"hermes/{wt_name}"
+               or f"aither-{uuid.uuid4().hex[:8]}")
+    branch_name = f"aither/{wt_name}"
 
     worktrees_dir = Path(repo_root) / ".worktrees"
     worktrees_dir.mkdir(parents=True, exist_ok=True)
@@ -458,7 +458,7 @@ def _setup_worktree(repo_root: str | None = None, sync_base: bool = True,
 
     # Lock so other processes (and `git worktree remove`) see it is in use; fail-soft.
     try:
-        reason = f"hermes pid={os.getpid()}" + (f" db={retain_db}" if retain_db is not None else "")
+        reason = f"aither pid={os.getpid()}" + (f" db={retain_db}" if retain_db is not None else "")
         _git(["worktree", "lock", "--reason", reason, str(wt_path)], repo_root)
         logger.debug("Worktree locked: %s (pid=%s)", wt_path, os.getpid())
     except Exception as e:
@@ -647,7 +647,7 @@ _WORKTREE_MERGE_CACHE_MAX = 1000
 
 def _worktree_merge_cache_path() -> Path:
     """Path of the patch-equivalence verdict cache (profile-aware)."""
-    return get_hermes_home() / "cache" / "worktree_merge_verdicts.json"
+    return get_aither_home() / "cache" / "worktree_merge_verdicts.json"
 
 
 def _load_worktree_merge_cache() -> dict[str, bool]:
@@ -808,11 +808,11 @@ def _worktree_branch_pushed_exact(
         return False
 
 
-# ``hermes pid=<pid>`` (``/worktree new``), ``hermes pid=<pid> db=<state.db>`` (``-w`` / ``--tui -w`` launch)
-# and ``hermes session=<id> db=<state.db>`` (re-lock when the TUI exits). Read raw from the admin
+# ``aither pid=<pid>`` (``/worktree new``), ``aither pid=<pid> db=<state.db>`` (``-w`` / ``--tui -w`` launch)
+# and ``aither session=<id> db=<state.db>`` (re-lock when the TUI exits). Read raw from the admin
 # dir: plain ``list --porcelain`` C-quotes a reason holding a backslash, a quote, a control or a
 # non-ASCII byte (every Windows path), and the ``db=`` path would never parse.
-_HERMES_LOCK_RE = re.compile(r"hermes (?:pid=(\d+)|session=\S+)(?: db=(.+))?", re.DOTALL)
+_AITHER_LOCK_RE = re.compile(r"aither (?:pid=(\d+)|session=\S+)(?: db=(.+))?", re.DOTALL)
 
 
 def _retain_worktree_for_session(repo_root: str, worktree_path: str, session_id: str, db_path) -> bool:
@@ -824,7 +824,7 @@ def _retain_worktree_for_session(repo_root: str, worktree_path: str, session_id:
     """
     _git_quiet(["worktree", "unlock", worktree_path], repo_root, log="worktree unlock before retain failed")
     try:
-        result = _git(["worktree", "lock", "--reason", f"hermes session={session_id} db={db_path}",
+        result = _git(["worktree", "lock", "--reason", f"aither session={session_id} db={db_path}",
                        worktree_path], repo_root)
     except (OSError, subprocess.SubprocessError) as exc:
         logger.debug("worktree retain lock failed for %s: %s", worktree_path, exc)
@@ -849,7 +849,7 @@ def _retention_store() -> Path:
     """What a ``-w`` tree's lock names as its sessions' store: the store's file, or the profile home of a store
     without one (both open as a reader)."""
     from persistence_assembly import profile_scope, store_location
-    scope = profile_scope(home=get_hermes_home())
+    scope = profile_scope(home=get_aither_home())
     return store_location(scope) or scope.profile_dir
 
 
@@ -956,15 +956,15 @@ def _worktree_lock_reason(repo_root: str, worktree_path: str, timeout: int):
 
 def _worktree_lock_is_live(repo_root: str, worktree_path: str, timeout: int = 10):
     """Lock state: ``"live"`` (owning pid runs / a resumable session works in the tree),
-    ``"dead"`` (pid and sessions gone / non-hermes reason), None (unlocked).
+    ``"dead"`` (pid and sessions gone / non-aither reason), None (unlocked).
 
-    A Hermes tree locks with reason ``hermes pid=<pid>``; ``worktree remove --force`` refuses
+    A Aither tree locks with reason ``aither pid=<pid>``; ``worktree remove --force`` refuses
     locked trees, so a crashed session's lock would keep its tree forever. A ``-w`` tree
     also names its profile's ``state.db`` from creation, so a ``--tui -w`` launcher killed with
     its terminal (SIGHUP skips the exit re-lock) still keeps the tree while a resumable session's
     row cwd is inside it. A classic ``-w`` row's cwd is the repo root: its tree is only recorded,
     and a reaped clean one is recreated on resume. Fails SAFE toward "live", including a
-    ``hermes`` reason this version cannot parse.
+    ``aither`` reason this version cannot parse.
     """
     try:
         found, reason = _worktree_lock_reason(repo_root, worktree_path, timeout)
@@ -972,10 +972,10 @@ def _worktree_lock_is_live(repo_root: str, worktree_path: str, timeout: int = 10
         return "live"
     if not found or reason is None:
         return None
-    if not reason.startswith("hermes "):
+    if not reason.startswith("aither "):
         # A foreign lock here is a leftover; the age/dirty/unpushed gates already passed.
         return "dead"
-    lock = _HERMES_LOCK_RE.fullmatch(reason)
+    lock = _AITHER_LOCK_RE.fullmatch(reason)
     if lock is None:
         return "live"
     pid, db_path = lock.groups()
@@ -993,13 +993,13 @@ def _worktree_lock_is_live(repo_root: str, worktree_path: str, timeout: int = 10
     return "dead" if pid is not None else "live"  # a session lock without its store: unverifiable
 
 
-# Trees Hermes names itself (``aither -w`` sessions, subagent isolation) age on the base tier.
-_AUTO_TREE_PREFIXES = ("hermes-", "subagent-")
+# Trees Aither names itself (``aither -w`` sessions, subagent isolation) age on the base tier.
+_AUTO_TREE_PREFIXES = ("aither-", "subagent-")
 
 
 def prune_tier_hours(name: str, max_age_hours: float) -> float:
-    """Idle hours before a tree may be reclaimed: *max_age_hours* for Hermes-made trees
-    (``hermes-*``, ``subagent-*``), 3x for deliberately named ones."""
+    """Idle hours before a tree may be reclaimed: *max_age_hours* for Aither-made trees
+    (``aither-*``, ``subagent-*``), 3x for deliberately named ones."""
     return max_age_hours if name.startswith(_AUTO_TREE_PREFIXES) else max_age_hours * 3
 
 
@@ -1017,7 +1017,7 @@ def resumable_pins() -> dict:
 def _prune_candidates(worktrees_dir: Path, max_age_hours: int, now: float, pins: Optional[dict] = None) -> list:
     """Phase 1, stat-only age filter -> ``[(entry, mtime, force)]`` for trees past their soft cutoff.
 
-    Kanban trees (``t_<hex>``) belong to the kanban gc. Hermes-made trees age on *max_age_hours*,
+    Kanban trees (``t_<hex>``) belong to the kanban gc. Aither-made trees age on *max_age_hours*,
     deliberately named trees at 3x (``prune_tier_hours``); *force* marks the hard (3x) tier. A tree a
     resumable subagent pins (*pins*, default ``resumable_pins()``) is never a candidate while the pin lasts.
     """
@@ -1085,7 +1085,7 @@ def _classify_prune_candidates(repo_root: str, candidates: list) -> list:
                 return (entry, mtime, force, "unpushed", None)
             keep_branch = not merged
 
-        # Live lock = running hermes; a dead lock is unlocked in phase 3.
+        # Live lock = running aither; a dead lock is unlocked in phase 3.
         lock_state = _worktree_lock_is_live(repo_root, str(entry), timeout=5)
         if lock_state == "live":
             return (entry, mtime, force, "locked-live", None)
@@ -1096,7 +1096,7 @@ def _classify_prune_candidates(repo_root: str, candidates: list) -> list:
     try:
         if workers > 1:
             with concurrent.futures.ThreadPoolExecutor(
-                max_workers=workers, thread_name_prefix="hermes-wt-prune"
+                max_workers=workers, thread_name_prefix="aither-wt-prune"
             ) as pool:
                 verdicts = list(pool.map(_classify, candidates))
         else:
@@ -1174,7 +1174,7 @@ def _prune_stale_worktrees(repo_root: str, max_age_hours: int = 24) -> None:
     """Remove stale worktrees and orphaned branches on startup.
 
     Default (``worktrees.archive_dirty: true``): ``worktree_sweep.run_sweep`` — an idle dirty or
-    unpushed tree past its tier is archived to ``refs/hermes/archive/<tree>`` and then removed;
+    unpushed tree past its tier is archived to ``refs/aither/archive/<tree>`` and then removed;
     live trees (lock owner or any process inside) and Kanban trees are never touched.
     ``archive_dirty: false`` (no size budget) runs the classic pass below: dirty trees are never
     removed; unpushed commits are never removed UNLESS patch-equivalent to upstream, the PR is
@@ -1259,7 +1259,7 @@ def _branch_owners(repo_root: str) -> dict:
     """Branch -> ``(session id, profile home)`` as :func:`_record_branch_owner` wrote them; home is
     ``""`` when not recorded. {} on failure."""
     try:
-        listing = _git_out(["config", "--get-regexp", r"^branch\..*\.hermes-(session|home)$"], repo_root)
+        listing = _git_out(["config", "--get-regexp", r"^branch\..*\.aither-(session|home)$"], repo_root)
     except (OSError, subprocess.SubprocessError):
         return {}
     fields: dict = {}
@@ -1268,8 +1268,8 @@ def _branch_owners(repo_root: str) -> dict:
         # ``git config`` lower-cases the variable, never the subsection (the branch name).
         name, _, var = key[len("branch."):].rpartition(".")
         fields.setdefault(name, {})[var.lower()] = value.strip()
-    return {name: (f["hermes-session"], f.get("hermes-home", ""))
-            for name, f in fields.items() if name and f.get("hermes-session")}
+    return {name: (f["aither-session"], f.get("aither-home", ""))
+            for name, f in fields.items() if name and f.get("aither-session")}
 
 
 def _owner_archived(owners: dict) -> dict:
@@ -1284,7 +1284,7 @@ def _owner_archived(owners: dict) -> dict:
 
     by_home: dict = {}
     for branch, (session_id, home) in owners.items():
-        by_home.setdefault(home or str(get_hermes_home()), []).append((branch, session_id))
+        by_home.setdefault(home or str(get_aither_home()), []).append((branch, session_id))
     archived: dict = {}
     for home, rows in by_home.items():
         try:
@@ -1362,7 +1362,7 @@ def _holding_unique_commits(repo_root: str, branches: list) -> set:
 
 def _prune_orphaned_branches(repo_root: str, protect: Optional[set] = None,
                              max_age_hours: int = 24) -> None:
-    """Delete local ``hermes/hermes-*`` and ``pr-*`` branches with no worktree, except *protect*,
+    """Delete local ``aither/aither-*`` and ``pr-*`` branches with no worktree, except *protect*,
     once :func:`_stale_orphans` says their time is up and :func:`_holding_unique_commits` says
     deleting them loses no commit.
 
@@ -1396,7 +1396,7 @@ def _prune_orphaned_branches(repo_root: str, protect: Optional[set] = None,
     active_branches.add("main")
 
     orphaned = [b for b in all_branches if b not in active_branches and b not in (protect or ())
-                and (b.startswith("hermes/hermes-") or b.startswith("pr-"))]
+                and (b.startswith("aither/aither-") or b.startswith("pr-"))]
 
     if not orphaned:
         return

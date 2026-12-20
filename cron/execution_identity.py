@@ -32,7 +32,7 @@ class _BoundCronExecution:
 
 
 _CURRENT: ContextVar[Optional[_BoundCronExecution]] = ContextVar(
-    "hermes_cron_execution", default=None,
+    "aither_cron_execution", default=None,
 )
 
 

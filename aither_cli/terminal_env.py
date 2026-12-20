@@ -12,7 +12,7 @@ import os
 from dataclasses import dataclass
 from typing import Any, Literal, Mapping, MutableMapping, Optional
 
-from hermes_constants import display_hermes_home
+from aither_constants import display_aither_home
 
 logger = logging.getLogger(__name__)
 
@@ -104,7 +104,7 @@ def terminal_config_env_var_for_key(key: str) -> Optional[str]:
 
 
 def is_ssh_remote_tilde_cwd(backend: str, cwd: str) -> bool:
-    """Whether the remote SSH shell must expand *cwd* itself: ``~`` expanded on the Hermes host
+    """Whether the remote SSH shell must expand *cwd* itself: ``~`` expanded on the Aither host
     would name the host/container home instead of the SSH user's."""
     return (backend or "").strip().lower() == "ssh" and (cwd == "~" or cwd.startswith("~/"))
 
@@ -205,7 +205,7 @@ def apply_legacy_sudo_password(
         _warn_legacy_terminal_key_once(
             "sudo_password",
             f"config.yaml: `terminal.sudo_password` is deprecated; move `SUDO_PASSWORD` to "
-            f"`{display_hermes_home()}/.env` (or remove it to use the interactive sudo prompt).",
+            f"`{display_aither_home()}/.env` (or remove it to use the interactive sudo prompt).",
         )
     if "SUDO_PASSWORD" not in target:
         target["SUDO_PASSWORD"] = val_str

@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 OutcomeKind = Literal["stored", "throttled", "rejected", "failed", "refused"]
 # urllib's default names the interpreter and its version, which some edge filters refuse.
-_USER_AGENT = "hermes-gateway-status-report/1"
+_USER_AGENT = "aither-gateway-status-report/1"
 _THROTTLED = frozenset({429, 503})
 _REJECTED = frozenset({401, 403})
 

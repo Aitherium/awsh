@@ -77,9 +77,9 @@ def housekeeping_scratch_prune(runner) -> None:
     profile fail for as long as the pass lasts.
     """
     from gateway.run import _multiplex_profile_homes
-    from hermes_constants import get_routing_process_hermes_home, prune_scratch_dir_if_due
+    from aither_constants import get_routing_process_aither_home, prune_scratch_dir_if_due
 
-    homes = [get_routing_process_hermes_home()]
+    homes = [get_routing_process_aither_home()]
     config = getattr(runner, "config", None)
     if getattr(config, "multiplex_profiles", False):
         homes += [Path(home) for _name, home in _multiplex_profile_homes(config)]
@@ -97,10 +97,10 @@ def maybe_post_auto_prune_prompt(runner, loop) -> None:
         return
     from agent.async_utils import safe_schedule_threadsafe
     from aither_cli import prune_advisor
-    from hermes_constants import get_routing_process_hermes_home
+    from aither_constants import get_routing_process_aither_home
 
     reachable = {profile for profile, *_rest in runner._served_home_channel_transports()}
-    homes: dict = {None: get_routing_process_hermes_home()}
+    homes: dict = {None: get_routing_process_aither_home()}
     homes.update(getattr(runner, "_served_profile_homes", None) or {})
     for profile, home in homes.items():
         if profile not in reachable or prune_advisor.should_ask(Path(home)) is None:

@@ -1,7 +1,7 @@
-"""The AIAgent surface main's HermesCLI uses, backed by the shared gateway session (CALLMAP §3.2-3.3).
+"""The AIAgent surface main's AitherCLI uses, backed by the shared gateway session (CALLMAP §3.2-3.3).
 
 ``run_conversation`` submits ``prompt.submit`` and replays the gateway's event stream, on the
-calling (agent) thread, into the SAME callbacks HermesCLI passed to ``AIAgent`` on main, then
+calling (agent) thread, into the SAME callbacks AitherCLI passed to ``AIAgent`` on main, then
 returns a dict shaped like ``AIAgent.run_conversation``'s. The CLI process never builds an agent,
 never runs a tool and never writes ``state.db``: the turn runs in the gateway.
 
@@ -20,7 +20,7 @@ import uuid
 from contextlib import suppress
 
 from agent.notice_clear import deliver_notice_clear
-from agent.turn_lineage import launched_by_hermes_turn
+from agent.turn_lineage import launched_by_aither_turn
 from aither_cli.gateway_client import GatewayClientError, GatewayRPCError
 from aither_cli.gateway_connection import DISCONNECTED, NOT_SENT, CallStopped, lost_before, usage_warm_until
 
@@ -743,8 +743,8 @@ class GatewayAgent:
             params["display_kind"] = staged["display_kind"]
         if getattr(self, "_finite", False):
             params["finite"] = True
-            if launched_by_hermes_turn():  # a Hermes turn ran this `chat -q`: not a person's own request
-                params["hermes_launched"] = True
+            if launched_by_aither_turn():  # a Aither turn ran this `chat -q`: not a person's own request
+                params["aither_launched"] = True
         if self.clarify_callback is not None:
             # Main's batch panel answers the clarify tool's whole question set (one ``clarify`` request).
             params["clarify_batch"] = True
@@ -1242,7 +1242,7 @@ class GatewayAgent:
 
     def _answer_request(self, frame):
         """A gateway server→client request (``sudo``, ``secret``, the ``vault.*`` prompts, ``clarify``): main's own modal
-        answers it on this (agent) thread, through the callback HermesCLI registered for the turn; the
+        answers it on this (agent) thread, through the callback AitherCLI registered for the turn; the
         answer travels only in the JSON-RPC response frame."""
         # health: allow PLC0415 -- the vault store costs ~30 ms of CLI startup; only a server request needs it
         from agent.vault_backends.unlock import VaultPromptUnavailable
@@ -1311,7 +1311,7 @@ class GatewayAgent:
         return captured[0] if captured else ""
 
     def _ask_vault_unlock(self, params):
-        """Main's masked password-manager unlock panel, through the callback HermesCLI registered."""
+        """Main's masked password-manager unlock panel, through the callback AitherCLI registered."""
         from agent.vault_backends.unlock import get_unlock_prompt_callback
         callback = _vault_panel(get_unlock_prompt_callback())
         return callback(str(params.get("backend") or ""), str(params.get("display_name") or "")) or ""
@@ -1330,7 +1330,7 @@ class GatewayAgent:
             answer.clear()
 
     def _ask_vault_code(self, params):
-        """Main's one-time-code panel, through the callback HermesCLI registered."""
+        """Main's one-time-code panel, through the callback AitherCLI registered."""
         from agent.vault_backends.unlock import get_code_prompt_callback
         callback = _vault_panel(get_code_prompt_callback())
         return callback(str(params.get("site") or ""), str(params.get("hint") or "")) or ""
@@ -1552,7 +1552,7 @@ def _moa_handler(kind):
 
 
 def clarify_reply(callback, params) -> dict:
-    """Main's batch clarify panel (``callback(questions)``, ``HermesCLI._clarify_callback``) answering a
+    """Main's batch clarify panel (``callback(questions)``, ``AitherCLI._clarify_callback``) answering a
     ``clarify`` server request's whole question set: its ``ClarifyResult``."""
     questions = [{"qid": q.get("qid"), "question": q.get("question") or "",
                   "choices": list(q.get("choices") or []), "multi_select": bool(q.get("multi_select"))}

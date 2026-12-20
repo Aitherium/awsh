@@ -159,7 +159,7 @@ def installed_package(name: str, *, allow_outdated: bool = False) -> InstalledPa
 
 def uv_launcher(name: str) -> Path | None:
     """PM's installed ``uv``/``uvx`` for a user-declared MCP stdio ``command:``, so a bare
-    ``uvx`` server runs the packaged uv, never the user's. Read-only; Hermes's own Python
+    ``uvx`` server runs the packaged uv, never the user's. Read-only; Aither's own Python
     work still goes through PM operations, not this executable."""
     if name not in ("uv", "uvx"):
         raise ValueError(f"{name!r} is not a uv launcher")
@@ -187,7 +187,7 @@ def _identity(lockfile: Lockfile, name: str, target: str):
 def lazy_installs_allowed() -> bool:
     """Policy: may pm install things on demand right now?
 
-    HERMES_DISABLE_LAZY_INSTALLS is an internal bridge var set by the
+    AITHER_DISABLE_LAZY_INSTALLS is an internal bridge var set by the
     official Docker image and the hermetic test harness. The user-facing
     setting is security.allow_lazy_installs in config.yaml; a config
     system that fails to load counts as ALLOWED only when aither_cli is
@@ -195,7 +195,7 @@ def lazy_installs_allowed() -> bool:
     """
     import os
 
-    if os.environ.get("HERMES_DISABLE_LAZY_INSTALLS", "").strip().lower() in (
+    if os.environ.get("AITHER_DISABLE_LAZY_INSTALLS", "").strip().lower() in (
         "1",
         "true",
         "yes",
@@ -239,7 +239,7 @@ def _refuse_lazy(name: str, what: str) -> InstallError:
     error = InstallError(
         name,
         f"not installed and lazy installs are disabled: {what}",
-        "enable security.allow_lazy_installs or run `hermes pm install`",
+        "enable security.allow_lazy_installs or run `aither pm install`",
     )
     receipt.record_refusal("lazy-install", str(error))
     return error
@@ -275,12 +275,12 @@ _SET_ASIDE_PREFIX = ".reclaim-"
 def _discard_entry(store: Store, entry_name: str) -> None:
     """Drop a tree a finished publish or restore left behind as garbage.
 
-    A running Hermes process can keep the replaced interpreter's DLLs mapped
+    A running Aither process can keep the replaced interpreter's DLLs mapped
     far past the retry window, and failing here reports a completed install
     as broken (#124807). Windows still allows renaming a tree with mapped
     images, so it moves to a `.reclaim-*` name: its slot is free for the next
     publish, no restore ever picks it up, and the next install or
-    `hermes pm gc` deletes it once the hold is gone.
+    `aither pm gc` deletes it once the hold is gone.
     """
     import uuid
 
@@ -294,7 +294,7 @@ def _discard_entry(store: Store, entry_name: str) -> None:
     except OSError:
         LOG.warning("could not remove or set aside %s: %s", entry_name, error)
         return
-    LOG.warning("%s is still in use (%s); set aside for the next install or `hermes pm gc`",
+    LOG.warning("%s is still in use (%s); set aside for the next install or `aither pm gc`",
                 entry_name, error)
 
 
@@ -432,7 +432,7 @@ def _refresh_recorded_env(package, facts, store, entry, previous, target, *, sel
 
 
 def _refresh_found_env(package, location, target, operation) -> None:
-    """:func:`_refresh_recorded_env` for an entry ``ensure`` found installed: `hermes update` skips
+    """:func:`_refresh_recorded_env` for an entry ``ensure`` found installed: `aither update` skips
     installed defaults, so no install would re-record it. Only the writable store is re-recorded, under
     its install lock (a sealed store's facts ship with the artifact)."""
     from pm.lock import install_owner
@@ -507,7 +507,7 @@ def _install(
     version = lockfile.version(package.name)
     if version is None:
         raise InstallError(
-            package.name, "not in the lockfile", "add it with `hermes pm lock --bump`"
+            package.name, "not in the lockfile", "add it with `aither pm lock --bump`"
         )
 
     reason = package.missing_reason(target) or package.native_abi_reason(target)
@@ -550,7 +550,7 @@ def _install(
             raise InstallError(
                 package.name,
                 f"no artifact for {target} in the lockfile",
-                "run `hermes pm lock --bump` for this package",
+                "run `aither pm lock --bump` for this package",
             )
         with store.scratch() as scratch:
             staged = scratch / "tree"
@@ -655,8 +655,8 @@ def ensure(
     download_progress: ProgressFn | None = None,
     _operation: _InstallOperation | None = None,
 ) -> Runner:
-    """``explicit`` marks a deliberate install command (`hermes pm
-    install`, `hermes pm bundle`) — those ARE the remedy the lazy-install
+    """``explicit`` marks a deliberate install command (`aither pm
+    install`, `aither pm bundle`) — those ARE the remedy the lazy-install
     policy names, so the policy does not apply to them.
 
     ``verify`` re-hashes an already-recorded entry and repairs it when the
@@ -791,7 +791,7 @@ def _still_declared(package, recorded: list[str]) -> list[str]:
 
 def _carried(package, recorded: list[str]) -> list[str]:
     """The recorded extras a sync carries forward: still declared and not dropped by the user
-    (`hermes pm install --without NAME`). An explicit request still enables a declined extra."""
+    (`aither pm install --without NAME`). An explicit request still enables a declined extra."""
     from pm.extras import declined_extras
 
     refused = declined_extras(package.project_root())
@@ -868,8 +868,8 @@ def _venv_install_lock(*, patient: bool):
         if not held:
             error = InstallError(
                 "venv",
-                f"another Hermes process is installing dependencies (waited {INSTALL_LOCK_TIMEOUT_SECONDS:.0f}s)",
-                "retry in a moment, or run `hermes pm install` to install explicitly",
+                f"another Aither process is installing dependencies (waited {INSTALL_LOCK_TIMEOUT_SECONDS:.0f}s)",
+                "retry in a moment, or run `aither pm install` to install explicitly",
             )
             receipt.record_refusal("install-busy", str(error))
             raise error
@@ -961,7 +961,7 @@ def _refuse_declined(package, extras: Optional[list[str]], *, explicit: bool) ->
         reasons = declined_reasons(package.project_root())
         why = "; ".join(f"an update left {extra!r} out because {reasons[_extra_key(extra)]}" for extra in dropped
                         if _extra_key(extra) in reasons)
-        raise InstallError("venv", why or f"extras {dropped} were removed with `hermes pm install --without`",
+        raise InstallError("venv", why or f"extras {dropped} were removed with `aither pm install --without`",
                            "run `" + "`, `".join(install_hint(extra) for extra in dropped) + "` to enable them again")
 
 
@@ -970,7 +970,7 @@ def _without_new_declines(package, extras: Optional[list[str]], automatic) -> Op
 
     An automatic entry (configured-platform repair, the main-era venv carry, a container's shipped
     baseline) was chosen before this sync took the lock, from a decline record a concurrent
-    `hermes pm install --without NAME` may since have changed; only the lock-held read counts.
+    `aither pm install --without NAME` may since have changed; only the lock-held read counts.
     """
     if not extras or not automatic:
         return extras
@@ -982,7 +982,7 @@ def _without_new_declines(package, extras: Optional[list[str]], automatic) -> Op
 
 
 def decline_extras(names: list[str]) -> None:
-    """Record ``hermes pm install --without NAME`` for extras, under the dependency lock: an
+    """Record ``aither pm install --without NAME`` for extras, under the dependency lock: an
     in-flight `--extra NAME` sync clears its decline before releasing it, so an unlocked write
     landing mid-sync would be erased."""
     if not names:
@@ -1201,13 +1201,13 @@ def sync_venv(extras: Optional[list[str]] = None, *, explicit: bool = False,
     the installed state (one ledger); no-op when the stamp already matches.
     ``repair`` restores the recorded dependency graph into a fresh generation,
     bypassing both that shortcut and config discovery. It cannot add features.
-    ``explicit`` marks a deliberate install command (`hermes pm install`,
-    `hermes update`) — those are the remedy the lazy-install policy points
+    ``explicit`` marks a deliberate install command (`aither pm install`,
+    `aither update`) — those are the remedy the lazy-install policy points
     at, so the policy does not apply to them. ``plugins`` names the one
     source of plugin members (see pm.plugin_inputs); None discovers them from config.
     ``evict_incompatible_plugins`` is the update's contract: a discovered plugin that
     keeps the environment from building is disabled instead of failing the sync
-    (see pm.plugin_eviction). ``automatic`` names the entries of ``extras`` Hermes chose
+    (see pm.plugin_eviction). ``automatic`` names the entries of ``extras`` Aither chose
     on the user's behalf: one the user declined is left out, and none of them opts a
     declined extra back in; every other requested extra does (``--extra NAME``).
     ``carried`` names the automatic entries this sync carries over from a pre-PM venv:
@@ -1309,7 +1309,7 @@ def drift(*, include_venv: bool = True) -> dict[str, str]:
     if not paths.facts_path().is_file() and not paths.runtime_facts_path().is_file():
         return {}
     if nix_package() is not None or _is_wheel_package():
-        # The package puts its pinned tools on PATH (runtimeDeps in nix/hermes-agent.nix) and its
+        # The package puts its pinned tools on PATH (runtimeDeps in nix/aither-agent.nix) and its
         # environment is its closure or wheel venv: no repo uv.lock governs it.
         return {}
 
@@ -1453,7 +1453,7 @@ def activate(*, allow_incomplete: bool = False) -> list[str]:
 
 def store_first_path(path: str) -> str:
     """``path`` with the installed store's tool dirs moved to the front, for
-    Hermes's own children whose PATH gets other dirs prepended after activate."""
+    Aither's own children whose PATH gets other dirs prepended after activate."""
     import os
 
     dirs = _store_path_dirs()

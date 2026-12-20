@@ -1,6 +1,6 @@
 """xAI Web Search — search-only provider backed by Grok's server-side ``web_search`` tool on the
 Responses API (https://docs.x.ai/developers/tools/web-search); Grok is asked for structured JSON
-so rows match every other Hermes web provider. Config: ``web.backend: "xai"``; optional ``web.xai``:
+so rows match every other Aither web provider. Config: ``web.backend: "xai"``; optional ``web.xai``:
 ``model`` (default grok-build-0.1), ``allowed_domains`` / ``excluded_domains`` (max 5, mutually
 exclusive), ``timeout`` (default 90s). Auth: Grok OAuth via ``aither auth``, else XAI_API_KEY.
 """
@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional
 
 from plugins.web._common import BaseWebSearchProvider, search_fail as _fail, search_ok, setup_schema, title_hit as _row
 from aither_cli.auth_xai import has_xai_credentials, resolve_xai_http_credentials
-from aither_cli.version_info import hermes_user_agent
+from aither_cli.version_info import aither_user_agent
 
 logger = logging.getLogger(__name__)
 
@@ -126,7 +126,7 @@ class XAIWebSearchProvider(BaseWebSearchProvider):
         XAI_API_KEY creds can't be refreshed, so they skip the retry rather than burn quota.
         """
         import httpx
-        headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json", "User-Agent": hermes_user_agent("Hermes-Agent")}
+        headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json", "User-Agent": aither_user_agent("Aither-Agent")}
         def _refreshed_key() -> str:
             """New bearer after a 401, or "" when refresh fails / returns the same token (retry would be pointless)."""
             try:

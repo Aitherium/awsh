@@ -22,7 +22,7 @@ from agent.provider_base import ProviderBase
 
 
 def get_provider_env(name: str) -> str:
-    """Config-aware env lookup (``os.environ`` first, then ``~/.hermes/.env``) so
+    """Config-aware env lookup (``os.environ`` first, then ``~/.aither/.env``) so
     credentials set through the config layer are visible in gateway sessions /
     delegate children / subprocess runs. Stripped value, or ``""`` when unset.
 

@@ -113,9 +113,9 @@ def _prune_plan(body: SessionPrune) -> tuple[Optional[float], Optional[str], dic
 
 def _prune_sessions(body: SessionPrune):
     """Delete ended sessions matching filters (mirrors `aither sessions prune`)."""
-    from aither_cli.config import get_hermes_home
+    from aither_cli.config import get_aither_home
     effective_older_than, source, fields = _prune_plan(body)
-    profile_home = _cron_profile_home(body.profile)[1] if body.profile else get_hermes_home()
+    profile_home = _cron_profile_home(body.profile)[1] if body.profile else get_aither_home()
     with _profile_store(body.profile, read_only=body.dry_run) as store:
         criteria = PruneCriteria(**fields)
         skipped_open = store.maintenance.count_open_prune_matches(effective_older_than, source, criteria=criteria)
@@ -806,11 +806,11 @@ def _with_tool_call_labels(message: dict) -> dict:
 def _history_profile_home(profile):
     if profile:
         return _cron_profile_home(profile)[1]
-    # An omitted profile reads this process's DB (including custom HERMES_HOME),
+    # An omitted profile reads this process's DB (including custom AITHER_HOME),
     # not necessarily the registered default profile used by cron routes.
-    from aither_cli.config import get_hermes_home
+    from aither_cli.config import get_aither_home
 
-    return get_hermes_home()
+    return get_aither_home()
 
 
 def _session_files_dir(profile) -> Path:

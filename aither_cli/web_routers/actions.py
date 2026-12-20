@@ -1,4 +1,4 @@
-"""Gateway restart/drain, Hermes update and background-action status dashboard routes.
+"""Gateway restart/drain, Aither update and background-action status dashboard routes.
 
 Extracted from ``aither_cli.web_server``; helpers/state that tests monkeypatch on
 ``web_server`` stay there and are late-bound (cycle-safe).
@@ -28,7 +28,7 @@ from aither_cli.web_routers._common import config_scoped_to_thread, http_failure
 _log = logging.getLogger("aither_cli.web_server")
 router = APIRouter()
 status_router = APIRouter()
-# Per-event-loop serialization for POST /api/hermes/update check -> finalize -> spawn so
+# Per-event-loop serialization for POST /api/aither/update check -> finalize -> spawn so
 # concurrent retries after an exit cannot both yield across exit finalization and double-spawn.
 _UPDATE_START_LOCKS: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock]" = weakref.WeakKeyDictionary()
 
@@ -44,9 +44,9 @@ def _update_start_lock() -> asyncio.Lock:
 # Late-bound so a test's monkeypatch on the owning module wins at call time.
 _dashboard_local_update_managed_externally = late("_dashboard_local_update_managed_externally", "aither_cli.web_server_files")
 _spawn_gateway_restart = late("_spawn_gateway_restart")
-_spawn_hermes_action = late("_spawn_hermes_action", "aither_cli.web_server_gateway")
+_spawn_aither_action = late("_spawn_aither_action", "aither_cli.web_server_gateway")
 detect_install_method = late("detect_install_method", "aither_cli.config")
-get_hermes_home = late("get_hermes_home", "aither_cli.config")
+get_aither_home = late("get_aither_home", "aither_cli.config")
 _config_profile_scope = late("_config_profile_scope", "aither_cli.web_server_profiles")
 _ACTION_COMMANDS = LateState("_ACTION_COMMANDS", "aither_cli.web_server_gateway")
 _ACTION_IDS = LateState("_ACTION_IDS", "aither_cli.web_server_gateway")
@@ -66,10 +66,10 @@ _ACTION_LOG_TAIL_MAX_BYTES = 256 * 1024
 _ACTION_LOG_TAIL_INITIAL_CHUNK_BYTES = 8 * 1024
 _ACTION_LOG_TAIL_MAX_CHUNK_BYTES = 64 * 1024
 
-_UPDATE_ACTION_COMPLETED_RE = re.compile(r"^=== hermes-update completed ([0-9a-f]{32}) ===$")
-_UPDATE_ACTION_STARTED_RE = re.compile(r"^=== hermes-update started .* ([0-9a-f]{32}) ===$")
+_UPDATE_ACTION_COMPLETED_RE = re.compile(r"^=== aither-update completed ([0-9a-f]{32}) ===$")
+_UPDATE_ACTION_STARTED_RE = re.compile(r"^=== aither-update started .* ([0-9a-f]{32}) ===$")
 
-_MANAGED_EXTERNALLY_MESSAGE = "Hermes updates are managed outside this dashboard in containerized environments."
+_MANAGED_EXTERNALLY_MESSAGE = "Aither updates are managed outside this dashboard in containerized environments."
 
 # Per-kind dashboard error codes the UI keys on, by admission-refusal code.
 _UPDATE_REFUSAL_ERROR_CODES = {
@@ -153,9 +153,9 @@ def _durable_completed_update_action_id(lines: list[str]) -> Optional[str]:
 
 
 def _latest_spawned_update_action_id(lines: list[str]) -> Optional[str]:
-    """Action id named by the latest ``hermes-update started`` header of THIS dashboard's log."""
+    """Action id named by the latest ``aither-update started`` header of THIS dashboard's log."""
     for line in reversed(lines):
-        if line.startswith("=== hermes-update started "):
+        if line.startswith("=== aither-update started "):
             match = _UPDATE_ACTION_STARTED_RE.fullmatch(line.strip())
             return match.group(1) if match else None
     return None
@@ -192,9 +192,9 @@ async def gateway_migrate_plan():
 async def gateway_migrate():
     """Run ``aither gateway migrate --multiplex --yes`` detached; the CLI re-runs the preflight and
     refuses (exit 1 into the action log) when blocked, so the UI should gate on the plan first."""
-    from aither_cli.web_server_gateway import _spawn_hermes_action
+    from aither_cli.web_server_gateway import _spawn_aither_action
     with http_failure("Failed to spawn gateway migrate", 500, "Failed to start gateway migration"):
-        proc = _spawn_hermes_action(["gateway", "migrate", "--multiplex", "--yes"], "gateway-migrate")
+        proc = _spawn_aither_action(["gateway", "migrate", "--multiplex", "--yes"], "gateway-migrate")
     return {"ok": True, "pid": proc.pid, "name": "gateway-migrate"}
 
 
@@ -251,14 +251,14 @@ async def gateway_drain(request: Request):
 
 
 def _update_refused(error: str, message: str, update_command: str) -> dict[str, Any]:
-    _record_completed_action("hermes-update", message, exit_code=1)
+    _record_completed_action("aither-update", message, exit_code=1)
     return {
-        "ok": False, "pid": None, "name": "hermes-update", "error": error, "message": message,
+        "ok": False, "pid": None, "name": "aither-update", "error": error, "message": message,
         "update_command": update_command,
     }
 
 
-@status_router.get("/api/hermes/update/active-work")
+@status_router.get("/api/aither/update/active-work")
 async def get_update_active_work():
     """Active work units that would hold an in-place ``aither update`` pause."""
     from aither_cli.web_routers.update_wait import collect_update_active_work
@@ -280,8 +280,8 @@ async def _read_json_dict(request: Optional[Request]) -> dict[str, Any]:
 def _current_update_wait_state(log_dir: Path) -> tuple[Optional[str], dict[str, Any]]:
     from aither_cli.web_routers.update_wait import detect_update_wait_state
 
-    tail = _tail_lines(log_dir / _ACTION_LOG_FILES["hermes-update"], 2000)
-    action_id = _ACTION_IDS.get("hermes-update") or _persisted_action_id(log_dir, "hermes-update")
+    tail = _tail_lines(log_dir / _ACTION_LOG_FILES["aither-update"], 2000)
+    action_id = _ACTION_IDS.get("aither-update") or _persisted_action_id(log_dir, "aither-update")
     return action_id, detect_update_wait_state(tail, running=True, action_id=action_id)
 
 
@@ -308,8 +308,8 @@ def _finalize_observed_update_exit(action_id: str, log_path: Path, tail_lines: O
     clear_gate(action_id)
 
 
-@router.post("/api/hermes/update")
-async def update_hermes(request: Request):
+@router.post("/api/aither/update")
+async def update_aither(request: Request):
     """Kick off ``aither update`` or escalate an already-waiting update when ``escalate: true``."""
     body = await _read_json_dict(request)
     force = body.get("force") is True
@@ -337,7 +337,7 @@ async def update_hermes(request: Request):
         record_refusal_receipt(refusal)
         return response
 
-    existing = _ACTION_PROCS.get("hermes-update")
+    existing = _ACTION_PROCS.get("aither-update")
     if escalate:
         if existing is None or existing.poll() is not None:
             raise HTTPException(status_code=409, detail="No running update to force-stop.")
@@ -350,7 +350,7 @@ async def update_hermes(request: Request):
         from aither_cli.web_routers.update_wait import escalate_running_update_force
         escalated = await asyncio.to_thread(escalate_running_update_force, current_id)
         response: dict[str, Any] = {
-            "ok": True, "pid": existing.pid, "name": "hermes-update",
+            "ok": True, "pid": existing.pid, "name": "aither-update",
             "already_running": True, "forced": escalated,
         }
         if current_id:
@@ -359,7 +359,7 @@ async def update_hermes(request: Request):
 
     already_running_target: Optional[tuple[Any, Optional[str], dict[str, Any]]] = None
     async with _update_start_lock():
-        existing = _ACTION_PROCS.get("hermes-update")
+        existing = _ACTION_PROCS.get("aither-update")
         if existing is not None and existing.poll() is None:
             log_dir = _server_path("_ACTION_LOG_DIR")
             current_id, wait_state = _current_update_wait_state(log_dir)
@@ -368,19 +368,19 @@ async def update_hermes(request: Request):
             already_running_target = (existing, current_id, wait_state)
         else:
             if existing is not None:
-                prev_action_id = _ACTION_IDS.get("hermes-update")
+                prev_action_id = _ACTION_IDS.get("aither-update")
                 if prev_action_id:
                     log_dir = _server_path("_ACTION_LOG_DIR")
                     await asyncio.to_thread(
                         _finalize_observed_update_exit,
                         prev_action_id,
-                        log_dir / _ACTION_LOG_FILES["hermes-update"],
+                        log_dir / _ACTION_LOG_FILES["aither-update"],
                     )
             action_id = secrets.token_hex(16)
             subcommand = ["update", "--force"] if force else ["update"]
             with http_failure("Failed to spawn aither update", 500, "Failed to start update"):
-                proc = _spawn_hermes_action(subcommand, "hermes-update", env_overrides={"HERMES_ACTION_ID": action_id})
-            payload: dict[str, Any] = {"ok": True, "pid": proc.pid, "name": "hermes-update", "action_id": action_id}
+                proc = _spawn_aither_action(subcommand, "aither-update", env_overrides={"AITHER_ACTION_ID": action_id})
+            payload: dict[str, Any] = {"ok": True, "pid": proc.pid, "name": "aither-update", "action_id": action_id}
             if force:
                 payload["forced"] = True
             return payload
@@ -391,7 +391,7 @@ async def update_hermes(request: Request):
         from aither_cli.web_routers.update_wait import escalate_running_update_force
         escalated = await asyncio.to_thread(escalate_running_update_force, current_id)
     response = {
-        "ok": True, "pid": existing.pid, "name": "hermes-update", "already_running": True,
+        "ok": True, "pid": existing.pid, "name": "aither-update", "already_running": True,
     }
     if force:
         response["forced"] = escalated
@@ -400,8 +400,8 @@ async def update_hermes(request: Request):
     return response
 
 
-@router.post("/api/hermes/update/cancel")
-async def cancel_hermes_update(request: Request):
+@router.post("/api/aither/update/cancel")
+async def cancel_aither_update(request: Request):
     """Cancel an in-flight ``aither update`` through the atomic pre-commit cancel gate."""
     from aither_cli.update_cancel_gate import CancelGateError, clear_gate, record_cancelled_action
     from aither_cli.web_routers.update_wait import append_cancel_log, claim_action_cancel
@@ -410,7 +410,7 @@ async def cancel_hermes_update(request: Request):
     raw_action_id = body.get("action_id")
     expected_action_id = raw_action_id.strip() if isinstance(raw_action_id, str) and raw_action_id.strip() else None
 
-    proc = _ACTION_PROCS.get("hermes-update")
+    proc = _ACTION_PROCS.get("aither-update")
     if proc is None or proc.poll() is not None:
         raise HTTPException(status_code=409, detail="No running update to cancel.")
 
@@ -445,9 +445,9 @@ async def cancel_hermes_update(request: Request):
         # report accepted-pending so Desktop suppresses follow-up legs and keeps polling until exit.
         return {"ok": True, "cancelled": True, "pending_exit": True}
     persisted = await asyncio.to_thread(record_cancelled_action, action_id, finished=True)
-    await asyncio.to_thread(append_cancel_log, log_dir / _ACTION_LOG_FILES["hermes-update"], action_id)
-    if _ACTION_PROCS.get("hermes-update") is proc:
-        _finish_action("hermes-update", exit_code, pid)
+    await asyncio.to_thread(append_cancel_log, log_dir / _ACTION_LOG_FILES["aither-update"], action_id)
+    if _ACTION_PROCS.get("aither-update") is proc:
+        _finish_action("aither-update", exit_code, pid)
     if persisted:
         await asyncio.to_thread(clear_gate, action_id)
     return {"ok": True, "cancelled": True, "pending_exit": False}
@@ -455,7 +455,7 @@ async def cancel_hermes_update(request: Request):
 
 _NON_APPLYABLE_MESSAGES = {
     "docker": format_docker_update_message,
-    "apt": lambda: "Hermes is managed by Termux APT; run `pkg upgrade hermes-agent`.",
+    "apt": lambda: "Aither is managed by Termux APT; run `pkg upgrade aither-agent`.",
 }
 
 
@@ -481,7 +481,7 @@ def _update_channel_config_locked(root: Path) -> bool:
 
 
 def _backend_channel_selectable(root: Path, install_method: str) -> bool:
-    """True when this host can persist a source update channel via ``POST /api/hermes/update/channel``."""
+    """True when this host can persist a source update channel via ``POST /api/aither/update/channel``."""
     if install_method != "git":
         return False
     from aither_cli.update_channel import _package_channel, _read_stamp
@@ -578,15 +578,15 @@ async def _build_update_check_payload(*, force: bool, profile: Optional[str]) ->
     return payload
 
 
-@router.get("/api/hermes/update/check")
-async def check_hermes_update(force: bool = False, profile: Optional[str] = None):
-    """Report whether a Hermes update is available, without applying it.
+@router.get("/api/aither/update/check")
+async def check_aither_update(force: bool = False, profile: Optional[str] = None):
+    """Report whether a Aither update is available, without applying it.
 
     Returns install_method ('apt'|'git'|'docker'|'nix'|'nixos'|'unknown'),
     current_version, behind (commits behind, 0 = up to date, -1 = unknown count,
     null = check could not run), update_available, can_apply (git only — the
     dashboard button can apply in place), channel_selectable (git source installs
-    that can persist a channel via POST /api/hermes/update/channel), update_command,
+    that can persist a channel via POST /api/aither/update/channel), update_command,
     message (guidance for non-applyable methods), channel/branch/source_version/
     ahead_of_release when resolved, and for git installs that are behind, commits
     [{sha, summary, author, at}] (additive; existing consumers ignore them).
@@ -594,8 +594,8 @@ async def check_hermes_update(force: bool = False, profile: Optional[str] = None
     return await _build_update_check_payload(force=force, profile=profile)
 
 
-@router.post("/api/hermes/update/channel")
-async def set_hermes_update_channel(request: Request, profile: Optional[str] = None):
+@router.post("/api/aither/update/channel")
+async def set_aither_update_channel(request: Request, profile: Optional[str] = None):
     """Persist this source install's update channel (``stable`` | ``canary`` | ``main``)
     in root ``config.yaml`` and return a fresh forced update check."""
     body = await _read_json_dict(request)
@@ -639,7 +639,7 @@ async def set_hermes_update_channel(request: Request, profile: Optional[str] = N
             lock.release()
 
     async with _update_start_lock():
-        existing = _ACTION_PROCS.get("hermes-update")
+        existing = _ACTION_PROCS.get("aither-update")
         if existing is not None and existing.poll() is None:
             raise HTTPException(status_code=409, detail="Cannot change the update channel while an update is running.")
         try:
@@ -727,7 +727,7 @@ async def get_action_status(name: str, lines: int = 200, action_id: Optional[str
     spawned_action_id = None
     action_log_tail: list[str] = tail
     update_receipt_summary = action_receipt_summary = None
-    if name == "hermes-update":
+    if name == "aither-update":
         # ``aither update`` mirrors to the ROOT home's update.log (main_dashboard), never this
         # dashboard's profile home: read it where it is written.
         from aither_cli.logs import log_file_path
@@ -741,7 +741,7 @@ async def get_action_status(name: str, lines: int = 200, action_id: Optional[str
             # completion never certifies the action this dashboard started.
             durable_update_action_id = None
         if durable_update_action_id:
-            marker = f"=== hermes-update completed {durable_update_action_id} ==="
+            marker = f"=== aither-update completed {durable_update_action_id} ==="
             if marker not in tail:
                 tail = [*tail, marker][-requested_lines:]
         # The update receipt is the durable, structured truth about the last
@@ -774,7 +774,7 @@ async def get_action_status(name: str, lines: int = 200, action_id: Optional[str
     response: dict[str, Any] = {"name": name, "running": running, "exit_code": exit_code, "pid": pid, "lines": tail}
     if name == "import":
         response.update(_import_report(log_dir / log_file_name, pid))
-    if name == "hermes-update":
+    if name == "aither-update":
         from aither_cli.web_routers.update_wait import (
             collect_update_active_work,
             dedupe_drain_heartbeat_lines,
@@ -892,7 +892,7 @@ def _latest_update_receipt_summary(action_id: Optional[str] = None) -> Optional[
         return None
 
 
-@status_router.get("/api/hermes/update/receipt")
+@status_router.get("/api/aither/update/receipt")
 async def get_update_receipt():
     """The FULL latest update receipt (steps, skips, gateway restart outcome, fleet
     matrix) plus a compact ``summary``; 404 when no update has run since receipts landed.

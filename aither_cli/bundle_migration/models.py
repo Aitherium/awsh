@@ -73,7 +73,7 @@ class SourceServiceRef:
     identifier: str
     path: str | None
     enabled: bool = True
-    hermes_home: str | None = None
+    aither_home: str | None = None
     source_root: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -89,7 +89,7 @@ class SourceInstallInspection:
     found: bool
     source_root: str | None
     detected_via: tuple[str, ...]
-    hermes_home: str
+    aither_home: str
     git: SourceGitState | None
     downgrade_risk: DowngradeRisk
     running_gateway_pids: tuple[int, ...]
@@ -109,7 +109,7 @@ class SourceInstallInspection:
             "found": self.found,
             "source_root": self.source_root,
             "detected_via": list(self.detected_via),
-            "hermes_home": self.hermes_home,
+            "aither_home": self.aither_home,
             "git": self.git.to_dict() if self.git is not None else None,
             "downgrade_risk": self.downgrade_risk.to_dict(),
             "running_gateway_pids": list(self.running_gateway_pids),

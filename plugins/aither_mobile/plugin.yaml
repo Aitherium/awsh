@@ -3,7 +3,7 @@ label: Aither Mobile & Watch
 kind: standalone
 version: "1.0.0"
 manifest_version: 2
-requires_hermes: ">=0.23.6"
+requires_aither: ">=0.23.6"
 provides_tools:
   - aither_mobile_status
   - aither_mobile_decision

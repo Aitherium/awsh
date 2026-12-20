@@ -5,11 +5,11 @@ reserved for framed events before runtime imports redirect ordinary output.
 Neither assignment secrets nor launch credentials appear in argv or logs.
 """
 # Spawned as a bare ``sys.executable -m``: in a PM install that interpreter carries no dependencies
-# until hermes_bootstrap selects the committed environment, so it must be the first import.
+# until aither_bootstrap selects the committed environment, so it must be the first import.
 try:
-    import hermes_bootstrap
+    import aither_bootstrap
 except ModuleNotFoundError as exc:
-    if exc.name != "hermes_bootstrap" and not "hermes_bootstrap".startswith(f"{exc.name}."):
+    if exc.name != "aither_bootstrap" and not "aither_bootstrap".startswith(f"{exc.name}."):
         raise
 
 import contextlib
@@ -413,7 +413,7 @@ def execute(frame, channel, controls_in=None):
     scope = dict(frame['scope'])
     # This process serves exactly one turn of one profile: bind it as the runtime scope. The
     # profile state is this process's own (its environment names the home), so only the slot.
-    from hermes_scope import LOCAL_OWNER, LOCAL_TENANT, Fence, Scope, push_state
+    from aither_scope import LOCAL_OWNER, LOCAL_TENANT, Fence, Scope, push_state
     push_state(scope=Scope(LOCAL_TENANT, frame['home'], LOCAL_OWNER).for_turn(
         scope['session_id'], scope['execution_id'], Fence(scope['epoch'], scope['generation'])))
     rpc = WorkerRPC(frame['home'])
@@ -436,7 +436,7 @@ def execute(frame, channel, controls_in=None):
     from approval.gate import register_gateway_notify, unregister_gateway_notify
     from approval.context import set_current_session_key
     set_current_session_key(frame['route'])
-    os.environ['HERMES_GATEWAY_SESSION'] = '1'
+    os.environ['AITHER_GATEWAY_SESSION'] = '1'
     from gateway.session_worker_construct import checkpoint_agent_kwargs, construct_kwargs, routing_agent_kwargs
     construct = {'ephemeral_system_prompt': policy.skills_prompt, **construct_kwargs(frame)}
     controls = WorkerControls(channel, frame['route'], controls_in)

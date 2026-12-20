@@ -21,7 +21,7 @@ def _install_tts_extra(extra: str) -> bool:
         _setup.print_error(f"Failed to install {extra}: {exc}")
         _setup.print_info("Retry with: aither setup tts")
         return False
-    _setup.print_success(f"{extra} installed. Restart Hermes to use it.")
+    _setup.print_success(f"{extra} installed. Restart Aither to use it.")
     return True
 
 
@@ -203,7 +203,7 @@ def _xai_api_key_path():
         _setup.save_env_value("XAI_API_KEY", api_key)
         _setup.print_success("xAI TTS API key saved")
         return None
-    from hermes_constants import display_hermes_home as _dhh
+    from aither_constants import display_aither_home as _dhh
     return ("No xAI API key provided for TTS. Configure XAI_API_KEY via aither setup model "
             f"or {_dhh()}/.env to use xAI TTS. Falling back to Edge TTS.")
 
@@ -259,7 +259,7 @@ def _setup_tts_provider(config: dict):
         _setup.print_info("OpenAI TTS will use the managed Nous gateway and bill to your subscription.")
         if _setup.get_env_value("VOICE_TOOLS_OPENAI_KEY") or _setup.get_env_value("OPENAI_API_KEY"):
             _setup.print_warning("Direct OpenAI credentials are still configured and may take precedence "
-                                 "until removed from ~/.hermes/.env.")
+                                 "until removed from ~/.aither/.env.")
     elif selected in _TTS_LOCAL_PROVIDERS:
         selected = _tts_local_install_step(selected)
     elif selected in _TTS_API_KEY_PROVIDERS:

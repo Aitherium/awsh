@@ -33,7 +33,7 @@ def parse_platform_toolsets_value(value: object) -> Optional[list[str]]:
 
 def _platform_default_toolset(platform: object) -> str:
     info = PLATFORMS.get(platform)
-    return info.default_toolset if info is not None else f"hermes-{platform}"
+    return info.default_toolset if info is not None else f"aither-{platform}"
 
 
 @cache
@@ -44,11 +44,11 @@ def _bundled_platform_names() -> frozenset:
 
 
 def is_known_platform_bundle(platform: object, name: str) -> bool:
-    """True when ``name`` is the ``hermes-<platform>`` bundle of a platform Hermes knows: builtin, shipped
+    """True when ``name`` is the ``aither-<platform>`` bundle of a platform Aither knows: builtin, shipped
     under ``plugins/platforms``, a platform that left core for a catalog plugin, or one a loaded plugin
     registered. Installs seeded from cli-config.yaml.example carry such rows for platforms nobody set up
     (teams, google_chat, homeassistant), inert until the plugin loads. A misspelt platform key naming its
-    own bundle (``telegarm: [hermes-telegarm]``) is not known, so it is still reported."""
+    own bundle (``telegarm: [aither-telegarm]``) is not known, so it is still reported."""
     if name != _platform_default_toolset(platform):
         return False
     key = str(platform)
@@ -69,7 +69,7 @@ def _platform_default_is_valid(
     if is_valid_toolset(default_toolset) and is_allowed_for_platform(default_toolset, str(platform)):
         return True
     # Dynamic plugin platforms are resolved by tools.toolsets.resolve_toolset() even though their synthesized
-    # hermes-<platform> name is not in TOOLSETS.
+    # aither-<platform> name is not in TOOLSETS.
     try:
         from gateway.platform_registry import platform_registry
 
@@ -82,7 +82,7 @@ def saved_toolset_resolver(config: dict) -> Callable[[str], bool]:
     """``is_valid_toolset`` for a saved ``platform_toolsets`` list, mirroring what
     ``tools.toolsets._get_platform_tools`` lets through: registered toolsets, any configured MCP server by
     its ``mcp-<server>`` toolset name or bare alias (neither is registered before MCP discovery; a
-    disabled server is inactive, not a typo), ``hermes-<platform>`` plugin-platform bundles and the
+    disabled server is inactive, not a typo), ``aither-<platform>`` plugin-platform bundles and the
     ``no_mcp`` sentinel. The manifest scan and the plugin lookup (which may run plugin discovery)
     happen only for a name the cheaper checks cannot place."""
     from functools import cache
@@ -97,7 +97,7 @@ def saved_toolset_resolver(config: dict) -> Callable[[str], bool]:
     def platform_bundles() -> frozenset:
         from aither_cli.config import _platform_plugin_manifests
 
-        return frozenset(f"hermes-{name}" for name, _manifest in _platform_plugin_manifests())
+        return frozenset(f"aither-{name}" for name, _manifest in _platform_plugin_manifests())
 
     @cache
     def plugin_names() -> frozenset:
@@ -108,9 +108,9 @@ def saved_toolset_resolver(config: dict) -> Callable[[str], bool]:
 
     def registered_platform_bundle(name: str) -> bool:
         # A plugin may register a platform under a name other than its manifest dir
-        # (``wecom_callback`` from ``wecom/``): its ``hermes-<platform>`` bundle resolves too.
+        # (``wecom_callback`` from ``wecom/``): its ``aither-<platform>`` bundle resolves too.
         from tools.toolsets import _plugin_platform_bundle
-        return name.startswith("hermes-") and bool(_plugin_platform_bundle(name))
+        return name.startswith("aither-") and bool(_plugin_platform_bundle(name))
 
     return lambda name: (validate_toolset(name) or name in known
                          or name in platform_bundles() or name in plugin_names()
@@ -122,7 +122,7 @@ def validate_platform_toolsets(
     is_allowed_for_platform: Callable[[str, str], bool] = toolset_allowed_for_platform,
 ) -> list[str]:
     """Return human-readable warnings for a ``platform_toolsets`` mapping.
-    Reports: a toolset name ``is_valid_toolset`` rejects (suggesting ``hermes-<platform>`` when that
+    Reports: a toolset name ``is_valid_toolset`` rejects (suggesting ``aither-<platform>`` when that
     would have been valid); a non-empty mapping resolving to zero valid toolsets (agent would start with
     no tools); a platform with no valid toolsets, checked per-platform because the global net is
     suppressed once any platform is valid; and non-list platform values, which fall back to the platform

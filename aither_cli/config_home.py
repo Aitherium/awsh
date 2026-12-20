@@ -1,8 +1,8 @@
-"""Directory initialization and storage diagnostics for the active Hermes home."""
+"""Directory initialization and storage diagnostics for the active Aither home."""
 
 import os
 from pathlib import Path
-from hermes_constants import mkdir_under_hermes_home
+from aither_constants import mkdir_under_aither_home
 
 
 class HomeInitializationError(RuntimeError):
@@ -39,7 +39,7 @@ def _ensure_directory(path: Path, *, create: bool, secure: bool, home: Path) -> 
         if create:
             # The canonical boundary: a named home that a delete or rename moved after the
             # caller's liveness check stays missing; default and custom homes are created as before.
-            mkdir_under_hermes_home(path)
+            mkdir_under_aither_home(path)
         elif not path.is_dir():
             raise FileNotFoundError(f"Required directory does not exist: {path}")
         # The operator owns permissions beyond a link, including logs/curator.
@@ -47,11 +47,11 @@ def _ensure_directory(path: Path, *, create: bool, secure: bool, home: Path) -> 
             _secure_dir(path)
     except OSError as exc:
         raise HomeInitializationError(
-            f"Cannot initialize Hermes directory {path}: {exc}. "
+            f"Cannot initialize Aither directory {path}: {exc}. "
             + (f"Directory links: {detail}. " if detail else "")
             + "Check the directory/link target, mount availability and access permissions; "
             "restore the mount or repair the link before retrying. "
-            "Hermes has not replaced the link or created its missing target."
+            "Aither has not replaced the link or created its missing target."
         ) from exc
 
 
@@ -71,7 +71,7 @@ def initialize_home(home: Path, subdirs: tuple[str, ...], ensured: set[str]) -> 
             _ensure_default_soul_md(home)
         except OSError as exc:
             raise HomeInitializationError(
-                f"Cannot initialize Hermes home {home}: {exc}. "
+                f"Cannot initialize Aither home {home}: {exc}. "
                 "Check storage availability and access permissions."
             ) from exc
     finally:
@@ -87,7 +87,7 @@ def config_load_issue(exc: Exception):
 
     if isinstance(exc, (HomeInitializationError, OSError)):
         return ConfigIssue(
-            "error", f"Hermes storage is unavailable: {exc}",
+            "error", f"Aither storage is unavailable: {exc}",
             "Check the reported path, link target, mount and permissions; keep config.yaml unchanged.",
         )
     return ConfigIssue("error", "Could not load config.yaml", "Run 'aither setup' to create a valid config")

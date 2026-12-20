@@ -24,7 +24,7 @@ from agent.file_safety import (
 )
 from aither_cli.sqlite_safe_read import LiveConnectionError, offline_file_access
 from aither_cli.web_server_files import ManagedFilesPolicy, _path_is_under
-from hermes_constants import get_default_hermes_root, get_hermes_home
+from aither_constants import get_default_aither_root, get_aither_home
 from pm.filesystem import is_junction
 
 _AT_FDCWD = -100
@@ -102,7 +102,7 @@ def _resolve_rename_source(raw_path: str, *, policy: ManagedFilesPolicy) -> Path
 
 def _protected_roots(profile_home: Optional[Path], policy: ManagedFilesPolicy) -> list[Path]:
     roots: list[Path] = []
-    candidates = [Path.home(), get_hermes_home(), get_default_hermes_root()]
+    candidates = [Path.home(), get_aither_home(), get_default_aither_root()]
     if profile_home is not None:
         candidates.append(profile_home)
     if policy.locked_root is not None:

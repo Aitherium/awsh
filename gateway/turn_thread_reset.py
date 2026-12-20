@@ -30,7 +30,7 @@ _PER_TURN_THREAD_LOCALS = (
     ("agent.local_prompt_progress", "_reading"),
     ("aither_cli.plugins", "_thread_tool_whitelist"),
     ("aither_cli.observability.shared_metrics_events", "_compression_attempt"),
-    ("hermes_logging", "_session_context"),  # the log line's session tag + sanitizer-heal accounting key
+    ("aither_logging", "_session_context"),  # the log line's session tag + sanitizer-heal accounting key
 )
 
 

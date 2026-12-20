@@ -70,7 +70,7 @@ uvloop = [
 # OpenRouter or other aggregators).
 anthropic = ["anthropic==0.125.0"] # CVE-2026-34450, CVE-2026-34452
 # Web search backends — each only loaded when the user picks it as their
-# search provider (configured via `hermes tools` or config.yaml).
+# search provider (configured via `aither tools` or config.yaml).
 exa = ["exa-py==2.26.0"]
 firecrawl = ["firecrawl-py==4.53.2"]
 parallel-web = ["parallel-web==0.6.0"]
@@ -142,7 +142,7 @@ matrix-e2ee = [
 ]
 
 # Opt-in OS-keychain storage for the local credential vault key (vault.key_storage: keychain).
-# Lazy-installed by `hermes vault key migrate --to keychain`, so NOT in [all].
+# Lazy-installed by `aither vault key migrate --to keychain`, so NOT in [all].
 keychain = ["keyring==25.7.0"]
 tts-premium = ["elevenlabs==1.59.0"]
 voice = [
@@ -234,7 +234,7 @@ documents = [
   "pypdf==6.21.4",
 ]
 # PDF text extraction and rasterization for skills/productivity/pdf. Only in
-# the skills' side environment (`hermes pm environment documents --extra
+# the skills' side environment (`aither pm environment documents --extra
 # documents --extra documents-pdf`), never baked: ~17 MB of pdfminer/pdfium.
 documents-pdf = [
   "pdfplumber==0.11.10",
@@ -266,7 +266,7 @@ pty = []
 # from `httpx` to `httpx2`. httpx2 arrives transitively, but tools/mcp/client.py
 # and tools/mcp/oauth_manager.py import it by name to build the client objects
 # they hand to the SDK, so it is pinned here explicitly rather than left to
-# resolution. Hermes' own `httpx[socks]==0.28.1` in [dependencies] is
+# resolution. Aither' own `httpx[socks]==0.28.1` in [dependencies] is
 # unaffected — the two distributions install side by side under different
 # module names.
 mcp = [
@@ -353,7 +353,7 @@ youtube = [
   # at first invocation with ModuleNotFoundError (issue #22243).
   "youtube-transcript-api==1.2.4",
 ]
-# `hermes dashboard` (localhost SPA + API).  Not in core to keep the default install lean.
+# `aither dashboard` (localhost SPA + API).  Not in core to keep the default install lean.
 # starlette==1.3.1 pinned for CVE-2026-48710 (BadHost) — fastapi pulls Starlette
 # transitively and pre-1.0.1 is the vulnerable range. See the mcp extra above.
 # uvicorn pin without [standard] — httptools / watchfiles are now core deps,
@@ -436,17 +436,17 @@ aither-acp = "acp_adapter.entry:main"
 # misaki[en]: installed when the user picks it, not preinstalled.
 opt-in-extras = ["kittentts"]
 
-# What `hermes update` compiles before it moves the checkout to this tree, and again after: the
-# launcher and `hermes_bootstrap` import closure plus the CLI entry modules. Every file listed here
+# What `aither update` compiles before it moves the checkout to this tree, and again after: the
+# launcher and `aither_bootstrap` import closure plus the CLI entry modules. Every file listed here
 # must exist; an update to a tree that lacks one is refused. A change that moves one of these
 # files updates its path here.
 update-startup-files = [
-  "hermes_bootstrap.py", "aither_cli/_parser.py", "aither_cli/_launchers.py",
+  "aither_bootstrap.py", "aither_cli/_parser.py", "aither_cli/_launchers.py",
   "aither_cli/_early_recovery.py", "aither_cli/update_lock.py", "aither_cli/update_custody.py",
   "aither_cli/update_handoff.py", "aither_cli/venv_sync.py", "pm/__init__.py", "pm/environments.py",
   "aither_cli/main.py", "aither_cli/config.py", "aither_cli/__init__.py",
   "aither_cli/web_server.py", "cli.py", "run_agent.py", "model_tools.py", "toolsets.py", "tools/toolsets.py",
-  "hermes_constants.py", "aither_agent/__init__.py", "aither_agent/compat/__init__.py",
+  "aither_constants.py", "aither_agent/__init__.py", "aither_agent/compat/__init__.py",
   "aither_agent/compat/finder.py", "aither_agent/compat/moves.py",
 ]
 
@@ -458,7 +458,7 @@ update-startup-files = [
 # resolver needs them for --all-extras); this table is the readable
 # single-authority for WHICH extra is supported WHERE.
 
-[tool.hermes.extras-platforms]
+[tool.aither_tui.extras-platforms]
 # [matrix] stays Linux-only: platform policy is unchanged by moving the E2EE
 # closure out (the archived-libolm reason now sits on [matrix-e2ee] below).
 # Relaxing the [matrix] gate to win/darwin is a separate decision.
@@ -524,8 +524,8 @@ override-dependencies = [
   # Remove this line when misaki drops it or a 3.14-capable release fits.
   "spacy-curated-transformers; sys_platform == 'never'",
 ]
-# Release-age check: Hermes's dependencies must be at least 3 days old when Hermes
-# locks them. It runs where uv.lock is resolved (`hermes pm lock`, and CI's lock
+# Release-age check: Aither's dependencies must be at least 3 days old when Aither
+# locks them. It runs where uv.lock is resolved (`aither pm lock`, and CI's lock
 # check), never on users' machines: PM installs from this vetted lock and drops the
 # cutoff from what it generates (pm/workspace.py::_trust_core_lock), because many
 # package mirrors publish no upload times and uv rejects a file it cannot date
@@ -554,7 +554,6 @@ include = [
   "tools.*",
   "aither_cli",
   "aither_cli.*",
-  "hermes_cli",
   "locales",
   "gateway",
   "gateway.*",
@@ -628,10 +627,10 @@ testpaths = ["tests"]
 markers = [
   "integration: marks tests requiring external services (API keys, Modal, etc.)",
   "live: secrets-gated canaries against REAL LLM provider APIs (spends money; select with -m live)",
-  "real_concurrent_gate: opt out of the autouse stub that disables _detect_concurrent_hermes_instances",
+  "real_concurrent_gate: opt out of the autouse stub that disables _detect_concurrent_aither_instances",
   "real_agent_prewarm: opt out of the autouse stub that disables the tui_gateway deferred agent pre-warm timer",
   "real_retry_backoff: opt out of the tests/agent autouse stub that zeroes jittered_backoff",
-  "requires_wal: needs the runtime to actually enable SQLite WAL mode (skipped where Hermes falls back to journal_mode=DELETE)",
+  "requires_wal: needs the runtime to actually enable SQLite WAL mode (skipped where Aither falls back to journal_mode=DELETE)",
   "no_isolate: opt out of per-file subprocess isolation (tests share mutable module-level state)",
   "ssh: marks tests requiring a reachable SSH server (skipped in normal CI)",
   "platforms(*specs, arch=None, arch_negate=False): run only on hosts matching at least one spec — linux/macos/windows/posix/any, 'not X' negation, optional arch filter",

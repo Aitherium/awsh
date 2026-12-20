@@ -361,7 +361,7 @@ def discover_gateway_endpoint(profile_home: str | Path, *, timeout: float = 2.0)
 
 def _update_fenced(homes) -> bool:
     """True while an update owns the install, judged the way main's launchers and the Desktop
-    judge ``.hermes-update-in-progress``: a live (or still being written) marker, or a dead or
+    judge ``.aither-update-in-progress``: a live (or still being written) marker, or a dead or
     malformed one while the checkout lock is held (a killed update's tree still runs). A dead
     marker over a free lock is a killed update: it never blocks a launch.
 
@@ -400,9 +400,9 @@ def _fenced_verdict(home: Path, timeout: float) -> GatewayDiscovery:
     return GatewayDiscovery("draining", reason_code="update_paused")
 
 
-_REPLACE_FAILED_DETAIL = "an older Hermes gateway still owns this profile after a stop; run: aither gateway stop"
+_REPLACE_FAILED_DETAIL = "an older Aither gateway still owns this profile after a stop; run: aither gateway stop"
 # ``draining`` reasons after which the owner is going away by itself: its own idle exit, or the
-# older-Hermes owner this call just stopped. Ensure waits it out and starts the current owner.
+# older-Aither owner this call just stopped. Ensure waits it out and starts the current owner.
 _RETIRING = frozenset({"idle_exit", "replaced"})
 
 
@@ -415,7 +415,7 @@ def run_elsewhere_verdict(home: str | Path) -> GatewayDiscovery | None:
 
 
 def _observe_replacing_stale(home: Path, deadline: float, replaced: set[Path]) -> GatewayDiscovery:
-    """Discovery, except that a gateway an older Hermes left on this home is stopped once (like
+    """Discovery, except that a gateway an older Aither left on this home is stopped once (like
     ``aither gateway stop``) and reported as retiring; a refusal keeps ``incompatible`` + its remedy.
     A profile a plugin runs elsewhere is refused before discovery, so ``ensure`` neither starts it
     nor attaches to a host gateway that has not dropped it yet."""
@@ -477,10 +477,10 @@ def ensure_gateway_runtime(profile_home: str | Path, *, timeout: float | None = 
     burning CPU (a starved host), never past ``gateway_runtime_progress.MAX_ADAPTIVE_TIMEOUT``. An
     explicit ``timeout`` is a hard deadline (``aither_cli.gateway_runtime_progress``).
 
-    Never installs anything. The one owner it replaces is a gateway an older Hermes left running on
+    Never installs anything. The one owner it replaces is a gateway an older Aither left running on
     this install's own home (``incompatible``/``runtime_protocol``, the upgrade case): it is stopped
     the way ``aither gateway stop`` stops it, once, and the current one started like any absent
-    owner. Another install's or a newer Hermes's gateway stays refused, with the reason in ``detail``
+    owner. Another install's or a newer Aither's gateway stays refused, with the reason in ``detail``
     (``aither_cli.gateway_runtime_replace``). A profile a plugin runs elsewhere is never started or
     attached to (``inaccessible``/``profile_runs_elsewhere``, the profile and plugin in ``detail``).
 
@@ -499,7 +499,7 @@ def ensure_gateway_runtime(profile_home: str | Path, *, timeout: float | None = 
         RuntimeStartError, discover_existing_gateway_service, remaining,
         start_existing_gateway_service,
     )
-    from hermes_constants import get_default_hermes_root, get_process_hermes_home
+    from aither_constants import get_default_aither_root, get_process_aither_home
 
     from aither_cli.gateway_launchd_runtime import GatewayJob
     from aither_cli.gateway_runtime_progress import StartRunway
@@ -519,7 +519,7 @@ def ensure_gateway_runtime(profile_home: str | Path, *, timeout: float | None = 
     try:
         while True:
             # The install-root marker also covers profiles.
-            if _update_fenced({home, get_process_hermes_home(), get_default_hermes_root()}):
+            if _update_fenced({home, get_process_aither_home(), get_default_aither_root()}):
                 return _fenced_verdict(home, remaining(deadline))
             # Sampled before every probe, for the starts this call awaits (``waiting``: one it saw
             # pending, joined or started, multiplexer root included), so a probe that spent its whole

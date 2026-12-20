@@ -53,7 +53,7 @@ class CanonicalCreateParams(ProfileParams):
     run_budget: float | None = None
     # The classic CLI's `-v`: the session agent's status lines are not quieted.
     verbose: bool = False
-    # A shell-launched client's allowlisted environment (HERMES_* behaviour values, toolchain PATH/venv),
+    # A shell-launched client's allowlisted environment (AITHER_* behaviour values, toolchain PATH/venv),
     # applied to this session only; never echoed in ``launch_request``.
     client_env: dict[str, str] | None = None
     # The creating client's self-declared label, echoed as ``session.info.client``; no policy reads it.
@@ -122,7 +122,7 @@ class CanonicalPendingPrompt(Result):
 
 
 class CanonicalSnapshotInfo(SessionInventoryFields):
-    desktop_protocol: Literal['hermes-gateway-v1']
+    desktop_protocol: Literal['aither-gateway-v1']
     source: str | None = None
     model: str | None = None
     lazy: bool | None = None
@@ -262,9 +262,9 @@ class CanonicalSubmitParams(CanonicalSessionParams):
     attachments: list[CanonicalAttachment] | None = None
     finite: bool = False
     unattended: bool = False
-    # A Hermes turn ran this finite submitter (``agent.turn_lineage``). It only removes trust (no
+    # A Aither turn ran this finite submitter (``agent.turn_lineage``). It only removes trust (no
     # remote repository writes under ``single_query_mode: deny``); ``false`` is the same as omitting it.
-    hermes_launched: bool = False
+    aither_launched: bool = False
     surface: str | None = None
     voice_context: str | None = None
     interrupted: bool = False

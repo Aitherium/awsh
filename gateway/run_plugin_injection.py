@@ -336,7 +336,7 @@ class GatewayPluginInjectionMixin:
             text=content, message_type=MessageType.TEXT, source=source, internal=True,
             allow_gateway_control=False,
             metadata={
-                "hermes_plugin_id": plugin_id, "hermes_plugin_injection": True,
+                "aither_plugin_id": plugin_id, "aither_plugin_injection": True,
                 "gateway_session_key": session_key, "gateway_session_id": entry.session_id,
                 "gateway_session_strict": True,
             },
@@ -375,8 +375,8 @@ class GatewayPluginInjectionMixin:
         ``None`` when this gateway does not serve it."""
         if home is None:
             return None
-        from hermes_constants import get_routing_process_hermes_home, hermes_home_key
-        key = hermes_home_key(home)
+        from aither_constants import get_routing_process_aither_home, aither_home_key
+        key = aither_home_key(home)
         if getattr(getattr(self, "config", None), "multiplex_profiles", False):
             from gateway.run import _multiplex_profile_homes
             try:
@@ -384,8 +384,8 @@ class GatewayPluginInjectionMixin:
             except Exception:
                 logger.warning("Plugin message injection: served-profile set unavailable", exc_info=True)
                 return None
-            return next((name for name, served_home in served if hermes_home_key(served_home) == key), None)
-        if hermes_home_key(get_routing_process_hermes_home()) != key:
+            return next((name for name, served_home in served if aither_home_key(served_home) == key), None)
+        if aither_home_key(get_routing_process_aither_home()) != key:
             return None
         return getattr(self, "_primary_profile_name", None) or self._active_profile_name()
 
@@ -479,7 +479,7 @@ class GatewayPluginInjectionMixin:
                 allow_gateway_control=False,
                 # Non-strict: the key is pinned against topic recovery, the session may not exist yet.
                 metadata={
-                    "hermes_plugin_id": plugin_id, "hermes_plugin_injection": True,
+                    "aither_plugin_id": plugin_id, "aither_plugin_injection": True,
                     "gateway_session_key": session_key,
                 },
             ))

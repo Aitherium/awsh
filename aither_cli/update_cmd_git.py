@@ -71,7 +71,7 @@ def _git_stdout(git_cmd, args, cwd, **kw) -> Optional[str]:
 def _prune_orphan_rescue_refs(
     git_cmd, cwd, branch, keep=_ORPHAN_RESCUE_REFS_TO_KEEP, max_age_days=_ORPHAN_RESCUE_REF_MAX_AGE_DAYS
 ) -> None:
-    """Expire old rescue refs (``refs/hermes-update-backups/<kind>-<branch>-<ts>-<sha>``).
+    """Expire old rescue refs (``refs/aither-update-backups/<kind>-<branch>-<ts>-<sha>``).
 
     ``<kind>`` is ``orphan`` (no common ancestor), ``diverged`` (local commits on the target
     branch) or ``detached`` (commits made on a detached HEAD the update moved off). All are written
@@ -91,7 +91,7 @@ def _prune_orphan_rescue_refs(
     with suppress(OSError):
         stale: set[str] = set()
         for kind in ("orphan", "diverged", "detached"):
-            prefix = f"refs/hermes-update-backups/{kind}-{branch}-"
+            prefix = f"refs/aither-update-backups/{kind}-{branch}-"
             list_result = _git_run(
                 git_cmd, ["for-each-ref", "--format=%(refname)", "--sort=refname", f"{prefix}*"], cwd)
             if list_result.returncode != 0:
@@ -115,7 +115,7 @@ def _park_detached_head(git_cmd, cwd, branch) -> None:
     Such commits belong to no branch: once HEAD moves, only the expiring reflog still reaches them,
     and nothing in the output would name them. When HEAD is detached at a commit no ref contains
     (the autostash's ``refs/stash`` does not count: it is dropped after the update), write
-    ``refs/hermes-update-backups/detached-<branch>-<ts>-<sha12>`` (the divergence rescue refs'
+    ``refs/aither-update-backups/detached-<branch>-<ts>-<sha12>`` (the divergence rescue refs'
     scheme and expiry) and name it. When that write fails, refuse (``sys.exit(1)``) rather than
     orphan the work. Attached HEADs and already-reachable commits are left alone.
     """
@@ -131,7 +131,7 @@ def _park_detached_head(git_cmd, cwd, branch) -> None:
     if contains.returncode == 0 and holders:
         return  # already reachable from a branch, tag, remote or backup ref
     stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
-    rescue_ref = f"refs/hermes-update-backups/detached-{branch}-{stamp}-{sha[:12]}"
+    rescue_ref = f"refs/aither-update-backups/detached-{branch}-{stamp}-{sha[:12]}"
     if _git_run(git_cmd, ["update-ref", rescue_ref, sha], cwd).returncode != 0:
         print(f"✗ HEAD is detached at {sha[:12]}, which no branch or tag contains, and backing it up "
               f"to {rescue_ref} failed.")
@@ -323,15 +323,15 @@ def _count_commits_between(git_cmd: list[str], cwd: Path, base: str, head: str) 
 
 def _should_skip_upstream_prompt() -> bool:
     """Check if user previously declined to add upstream."""
-    from hermes_constants import get_hermes_home
-    return (get_hermes_home() / SKIP_UPSTREAM_PROMPT_FILE).exists()
+    from aither_constants import get_aither_home
+    return (get_aither_home() / SKIP_UPSTREAM_PROMPT_FILE).exists()
 
 
 def _mark_skip_upstream_prompt():
     """Create marker file to skip future upstream prompts."""
     with suppress(Exception):
-        from hermes_constants import get_hermes_home
-        (get_hermes_home() / SKIP_UPSTREAM_PROMPT_FILE).touch()
+        from aither_constants import get_aither_home
+        (get_aither_home() / SKIP_UPSTREAM_PROMPT_FILE).touch()
 
 
 def _sync_fork_with_upstream(git_cmd: list[str], cwd: Path) -> bool:
@@ -345,7 +345,7 @@ def _offer_upstream_remote(git_cmd: list[str], cwd: Path, *, assume_yes: bool, i
     ``--yes`` means "don't block", not "mutate my remotes", so a non-interactive skip is NOT persisted."""
     from aither_cli.update_cmd import _add_upstream_remote, _mark_skip_upstream_prompt
     print(
-        "\nℹ Your fork is not tracking the official Hermes repository.\n"
+        "\nℹ Your fork is not tracking the official Aither repository.\n"
         "  This means you may miss updates from Aitherium/awsh-tui.\n"
     )
     if assume_yes or (input_fn is None and not (sys.stdin.isatty() and sys.stdout.isatty())):
@@ -511,7 +511,7 @@ def _damaged_checkout_message(root: Path) -> str:
                   f" -InstallDir {quoted}")
     else:
         repair = f"curl -fsSL https://a30.sh/awsh | bash -s -- --dir {shlex.quote(str(root))}"
-    return (f"✗ This Hermes checkout's git data is damaged (git no longer recognizes {root / '.git'}),"
+    return (f"✗ This Aither checkout's git data is damaged (git no longer recognizes {root / '.git'}),"
             " so it cannot be updated in place.\n"
             "  Run the installer again to repair it; it moves the damaged checkout aside and keeps"
             f" your config and chats:\n    {repair}")
@@ -620,14 +620,14 @@ def _portable_git_candidates() -> list:
     """PortableGit candidates: legacy ``<root>/git`` trees (shared root first, then profile home), then
     the pm store entries ``<store>/git-<version>-<target>/`` newest first, each under every MSYS2 prefix.
 
-    Pre-pm trees lived under the SHARED root (``<root>/git/...``), not the profile-scoped HERMES_HOME
+    Pre-pm trees lived under the SHARED root (``<root>/git/...``), not the profile-scoped AITHER_HOME
     (``<root>/profiles/<name>``), so a profile-scoped ``aither update`` must look there (monerostar
     review, #87876). install.ps1 (``Get-PinnedGit``) and pm stage the managed tree in the store.
     """
-    from hermes_constants import get_default_hermes_root, get_hermes_home
+    from aither_constants import get_default_aither_root, get_aither_home
     trees = []
     with suppress(Exception):
-        trees += [root / "git" for root in (get_default_hermes_root(), Path(get_hermes_home()))]
+        trees += [root / "git" for root in (get_default_aither_root(), Path(get_aither_home()))]
     with suppress(Exception):  # install.ps1 and pm stage it at <store>/git-<version>-<target>/
         import re
         from pm.paths import store_root

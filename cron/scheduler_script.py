@@ -77,7 +77,7 @@ def _get_script_timeout() -> int:
                 "Invalid patched _SCRIPT_TIMEOUT=%r; using env/config/default",
                 _sched._SCRIPT_TIMEOUT)
     resolved = _timeout_from_env_or_config(
-        "HERMES_CRON_SCRIPT_TIMEOUT", "script_timeout_seconds", _positive_int,
+        "AITHER_CRON_SCRIPT_TIMEOUT", "script_timeout_seconds", _positive_int,
         "cron script timeout",
     )
     return _sched._DEFAULT_SCRIPT_TIMEOUT if resolved is None else resolved
@@ -87,10 +87,10 @@ _DEFAULT_MEDIA_SEND_TIMEOUT = 300
 
 
 def _get_media_send_timeout() -> int:
-    """Per-attachment media-send timeout: HERMES_CRON_MEDIA_SEND_TIMEOUT env, then
+    """Per-attachment media-send timeout: AITHER_CRON_MEDIA_SEND_TIMEOUT env, then
     ``cron.media_send_timeout_seconds``, then 300s (long TTS audio can exceed a 30s window)."""
     resolved = _timeout_from_env_or_config(
-        "HERMES_CRON_MEDIA_SEND_TIMEOUT", "media_send_timeout_seconds", _positive_int,
+        "AITHER_CRON_MEDIA_SEND_TIMEOUT", "media_send_timeout_seconds", _positive_int,
         "cron media-send timeout")
     return _DEFAULT_MEDIA_SEND_TIMEOUT if resolved is None else resolved
 
@@ -109,11 +109,11 @@ def _media_send_timeout_for(media_path) -> float:
 
 
 def _get_session_db_timeout() -> float:
-    """Bound on run_job's SessionDB init: HERMES_CRON_SESSION_DB_TIMEOUT env, then
+    """Bound on run_job's SessionDB init: AITHER_CRON_SESSION_DB_TIMEOUT env, then
     ``cron.session_db_timeout_seconds`` (in DEFAULT_CONFIG), then 10s. Unlike sibling timeouts,
     0 is meaningful (unlimited, debugging opt-in), so values pass through untouched."""
     resolved = _timeout_from_env_or_config(
-        "HERMES_CRON_SESSION_DB_TIMEOUT", "session_db_timeout_seconds", float,
+        "AITHER_CRON_SESSION_DB_TIMEOUT", "session_db_timeout_seconds", float,
         "cron.session_db_timeout_seconds")
     return 10.0 if resolved is None else resolved
 
@@ -157,9 +157,9 @@ def _posix_cron_script_argv(script: Path) -> tuple[list[str], dict[str, str]]:
     interpreter: the store Python has the repo and managed site-packages only on its in-process
     ``sys.path``, so its children import neither (#123044). No ``PYTHONPATH``: everything the
     script spawns would inherit it and a foreign interpreter would load the store's compiled
-    extensions (#123440). The venv resolves Hermes from its generation's workspace snapshot,
+    extensions (#123440). The venv resolves Aither from its generation's workspace snapshot,
     rebuilt only on a dependency change, so the bootstrap puts the live checkout first.
-    Lazy installs are off for the script's process tree: a script importing ``hermes_bootstrap``
+    Lazy installs are off for the script's process tree: a script importing ``aither_bootstrap``
     could otherwise complete a source update and ``execv`` itself onto the bare store Python."""
     from aither_cli._launchers import resolve_store_python
     from pm.environments import project_python
@@ -174,7 +174,7 @@ def _posix_cron_script_argv(script: Path) -> tuple[list[str], dict[str, str]]:
         # The caller's interpreter is the bare store Python here — the #123044 failure mode.
         raise RuntimeError(f"dependency environment interpreter is missing: {python}")
     return ([str(python), "-c", _POSIX_SCRIPT_BOOTSTRAP, str(repo), str(script)],
-            {"HERMES_DISABLE_LAZY_INSTALLS": "1"})
+            {"AITHER_DISABLE_LAZY_INSTALLS": "1"})
 
 
 def _windows_cron_python_invocation(python_exe: str) -> tuple[str, dict[str, str]]:
@@ -336,9 +336,9 @@ def _windows_cron_bootstrap_argv(
 
 def _resolve_script_path(script_path: str) -> tuple[Optional[Path], Optional[str]]:
     """Validate a job script path; ``(path, None)`` or ``(None, error)``. Scripts MUST resolve
-    inside HERMES_HOME/scripts/ (relative, absolute and ``~`` paths are all validated — path
+    inside AITHER_HOME/scripts/ (relative, absolute and ``~`` paths are all validated — path
     traversal / absolute-path injection); contract of lifecycle_guard._expand_candidate_path."""
-    scripts_dir = _sched._get_hermes_home() / "scripts"
+    scripts_dir = _sched._get_aither_home() / "scripts"
     _ensure_cron_dir(scripts_dir)
     scripts_dir_resolved = scripts_dir.resolve()
 
@@ -359,7 +359,7 @@ def _resolve_script_path(script_path: str) -> tuple[Optional[Path], Optional[str
         return None, f"Blocked: script path is not a valid filesystem path: {script_path!r}"
     path = raw.resolve() if raw.is_absolute() else (scripts_dir / raw).resolve()
 
-    # Traversal / absolute-path / symlink escape guard — MUST stay inside HERMES_HOME/scripts/.
+    # Traversal / absolute-path / symlink escape guard — MUST stay inside AITHER_HOME/scripts/.
     try:
         path.relative_to(scripts_dir_resolved)
     except ValueError:
@@ -437,7 +437,7 @@ def _script_argv(
         return [_bash, str(path)], {}, None
     if isinstance(interpreter, str) and interpreter.strip():
         # A user venv gets none of the managed-store overlays: the repo bootstrap / PYTHONPATH
-        # exist to run Hermes' own dependency venv and would shadow the user's packages.
+        # exist to run Aither' own dependency venv and would shadow the user's packages.
         python_exe, err = _resolve_cron_interpreter(interpreter)
         return ([python_exe, str(path)] if python_exe else None), {}, err
     if sys.platform != "win32":
@@ -458,7 +458,7 @@ def _run_job_script(
     §2.3). ``workdir`` sets the subprocess cwd only; the Python process cwd is NEVER mutated (an
     ``os.chdir()`` would leak into concurrent gateway sessions).
 
-    Args: script_path: Path to the script. Relative paths are resolved against HERMES_HOME/scripts/.
+    Args: script_path: Path to the script. Relative paths are resolved against AITHER_HOME/scripts/.
     Absolute and ~-prefixed paths are also validated to ensure they stay within the scripts dir. workdir:
     Optional absolute path to use as the script's cwd. When set, the subprocess runs in this directory
     instead of the scripts-dir parent. See #69396. interpreter: the job's optional Python for

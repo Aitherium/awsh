@@ -2,7 +2,7 @@
 routes under ``delegation.backends.<name>``.
 
 The settings shapes are the ones the official advanced-delegation plugin reads (``model_map``:
-named model routes; ``profile_routes``: Hermes profiles subagents may run as). Writes replace one
+named model routes; ``profile_routes``: Aither profiles subagents may run as). Writes replace one
 backend's block wholesale through the same profile scope + config lock every config route uses, so
 deleting a route really deletes it (``PUT /api/config`` deep-merges and cannot drop a key).
 """
@@ -154,7 +154,7 @@ def _clean_model_option(index: int, entry: dict, stored: dict[str, dict],
                         declared: tuple[str, ...] = ()) -> dict[str, Any]:
     from agent.delegation_provider import ROUTE_KEYS
     from agent.fast_mode import STATIC_TIERS, parse_exact_service_tier
-    from hermes_constants import VALID_REASONING_EFFORTS, parse_reasoning_effort
+    from aither_constants import VALID_REASONING_EFFORTS, parse_reasoning_effort
 
     row: dict[str, Any] = {key: _text(entry, key) for key in _OPTION_TEXT_KEYS if _text(entry, key)}
     label = f"Route {index + 1}"

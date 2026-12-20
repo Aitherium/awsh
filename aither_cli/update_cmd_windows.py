@@ -152,7 +152,7 @@ def _parent_is_live(proc) -> bool:
 def _detect_venv_python_processes(*, exclude_pids: set[int] | None = None) -> list[tuple[int, str, str]]:
     """Live processes running from the project venv's interpreter as ``(pid, name, cmdline)``; never raises.
 
-    The hermes.exe shim guard misses the Desktop backend and anything off ``venv\\Scripts\\python(w).exe``;
+    The aither.exe shim guard misses the Desktop backend and anything off ``venv\\Scripts\\python(w).exe``;
     they keep ``.pyd`` files mapped so a mid-update dependency sync dies half-way. Empty off-Windows / without
     psutil; self + non-gateway ancestors excluded. cmdline/cwd are expensive per process on Windows (500+
     procs can blow the Desktop preflight watchdog), so they are fetched lazily for plausible candidates only.
@@ -162,7 +162,7 @@ def _detect_venv_python_processes(*, exclude_pids: set[int] | None = None) -> li
     psutil = _psutil()
     if not _m()._is_windows() or psutil is None:
         return []
-    from hermes_constants import project_venv_dir
+    from aither_constants import project_venv_dir
     venv_dir = project_venv_dir(_m().PROJECT_ROOT) or _m().PROJECT_ROOT / "venv"
     venv_prefix = _lower_dir_prefix(venv_dir)
     root_prefix = _lower_dir_prefix(_m().PROJECT_ROOT)
@@ -188,7 +188,7 @@ def _detect_venv_python_processes(*, exclude_pids: set[int] | None = None) -> li
         in_venv = exe_norm.startswith(venv_prefix)
         name = str(info.get("name") or Path(exe).name)
         name_low = name.lower()
-        if not (in_venv or name_low.startswith(("python", "pypy")) or name_low in {"uv.exe", "uvx.exe", "hermes.exe"}):
+        if not (in_venv or name_low.startswith(("python", "pypy")) or name_low in {"uv.exe", "uvx.exe", "aither.exe"}):
             continue
         cmdline_raw = _cmdline_or_empty(proc)
         cmdline_low = cmdline_raw.lower()
@@ -243,11 +243,11 @@ def _holder_value_flags() -> frozenset:
     return _holder_value_flags_cache
 
 
-def _hermes_holder_subcommand(cmdline: str) -> str | None:
-    """The actual Hermes SUBCOMMAND a venv-holder argv runs, or None (callers must NOT guess a label).
+def _aither_holder_subcommand(cmdline: str) -> str | None:
+    """The actual Aither SUBCOMMAND a venv-holder argv runs, or None (callers must NOT guess a label).
 
     Token-based, never substring (``kanban --preserve-cache`` contains "serve"): find the ``aither_cli.main`` /
-    ``hermes(.exe)`` entry token, return the first following token that isn't a flag or a flag's value.
+    ``aither(.exe)`` entry token, return the first following token that isn't a flag or a flag's value.
 
     Profile selectors (``--profile X``, ``-p X``) are skipped like the canonical gateway matcher does. See
     #90778.
@@ -258,7 +258,7 @@ def _hermes_holder_subcommand(cmdline: str) -> str | None:
         tokens = cmdline.split()
     # ``python -c <src> … -m aither_cli.main <subcommand>``: the entry token belongs to the argv the
     # inline source carries for a LATER spawn, not to this holder (#107002) -- unless the source is a
-    # Hermes bootstrap running the entry point in this process (#124318).
+    # Aither bootstrap running the entry point in this process (#124318).
     from gateway.status_inline_source import command_line_runs_inline_source, inline_bootstrap_argv
     normalized = [t.strip("\"'").replace("\\", "/") for t in tokens]
     if command_line_runs_inline_source(normalized):
@@ -269,7 +269,7 @@ def _hermes_holder_subcommand(cmdline: str) -> str | None:
     def _is_entry(i: int, token: str) -> bool:
         low = token.lower().strip("\"'").replace("\\", "/")
         return (low.endswith("aither_cli.main") and i > 0 and tokens[i - 1] == "-m") or (
-            low.rsplit("/", 1)[-1] in ("hermes", "hermes.exe")) or low.endswith("aither_cli/main.py")
+            low.rsplit("/", 1)[-1] in ("aither", "aither.exe")) or low.endswith("aither_cli/main.py")
 
     entry_idx = next((i for i, token in enumerate(tokens) if _is_entry(i, token)), None)
     if entry_idx is None:
@@ -300,7 +300,7 @@ def _venv_launcher_ancestors(pids: list[int]) -> list[int]:
     psutil = _psutil()
     if not _m()._is_windows() or not pids or psutil is None:
         return []
-    from hermes_constants import project_venv_dir
+    from aither_constants import project_venv_dir
     venv_dir = project_venv_dir(_m().PROJECT_ROOT) or _m().PROJECT_ROOT / "venv"
     venv_prefix = _lower_dir_prefix(venv_dir)
     skip = _self_and_non_gateway_ancestor_pids(psutil) | set(pids)
@@ -320,17 +320,17 @@ def _venv_holder_kind(cmdline: str) -> str:
     """Machine-readable class of one venv holder for ``--list-venv-holders``.
 
     ``gateway`` (the pausable gateway matcher), ``backend`` (``serve``/``dashboard`` -- the Desktop
-    app's backend shape), ``hermes:<subcommand>`` for any other Hermes entry, else ``python``.
+    app's backend shape), ``aither:<subcommand>`` for any other Aither entry, else ``python``.
     Derived from the same classifiers the refusal path uses so automation stops exactly what the
     guard would refuse on."""
     from aither_cli._scan_venv_blockers import _is_pausable_gateway
     if _is_pausable_gateway(cmdline):
         return "gateway"
-    subcommand = _hermes_holder_subcommand(cmdline)
+    subcommand = _aither_holder_subcommand(cmdline)
     if subcommand in _BACKEND_PURPOSES:
         return "backend"
     if subcommand:
-        return f"hermes:{subcommand}"
+        return f"aither:{subcommand}"
     return "python"
 
 
@@ -424,11 +424,11 @@ def _serve_relaunch_commands(entries: list[dict]) -> list[list[str]]:
     """Rebuild launch commands for stopped serves from ledger host/port/profile — never argv parsing
     (joined argv cannot round-trip Windows paths with spaces). Entries without a port are skipped."""
     from aither_cli.update_cmd import _m
-    hermes = "hermes"
+    aither = "aither"
     with suppress(Exception):
         scripts_dir = _m()._venv_scripts_dir()
         if scripts_dir is not None:
-            hermes = next((str(scripts_dir / n) for n in ("hermes.exe", "hermes") if (scripts_dir / n).is_file()), hermes)
+            aither = next((str(scripts_dir / n) for n in ("aither.exe", "aither") if (scripts_dir / n).is_file()), aither)
     commands: list[list[str]] = []
     for entry in entries:
         port = entry.get("port")
@@ -436,7 +436,7 @@ def _serve_relaunch_commands(entries: list[dict]) -> list[list[str]]:
             continue
         profile, host = str(entry.get("profile") or ""), str(entry.get("host") or "")
         commands.append(
-            [hermes] + (["--profile", profile] if profile and profile != "default" else [])
+            [aither] + (["--profile", profile] if profile and profile != "default" else [])
             + [str(entry.get("purpose"))] + (["--host", host] if host else []) + ["--port", str(port)]
         )
     return commands
@@ -472,7 +472,7 @@ def _is_backend_argv(argv_low: str) -> bool:
 
     Same predicate as ``_looks_like_desktop_control_plane``: ``-m aither_cli.main`` entry shape (the
     Desktop's only spawn shape, ``apps/desktop/electron/main.ts``) AND the canonical holder classifier says
-    ``serve``/``dashboard``. A user-launched ``hermes.exe serve`` / ``aither dashboard`` is NOT the
+    ``serve``/``dashboard``. A user-launched ``aither.exe serve`` / ``aither dashboard`` is NOT the
     Desktop's: the guard refuses on it, never reaps it.
     """
     return _looks_like_desktop_control_plane(argv_low)
@@ -494,19 +494,19 @@ def _orphaned_desktop_backend_pids(matches: list[tuple[int, str, str]]) -> list[
     """``(pid, start_time)`` roots from *matches* when every remaining holder is an ORPHANED backend, else ``None``.
 
     Killing a Desktop-owned ``serve`` is futile (the app respawns it), but a straggler whose Desktop is gone
-    would dead-end the update with "Hermes is still running" and zero open windows. Qualifies only if cmdline
-    is a Hermes backend AND the parent is demonstrably gone (PID missing or reused). Tree-aware: holders inside
+    would dead-end the update with "Aither is still running" and zero open windows. Qualifies only if cmdline
+    is a Aither backend AND the parent is demonstrably gone (PID missing or reused). Tree-aware: holders inside
     an accepted root's tree fold into it; only roots are returned (``taskkill /T`` reaps descendants). Any
     live-parent backend, unjustified non-backend, unprovable case, or no psutil -> ``None``. Never raises.
 
     The venv-holder guard refuses on the Desktop app's ``serve`` backend by design: while the Desktop is
     open, killing its backend is futile (the app supervises and respawns it within seconds), so the user
     must close the app. But in the GUI-updater handoff path the Desktop has *already exited* — by contract
-    it tree-kills its backends and waits for the venv shim before spawning hermes-setup, and the
+    it tree-kills its backends and waits for the venv shim before spawning aither-setup, and the
     update-in-progress marker parks any relaunched Desktop from spawning a fresh backend (#50238). A
     ``serve`` backend still holding the venv at that point is a straggler whose supervisor is gone: SIGTERM
     raced its spawn, or it belongs to a crashed window. Nothing will respawn it, and refusing on it
-    dead-ends the update with "Hermes is still running" while the user stares at zero open windows (ryanc's
+    dead-ends the update with "Aither is still running" while the user stares at zero open windows (ryanc's
     2026-08-09 01:59/02:17 failures).
     """
     psutil = _psutil()
@@ -525,7 +525,7 @@ def _orphaned_desktop_backend_pids(matches: list[tuple[int, str, str]]) -> list[
         try:
             proc = psutil.Process(int(pid))
             # Fingerprint from the SAME psutil handle, centisecond-quantized like
-            # gateway.status.get_process_start_time so pid_is_hermes round-trips at kill time.
+            # gateway.status.get_process_start_time so pid_is_aither round-trips at kill time.
             process_start_time = round(proc.create_time() * 100)
         except psutil.NoSuchProcess:
             continue  # exited during classification — nothing to reap
@@ -581,7 +581,7 @@ def _handoff_reapable_backend_pids(matches: list[tuple[int, str, str]]) -> list[
     """Backend PIDs safe to tree-reap during a GUI-updater hand-off, INCLUDING ones with a live parent; never raises.
 
     The orphan-only rung bails on ANY live parent (mid-teardown Electron, launcher->worker chain) and hung a
-    hand-off. Inside the hand-off gate (marker + ``--gateway`` + no live ``hermes.exe`` shim) nothing legitimate
+    hand-off. Inside the hand-off gate (marker + ``--gateway`` + no live ``aither.exe`` shim) nothing legitimate
     supervises a ``serve`` from this venv, so survivors are leaks. Any non-backend holder or no psutil ->
     ``None``. The CALLER must have confirmed the gate; outside it the stricter orphan-only path stands.
 
@@ -605,20 +605,20 @@ def _handoff_reapable_backend_pids(matches: list[tuple[int, str, str]]) -> list[
 def _stop_process_trees(pids: list[int] | list[tuple[int, int]]) -> None:
     """Force-stop each PID with its full child tree (Windows); best effort, never raises.
 
-    ``taskkill /T /F``: stopping only the parent can leave a ``.hermes-runtime`` child holding the install open.
+    ``taskkill /T /F``: stopping only the parent can leave a ``.aither-runtime`` child holding the install open.
 
     See #70026.
     """
     from gateway.status import get_process_start_time
-    from aither_cli._subprocess_compat import pid_is_hermes, windows_hide_flags
+    from aither_cli._subprocess_compat import pid_is_aither, windows_hide_flags
     for entry in pids:
         pid, expected_start_time = entry if isinstance(entry, tuple) else (int(entry), get_process_start_time(int(entry)))
         try:
             if expected_start_time is None:
                 logger.debug("Skipping taskkill of PID %s: process identity unavailable", pid)
                 continue
-            if not pid_is_hermes(pid, expected_start_time=expected_start_time):
-                logger.debug("Skipping taskkill of non-Hermes or changed PID %s", pid)
+            if not pid_is_aither(pid, expected_start_time=expected_start_time):
+                logger.debug("Skipping taskkill of non-Aither or changed PID %s", pid)
                 continue
             subprocess.run(
                 ["taskkill", "/PID", str(pid), "/T", "/F"], check=False,
@@ -640,7 +640,7 @@ def _looks_like_desktop_control_plane(cmdline: str) -> bool:
     A cmdline whose subcommand cannot be determined is NOT a control plane — callers must not guess
     ownership. See #90778, #91869.
     """
-    return "aither_cli.main" in (cmdline or "").lower() and _hermes_holder_subcommand(cmdline) in _BACKEND_PURPOSES
+    return "aither_cli.main" in (cmdline or "").lower() and _aither_holder_subcommand(cmdline) in _BACKEND_PURPOSES
 
 
 def _desktop_owns_gateway_lifecycle() -> bool:
@@ -859,7 +859,7 @@ def _pause_windows_gateway_services(service_gateways, token: dict, profiles: dic
 def _owned_gateway_pids(pids, *, keep=(), quiet: bool = True) -> list[int]:
     """*pids* whose live home this update owns, plus *keep* (PIDs mapped to this install's profile
     PID files / services). The same home scope the POSIX fleet restart uses (#93349): a gateway of
-    another Hermes install, or one whose home cannot be read, is named (unless *quiet*) and left
+    another Aither install, or one whose home cannot be read, is named (unless *quiet*) and left
     running, never paused, force-killed or replayed (#124659)."""
     from aither_cli.update_cmd_fleet import _scoped_manual_gateway_pids
     return _scoped_manual_gateway_pids(list(pids), keep=keep, quiet=quiet)
@@ -937,7 +937,7 @@ def _gateway_drain_timeout(socket_acks: list[dict]) -> float:
 def _pause_windows_gateways_for_update() -> dict | None:
     """Stop running Windows gateways before mutating the checkout or venv.
 
-    Scheduled/startup gateways run via pythonw.exe, invisible to the hermes.exe instance guard, yet keep files
+    Scheduled/startup gateways run via pythonw.exe, invisible to the aither.exe instance guard, yet keep files
     locked during ``git``/``uv``. Stop only PIDs the gateway discovery code identifies. The paused set is on
     disk (``update_pause_record``) before the first stop, with any set a killed earlier update orphaned."""
     from aither_cli.update_cmd import _m
@@ -964,7 +964,7 @@ def _pause_windows_gateways_for_update() -> dict | None:
     # record, whose argv-only match lets another home's gateway retire this debt.
     homes = {int(pid): gateway_pid_home(int(pid)) for pid in unmapped_pids}
     if None in homes.values():
-        raise RuntimeError("Could not prove the Hermes home of unmapped gateway PID(s) "
+        raise RuntimeError("Could not prove the Aither home of unmapped gateway PID(s) "
                            + ", ".join(str(p) for p, h in homes.items() if h is None) + "; nothing was stopped")
     # Settle host identity now too, from THIS gateway's own identity (the live host record only when it
     # names this pid, else its proven home): a selector-less host argv is only recognisable while its
@@ -1096,7 +1096,7 @@ def _record_attested_cold_start_profiles(token: dict, running_profiles: set) -> 
 
 
 def _cold_start_attested_profiles(token: dict) -> None:
-    """Spawn each ``cold_start_profiles`` entry under its own HERMES_HOME and consume exactly the
+    """Spawn each ``cold_start_profiles`` entry under its own AITHER_HOME and consume exactly the
     generation that authorized it; one profile's failure never aborts the others (#110959)."""
     from aither_cli import gateway_windows
     from aither_cli.profiles import get_profile_dir
@@ -1217,9 +1217,9 @@ def _refresh_windows_gateway_launchers() -> None:
 
 
 def _refresh_bootstrap_cache_scripts(branch: str = "main") -> None:
-    """Overwrite ``$HERMES_HOME/bootstrap-cache/install-<ref>.{ps1,sh}`` for *branch* from the fresh checkout.
+    """Overwrite ``$AITHER_HOME/bootstrap-cache/install-<ref>.{ps1,sh}`` for *branch* from the fresh checkout.
 
-    Old ``hermes-setup.exe`` builds NEVER re-download a cached branch-ref script, so a stale one runs
+    Old ``aither-setup.exe`` builds NEVER re-download a cached branch-ref script, so a stale one runs
     months-old code forever. Guards mirror ``install_script.rs``: only the sanitized *branch* key is rewritten;
     commit-SHA pins (7-40 hex) are immutable and skipped. Best-effort: never fails the update.
 
@@ -1236,7 +1236,7 @@ def _refresh_bootstrap_cache_scripts(branch: str = "main") -> None:
     """
     from aither_cli.update_cmd import _m
     with _best_effort('Could not refresh bootstrap-cache scripts after update: %s'):
-        cache_dir = Path(_m().get_hermes_home()) / "bootstrap-cache"
+        cache_dir = Path(_m().get_aither_home()) / "bootstrap-cache"
         if not cache_dir.is_dir():
             return
         safe_ref = re.sub(r"[^A-Za-z0-9._-]", "_", str(branch or "main"))  # install_script.rs::sanitize_ref()
@@ -1436,7 +1436,7 @@ def _unmapped_ready_filter(entry: dict, taken: set):
     captured (no key: a pre-durable-pause updater's token) keeps the argv-only match; a recorded
     ``home`` that is empty proves no runtime and is never matched."""
     import psutil
-    from gateway.status import _looks_like_gateway_process, _same_hermes_home, get_process_start_time
+    from gateway.status import _looks_like_gateway_process, _same_aither_home, get_process_start_time
     from aither_cli.gateway_restart_env import pin_host_profile_selector
     from aither_cli.update_fleet_scope import gateway_pid_home
     argv, old = list(entry.get("argv") or []), int(entry.get("pid") or 0)
@@ -1446,14 +1446,14 @@ def _unmapped_ready_filter(entry: dict, taken: set):
     # must read on the root), or an unrelated default gateway passes for it. Discovery can read a root gateway's
     # home through today's sticky ``active_profile`` (a selector-less argv; on Windows any argv), so a host's
     # replacement may read as its recorded home or the root.
-    from hermes_constants import get_default_hermes_root
+    from aither_constants import get_default_aither_root
     tail = (pin_host_profile_selector(argv) if host else argv)[1:]
     if "home" in entry:
         homes: list[str] | None = [str(home)] if home else []
         if host and homes:
-            homes.append(str(get_default_hermes_root()))
+            homes.append(str(get_default_aither_root()))
     else:
-        homes = [str(get_default_hermes_root())] if host else None  # None: the pre-home argv-only match
+        homes = [str(get_default_aither_root())] if host else None  # None: the pre-home argv-only match
 
     def same_runtime(pid: int) -> bool:
         if homes is None:
@@ -1461,7 +1461,7 @@ def _unmapped_ready_filter(entry: dict, taken: set):
         if not homes:
             return False
         live_home, ct = gateway_pid_home(pid), get_process_start_time(pid)
-        return (live_home is not None and any(_same_hermes_home(live_home, h) for h in homes)
+        return (live_home is not None and any(_same_aither_home(live_home, h) for h in homes)
                 and (old_ct is None or ct is None or ct > old_ct))
 
     def matches(pid: int) -> bool:
@@ -1631,7 +1631,7 @@ def _resume_unless_torn(token: dict) -> None:
             # obligation for the next launch, which runs after the interrupted-pull restore and
             # the dependency sync.
             print(f"  ⚠ Paused gateway(s) left stopped: {why}.\n"
-                  "    The next `hermes` command (or `aither update`) restarts them.")
+                  "    The next `aither` command (or `aither update`) restarts them.")
             token["resume_needed"] = False
             token["resume_deferred"] = why
             pause_record.sync(token)

@@ -45,9 +45,9 @@ _discover_memory_provider_statuses = late("_discover_memory_provider_statuses", 
 _gateway_subcommand = late("_gateway_subcommand", "aither_cli.web_server_gateway")
 _config_profile_scope = late("_config_profile_scope", "aither_cli.web_server_profiles")
 _resolve_profile_dir = late("_resolve_profile_dir", "aither_cli.web_server_profiles")
-_spawn_hermes_action = late("_spawn_hermes_action", "aither_cli.web_server_gateway")
+_spawn_aither_action = late("_spawn_aither_action", "aither_cli.web_server_gateway")
 _write_platform_enabled = late("_write_platform_enabled", "aither_cli.web_server_messaging")
-get_hermes_home = late("get_hermes_home", "aither_cli.config")
+get_aither_home = late("get_aither_home", "aither_cli.config")
 load_config = late("load_config", "aither_cli.config")
 save_config = late("save_config", "aither_cli.config")
 
@@ -318,7 +318,7 @@ async def start_gateway(profile: Optional[str] = None):
     if refusal:
         raise HTTPException(status_code=409, detail=refusal)
     with http_failure("Failed to spawn gateway start", 500, "Failed to start gateway"):
-        proc = _spawn_hermes_action(_gateway_subcommand(profile, "start"), "gateway-start")
+        proc = _spawn_aither_action(_gateway_subcommand(profile, "start"), "gateway-start")
     return {"ok": True, "pid": proc.pid, "name": "gateway-start"}
 
 
@@ -334,7 +334,7 @@ async def stop_gateway(profile: Optional[str] = None, interrupt: bool = False):
     if not interrupt and (refusal := await asyncio.to_thread(live_session_refusal, profile, "stop")):
         raise HTTPException(status_code=409, detail=refusal)
     with http_failure("Failed to spawn gateway stop", 500, "Failed to stop gateway"):
-        proc = _spawn_hermes_action(_gateway_subcommand(profile, "stop") + ["--interrupt"] * interrupt, "gateway-stop")
+        proc = _spawn_aither_action(_gateway_subcommand(profile, "stop") + ["--interrupt"] * interrupt, "gateway-stop")
     return {"ok": True, "pid": proc.pid, "name": "gateway-stop"}
 
 
@@ -521,7 +521,7 @@ async def get_memory_status(profile: Optional[str] = None):
         cfg = load_config()
         mem = cfg.get("memory")
         active = _normalize_memory_provider_name(mem.get("provider")) if isinstance(mem, dict) else ""
-        mem_dir = get_hermes_home() / "memories"
+        mem_dir = get_aither_home() / "memories"
         files = {}  # sizes so the UI can show what a reset would erase
         for fname, key in _MEMORY_FILES:
             path = mem_dir / fname
@@ -560,7 +560,7 @@ async def reset_memory(body: MemoryReset, profile: Optional[str] = None):
     profile = destructive_profile(profile, "POST /api/memory/reset")
 
     def _run():
-        mem_dir = get_hermes_home() / "memories"
+        mem_dir = get_aither_home() / "memories"
         deleted = []
         for fname, key in _MEMORY_FILES:
             path = mem_dir / fname
@@ -597,7 +597,7 @@ async def run_security_audit(profile: Optional[str] = None):
 def _dashboard_backup_dir(profile: Optional[str] = None) -> Path:
     """``<profile home>/backups`` — the archive belongs to the profile it backs up."""
     with _config_profile_scope(profile):
-        return get_hermes_home() / "backups"
+        return get_aither_home() / "backups"
 
 
 def refuse_without_config_file(what: str) -> None:
@@ -617,7 +617,7 @@ async def run_backup(body: BackupRequest, profile: Optional[str] = None):
     output = (body.output or "").strip()
     if not output:
         stamp = datetime.now().strftime("%Y-%m-%d-%H%M%S")
-        archive = _dashboard_backup_dir(profile) / f"hermes-backup-{stamp}-{secrets.token_hex(4)}.zip"
+        archive = _dashboard_backup_dir(profile) / f"aither-backup-{stamp}-{secrets.token_hex(4)}.zip"
         try:
             archive.parent.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
@@ -656,7 +656,7 @@ async def download_dashboard_backup(archive: str, profile: Optional[str] = None)
 
 def _spawn_import(archive: str, force: bool, profile: Optional[str] = None, *, keep_host: bool = False,
                   messaging_off: bool = False, routines_paused: bool = False) -> dict:
-    """``aither import``; ``keep_host`` (the Hermes Cloud transfer and its undo) also forces it,
+    """``aither import``; ``keep_host`` (the Aither Cloud transfer and its undo) also forces it,
     ``messaging_off`` (the transfer only) brings the bots over switched off, and ``routines_paused``
     (the transfer only) brings the scheduled jobs over paused. The undo point the import
     takes is reported by ``/api/actions/import/status`` once it exists."""
@@ -869,7 +869,7 @@ async def list_checkpoints(profile: Optional[str] = None):
     so the UI can show what a prune reclaims; pruning itself is a spawned CLI
     action so the confirmation logic stays in one place."""
     def _run():
-        cp_dir = get_hermes_home() / "checkpoints"
+        cp_dir = get_aither_home() / "checkpoints"
         sessions = []
         total_bytes = 0
         if cp_dir.is_dir():

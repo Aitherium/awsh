@@ -14,7 +14,7 @@ import sys
 import urllib.request
 import urllib.parse
 
-try:  # hardened parser wherever defusedxml is installed (every Hermes environment)
+try:  # hardened parser wherever defusedxml is installed (every Aither environment)
     from defusedxml.ElementTree import fromstring as _xml_fromstring
 except ImportError:  # a bare Python: stdlib, which never fetches external entities
     from xml.etree.ElementTree import fromstring as _xml_fromstring
@@ -47,7 +47,7 @@ def search(query=None, author=None, category=None, ids=None, max_results=5, sort
     
     url = "https://export.arxiv.org/api/query?" + "&".join(f"{k}={v}" for k, v in params.items())
     
-    req = urllib.request.Request(url, headers={'User-Agent': 'HermesAgent/1.0'})
+    req = urllib.request.Request(url, headers={'User-Agent': 'AitherAgent/1.0'})
     with urllib.request.urlopen(req, timeout=15) as resp:
         data = resp.read()
     

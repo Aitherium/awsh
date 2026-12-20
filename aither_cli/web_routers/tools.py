@@ -20,7 +20,7 @@ from aither_cli.web_models import (
     ToolsetProviderSelect, ToolsetToggle)
 from aither_cli.config_backend import CONFIG_MUTATION_LOCK
 from aither_cli.web_routers._common import (
-    _profile_cli_args, _profile_scope, _spawn_hermes_action,
+    _profile_cli_args, _profile_scope, _spawn_aither_action,
     config_write_scope, log as _log, scoped_to_thread, spawn_profile_action)
 
 router = APIRouter()
@@ -57,12 +57,12 @@ def _terminal_backend_rows() -> list[dict[str, str]]:
 def _probe_docker_backend(_cfg) -> tuple:
     """Health-check the docker terminal backend the same way the agent resolves it.
 
-    ``find_docker()`` honors ``HERMES_DOCKER_BINARY``, then ``docker`` / ``podman``
+    ``find_docker()`` honors ``AITHER_DOCKER_BINARY``, then ``docker`` / ``podman``
     on PATH. The probe uses ``version`` (not ``info --format {{.ServerVersion}}``)
     because Podman has no ServerVersion field and the agent already probes with
     ``version``.
     """
-    from hermes_constants import is_container
+    from aither_constants import is_container
     from terminal_backends.docker import docker_runtime_name, docker_runtime_start_hint, find_docker
     from terminal_backends.remote_common import run_capture
 
@@ -87,7 +87,7 @@ def _probe_docker_backend(_cfg) -> tuple:
     # an engine only exists if the host's socket was mounted in when the container was created.
     return (
         "unavailable",
-        "Hermes runs inside a container with no Docker engine attached, so it cannot start Docker "
+        "Aither runs inside a container with no Docker engine attached, so it cannot start Docker "
         "sandboxes. Run the container with the host's Docker socket mounted to use this backend.",
     )
 
@@ -333,7 +333,7 @@ async def toggle_toolset(name: str, body: ToolsetToggle, profile: Optional[str] 
         try:
             pending_key = await asyncio.to_thread(_pending_install_key)
             if pending_key:
-                _spawn_hermes_action(
+                _spawn_aither_action(
                     _profile_cli_args(scope_profile) + ["tools", "post-setup", pending_key],
                     "tools-post-setup")
                 post_setup_started = pending_key
@@ -633,7 +633,7 @@ async def run_toolset_post_setup(
     name: str, body: ToolsetPostSetup, profile: Optional[str] = None):
     """Spawn ``aither tools post-setup <key>`` (long-running installs) as a
     background action tailed via ``GET /api/actions/tools-post-setup/status``;
-    ``profile`` is threaded so hooks see the drawer's HERMES_HOME."""
+    ``profile`` is threaded so hooks see the drawer's AITHER_HOME."""
     from aither_cli.tools_config import valid_post_setup_keys
 
     scope_profile = body.profile or profile

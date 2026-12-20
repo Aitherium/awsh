@@ -29,7 +29,7 @@ from typing import Callable
 import psutil
 
 from agent.skill_utils import EXCLUDED_SKILL_DIRS
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 from terminal_backends.environment import _file_mtime_key
 from terminal_backends.teardown_scope import profile_home_scope, teardown_in_progress
 from utils import mtime_is_racy
@@ -44,7 +44,7 @@ _sleep = time.sleep
 _monotonic = time.monotonic
 
 _SYNC_INTERVAL_SECONDS = 5.0
-_FORCE_SYNC_ENV = "HERMES_FORCE_FILE_SYNC"
+_FORCE_SYNC_ENV = "AITHER_FORCE_FILE_SYNC"
 # Matched case-insensitively: on a case-insensitive host filesystem ``.GIT/config`` lands in ``.git/``.
 _EXCLUDED_SKILL_NAMES = frozenset(name.casefold() for name in EXCLUDED_SKILL_DIRS)
 # Synced-state key no stat result equals (see _plan_sync): forces a content check next sync.
@@ -75,7 +75,7 @@ _SYNC_BACK_MAX_RETRIES = 3
 _SYNC_BACK_BACKOFF = (2, 4, 8)  # seconds between retries
 _SYNC_BACK_MAX_BYTES = 2 * 1024 * 1024 * 1024  # 2 GiB — refuse to extract larger tars
 _SYNC_BACK_MAX_BYTES_KEY = "sync_back_max_bytes"  # config.yaml terminal.<key>
-_SYNC_BACK_TEMP_PREFIX = "hermes-sync-back-"
+_SYNC_BACK_TEMP_PREFIX = "aither-sync-back-"
 # A sync-back temp entry (the downloaded tar or the extraction staging dir) is only leaked by
 # a hard kill (SIGKILL/OOM/power loss — the ``finally`` never runs). Entry names embed the
 # owning PID, so a dead owner's entry is reclaimed at once; the age cutoff covers the rest
@@ -168,14 +168,14 @@ def _extractable_members(tar: tarfile.TarFile) -> list[tarfile.TarInfo]:
     return members
 
 
-def iter_sync_files(container_base: str = "/root/.hermes") -> list[SyncEntry]:
+def iter_sync_files(container_base: str = "/root/.aither") -> list[SyncEntry]:
     """Enumerate every file to sync to a remote. Credential paths are
-    remapped from the hardcoded /root/.hermes to *container_base* (remote home may differ)."""
+    remapped from the hardcoded /root/.aither to *container_base* (remote home may differ)."""
     # Late import: credential_files pulls in agent modules (circular at module level).
     from terminal_backends.credential_files import get_credential_file_mounts, iter_cache_files, iter_skills_files
 
     files = [
-        SyncEntry(entry["host_path"], entry["container_path"].replace("/root/.hermes", container_base, 1))
+        SyncEntry(entry["host_path"], entry["container_path"].replace("/root/.aither", container_base, 1))
         for entry in get_credential_file_mounts()]
     files += [
         SyncEntry(entry["host_path"], entry["container_path"], entry["skill_path"])
@@ -258,9 +258,9 @@ class FileSyncManager:
         self._bulk_download_fn = bulk_download_fn
         self._delete_fn = delete_fn
         # The owning profile's home, recorded now because sync_back usually runs from the
-        # inactive-env reaper thread, which has no profile scope: unbound, get_hermes_home()
+        # inactive-env reaper thread, which has no profile scope: unbound, get_aither_home()
         # there is the launch (default) profile and its skills tree receives the sync-back.
-        self._hermes_home = get_hermes_home()
+        self._aither_home = get_aither_home()
         self._transaction_lock = threading.Lock()
         self._skip_warned = False  # one WARNING per outage, not one per rate-limited call
         self._synced_files: dict[str, tuple[int, int, int, int]] = {}  # remote_path -> file_signature
@@ -271,7 +271,7 @@ class FileSyncManager:
 
     def sync(self, *, force: bool = False) -> None:
         """Run a sync cycle: upload changed files, delete removed files. Rate-limited to once
-        per ``sync_interval`` unless *force* or ``HERMES_FORCE_FILE_SYNC=1``. Transactional:
+        per ``sync_interval`` unless *force* or ``AITHER_FORCE_FILE_SYNC=1``. Transactional:
         state is committed only if ALL operations succeed; on failure it rolls back so the
         next cycle retries everything. Skipped (returning normally) while the owning profile's
         config is unavailable: another profile's files are never uploaded in its place."""
@@ -282,7 +282,7 @@ class FileSyncManager:
             elif not self._skip_warned:
                 self._skip_warned = True
                 logger.warning("file_sync: skipping sync for profile %s while its config is unavailable; "
-                               "it retries before the next command", self._hermes_home)
+                               "it retries before the next command", self._aither_home)
 
     def _current_files(self) -> list[SyncEntry]:
         """Snapshot of *get_files_fn*. A bare ``(host, remote)`` pair is refused: it cannot say whether
@@ -296,7 +296,7 @@ class FileSyncManager:
 
     def _owner_scope(self, *, teardown: bool = False):
         """Resolve get_files_fn, config and lock paths against the owning profile."""
-        return profile_home_scope(self._hermes_home, teardown=teardown)
+        return profile_home_scope(self._aither_home, teardown=teardown)
 
     def _sync_transaction(self, *, force: bool = False) -> None:
         """Execute one sync cycle while holding the per-manager lock."""
@@ -323,7 +323,7 @@ class FileSyncManager:
 
             # Hash and upload the same bytes: the original may be saved while
             # the transport is reading it or waiting for remote acknowledgement.
-            with tempfile.TemporaryDirectory(prefix="hermes-sync-push-") as staging:
+            with tempfile.TemporaryDirectory(prefix="aither-sync-push-") as staging:
                 staged_files = []
                 pushed_hashes = {}
                 for index, (host_path, remote_path) in enumerate(to_upload):
@@ -388,28 +388,28 @@ class FileSyncManager:
             logger.debug("file_sync: deleted %s", to_delete)
 
     # --- Sync-back: pull remote changes to host on teardown ---
-    def sync_back(self, hermes_home: Path | None = None) -> None:
-        """Pull remote changes back to the host: download the remote ``.hermes/`` as a tar and
+    def sync_back(self, aither_home: Path | None = None) -> None:
+        """Pull remote changes back to the host: download the remote ``.aither/`` as a tar and
         apply only files whose SHA-256 differs from what was pushed. SIGINT is deferred until
         complete; concurrent gateway sandboxes are serialized via a file lock."""
         # teardown_in_progress: a GC pass inside this sync-back hands another env's cleanup off
         # instead of re-taking the .sync.lock flock this thread holds (#158591).
         with self._transaction_lock, self._owner_scope(teardown=True), teardown_in_progress():
             # The home in effect (the owner's once bound): the same home get_files_fn maps into.
-            self._sync_back_transaction(hermes_home=hermes_home or get_hermes_home())
+            self._sync_back_transaction(aither_home=aither_home or get_aither_home())
 
-    def _sync_back_transaction(self, hermes_home: Path | None = None) -> None:
+    def _sync_back_transaction(self, aither_home: Path | None = None) -> None:
         """Execute sync-back (with retries) against a stable snapshot of manager state."""
         if self._bulk_download_fn is None:
             return
 
         # Nothing was ever committed (initial push failed or never ran): skip
-        # to avoid retry storms against an uninitialized remote .hermes/.
+        # to avoid retry storms against an uninitialized remote .aither/.
         if not self._pushed_hashes and not self._synced_files:
             logger.debug("sync_back: no prior push state — skipping")
             return
 
-        lock_path = (hermes_home or get_hermes_home()) / ".sync.lock"
+        lock_path = (aither_home or get_aither_home()) / ".sync.lock"
         lock_path.parent.mkdir(parents=True, exist_ok=True)
 
         last_exc: Exception | None = None
@@ -587,7 +587,7 @@ class FileSyncManager:
                          upload_only_host_paths: set[str] | None = None) -> SyncEntry | None:
         """Infer an entry for a new remote file by matching path prefixes: an existing entry whose
         remote parent directory prefixes *remote_path* gets the same substitution
-        (``/root/.hermes/skills/b.md`` -> ``~/.hermes/skills/b.md``), and a skill entry's
+        (``/root/.aither/skills/b.md`` -> ``~/.aither/skills/b.md``), and a skill entry's
         ``skill_path`` the same relative tail."""
         upload_only_host_paths = upload_only_host_paths or set()
         for entry in file_mapping or []:

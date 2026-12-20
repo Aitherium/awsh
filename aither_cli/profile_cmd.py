@@ -45,8 +45,8 @@ def _render_distribution_plan(plan) -> None:
         print(f"  {mf.description}")
     if mf.author:
         print(f"  Author:   {mf.author}")
-    if mf.hermes_requires:
-        print(f"  Requires: Hermes {mf.hermes_requires}")
+    if mf.aither_requires:
+        print(f"  Requires: Aither {mf.aither_requires}")
     print(f"  Source:   {plan.provenance}")
     print(f"  Target:   {plan.target_dir}")
     if plan.existing:
@@ -85,10 +85,10 @@ def _render_distribution_plan(plan) -> None:
 
 def _profile_status(args):
     """Bare ``aither profile`` — show current profile status."""
-    from hermes_constants import display_hermes_home
+    from aither_constants import display_aither_home
     from aither_cli.profiles import format_profile_label, get_active_profile_name, list_profiles
     profile_name = get_active_profile_name()
-    dhh = display_hermes_home()
+    dhh = display_aither_home()
     current = next((p for p in list_profiles() if _is_active(p, profile_name)), None)
     label = format_profile_label(profile_name, current.display_name if current else "")
     print(f"\nActive profile: {label}")
@@ -160,7 +160,7 @@ def _profile_use(args):
     name = args.profile_name
     try:
         set_active_profile(name)
-        print("Switched to: default (~/.hermes)" if name == "default" else f"Switched to: {name}")
+        print("Switched to: default (~/.aither)" if name == "default" else f"Switched to: {name}")
     except (ValueError, FileNotFoundError) as e:
         _die(f"Error: {e}")
 
@@ -222,7 +222,7 @@ def _profile_create(args):
         mirror_credentials=not getattr(args, "no_credentials", False),
         share_auth=not getattr(args, "isolated_auth", False))
     try:
-        # A gateway serving this terminal makes the profile (one HERMES_TUI_GATEWAY_URL names always
+        # A gateway serving this terminal makes the profile (one AITHER_TUI_GATEWAY_URL names always
         # does); with none it is made here. Either way the receipt below is read where it was made.
         made = create_through_gateway(request) or ProfileCreateReceipt.of(request, provision_profile(request))
     except (*CREATE_REFUSALS, GatewayCreateError) as e:
@@ -294,11 +294,11 @@ def _profile_delete(args):
 
 
 def _describe_target_dir(name: str) -> Path:
-    """Profile dir for ``describe``: ``default`` maps to the CURRENT home (get_hermes_home),
+    """Profile dir for ``describe``: ``default`` maps to the CURRENT home (get_aither_home),
     everything else to its named directory."""
     from aither_cli import profiles as _profiles_mod
     if _profiles_mod.normalize_profile_name(name) == "default":
-        from hermes_constants import get_hermes_home as _hh
+        from aither_constants import get_aither_home as _hh
         return Path(_hh())
     return _profiles_mod.get_profile_dir(name)
 
@@ -517,7 +517,7 @@ def _profile_install(args):
     try:
         # Preview: stage into a scratch dir, show the manifest, then do the real install.
         # The double-stage avoids any side-effects if the user declines.
-        with tempfile.TemporaryDirectory(prefix="hermes_dist_preview_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="aither_dist_preview_") as tmp:
             plan = plan_install(args.source, Path(tmp), override_name=getattr(args, "install_name", None))
             _render_distribution_plan(plan)
             if not getattr(args, "yes", False) and not _confirm("\nProceed with install? [y/N] "):
@@ -579,7 +579,7 @@ _INFO_FIELDS = (
     ("description", "Description:  "),
     ("author", "Author:       "),
     ("license", "License:      "),
-    ("hermes_requires", "Requires:     Hermes "),
+    ("aither_requires", "Requires:     Aither "),
     ("source", "Source:       "),
     ("installed_at", "Installed:    "),
 )

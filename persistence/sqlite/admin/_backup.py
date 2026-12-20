@@ -29,7 +29,7 @@ _backup_sqlite_logger = logging.getLogger("aither_cli.backup_sqlite")
 _SQLITE_HEADER = b"SQLite format 3\0"
 
 # Above this size ``PRAGMA integrity_check`` (walks every b-tree page: minutes of pegged CPU on a
-# 30 GB state.db, reading as a hung ``hermes update``) is replaced by the O(1) header+schema probe.
+# 30 GB state.db, reading as a hung ``aither update``) is replaced by the O(1) header+schema probe.
 # Sessions databases in the tens of GB are normal for heavy users, so the size-unbounded check is
 # never an acceptable default on the update path.
 DEFAULT_INTEGRITY_CHECK_MAX_BYTES = 2 << 30  # 2 GiB
@@ -388,7 +388,7 @@ def _restore_destination_epoch(dst: Path) -> int:
     except (OSError, sqlite3.Error, ValueError) as exc:
         raise OSError(
             f"Cannot read the canonical runtime epoch at {dst}; refusing in-place restore. "
-            "Use `hermes sessions recover --source <snapshot> --output <separate-path>` "
+            "Use `aither sessions recover --source <snapshot> --output <separate-path>` "
             "to salvage transcripts into a separate output."
         ) from exc
 
@@ -607,7 +607,7 @@ def _replace_db_file(src: Path, dst: Path, before_publish: Optional[Callable[[],
     except LiveConnectionError as exc2:
         logger.error(
             "Refusing unlink+move restore of %s: %s Close the in-process "
-            "database handles (or restart Hermes) and retry.",
+            "database handles (or restart Aither) and retry.",
             dst, exc2,
         )
         return False
@@ -702,7 +702,7 @@ class BackupAdmin(AdminFile):
         """Return ``(sessions, messages)`` stored in the file.
 
         Read-only and best effort.  ``None`` means "unknown": a missing file, a
-        database that is not a Hermes session store, or one that cannot be read.
+        database that is not a Aither session store, or one that cannot be read.
         Callers must never read ``None`` as "zero rows": acting on an unreadable
         database would mask the very loss this count exists to surface.
         """

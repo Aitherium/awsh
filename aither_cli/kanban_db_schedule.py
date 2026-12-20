@@ -14,7 +14,7 @@ import re
 import sqlite3
 from typing import Any, Optional
 
-from hermes_time import get_timezone
+from aither_time import get_timezone
 
 # The marker grammar ``kanban_schedule`` documents. Explicit rather than
 # permissive: a near-miss spelling must never turn a timed park into one nobody
@@ -35,7 +35,7 @@ _MARKER_LEAD_PUNCT = "`'\"([<{"
 
 def parse_until_iso(text: str) -> Optional[int]:
     """ISO8601 instant -> epoch seconds. A naive stamp is read in the configured
-    Hermes timezone (the zone workers see times in and cron schedules by), or
+    Aither timezone (the zone workers see times in and cron schedules by), or
     server-local when none is set. ``None`` on any parse failure (callers
     decide whether that is an error)."""
     try:

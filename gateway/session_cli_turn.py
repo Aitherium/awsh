@@ -1,6 +1,6 @@
 """Per-admission turn inputs the classic CLI sends with ``prompt.submit`` (CALLMAP W2).
 
-Main's HermesCLI calls ``AIAgent.run_conversation`` with an API-only message (voice prefix,
+Main's AitherCLI calls ``AIAgent.run_conversation`` with an API-only message (voice prefix,
 model-switch / skills-reload notes) while persisting the clean text, names the turn's author for
 memory attribution, and runs ``/model --once`` and ``/moa`` as a one-turn runtime swap. Over the
 session authority those are facts about ONE admitted turn, committed with the admission row as
@@ -39,7 +39,7 @@ def admit_cli_turn(params):
             committed['api_text'] = api_text
     override = params.get('model_override')
     if override is not None:
-        from hermes_constants import parse_reasoning_effort
+        from aither_constants import parse_reasoning_effort
         if (not isinstance(override, dict) or set(override) - {'model', 'provider', 'reasoning'}
                 or not isinstance(override.get('model'), str) or not override['model'].strip()
                 or not isinstance(override.get('provider', ''), str)
@@ -157,7 +157,7 @@ def one_turn_runtime(override, model, runtime_kwargs, config):
     return result.new_model, runtime
 
 
-# run_conversation keys main's HermesCLI reads that the gateway's own projection does not carry
+# run_conversation keys main's AitherCLI reads that the gateway's own projection does not carry
 # (CALLMAP §3.3 step 4): the transform-preview original, the billing descriptor and the turn's
 # last reasoning / preview flags.
 _RESULT_PASSTHROUGH = ('pre_transform_response', 'billing_block', 'last_reasoning', 'response_previewed',
@@ -166,7 +166,7 @@ _RESULT_PASSTHROUGH = ('pre_transform_response', 'billing_block', 'last_reasonin
 
 def classic_cli_turn(turn):
     """A local-viewer turn on a classic-CLI surface session (``cli`` / ``oneshot`` / ``tool``): the
-    viewer is main's HermesCLI, which reads the run_conversation-shaped result itself."""
+    viewer is main's AitherCLI, which reads the run_conversation-shaped result itself."""
     from gateway.run_turn_progress import local_viewer_turn
     if not local_viewer_turn(turn):
         return False
@@ -234,7 +234,7 @@ def one_turn_reasoning(turn, reasoning_config):
     override = cli_turn(turn._ctx.inbound_message_id).get('model_override') or {}
     if 'reasoning' not in override:
         return reasoning_config
-    from hermes_constants import parse_reasoning_effort
+    from aither_constants import parse_reasoning_effort
     return parse_reasoning_effort(override['reasoning']) or reasoning_config
 
 

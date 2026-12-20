@@ -1,14 +1,14 @@
-"""The Nous account this gateway lists Hermes Cloud machines for: this install's own Nous login.
+"""The Nous account this gateway lists Aither Cloud machines for: this install's own Nous login.
 
 The install account is the DEFAULT profile's model-provider sign-in (``resolve_nous_access_token()``
 under :func:`default_scope`): the Nous sign-in is global by design (one shared grant every profile
-mirrors through ``auth_nous``'s shared store), so Cloud machines are read once for the whole Hermes,
+mirrors through ``auth_nous``'s shared store), so Cloud machines are read once for the whole Aither,
 never per request profile; every caller binds :func:`default_scope` (the ``/api/cloud/*`` routes and
 the relay's machine passes). It is never removed here (that is ``aither auth logout nous``).
 An account is one person in one team: key ``{sub}:{org id}``.
 
 ``<root>/cloud_install_accounts.json`` (beside the shared gateway-connections store, the ROOT home,
-mode 0600, replaced whole by temp + rename under the store's directory lock) records, per Hermes
+mode 0600, replaced whole by temp + rename under the store's directory lock) records, per Aither
 home (profile), which account that profile's install login was at its last read: an install
 account that disappears (signed out, or now a different person or team) lets go of its rows unless
 another profile's install login still holds it.
@@ -33,14 +33,14 @@ from aither_cli import gateway_connections as store
 from aither_cli import ui_preferences
 from aither_cli.web_server_profiles import _config_profile_scope
 from aither_cli.cloud_agents.portal import CloudAgentsError, Session, signin_required, token_claims
-from hermes_constants import get_hermes_home, hermes_home_key
+from aither_constants import get_aither_home, aither_home_key
 from utils import atomic_json_write
 
 STORE_NAME = "cloud_install_accounts.json"
 #: The org part of an install account id until a token claim or a listing names its team.
 _UNKNOWN_ORG = "install"
 _logins_lock = threading.Lock()
-#: Per Hermes home: the install login :func:`install_session` saw last (None = signed out).
+#: Per Aither home: the install login :func:`install_session` saw last (None = signed out).
 _install_logins: dict[str, Optional[str]] = {}
 #: Install sign-ins whose token carries no org claim: the org their latest listing named, by ``sub``.
 _install_orgs: dict[str, dict] = {}
@@ -91,7 +91,7 @@ def is_held(account: Account) -> bool:
     """Whether *account* is still this profile's install login (the one it was listed with). Read
     under the registry lock by a listing about to save its rows."""
     with _logins_lock:
-        return _install_logins.get(str(get_hermes_home())) == account.login
+        return _install_logins.get(str(get_aither_home())) == account.login
 
 
 def _install_portal() -> str:
@@ -122,7 +122,7 @@ def listed_id(account: Account) -> str:
 
 
 def _recorded_install_org_id(sub: str) -> Optional[str]:
-    recorded = _installs().get(str(get_hermes_home()))
+    recorded = _installs().get(str(get_aither_home()))
     prefix = f"{sub}:"
     if not recorded or not recorded.startswith(prefix):
         return None
@@ -146,7 +146,7 @@ def install_session(*, fresh: bool = False) -> Optional[tuple[Account, Session]]
     """The install account and its bearer, under the caller's profile scope; None when signed out."""
     if fresh:
         with _auth._RESOLVE_TOKEN_CACHE_LOCK:
-            _auth._RESOLVE_TOKEN_CACHE.pop(hermes_home_key(), None)
+            _auth._RESOLVE_TOKEN_CACHE.pop(aither_home_key(), None)
     try:
         token = _auth.resolve_nous_access_token()
     except _auth.AuthError:
@@ -154,7 +154,7 @@ def install_session(*, fresh: bool = False) -> Optional[tuple[Account, Session]]
     portal = _install_portal() if token else ""
     account = _install_from_token(token, portal) if token else None
     with _logins_lock:
-        _install_logins[str(get_hermes_home())] = account.login if account else None
+        _install_logins[str(get_aither_home())] = account.login if account else None
     return (account, Session(token, portal, _grant(account.login or account.id, token))) if account else None
 
 
@@ -181,7 +181,7 @@ def settle_install(install: Optional[Account]) -> Optional[str]:
     An install account whose team is not known yet records nothing: its id is not final."""
     if install is not None and install.id == account_key(install.user_id, _UNKNOWN_ORG):
         return None
-    home, now = str(get_hermes_home()), install.id if install else None
+    home, now = str(get_aither_home()), install.id if install else None
     if _installs().get(home) == now:
         return None
     path = store_path()

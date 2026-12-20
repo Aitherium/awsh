@@ -15,7 +15,7 @@ Security invariants:
   the session before fetching and automatically re-authenticates via
   ``pass-cli login`` when a PAT is available.
 - Complete, error-free pulls are cached in-process and under
-  ``<hermes_home>/protonpass_cache.json`` (values only; auth material is
+  ``<aither_home>/protonpass_cache.json`` (values only; auth material is
   fingerprinted, never stored).
 """
 
@@ -43,7 +43,7 @@ from agent.secret_sources.base import (
     run_cli,
 )
 from agent.secret_sources.registry import overrides_existing
-from hermes_constants import is_launch_only_env_key
+from aither_constants import is_launch_only_env_key
 
 logger = logging.getLogger(__name__)
 
@@ -76,7 +76,7 @@ _PASS_ENV_ALLOWLIST = (
     "PROTON_PASS_DISABLE_TELEMETRY", "PROTON_PASS_NO_UPDATE_CHECK",
 )
 
-# L1 key folds in str(home_path) so a HERMES_HOME switch inside one long-lived
+# L1 key folds in str(home_path) so a AITHER_HOME switch inside one long-lived
 # process (the gateway) can't return another profile's secrets. The disk key
 # omits home because the file already lives in that home.
 _CacheKey = tuple[str, str, str, str]  # (auth_fp, session_dir, home, refs_fp)

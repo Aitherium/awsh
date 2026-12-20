@@ -33,7 +33,7 @@ def _gateway_unavailable(home) -> str | None:
     is held, never booked as a run."""
     from aither_cli.gateway_runtime import discover_gateway_endpoint
 
-    if os.environ.get("HERMES_TUI_GATEWAY_URL", "").strip():
+    if os.environ.get("AITHER_TUI_GATEWAY_URL", "").strip():
         return None  # explicit remote gateway: connect_gateway never spawns for it
     observed = discover_gateway_endpoint(home, timeout=_HEADLESS_PROBE_TIMEOUT_S)
     if observed.state == "ready":
@@ -48,7 +48,7 @@ def _gateway_unavailable(home) -> str | None:
 def _note_fire_refused(job_ids, detail: str) -> None:
     """Stamp ``last_fire_error`` (shown by ``aither cron list``) and drop the dispatch marks the
     due scan just wrote: the slot was never handed over, so nothing must "restore" or "reclaim" it."""
-    from cron.jobs import _hermes_now, _jobs_lock, load_jobs, save_jobs
+    from cron.jobs import _aither_now, _jobs_lock, load_jobs, save_jobs
 
     ids = set(job_ids)
     with _jobs_lock():
@@ -56,7 +56,7 @@ def _note_fire_refused(job_ids, detail: str) -> None:
         for job in jobs:
             if job["id"] not in ids:
                 continue
-            job["last_fire_error"] = {"at": _hermes_now().isoformat(), "detail": detail[:500]}
+            job["last_fire_error"] = {"at": _aither_now().isoformat(), "detail": detail[:500]}
             job.pop("pending_slot", None)
             if job.get("run_claim") is not None:
                 job["run_claim"] = None
@@ -66,12 +66,12 @@ def _note_fire_refused(job_ids, detail: str) -> None:
 def refuse_agent_jobs_without_gateway(due_jobs: list) -> list:
     """Return the due jobs a headless tick may dispatch; agent jobs are held back (skipped, not
     failed) when no ready gateway serves this home. Logs once per tick, not once per job."""
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
     agent_jobs = [job for job in due_jobs if not job.get("no_agent")]
     if not agent_jobs:
         return due_jobs
-    home = get_hermes_home().resolve()
+    home = get_aither_home().resolve()
     hint = _gateway_unavailable(home)
     if hint is None:
         return due_jobs

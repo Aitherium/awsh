@@ -55,19 +55,19 @@ def _cron_job_name(job_id: str, home: Optional[Path]) -> Optional[str]:
     alone, so a diagnostic never opens, follows or repairs a store it does not own.
     """
     try:
-        from hermes_constants import get_hermes_home, reset_hermes_home_override, set_hermes_home_override
+        from aither_constants import get_aither_home, reset_aither_home_override, set_aither_home_override
         from cron.jobs import load_jobs
 
-        if not _own_store(home or get_hermes_home()):
+        if not _own_store(home or get_aither_home()):
             return None
-        token = set_hermes_home_override(home) if home else None
+        token = set_aither_home_override(home) if home else None
         try:
             for job in load_jobs():
                 if str(job.get("id")) == job_id:
                     return str(job.get("name") or "") or None
         finally:
             if token is not None:
-                reset_hermes_home_override(token)
+                reset_aither_home_override(token)
     except Exception:
         return None
     return None
@@ -120,8 +120,8 @@ def read_active_work(home: Optional[Path] = None) -> Optional[list]:
 
 
 def _tui_command(home: Optional[Path]) -> str:
-    """The TUI command that opens *home*'s profile: a bare ``hermes`` opens the default one."""
-    from hermes_constants import profile_name_for_home
+    """The TUI command that opens *home*'s profile: a bare ``aither`` opens the default one."""
+    from aither_constants import profile_name_for_home
 
     name = profile_name_for_home(home)
     return f"aither -p {name} --tui" if name and name != "default" else "aither --tui"

@@ -13,9 +13,9 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
-from hermes_dir_acl import make_user_dir
+from aither_dir_acl import make_user_dir
 
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 from utils import atomic_json_write
 
 logger = logging.getLogger(__name__)
@@ -25,7 +25,7 @@ _warned: set[Path] = set()
 def defer(key: str, job: dict, content: str, home: Path, *, for_failure: bool) -> None:
     """Park one never-admitted output under its delivery id; a later tick hands it to the owner."""
     import time
-    root = get_hermes_home().resolve() / "cron" / "bot_chat_pending"
+    root = get_aither_home().resolve() / "cron" / "bot_chat_pending"
     make_user_dir(root, parents=True, exist_ok=True, mode=0o700)
     path = root / f"{key}.json"
     if not path.exists():  # an existing record (queued or already transferred) keeps its status
@@ -54,7 +54,7 @@ def _queued(root: Path) -> list[tuple[Path, dict]]:
 def parked_execution(execution_id: str) -> bool:
     """True while a run's Bot Chat output still waits here: its delivery reached nobody yet, so the
     run must not settle as delivered (``cron.delivery_outcome``)."""
-    root = get_hermes_home().resolve() / "cron" / "bot_chat_pending"
+    root = get_aither_home().resolve() / "cron" / "bot_chat_pending"
     return root.is_dir() and any(
         (record.get("job") or {}).get("execution_id") == execution_id for _, record in _queued(root))
 
@@ -141,7 +141,7 @@ def drain_legacy_pending() -> None:
     Each record is isolated: a malformed one is kept as ``ambiguous`` evidence and an
     unexpected failure leaves only that record queued, so one bad file never stops cron.
     """
-    root = get_hermes_home().resolve() / "cron" / "bot_chat_pending"
+    root = get_aither_home().resolve() / "cron" / "bot_chat_pending"
     if not root.is_dir():
         return
     for path, record in _queued(root):

@@ -121,12 +121,12 @@ def _profile_home(name: Any) -> Path:
 
 @contextlib.contextmanager
 def delegated_profile_scope(home: Any) -> Iterator[None]:
-    """Run the block as profile ``home``: HERMES_HOME override, that profile's secret scope,
+    """Run the block as profile ``home``: AITHER_HOME override, that profile's secret scope,
     multiplex semantics when it is not this process's own profile, and its terminal policy - the
     binding a multiplexed gateway applies to a routed turn (gateway/AGENTS.md § Profile scope).
     A no-op for anything but a path (``None``: no profile route) and for the home already in effect."""
-    from hermes_constants import get_hermes_home, get_routing_process_hermes_home, hermes_home_key
-    if not isinstance(home, (str, Path)) or hermes_home_key(home) == hermes_home_key(get_hermes_home()):
+    from aither_constants import get_aither_home, get_routing_process_aither_home, aither_home_key
+    if not isinstance(home, (str, Path)) or aither_home_key(home) == aither_home_key(get_aither_home()):
         yield
         return
     from agent.secret_scope import (
@@ -134,16 +134,16 @@ def delegated_profile_scope(home: Any) -> Iterator[None]:
     )
     from gateway.hosted_room_execution_policy import bind_profile_routed, reset_profile_routed
     from aither_cli.env_loader import hydrate_profile_secret_sources
-    from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+    from aither_constants import reset_aither_home_override, set_aither_home_override
     from terminal_backends.terminal_scope import install_profile_terminal_scope, reset_terminal_scope
     from tui_gateway.launch_profile_policy import owner_secret_scope
 
-    routed = hermes_home_key(home) != hermes_home_key(get_routing_process_hermes_home())
+    routed = aither_home_key(home) != aither_home_key(get_routing_process_aither_home())
     hydrate_profile_secret_sources(home)
     # Each step is entered inside the stack, so one that raises unwinds the ones already bound and the
     # parent never stays in the child's profile (same discipline as the gateway's routed-turn scope).
     with contextlib.ExitStack() as stack:
-        stack.callback(reset_hermes_home_override, set_hermes_home_override(str(home)))
+        stack.callback(reset_aither_home_override, set_aither_home_override(str(home)))
         stack.callback(reset_secret_scope, set_secret_scope(owner_secret_scope(home), profile_home=str(home)))
         # This route's own scope marks the child: a hosted room's execution
         # policy was signed for the delegating member's profile and must not
@@ -190,8 +190,8 @@ def _refuse_under_worker_snapshot(home: Path) -> None:
     every config reader returns that snapshot and the process never opens profile files, so another profile's
     config.yaml is unreachable here. Refuse rather than pair the launch profile's model with the target's keys."""
     from agent.safe_worker_policy import worker_config_snapshot
-    from hermes_constants import get_hermes_home, hermes_home_key
-    if worker_config_snapshot() is not None and hermes_home_key(home) != hermes_home_key(get_hermes_home()):
+    from aither_constants import get_aither_home, aither_home_key
+    if worker_config_snapshot() is not None and aither_home_key(home) != aither_home_key(get_aither_home()):
         raise DelegationRouteError(
             f"Profile routes are unavailable in a managed worker session (its config is frozen at creation): "
             f"cannot run as the profile at {home}. Delegate without a profile.")
@@ -202,7 +202,7 @@ def _profile_route(home: Path) -> TaskRoute:
     child never borrows the launching profile's key, pool, fallback chain or reasoning level."""
     from aither_cli.config import load_config_readonly
     from aither_cli.runtime_provider import resolve_runtime_provider
-    from hermes_constants import resolve_reasoning_config
+    from aither_constants import resolve_reasoning_config
     from agent.subagents.config import ResolvedReasoning, _credential_bundle, _require_pinned_command
     _refuse_under_worker_snapshot(home)
     with delegated_profile_scope(home):
@@ -267,7 +267,7 @@ def _check_backend_effort(index: int, route: Mapping[str, Any], config: Mapping[
     effort = route.get("reasoning_effort")
     if route.get("profile") or effort in (None, "") or effort == config.get("reasoning_effort"):
         return
-    from hermes_constants import VALID_REASONING_EFFORTS, parse_reasoning_effort
+    from aither_constants import VALID_REASONING_EFFORTS, parse_reasoning_effort
     if parse_reasoning_effort(effort) is None:
         raise DelegationRouteError(
             f"Task {index}: unknown reasoning_effort {effort!r} on this route. "

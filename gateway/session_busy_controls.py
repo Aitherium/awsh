@@ -136,7 +136,7 @@ _YOLO_WORDS = {'1': True, 'on': True, 'true': True, '0': False, 'off': False, 'f
 
 async def yolo_config(connection, ref, params, write):
     """Session-scoped /yolo (TUI slash + Shift+Tab, Desktop toggle): this session's approval bypass,
-    never HERMES_YOLO_MODE or approvals.mode. A ``--yolo`` launch is seeded first, so revoking it
+    never AITHER_YOLO_MODE or approvals.mode. A ``--yolo`` launch is seeded first, so revoking it
     here is not re-enabled by the next turn's launch seeding. The write goes through the shared
     ``approval.yolo.toggle_session_yolo`` contract on the route's persisted copy
     (``SessionEntry.yolo``, restored by ``restore_gateway_yolo``), like the messaging
@@ -180,7 +180,7 @@ def adopts_owner_agent(authority, ref):
 
 def person_input_joined(authority, ref):
     """An accepted ``session.steer``/``session.redirect`` joined the running turn: its event no
-    longer answers only a Hermes producer, so ``turn_origin()`` reads ``None`` for the rest of it."""
+    longer answers only a Aither producer, so ``turn_origin()`` reads ``None`` for the rest of it."""
     from gateway.session_detached import running_key
     runner = authority.runner
     peek = getattr(runner, '_peek_session_state', None)

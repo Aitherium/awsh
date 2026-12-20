@@ -1,4 +1,4 @@
-"""Single in-process state owner for Hermes Cloud accounts, listings, refusals and machine passes.
+"""Single in-process state owner for Aither Cloud accounts, listings, refusals and machine passes.
 
 Every Cloud account's cached listing, listing sequence, portal access state, cached machine passes,
 and in-flight re-list future live inside one :class:`CloudAccountStore` behind one lock. Splitting
@@ -96,7 +96,7 @@ class _AccountRecord:
 
 
 class CloudAccountStore:
-    """Thread-safe owner of per-account Hermes Cloud listings, access verdicts and machine passes."""
+    """Thread-safe owner of per-account Aither Cloud listings, access verdicts and machine passes."""
 
     def __init__(self, *, max_relist_workers: int = 4) -> None:
         self._lock = threading.Lock()

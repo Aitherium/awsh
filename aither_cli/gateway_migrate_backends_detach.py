@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Optional
 
 from aither_cli.gateway_migrate_backends_host import profile_args
-from aither_cli.gateway_migrate_backends_plan import hermes_command
+from aither_cli.gateway_migrate_backends_plan import aither_command
 
 REFUSED_NAME = "detached-refused.json"
 #: The background run was started but never said whether it got the run lock: its outcome is unknown.
@@ -68,7 +68,7 @@ def detach(host, args, mode: str = "apply") -> int:
         run_lock.print_busy(host.home, as_json=as_json, mode=mode)
         return 3
     what = "restore" if mode == "restore" else "migration"
-    status = f"{hermes_command(host.home, powershell=os.name == 'nt')} gateway migrate --backends --status"
+    status = f"{aither_command(host.home, powershell=os.name == 'nt')} gateway migrate --backends --status"
     outcome = "started" if ack is not None else "unconfirmed"
     if as_json:
         print(json.dumps({"detached": True, "mode": mode, **where, "confirmed": ack is not None, "outcome": outcome,

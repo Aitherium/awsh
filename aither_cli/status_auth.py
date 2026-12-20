@@ -11,7 +11,7 @@ from aither_cli.nous_subscription import get_nous_subscription_features
 from tools.tool_backend_helpers import managed_nous_tools_enabled
 from aither_cli import config
 from aither_cli.credential_presence import pool_holds_credential_for
-from hermes_time import safe_strftime
+from aither_time import safe_strftime
 
 
 def _format_iso_timestamp(value) -> str:
@@ -195,7 +195,7 @@ def _render_apikey_providers(ctx):
     # Not for a profile a plugin runs elsewhere: the address is in config.yaml, which that backend
     # writes, and its model is reached from there, not from this host.
     from aither_cli.profiles_run_elsewhere import home_runs_elsewhere
-    if _status._effective_provider_label() == "LM Studio" and not home_runs_elsewhere(_status.get_hermes_home()):
+    if _status._effective_provider_label() == "LM Studio" and not home_runs_elsewhere(_status.get_aither_home()):
         from aither_cli.models_local import probe_lmstudio_models
         model_cfg = ctx.config.get("model")
         base = ((model_cfg.get("base_url") if isinstance(model_cfg, dict) else None)

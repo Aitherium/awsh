@@ -3,15 +3,15 @@ from __future__ import annotations
 
 import sys
 
-from aither_cli.config import get_hermes_home
+from aither_cli.config import get_aither_home
 
 
 def _incompatible_owner_verdict() -> str | None:
-    """``incompatible: <reason>`` when the gateway answering for this home is one this Hermes's clients
-    (TUI, Desktop, chat) refuse, e.g. an older Hermes's daemon left running across an upgrade."""
+    """``incompatible: <reason>`` when the gateway answering for this home is one this Aither's clients
+    (TUI, Desktop, chat) refuse, e.g. an older Aither's daemon left running across an upgrade."""
     from aither_cli.gateway_runtime import discover_gateway_endpoint
     try:
-        observed = discover_gateway_endpoint(get_hermes_home(), timeout=1.5)
+        observed = discover_gateway_endpoint(get_aither_home(), timeout=1.5)
     except (OSError, ValueError):  # discovery reports peers as verdicts; only a bad home lands here
         return None
     if observed.state != "incompatible":
@@ -20,14 +20,14 @@ def _incompatible_owner_verdict() -> str | None:
 
 
 def report_incompatible_owner(pids) -> bool:
-    """Print ✗ (with the fix) when the running gateway cannot serve this Hermes; True if printed.
+    """Print ✗ (with the fix) when the running gateway cannot serve this Aither; True if printed.
     ``pids`` names the scanned processes for the manual-run line; empty for a service-managed one."""
     stale = _incompatible_owner_verdict()
     if not stale:
         return False
     running = f"Gateway is running (PID: {', '.join(map(str, pids))})" if pids else "The running gateway"
-    print(f"✗ {running} but cannot serve this Hermes ({stale})")
-    print("  It was started by another Hermes version; TUI, Desktop and chat cannot attach to it.")
+    print(f"✗ {running} but cannot serve this Aither ({stale})")
+    print("  It was started by another Aither version; TUI, Desktop and chat cannot attach to it.")
     print("  Replace it with this version:")
     print("    aither gateway restart")
     return True

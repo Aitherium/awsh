@@ -54,8 +54,8 @@ def _turn_provider(held, identity) -> str:
 
 
 # Overrides the runtime reads in a provider's own resolver rather than through its registry ``base_url_env_var``.
-_RUNTIME_BASE_URL_ENV = {'openai-codex': 'HERMES_CODEX_BASE_URL', 'nous': 'NOUS_INFERENCE_BASE_URL',
-                         'qwen-oauth': 'HERMES_QWEN_BASE_URL'}
+_RUNTIME_BASE_URL_ENV = {'openai-codex': 'AITHER_CODEX_BASE_URL', 'nous': 'NOUS_INFERENCE_BASE_URL',
+                         'qwen-oauth': 'AITHER_QWEN_BASE_URL'}
 
 
 def _route_base_url(identity, held, entry) -> str:
@@ -153,4 +153,4 @@ def missing_model_detail(profile, home):
     from pathlib import Path
     root = profile_root_for_env_home(str(home), Path(home))
     return (f"No model configured for profile {profile}; pin one on this card with `aither kanban set-model`, "
-            f"or run `aither -p {profile} model` with HERMES_HOME={root}")
+            f"or run `aither -p {profile} model` with AITHER_HOME={root}")

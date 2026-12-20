@@ -9,7 +9,7 @@ URL, so a pass is never handed to an address the row alone claims. A machine the
 asleep (or not RUNNING) is dialled for every request the user made, exactly as a hand-saved Cloud
 row is (the request itself wakes a scale-to-zero machine; a stopped one fails as it does on main);
 only a BACKGROUND request (``background``: the Webapp's roster, keeper and sync reads, marked
-``X-Hermes-Background: 1``) is refused (:class:`MachineAsleep`), so polls never wake a machine. A
+``X-Aither-Background: 1``) is refused (:class:`MachineAsleep`), so polls never wake a machine. A
 listing older than ``machines.STALE_AFTER_S`` is re-listed before it is trusted to say a machine
 is awake. A row whose account is not this install's (a previous login) reads as one no account here
 owns. A pass is cached until ~60 s before expiry; the one a remote just rejected (401) is
@@ -20,7 +20,7 @@ with the machine link is checked the same way whatever it signs in with: a hand-
 the sync adopted keeps its session token (:func:`check_dialable`). The machine this gateway IS (by id, or by the row's or the listing's URL being one of
 this gateway's own public URLs) is never relayed to.
 
-On a Hermes Cloud machine the account is the machine's own bootstrap login, which everyone at its
+On a Aither Cloud machine the account is the machine's own bootstrap login, which everyone at its
 Webapp drives, so every mint names the viewer (``actor_token``: their Portal sign-in to this
 Webapp, :func:`actor_of`) and the portal mints only for the owner. Passes minted for a viewer are
 cached for that viewer alone (:func:`_slot`).
@@ -46,17 +46,17 @@ _PORTAL_PROVIDER = "nous"
 
 
 def actor_of(session: object) -> str:
-    """The viewer's Portal sign-in to send as ``actor_token``, on a Hermes Cloud machine only: there
+    """The viewer's Portal sign-in to send as ``actor_token``, on a Aither Cloud machine only: there
     the pass is minted with the machine's own login, so the portal must learn who it is for.
     *session* is the request's verified dashboard session (``request.state.session``), or None.
     Only a Portal sign-in is forwarded: another provider's token (a deployment session token) is
     a secret of this machine, and the portal would refuse it anyway."""
-    from aither_cli.hosting import on_hermes_cloud_machine
+    from aither_cli.hosting import on_aither_cloud_machine
 
     token = getattr(session, "access_token", "")
     if getattr(session, "provider", "") != _PORTAL_PROVIDER or not isinstance(token, str):
         return ""
-    return token if token and on_hermes_cloud_machine() else ""
+    return token if token and on_aither_cloud_machine() else ""
 
 
 def _slot(machine_id: str, actor_token: str) -> str:

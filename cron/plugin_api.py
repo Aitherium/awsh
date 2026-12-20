@@ -41,7 +41,7 @@ def _home_scope(home: _Optional[str | _Path]):
 
     ``home`` is bound whole (home, secrets and terminal policy, as core binds a profile) with its
     cron store. A profile other than this process's own also runs under multiplex semantics, as a
-    cron fire for it does, so a process-wide setting (``HERMES_TIMEZONE``) never speaks for it."""
+    cron fire for it does, so a process-wide setting (``AITHER_TIMEZONE``) never speaks for it."""
     if home is None:
         yield
         return
@@ -57,12 +57,12 @@ def _home_scope(home: _Optional[str | _Path]):
 
 
 def _expanded(home: _Optional[str | _Path]) -> _Optional[_Path]:
-    """*home* read the way Hermes reads a home path (``~`` and environment variables expanded), so
+    """*home* read the way Aither reads a home path (``~`` and environment variables expanded), so
     the existence check, the profile bind and the cron store all name one directory."""
     if home is None:
         return None
-    from hermes_constants import _expand_hermes_home
-    return _expand_hermes_home(str(home))
+    from aither_constants import _expand_aither_home
+    return _expand_aither_home(str(home))
 
 
 def ensure_named_job(
@@ -103,7 +103,7 @@ def ensure_named_job(
             f"job name must be non-empty with no leading or trailing whitespace, got {name!r}")
     home = _expanded(home)
     if home is not None and not home.is_dir():
-        raise FileNotFoundError(f"Hermes home does not exist: {home}")
+        raise FileNotFoundError(f"Aither home does not exist: {home}")
     with _home_scope(home):
         matches = [job for job in map(_normalize_job_record, load_jobs()) if job.get("name") == name]
         if len(matches) > 1:
@@ -190,14 +190,14 @@ def agent_scheduling_allowed(*, home: _Optional[str | _Path] = None) -> bool:
     """
     from agent.safe_worker_policy import worker_config_snapshot
     from aither_cli.config_backend import ConfigBackendUnavailable, config_exists
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
     home = _expanded(home)
     if home is not None and not home.is_dir():
         return False
     try:
         if (home is not None and worker_config_snapshot() is not None
-                and home.resolve() != get_hermes_home().resolve()):
+                and home.resolve() != get_aither_home().resolve()):
             return False  # a frozen worker must not read another profile's files
         with _config_only_scope(home):
             from aither_cli.config import get_config_path

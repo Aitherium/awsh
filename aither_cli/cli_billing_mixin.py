@@ -1,4 +1,4 @@
-"""Billing and subscription handlers for the interactive CLI (mixed into ``HermesCLI``).
+"""Billing and subscription handlers for the interactive CLI (mixed into ``AitherCLI``).
 cli.py symbols are imported LAZILY inside methods — never at module load (import cycle).
 
 User-facing copy is looked up through ``agent.i18n.t`` at call time (never at import — the
@@ -105,7 +105,7 @@ def _cancel_sub_choices() -> list[tuple[str, str, str]]:
 
 # Keep going on credits: window plans only (the portal sends the setting only there).
 def _keep_going_row() -> tuple[str, str, str]:
-    return ("hermes", t("cli.billing.keep_going_choice"), t("cli.billing.keep_going_desc"))
+    return ("aither", t("cli.billing.keep_going_choice"), t("cli.billing.keep_going_desc"))
 
 
 def _keep_going_agree_choices() -> list[tuple[str, str, str]]:
@@ -781,14 +781,14 @@ class CLIBillingMixin:
         print(f"  {_RULE}")
         # No "Allow Remote Spending" item — discovered at pay time. "Add funds" charges the org's
         # portal-saved card (server-held; no card ref leaves the client).
-        # "hermes" only on window plans (the portal sends the setting only there).
+        # "aither" only on window plans (the portal sends the setting only there).
         choices = _topup_menu_choices()
         if state.keep_going_on_credits is not None:
             choices.insert(2, _keep_going_row())  # after Auto-reload
         action = {
             "buy": self._billing_buy_flow,
             "auto": self._billing_auto_reload_flow,
-            "hermes": self._billing_keep_going_on_credits_flow,
+            "aither": self._billing_keep_going_on_credits_flow,
             "limit": self._billing_limit_screen,
             "portal": self._billing_open_portal}.get(self._modal_choice(t("cli.billing.topup_title"), "", choices))
         if action:

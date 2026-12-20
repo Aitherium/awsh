@@ -18,7 +18,7 @@ from aither_cli._subprocess_compat import (
     windows_detach_flags,
     windows_detach_flags_without_breakaway,
 )
-from aither_cli.config import get_hermes_home
+from aither_cli.config import get_aither_home
 
 
 def _noop_reap_in_background(_proc: subprocess.Popen) -> None:
@@ -323,9 +323,9 @@ def _display_system_platform(*, system: str, release: str, version: str, platfor
 
 # Gateway + update actions (invoked from the Status page). Spawned detached so the request
 # returns immediately; stdin is DEVNULL so stray input() fails fast; stdout/stderr stream to
-# ~/.hermes/logs/<action>.log which the dashboard tails.
+# ~/.aither/logs/<action>.log which the dashboard tails.
 
-_ACTION_LOG_DIR: Path = get_hermes_home() / "logs"
+_ACTION_LOG_DIR: Path = get_aither_home() / "logs"
 
 # Short ``name`` (from the URL) → log file name under _ACTION_LOG_DIR.
 _ACTION_LOG_FILES: dict[str, str] = {
@@ -333,7 +333,7 @@ _ACTION_LOG_FILES: dict[str, str] = {
     "gateway-start": "gateway-start.log",
     "gateway-stop": "gateway-stop.log",
     "gateway-migrate": "gateway-migrate.log",
-    "hermes-update": "hermes-update.log",
+    "aither-update": "aither-update.log",
     **{name: f"action-{name}.log" for name in (
         "doctor", "security-audit", "backup", "import", "checkpoints-prune", "skills-install",
         "skills-uninstall", "skills-update", "curator-run", "prompt-size", "dump", "config-migrate",
@@ -400,17 +400,17 @@ def _is_host_gateway_spawn(subcommand: list[str]) -> bool:
 def _profile_action_environment(
     subcommand: list[str], env_overrides: Optional[dict[str, str]] = None,
 ) -> dict[str, str]:
-    """Environment for a detached ``hermes <subcommand>`` action.
+    """Environment for a detached ``aither <subcommand>`` action.
 
     The dashboard loads its own profile's ``.env`` into process-global ``os.environ``. Copying
     that mapping verbatim into ``aither -p <other> ...`` lets the named child see the dashboard
-    profile's platform credentials and ports *before* its own dotenv loads (``load_hermes_dotenv``
+    profile's platform credentials and ports *before* its own dotenv loads (``load_aither_dotenv``
     does not override keys already present): a supposedly A2A-only profile then claims the default
     Discord token and binds the default API/BlueBubbles ports.
 
-    Named-profile actions therefore start from Hermes' standard scrubbed subprocess env, then drop
+    Named-profile actions therefore start from Aither' standard scrubbed subprocess env, then drop
     the profile-managed keys plus every key declared by the dashboard/default profile dotenv files
-    and their hydrated secret sources, and pin ``HERMES_HOME`` to the target profile. The child's
+    and their hydrated secret sources, and pin ``AITHER_HOME`` to the target profile. The child's
     normal startup then loads that profile's own ``.env``. A host-gateway verb (bare ``gateway``
     or ``-p default gateway``) starts from ``host_gateway_child_env`` so a named-profile dashboard
     cannot donate its dotenv to the multiplexer. Other actions without a profile selector keep
@@ -430,7 +430,7 @@ def _profile_action_environment(
             _PROFILE_MANAGED_ENV_KEYS, _env_keys_defined_in_dotenv, get_secret_source_values,
         )
         from aither_cli.web_server_profiles import _resolve_profile_dir
-        from hermes_constants import apply_subprocess_home_env, get_default_hermes_root, is_launch_only_env_key
+        from aither_constants import apply_subprocess_home_env, get_default_aither_root, is_launch_only_env_key
         from terminal_backends.local import build_subprocess_env, strip_launch_profile_env
 
         target_home = _resolve_profile_dir(profile)
@@ -438,7 +438,7 @@ def _profile_action_environment(
 
         profile_keys = set(_PROFILE_MANAGED_ENV_KEYS)
         try:
-            source_homes = {str(get_default_hermes_root()), str(get_hermes_home())}
+            source_homes = {str(get_default_aither_root()), str(get_aither_home())}
         except Exception:
             source_homes = set()
         for source_home in source_homes:
@@ -458,22 +458,22 @@ def _profile_action_environment(
 
         # Pin the child before import-time startup runs; the explicit -p flag stays authoritative
         # and resolves to the same validated directory.
-        action_env["HERMES_HOME"] = str(target_home)
+        action_env["AITHER_HOME"] = str(target_home)
         apply_subprocess_home_env(action_env)
         if _is_gateway_action(subcommand):  # as host_gateway_child_env does: install can start one too
             from terminal_backends.local import keep_deployment_stamps, keep_launch_login_name
             keep_deployment_stamps(action_env)
             keep_launch_login_name(action_env, target_home)
 
-    action_env["HERMES_NONINTERACTIVE"] = "1"
+    action_env["AITHER_NONINTERACTIVE"] = "1"
     # A config.yaml allow_all_users grant bridged into os.environ must not outlive the config that
     # produced it: drop it so the restarted child re-derives the posture from its own config.yaml.
     from gateway.config_loader import drop_bridged_env
     drop_bridged_env(action_env)
-    # The dashboard runs inside the gateway process, so os.environ carries _HERMES_GATEWAY=1;
+    # The dashboard runs inside the gateway process, so os.environ carries _AITHER_GATEWAY=1;
     # inheriting it trips the child's in-process restart-loop guard (exit 1). Drop it, like
     # the gateway's own restart watcher does (gateway/run.py, #52470).
-    action_env.pop("_HERMES_GATEWAY", None)
+    action_env.pop("_AITHER_GATEWAY", None)
     if env_overrides:
         action_env.update(env_overrides)
     return action_env
@@ -504,27 +504,27 @@ def _action_targets_system_gateway(subcommand: list[str]) -> bool:
         return False
 
     from aither_cli.gateway import _select_systemd_scope
-    from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+    from aither_constants import reset_aither_home_override, set_aither_home_override
 
     profile = _named_profile_from_action(subcommand)
     if profile is None:
         return _select_systemd_scope(False)
-    # Unit names are derived from HERMES_HOME, so a selector-bearing action must be resolved
+    # Unit names are derived from AITHER_HOME, so a selector-bearing action must be resolved
     # against the TARGET profile's home (``-p default gateway restart`` from a pooled named
     # dashboard asks about the default unit, not about its own).
     from aither_cli.web_server_profiles import _resolve_profile_dir
-    token = set_hermes_home_override(_resolve_profile_dir(profile))
+    token = set_aither_home_override(_resolve_profile_dir(profile))
     try:
         return _select_systemd_scope(False)
     finally:
-        reset_hermes_home_override(token)
+        reset_aither_home_override(token)
 
 
-def _spawn_hermes_action(
+def _spawn_aither_action(
     subcommand: list[str], name: str, *, env_overrides: Optional[dict[str, str]] = None,
     output: Optional[Any] = None,
 ) -> subprocess.Popen:
-    """Spawn ``hermes <subcommand>`` detached (via ``aither_cli.main``) and record the handle.
+    """Spawn ``aither <subcommand>`` detached (via ``aither_cli.main``) and record the handle.
 
     With *output* (an open binary file the caller owns, reads and closes), the child writes there instead
     of the shared action log and nothing is recorded in the shared action tables, so the generic
@@ -536,7 +536,7 @@ def _spawn_hermes_action(
     section_start = os.fstat(log_file.fileno()).st_size
     # The header carries the action id durably: the update's completion marker lands in the ROOT
     # update.log every profile shares, and only this id ties one to the action THIS log started.
-    action_id = (env_overrides or {}).get("HERMES_ACTION_ID")
+    action_id = (env_overrides or {}).get("AITHER_ACTION_ID")
     stamp = time.strftime('%Y-%m-%d %H:%M:%S') + (f" {action_id}" if action_id else "")
     log_file.write(f"\n=== {name} started {stamp} ===\n".encode())
     if action_id and output is None:
@@ -551,7 +551,7 @@ def _spawn_hermes_action(
         # A system-scope lifecycle verb spawned as the dashboard's own user can only ever write
         # "System gateway <verb> requires root" into this log, so the button never worked on a
         # system install (#110820). Elevate — the CLI is sudo-aware: it adopts the unit's
-        # HERMES_HOME past sudo's env_reset and reads SUDO_USER for the service identity.
+        # AITHER_HOME past sudo's env_reset and reads SUDO_USER for the service identity.
         # ``-n`` never prompts (stdin is DEVNULL anyway); without a passwordless path the
         # REQUEST fails instead of reporting a started action whose child refuses. Same
         # two-step gate as the ``aither update`` fleet restart: a refused blanket probe falls
@@ -562,14 +562,14 @@ def _spawn_hermes_action(
             message = (
                 f"{name} targets the system-scope gateway service, which requires root, and "
                 "passwordless sudo is unavailable for the dashboard user. Run "
-                f"'sudo hermes {' '.join(subcommand)}' on the host, or grant that user NOPASSWD sudo."
+                f"'sudo aither {' '.join(subcommand)}' on the host, or grant that user NOPASSWD sudo."
             )
             log_file.write(f"{message}\n".encode())
             log_file.close()
             raise RuntimeError(message)
         cmd = ["sudo", "-n", *cmd]
     # Named-profile actions get a scrubbed, pinned environment so the child cannot inherit the
-    # dashboard profile's credentials; see _profile_action_environment (also drops _HERMES_GATEWAY).
+    # dashboard profile's credentials; see _profile_action_environment (also drops _AITHER_GATEWAY).
     action_env = _profile_action_environment(subcommand, env_overrides)
 
     def _popen(**detach: Any) -> subprocess.Popen:
@@ -630,17 +630,17 @@ def _own_profile_selector(profile: Optional[str]) -> Optional[str]:
     requested = (profile or "").strip()
     if requested:
         return requested
-    from hermes_constants import get_process_hermes_home, profile_name_for_home
-    return profile_name_for_home(get_process_hermes_home()) or None
+    from aither_constants import get_process_aither_home, profile_name_for_home
+    return profile_name_for_home(get_process_aither_home()) or None
 
 
 def _gateway_subcommand(profile: Optional[str], verb: str) -> list[str]:
-    """``hermes [-p X] gateway <verb>`` argv for a dashboard lifecycle action. A profile served by the
+    """``aither [-p X] gateway <verb>`` argv for a dashboard lifecycle action. A profile served by the
     live default multiplexer has no gateway of its own: ``restart`` targets the multiplexer (the process
     that actually serves X — a ``-p X gateway restart`` child only exits 78 into the action log while the
     UI reports "restarted"); ``start``/``stop`` are refused by the caller (``multiplexed_profile_refusal``).
     The multiplexer is addressed as ``-p default`` explicitly: a bare ``gateway restart`` spawned from a
-    pooled ``--profile X serve`` would inherit X's ``HERMES_HOME`` and hit the same exit-78 refusal. The
+    pooled ``--profile X serve`` would inherit X's ``AITHER_HOME`` and hit the same exit-78 refusal. The
     selector is explicit for the default home too: a bare child re-reads the sticky ``active_profile``
     and would restart another profile's gateway."""
     from aither_cli.web_server_profiles import _profile_cli_args
@@ -759,7 +759,7 @@ _RESTART_REASON_MAX = 300
 
 def _restart_log_last_line(pid: int) -> str:
     """The last line the ``gateway-restart`` child *pid* wrote to its log, or ``""``: its section
-    runs from the offset ``_spawn_hermes_action`` recorded to the next spawn's header."""
+    runs from the offset ``_spawn_aither_action`` recorded to the next spawn's header."""
     start = _ACTION_LOG_STARTS.get("gateway-restart")
     if start is None or start[0] != pid:
         return ""

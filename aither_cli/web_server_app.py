@@ -212,14 +212,14 @@ async def standalone_lifespan(app: "FastAPI"):
 
 
 def _list_cloud_machines_at_boot() -> None:
-    """List the install's Hermes Cloud machines once, so an existing Nous sign-in saves them with no
+    """List the install's Aither Cloud machines once, so an existing Nous sign-in saves them with no
     Machines page open. Signed out, it makes no portal call. Never raises: the gateway serves on."""
     from aither_cli.cloud_agents import machines
 
     try:
         machines.list_in_background()  # binds the default profile's scope itself (the login is global)
     except Exception:
-        logger.warning("Hermes Cloud machines were not listed at boot", exc_info=True)
+        logger.warning("Aither Cloud machines were not listed at boot", exc_info=True)
 
 
 @asynccontextmanager

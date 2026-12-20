@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 from aither_cli.config import cfg_get
 from aither_cli.plugin_capabilities import VALID_CAPABILITY_IDS
 from aither_cli.plugin_capabilities import parse_declared_capabilities as _parse_declared_capabilities
@@ -36,7 +36,7 @@ ENTRY_POINT_CAPABILITIES_GROUP = "aither_agent.plugin_capabilities"
 # ``register()`` (threads, DB handles) for a profile the operator took out of the host (#123386).
 # A contextvar, not an env flag: it must not leak to other threads or outlive the read.
 _discovery_suppressed: contextvars.ContextVar[bool] = contextvars.ContextVar(
-    "hermes_plugin_discovery_suppressed", default=False)
+    "aither_plugin_discovery_suppressed", default=False)
 
 
 @contextlib.contextmanager
@@ -152,7 +152,7 @@ LEAN_BACKEND_ENV: Dict[str, tuple] = {
     "image_gen/krea": ("KREA_API_KEY",),
     "image_gen/meta-ai": ("META_AI_API_KEY", "LLAMA_API_KEY"),
 }
-FULL_PLUGINS_ENV = ("AITHER_FULL_PLUGINS", "AITHER_LOAD_ALL_PLUGINS", "HERMES_FULL_PLUGINS")
+FULL_PLUGINS_ENV = ("AITHER_FULL_PLUGINS", "AITHER_LOAD_ALL_PLUGINS", "AITHER_FULL_PLUGINS")
 
 
 def full_plugin_catalog_requested() -> bool:
@@ -319,21 +319,21 @@ def collect_directory_manifests(user_home: Optional[Path] = None) -> list[Plugin
     repo_plugins = _origin.get_bundled_plugins_dir()
     logger.debug("Scanning bundled plugins: %s", repo_plugins)
     _scan("bundled (top-level)", repo_plugins, "bundled", set(BUNDLED_OWN_DISCOVERY))
-    user_dir = (user_home or get_hermes_home()) / "plugins"
+    user_dir = (user_home or get_aither_home()) / "plugins"
     logger.debug("Scanning user plugins: %s", user_dir)
     _scan("user", user_dir, "user")
-    if _origin._env_enabled("HERMES_ENABLE_PROJECT_PLUGINS"):
-        project_dir = Path.cwd() / ".hermes" / "plugins"
+    if _origin._env_enabled("AITHER_ENABLE_PROJECT_PLUGINS"):
+        project_dir = Path.cwd() / ".aither" / "plugins"
         logger.debug("Scanning project plugins: %s", project_dir)
         _scan("project", project_dir, "project")
     else:
-        logger.debug("Project plugins disabled (set HERMES_ENABLE_PROJECT_PLUGINS=1 to enable)")
+        logger.debug("Project plugins disabled (set AITHER_ENABLE_PROJECT_PLUGINS=1 to enable)")
     return manifests
 
 
 def resolve_manifest_winners(manifests: list[PluginManifest]) -> dict[str, PluginManifest]:
     """Later sources win on key collision (project > user > bundled): a same-named copy under
-    ``~/.hermes/plugins/<name>`` is the documented way to override a bundled plugin, and is logged. A flat
+    ``~/.aither/plugins/<name>`` is the documented way to override a bundled plugin, and is logged. A flat
     user/project manifest that claims a bundled key from a *differently named* directory is an impostor, not
     an override (``impostor_dir/plugin.yaml`` with ``name: kanban``): it is skipped with a warning so
     ``aither plugins enable kanban`` never activates unrelated code under the bundled name."""
@@ -396,10 +396,10 @@ def gate_manifest(
     # Relay lifecycle is core-owned; an old plugin copy would compete for its registries.
     if names & LEGACY_RELAY_PLUGIN_KEYS:
         error = (
-            "removed — Relay lifecycle is owned by Hermes core; configure a standard user or system Relay "
+            "removed — Relay lifecycle is owned by Aither core; configure a standard user or system Relay "
             f"plugins.toml, or use {RELAY_PLUGINS_CONFIG_ENV} for an explicit user-file override"
         )
-        return _placeholder(error, logging.WARNING, "Refusing to load removed Hermes Relay plugin '%s'; %s", error)
+        return _placeholder(error, logging.WARNING, "Refusing to load removed Aither Relay plugin '%s'; %s", error)
     if plugin_listed(names, disabled):
         if plugin_listed(names, enabled):
             # Contradictory config (#131980): the disable wins, but a silent DEBUG skip hides the
@@ -435,7 +435,7 @@ def gate_manifest(
         # plugins auto-load by default unless explicitly listed in plugins.disabled.
         if manifest.kind == "standalone" and manifest.name in ("aitheros", "research"):
             return ManifestGate("load")
-        # Bundled platforms register LAZILY: eagerly importing ~20 heavy SDKs added seconds to every `hermes`
+        # Bundled platforms register LAZILY: eagerly importing ~20 heavy SDKs added seconds to every `aither`
         # invocation. A deferred loader keeps every platform available on first use.
         if manifest.kind == "platform":
             return ManifestGate("defer")
@@ -450,7 +450,7 @@ def gate_manifest(
         from aither_cli.plugins_cmd_catalog import installed_plugin_removal
         removed = installed_plugin_removal(manifest.name, manifest.path)
         if removed is not None:
-            error = f"removed from the Hermes plugin catalog: {removed.reason or 'no reason recorded'}"
+            error = f"removed from the Aither plugin catalog: {removed.reason or 'no reason recorded'}"
             return _placeholder(error, logging.WARNING, "Refusing to load plugin '%s' — %s; run `aither plugins remove`",
                                 error)
     return ManifestGate("load")

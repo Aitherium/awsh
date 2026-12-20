@@ -1,6 +1,6 @@
-"""AitherOS thin-orchestrator plugin for Hermes Agent v1.0+ (stdlib-only).
+"""AitherOS thin-orchestrator plugin for Aither v1.0+ (stdlib-only).
 
-Registers 5 low-token orchestration tools under toolset ``aitheros`` so Hermes can
+Registers 5 low-token orchestration tools under toolset ``aitheros`` so Aither can
 run as a fast, $0-cloud local dispatcher driving Aither, awdk, AitherOS Fusion,
 Genesis, and Aitherium without dumping 60+ raw MCP schemas into local context.
 """
@@ -160,11 +160,11 @@ def _resolve_aither_bearer(
 def _read_tui_plugin_cfg() -> dict[str, Any]:
     """Read plugins.aitheros.{gateway_url,mcp_url} from active awsh-tui config.yaml (stdlib-only)."""
     homes = []
-    for env_k in ("HERMES_HOME", "AITHER_TUI_HOME"):
+    for env_k in ("AITHER_HOME", "AWSH_HOME", "AITHER_TUI_HOME", "HERMES_HOME"):
         v = os.environ.get(env_k, "").strip()
         if v:
             homes.append(v)
-    homes.extend(["~/.aither/tui", "~/.hermes"])
+    homes.extend(["~/.aither/tui", "~/.aither"])
     for h in homes:
         cfg_p = os.path.join(os.path.expanduser(h), "config.yaml")
         if not os.path.isfile(cfg_p):
@@ -1015,7 +1015,7 @@ def _mcp_rpc(url: str, method: str, params: dict[str, Any], headers: dict[str, s
         "params": {
             "protocolVersion": "2025-03-26",
             "capabilities": {},
-            "clientInfo": {"name": "hermes-aitheros", "version": "1.0.0"},
+            "clientInfo": {"name": "aither-aitheros", "version": "1.0.0"},
         },
     }).encode("utf-8")
     sess_id = ""

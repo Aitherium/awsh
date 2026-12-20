@@ -204,7 +204,7 @@ def _get_json(url: str, headers: dict[str, str], timeout: float, opener=None) ->
 
 def _pricing_entry(pricing: dict, prompt_key: str = "prompt", completion_key: str = "completion") -> dict[str, Any]:
     """Picker-shape ``{prompt, completion[, input_cache_read, input_cache_write]}`` from a catalog
-    ``pricing`` block whose cache fields already use the hermes names."""
+    ``pricing`` block whose cache fields already use the aither names."""
     entry: dict[str, Any] = {
         "prompt": str(pricing.get(prompt_key, "")),
         "completion": str(pricing.get(completion_key, "")),
@@ -239,7 +239,7 @@ def fetch_models_with_pricing(
     ``pricing.original`` rates through as a nested ``original`` dict for sale chrome."""
     from aither_cli.chat_catalog import catalog_item_is_generation
     from aither_cli.models import _openrouter_model_supports_tools
-    from aither_cli.version_info import hermes_user_agent
+    from aither_cli.version_info import aither_user_agent
     url_root = (base_url or "").rstrip("/")
     cache_key = url_root + _pricing_auth_fingerprint(api_key)
     if not force_refresh:
@@ -248,7 +248,7 @@ def fetch_models_with_pricing(
             return cached
 
     url = url_root + "/v1/models"
-    headers = {"Accept": "application/json", "User-Agent": hermes_user_agent()}
+    headers = {"Accept": "application/json", "User-Agent": aither_user_agent()}
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
     payload = _get_json(url, headers, timeout)
@@ -345,7 +345,7 @@ def nous_usage_basis() -> Optional[dict[str, str]]:
 def fetch_ai_gateway_pricing(timeout: float = 8.0, *, force_refresh: bool = False) -> dict[str, dict[str, str]]:
     """Vercel AI Gateway /v1/models pricing, translating its ``input`` / ``output`` field names to
     the picker's ``prompt`` / ``completion`` (cache read/write names already match)."""
-    from hermes_constants import AI_GATEWAY_BASE_URL
+    from aither_constants import AI_GATEWAY_BASE_URL
 
     cache_key = AI_GATEWAY_BASE_URL.rstrip("/")
     if not force_refresh:
@@ -520,7 +520,7 @@ def _fetch_kilocode_pricing(timeout: float = 8.0, *, force_refresh: bool = False
     The gateway's ``-1`` rate sentinel means "varies" (auto-router models); no price is shown
     rather than a fabricated one, so such rows are skipped.
     """
-    from aither_cli.version_info import hermes_user_agent
+    from aither_cli.version_info import aither_user_agent
 
     cache_key = _kilo_pricing_scope()
     if not cache_key:
@@ -530,7 +530,7 @@ def _fetch_kilocode_pricing(timeout: float = 8.0, *, force_refresh: bool = False
         if cached is not None:
             return cached
 
-    headers = {"Accept": "application/json", "User-Agent": hermes_user_agent()}
+    headers = {"Accept": "application/json", "User-Agent": aither_user_agent()}
     api_key = _scoped_env("KILOCODE_API_KEY")
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
@@ -588,7 +588,7 @@ _FIREWORKS_PRICING_KEY = "models.dev/fireworks"
 
 
 def _ai_gateway_pricing_scope() -> str:
-    from hermes_constants import AI_GATEWAY_BASE_URL
+    from aither_constants import AI_GATEWAY_BASE_URL
     return AI_GATEWAY_BASE_URL.rstrip("/")
 
 
@@ -748,7 +748,7 @@ def _fireworks_pricing_from_models_dev(*, force_refresh: bool = False) -> dict[s
 def _fetch_novita_pricing(timeout: float = 8.0, *, force_refresh: bool = False) -> dict[str, dict[str, str]]:
     """NovitaAI /v1/models pricing (per-million prices in units of 0.0001 USD → per-token strings),
     cached on the resolved base URL so menu renders don't re-hit the network."""
-    from aither_cli.version_info import hermes_user_agent
+    from aither_cli.version_info import aither_user_agent
     api_key = _scoped_env("NOVITA_API_KEY")
     if not api_key:
         return {}
@@ -759,7 +759,7 @@ def _fetch_novita_pricing(timeout: float = 8.0, *, force_refresh: bool = False) 
         if cached is not None:
             return cached
 
-    headers = {"Authorization": f"Bearer {api_key}", "Accept": "application/json", "User-Agent": hermes_user_agent()}
+    headers = {"Authorization": f"Bearer {api_key}", "Accept": "application/json", "User-Agent": aither_user_agent()}
     payload = _get_json(cache_key + "/models", headers, timeout)
     if payload is None:
         return _cache_catalog(cache_key, {})

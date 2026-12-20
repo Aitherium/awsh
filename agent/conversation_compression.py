@@ -238,7 +238,7 @@ _COMPRESSOR_ATTEMPT_LOCK = threading.Lock()
 # worker and fallback threads each see their own generation. Callers outside the dispatch machinery
 # (manual compress, legacy paths) read None and keep unguarded historical behavior.
 _COMPRESSOR_ATTEMPT_GENERATION: contextvars.ContextVar[Any] = contextvars.ContextVar(
-    "hermes_compressor_attempt_generation", default=None
+    "aither_compressor_attempt_generation", default=None
 )
 
 
@@ -1479,9 +1479,9 @@ def _rebind_session_context(session_id: str) -> None:
         from gateway.session_context import set_current_session_id
         set_current_session_id(session_id)
     except Exception:
-        os.environ["HERMES_SESSION_ID"] = session_id
+        os.environ["AITHER_SESSION_ID"] = session_id
     with contextlib.suppress(Exception):
-        from hermes_logging import set_session_context
+        from aither_logging import set_session_context
         set_session_context(session_id)
 
 
@@ -1493,7 +1493,7 @@ def context_engine_persistence(hook, persistence):
 def context_engine_session_db(agent, session_db):
     """The ``session_db`` the agent's context engine binds. The built-in compressor takes the agent's store; a plugin
     engine is outside code written against ``SessionDB``, so over a storage interface handle it takes the deprecated
-    ``hermes_state.SessionDB`` on the same profile's store, one per agent (``close_context_engine_session_db``)."""
+    ``aither_state.SessionDB`` on the same profile's store, one per agent (``close_context_engine_session_db``)."""
     from agent.context_compressor import ContextCompressor
     from persistence_assembly import Persistence
 
@@ -1501,9 +1501,9 @@ def context_engine_session_db(agent, session_db):
         return session_db
     plugin_db = getattr(agent, "_context_engine_session_db", None)
     if plugin_db is None:
-        import hermes_state
+        import aither_state
 
-        plugin_db = agent._context_engine_session_db = hermes_state._engine_session_db(
+        plugin_db = agent._context_engine_session_db = aither_state._engine_session_db(
             agent.context_compressor, session_db.scope.profile_dir / "state.db", read_only=session_db.read_only)
     return plugin_db
 
@@ -1931,7 +1931,7 @@ def _lower_threshold_to_aux_context(
             f"  To make this permanent, use a larger compression model in config.yaml:\n       auxiliary:\n"
             f"         compression:\n           model: <model-with-{old_threshold:,}+-context>\n"
             f"  (Lowering compression.threshold cannot help here — with {_main_label}'s {main_ctx:,}-token window, "
-            f"Hermes's small-context floor and output reservation would recompute the trigger to "
+            f"Aither's small-context floor and output reservation would recompute the trigger to "
             f"{recomputed_threshold:,} tokens, still above the compression model's {aux_context:,}.)"
         )
     _emit_feasibility_notice(agent, msg)
@@ -2017,7 +2017,7 @@ def check_compression_model_feasibility(agent: Any) -> None:
                 )
             else:
                 msg = (
-                    "⚠ No auxiliary LLM provider configured: Hermes has no helper model for summarising "
+                    "⚠ No auxiliary LLM provider configured: Aither has no helper model for summarising "
                     "long chats, so older messages will be cut without a summary. Run `aither setup` to add one."
                 )
             _emit_feasibility_notice(agent, msg)
@@ -2049,7 +2049,7 @@ def check_compression_model_feasibility(agent: Any) -> None:
             raise ValueError(
                 f"Auxiliary compression model {aux_model} has a context "
                 f"window of {aux_context:,} tokens, which is below the "
-                f"minimum {MINIMUM_CONTEXT_LENGTH:,} required by Hermes "
+                f"minimum {MINIMUM_CONTEXT_LENGTH:,} required by Aither "
                 f"Agent.  Choose a compression model with at least "
                 f"{MINIMUM_CONTEXT_LENGTH // 1000}K context (set "
                 f"auxiliary.compression.model in config.yaml), or set "
@@ -3247,7 +3247,7 @@ def _warn_summary_or_aux_fallback(agent: Any) -> None:
                 _aux_fail_model, _aux_fail_err or "unknown error",
             )
             agent._emit_warning(
-                f"ℹ Configured compression model '{_aux_fail_model}' failed, so Hermes summarised "
+                f"ℹ Configured compression model '{_aux_fail_model}' failed, so Aither summarised "
                 "with your main model instead. Check auxiliary.compression.model in your config."
             )
 
@@ -3936,7 +3936,7 @@ def compress_context(
     )
 
     # Codex owns the real thread; route compaction to its own compact (config
-    # compression.codex_app_server_auto). Memory handoff is Hermes-only: no native
+    # compression.codex_app_server_auto). Memory handoff is Aither-only: no native
     # summary prompt to inject into. `is True`: MagicMock attributes are truthy.
     checkpoint_required = getattr(agent, "compression_checkpoint_required", False) is True
     if getattr(agent, "api_mode", None) == "codex_app_server":

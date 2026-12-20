@@ -52,7 +52,7 @@ class DashboardAuthRefusal(SystemExit):
 
 
 def is_provisioned_session_token(candidate: str, state=None) -> bool:
-    """True when *candidate* matches a provisioned ``HERMES_DASHBOARD_SESSION_TOKEN`` preserved on
+    """True when *candidate* matches a provisioned ``AITHER_DASHBOARD_SESSION_TOKEN`` preserved on
     *state* alongside the Webapp's rotatable browser credential."""
     if not candidate or state is None:
         return False
@@ -61,7 +61,7 @@ def is_provisioned_session_token(candidate: str, state=None) -> bool:
 
 
 def matches_loopback_session_token(candidate: str, session_token: str, state=None) -> bool:
-    """True when *candidate* matches *session_token* or a provisioned ``HERMES_DASHBOARD_SESSION_TOKEN``
+    """True when *candidate* matches *session_token* or a provisioned ``AITHER_DASHBOARD_SESSION_TOKEN``
     preserved on *state* alongside the Webapp's rotatable browser credential."""
     if not candidate:
         return False
@@ -72,7 +72,7 @@ def matches_loopback_session_token(candidate: str, session_token: str, state=Non
 
 def loopback_browser_token(request, session_token: str, header_name: str) -> Optional[str]:
     """Return the browser credential *request* presented on the loopback gate, or None when it
-    authenticated with the provisioned ``HERMES_DASHBOARD_SESSION_TOKEN`` (or carried no token).
+    authenticated with the provisioned ``AITHER_DASHBOARD_SESSION_TOKEN`` (or carried no token).
 
     Matches ``web_server._has_valid_session_token`` header precedence (dedicated session header
     before ``Authorization: Bearer``). A presented token that matches neither current credential
@@ -181,7 +181,7 @@ def should_require_auth(host: str, allow_public: bool = False) -> bool:
 
     RFC1918 / CGNAT / link-local are deliberately PUBLIC — a hostile LAN device
     is the threat model. ``allow_public`` (legacy ``--insecure``) is accepted for
-    old launch scripts but IGNORED since the June 2026 hermes-0day campaign.
+    old launch scripts but IGNORED since the June 2026 aither-0day campaign.
     """
     return host not in _LOOPBACK_HOST_VALUES
 
@@ -203,13 +203,13 @@ def _desktop_loopback_auth_exempt(
     per-spawn session token the gate's WS path refuses — Desktop could not boot.
     The public dashboard is a separate non-loopback process that stays gated, so
     this never opens the public surface. Requires ALL of: loopback bind,
-    ``HERMES_DESKTOP=1``, and an operator-minted credential (env token, SSH
+    ``AITHER_DESKTOP=1``, and an operator-minted credential (env token, SSH
     session token, or owner nonce).
     """
     return (
         host in _LOOPBACK_HOST_VALUES
-        and os.environ.get("HERMES_DESKTOP") == "1"
-        and bool(os.environ.get("HERMES_DASHBOARD_SESSION_TOKEN") or ssh_session_token or ssh_owner_nonce)
+        and os.environ.get("AITHER_DESKTOP") == "1"
+        and bool(os.environ.get("AITHER_DASHBOARD_SESSION_TOKEN") or ssh_session_token or ssh_owner_nonce)
     )
 
 
@@ -221,10 +221,10 @@ def listener_auth_required(host: str, trusted_public_hosts: frozenset[str]) -> b
     return should_require_auth(host) or public_hosts_engage_gate(trusted_public_hosts)
 
 
-_GATEWAY_WS_PROTOCOL = "hermes-gateway-v1"
-_GATEWAY_WS_TICKET_PROTOCOL_PREFIX = "hermes-gateway-ticket."
-_PLUGIN_WS_PROTOCOL = "hermes-plugin-v1"
-_PLUGIN_WS_TICKET_PROTOCOL_PREFIX = "hermes-plugin-ticket."
+_GATEWAY_WS_PROTOCOL = "aither-gateway-v1"
+_GATEWAY_WS_TICKET_PROTOCOL_PREFIX = "aither-gateway-ticket."
+_PLUGIN_WS_PROTOCOL = "aither-plugin-v1"
+_PLUGIN_WS_TICKET_PROTOCOL_PREFIX = "aither-plugin-ticket."
 
 
 def _ws_subprotocol_ticket(ws, base_protocol: str, ticket_prefix: str) -> tuple[str, str]:
@@ -315,7 +315,7 @@ def is_trusted_local_origin(origin: str, state) -> bool:
     """True for a loopback origin on *state*'s bound port, the exact origin of the configured public
     URL (``state.trusted_public_origins``: a proxy at ``https://localhost:8443`` that rewrites Host to
     the backend's), or the desktop dev renderer this backend serves. Electron hands its
-    ``HERMES_DESKTOP_DEV_SERVER`` down to the backend it spawns, and worktree-ui-dev.md's ``hgui``
+    ``AITHER_DESKTOP_DEV_SERVER`` down to the backend it spawns, and worktree-ui-dev.md's ``hgui``
     slots run that renderer on 5174+N."""
     loopback = _loopback_origin(origin)
     if loopback is None:
@@ -324,7 +324,7 @@ def is_trusted_local_origin(origin: str, state) -> bool:
         return True
     if loopback in (getattr(state, "trusted_public_origins", None) or frozenset()):
         return True
-    return _loopback_origin(os.environ.get("HERMES_DESKTOP_DEV_SERVER", "")) == loopback
+    return _loopback_origin(os.environ.get("AITHER_DESKTOP_DEV_SERVER", "")) == loopback
 
 
 def ws_host_origin_reason(ws, state) -> Optional[str]:

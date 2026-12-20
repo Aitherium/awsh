@@ -143,7 +143,7 @@ async def issue_window_ticket(request: Request):
 def _ticket_principal(request: Request) -> tuple[dict, str | None]:
     """``({user_id, provider, issuer}, session_token)`` of the caller: its verified login (no
     token), or on an unauthenticated loopback bind ``SESSION_TOKEN_OWNER`` and the browser session
-    token it presented (``None`` for a provisioned ``HERMES_DASHBOARD_SESSION_TOKEN``)."""
+    token it presented (``None`` for a provisioned ``AITHER_DASHBOARD_SESSION_TOKEN``)."""
     session = getattr(request.state, "session", None)
     if session is not None:
         return {"user_id": session.user_id, "provider": session.provider,
@@ -170,7 +170,7 @@ def mint_socket_ticket(identity: dict, socket: str, *, session_token: str | None
     *profile_home* the socket it opens answers for that profile (``chat_ws.gateway_ws`` /
     ``PluginApiWebSocketGate``). With *plugin* it opens only that plugin's namespace; with
     *connection_id* and *remote_profile* a plugin-scoped relay ticket binds both the saved gateway
-    and its remote profile selector. *portal_token* (a relay ticket on a Hermes Cloud machine: the
+    and its remote profile selector. *portal_token* (a relay ticket on a Aither Cloud machine: the
     viewer's Portal sign-in, ``passes.actor_of``) stays server-side with the ticket, so the relayed
     socket mints its machine pass for that viewer."""
     from aither_cli.browser_credential import generation_of
@@ -197,7 +197,7 @@ def mint_socket_ticket(identity: dict, socket: str, *, session_token: str | None
 
 def _relay_portal_token(request: Request, socket: str) -> str | None:
     """The viewer's Portal sign-in a relay ticket keeps (``passes.actor_of``); None for any other
-    socket, or off a Hermes Cloud machine."""
+    socket, or off a Aither Cloud machine."""
     from aither_cli.cloud_agents.passes import actor_of
 
     return (actor_of(getattr(request.state, "session", None)) or None) if socket == RELAY_SOCKET else None
@@ -277,7 +277,7 @@ def _ticket_scope(socket: str, checks_profile: bool, profile: str | None, plugin
                   connection_id: str | None) -> dict:
     """What one *socket* ticket is bound to (``mint_socket_ticket``'s scope keywords), validated:
     400/404 for a plugin, connection or profile the ticket cannot answer for."""
-    from aither_cli.config import get_process_hermes_home
+    from aither_cli.config import get_process_aither_home
     from aither_cli.web_server_cron import _cron_profile_home
     from aither_cli.web_server_profiles import _is_current_profile
 
@@ -299,7 +299,7 @@ def _ticket_scope(socket: str, checks_profile: bool, profile: str | None, plugin
                 _name, home = _cron_profile_home(profile)
                 profile_home = str(home.resolve())
             else:
-                profile_home = str(get_process_hermes_home().resolve())
+                profile_home = str(get_process_aither_home().resolve())
         else:
             _name, home = _cron_profile_home(profile)
             if socket == GATEWAY_SOCKET and profile:
@@ -331,10 +331,10 @@ def _ticket_scope(socket: str, checks_profile: bool, profile: str | None, plugin
 async def issue_socket_ticket(request: Request, socket: str = "", profile: str | None = None,
                               plugin: str | None = None, connection_id: str | None = None):
     """The browser's one-use ticket for one dial of *socket* on this same origin: ``gateway`` for
-    ``/api/ws`` (also offered as the ``hermes-gateway-ticket.`` subprotocol), ``host-terminal`` for
+    ``/api/ws`` (also offered as the ``aither-gateway-ticket.`` subprotocol), ``host-terminal`` for
     ``/api/host-terminal``, ``speak-stream`` and ``transcribe-stream`` for ``/api/audio/<name>``,
     ``relay`` for ``/api/relay/<id>/...``, and ``plugin`` for ``/api/plugins/<plugin>/...`` (offered
-    only as the ``hermes-plugin-ticket.`` subprotocol). The upgrade gate redeems it as this caller's
+    only as the ``aither-plugin-ticket.`` subprotocol). The upgrade gate redeems it as this caller's
     login; it opens that socket and nothing else, so the browser mints one per dial. A ``gateway``
     or ``plugin`` ticket minted with *profile* binds it so the socket answers for *profile*, never
     for the gateway's launch profile.
@@ -395,7 +395,7 @@ async def redeem_window_ticket(request: Request):
         raise HTTPException(403, "Webapp window handoff requires a same-origin request")
     # Keep the unauthenticated exchange body-free; never parse an arbitrary
     # JSON/multipart payload just to extract a fixed-size capability.
-    ticket = request.headers.get("X-Hermes-Window-Ticket", "")
+    ticket = request.headers.get("X-Aither-Window-Ticket", "")
     with _ticket_lock:
         tickets = getattr(request.app.state, "webapp_window_tickets", {})
         entry = tickets.get(ticket)
@@ -424,14 +424,14 @@ if (!/^[A-Za-z0-9_-]{43}$/.test(ticket)) {
   fail();
 } else {
   fetch(`${basePath}/webapp/window-session`, {
-    method: 'POST', credentials: 'same-origin', headers: {'X-Hermes-Window-Ticket': ticket}
+    method: 'POST', credentials: 'same-origin', headers: {'X-Aither-Window-Ticket': ticket}
   }).then(response => response.ok ? response.json() : Promise.reject()).then(({token}) => {
-    // Any value the backend accepts: a provisioned token (HERMES_DASHBOARD_SESSION_TOKEN) has no fixed form.
+    // Any value the backend accepts: a provisioned token (AITHER_DASHBOARD_SESSION_TOKEN) has no fixed form.
     if (typeof token !== 'string' || !token) throw new Error();
     try {
-      sessionStorage.setItem(`hermes.webapp.session.v1:${JSON.stringify([location.origin, basePath])}`, token);
+      sessionStorage.setItem(`aither.webapp.session.v1:${JSON.stringify([location.origin, basePath])}`, token);
     } catch {
-      show('This browser does not let Hermes keep its sign-in in this tab. Allow site data for this '
+      show('This browser does not let Aither keep its sign-in in this tab. Allow site data for this '
         + 'address, then run __COMMAND__ again.');
       return;
     }
@@ -471,7 +471,7 @@ async def launch_page(request: Request):
 
     _require_private_webapp(request)
     command = "aither webapp" if surface(request.app.state) == "webapp" else "aither dashboard"
-    return _handoff_page(request, "Opening Hermes", "Opening Hermes…", _LAUNCH_SCRIPT.replace("__COMMAND__", command))
+    return _handoff_page(request, "Opening Aither", "Opening Aither…", _LAUNCH_SCRIPT.replace("__COMMAND__", command))
 
 
 # No credential appears in this public page or in its URL. The fragment
@@ -483,9 +483,9 @@ history.replaceState(null, '', location.pathname);
 const id = params.get('channel') || '';
 const status = document.getElementById('status');
 if (!/^[a-f0-9-]{36}$/.test(id)) {
-  status.textContent = 'Open this window from an authorized Hermes Webapp tab.';
+  status.textContent = 'Open this window from an authorized Aither Webapp tab.';
 } else {
-  const channel = new BroadcastChannel(`hermes.webapp.window:${id}`);
+  const channel = new BroadcastChannel(`aither.webapp.window:${id}`);
   let receiving = false;
   let finished = false;
   const controller = new AbortController();
@@ -508,13 +508,13 @@ if (!/^[a-f0-9-]{36}$/.test(id)) {
     try {
       const response = await fetch(`${basePath}/webapp/window-session`, {
         method: 'POST', credentials: 'same-origin',
-        headers: {'X-Hermes-Window-Ticket': ticket}, signal: controller.signal
+        headers: {'X-Aither-Window-Ticket': ticket}, signal: controller.signal
       });
       if (!response.ok) throw new Error('Window authorization expired. Open a new window from the original tab.');
       const {token} = await response.json();
       if (finished) return;
       if (typeof token !== 'string' || !token) throw new Error('Invalid window authorization.');
-      sessionStorage.setItem(`hermes.webapp.session.v1:${JSON.stringify([location.origin, basePath])}`, token);
+      sessionStorage.setItem(`aither.webapp.session.v1:${JSON.stringify([location.origin, basePath])}`, token);
       const target = new URL(`${basePath}/`, location.origin);
       target.search = params.get('query') || '';
       target.hash = params.get('route') || '/';
@@ -533,4 +533,4 @@ if (!/^[a-f0-9-]{36}$/.test(id)) {
 @router.get("/webapp/window")
 async def child_window_page(request: Request):
     _require_private_webapp(request)
-    return _handoff_page(request, "Opening Hermes", "Authorizing this Hermes window…", _WINDOW_SCRIPT)
+    return _handoff_page(request, "Opening Aither", "Authorizing this Aither window…", _WINDOW_SCRIPT)

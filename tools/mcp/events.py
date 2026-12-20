@@ -107,8 +107,8 @@ def _subscribe_params(route_name: str, route: dict, url_base: str, state: dict) 
 
 
 def _state_path():
-    from hermes_constants import get_hermes_home
-    return get_hermes_home() / _STATE_FILENAME
+    from aither_constants import get_aither_home
+    return get_aither_home() / _STATE_FILENAME
 
 
 def _load_state() -> dict[str, dict]:

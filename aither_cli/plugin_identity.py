@@ -171,10 +171,10 @@ BUNDLED_OWN_DISCOVERY = frozenset({
 
 
 def bundled_plugins_dir() -> Path:
-    """Bundled ``plugins/`` dir: ``HERMES_BUNDLED_PLUGINS`` (Nix wrapper / packaged installs, read-only store
+    """Bundled ``plugins/`` dir: ``AITHER_BUNDLED_PLUGINS`` (Nix wrapper / packaged installs, read-only store
     paths) first, else the in-repo path. Stdlib only, so PM's isolated runtime resolves it too."""
     from aither_cli._startup_fast import project_root_str
-    return Path(os.getenv("HERMES_BUNDLED_PLUGINS") or Path(project_root_str()) / "plugins")
+    return Path(os.getenv("AITHER_BUNDLED_PLUGINS") or Path(project_root_str()) / "plugins")
 
 
 # Set inside :func:`one_bundled_walk`: the walk that block's reads share, once one of them took it.

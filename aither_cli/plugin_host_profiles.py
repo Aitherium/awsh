@@ -52,8 +52,8 @@ def _host_address(plugin_dir: Path) -> str:
     """Where the host loads *plugin_dir* from: the profile home's own spelling resolved, so the address
     outlives a rename of the link the profile was opened by, and the plugin's path below it as installed, so
     a plugin installed as a link and then removed stays removed."""
-    from hermes_constants import get_hermes_home
-    home = get_hermes_home()
+    from aither_constants import get_aither_home
+    home = get_aither_home()
     try:
         return str(Path(os.path.realpath(home)) / plugin_dir.relative_to(home))
     except ValueError:  # not under the home (a project plugin): as given
@@ -81,10 +81,10 @@ def _fingerprint(plugin_dir: Path) -> str:
 
 
 def _cached_extraction(plugin_dir: Path, module_name: str) -> dict[str, Any]:
-    from hermes_constants import get_hermes_home, mkdir_under_hermes_home
+    from aither_constants import get_aither_home, mkdir_under_aither_home
     # Keyed by the full path too: a user and a project plugin may share a directory name.
     path_key = hashlib.sha256(str(plugin_dir.resolve()).encode("utf-8")).hexdigest()[:12]
-    cache = get_hermes_home() / "cache" / "plugin_host" / "model-providers" / f"{plugin_dir.name}-{path_key}.json"
+    cache = get_aither_home() / "cache" / "plugin_host" / "model-providers" / f"{plugin_dir.name}-{path_key}.json"
     fingerprint = _fingerprint(plugin_dir)
     try:
         cached = json.loads(cache.read_text(encoding="utf-8-sig"))
@@ -95,7 +95,7 @@ def _cached_extraction(plugin_dir: Path, module_name: str) -> dict[str, Any]:
     payload = _extract(plugin_dir, module_name)
     if not payload.get("error"):
         try:  # a cache: a deleted or renamed profile home skips it instead of coming back
-            mkdir_under_hermes_home(cache.parent)
+            mkdir_under_aither_home(cache.parent)
         except FileNotFoundError:
             return payload
         tmp = cache.with_suffix(f".{os.getpid()}.tmp")
@@ -108,20 +108,20 @@ def _cached_extraction(plugin_dir: Path, module_name: str) -> dict[str, Any]:
 def _extract(plugin_dir: Path, module_name: str) -> dict[str, Any]:
     """Import the plugin in a throwaway host process with no credentials and read its profiles."""
     from aither_cli.plugin_isolation import HOST_PROCESS_ENV, extraction_launcher, home_moved_refusal
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
     repo_root = project_root_str()
-    # Absolute: the child starts in the home, so a relative HERMES_HOME or plugin dir would resolve twice.
-    # Links kept: a marked profile whose directory is a link out of the Hermes root is found by its name only.
-    home = str(get_hermes_home().absolute())
+    # Absolute: the child starts in the home, so a relative AITHER_HOME or plugin dir would resolve twice.
+    # Links kept: a marked profile whose directory is a link out of the Aither root is found by its name only.
+    home = str(get_aither_home().absolute())
     if (moved := home_moved_refusal(Path(home))) is not None:
         return {"error": moved}
     env = {key: os.environ[key] for key in ("PATH", "LANG", "LC_ALL", "TZ", "SYSTEMROOT") if key in os.environ}
     # Windows resolves Path.home() from USERPROFILE, never HOME: without it the child cannot start.
-    env.update(HOME=str(Path.home()), USERPROFILE=str(Path.home()), HERMES_HOME=home,
+    env.update(HOME=str(Path.home()), USERPROFILE=str(Path.home()), AITHER_HOME=home,
                PYTHONPATH=repo_root,
                **{HOST_PROCESS_ENV: "1"})
     # -P and a trusted cwd: ``-m`` otherwise puts the launch directory ahead of PYTHONPATH, so a
-    # ``aither_cli/`` package in the directory Hermes was started from would run instead of ours.
+    # ``aither_cli/`` package in the directory Aither was started from would run instead of ours.
     argv = [*extraction_launcher(Path(home)), sys.executable, "-P", "-m", "aither_cli.plugin_host_child",
             "--extract-profiles", str(plugin_dir.resolve()), module_name]
     if (moved := home_moved_refusal(Path(home))) is not None:  # the launcher was read through the name too
@@ -143,7 +143,7 @@ def _host_call(plugin_dir: str, module_name: str, profile: str, attr: str) -> Ca
         from aither_cli.plugin_isolation import user_plugin_host
         host = user_plugin_host()
         if host is None:
-            raise PluginHostUnavailable("plugins.isolation is no longer 'host'; restart Hermes")
+            raise PluginHostUnavailable("plugins.isolation is no longer 'host'; restart Aither")
         return host.profile_call(plugin_dir, module_name, profile, attr, args, kwargs)
     return call
 

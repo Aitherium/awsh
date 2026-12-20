@@ -1,6 +1,6 @@
 """Canonical reasoning-effort vocabulary and wire clamping.
 
-Hermes' internal effort ladder (``VALID_REASONING_EFFORTS`` plus ``none``) is wider than any
+Aither' internal effort ladder (``VALID_REASONING_EFFORTS`` plus ``none``) is wider than any
 single provider wire accepts; hand-rolled per-transport maps leaked new levels (``ultra``) to
 wires that 400 and inverted the ladder (unknown → weak default). Single source of truth:
 :data:`EFFORT_LADDER` (low→high), :func:`clamp_effort` (verbatim if supported, else the
@@ -21,7 +21,7 @@ from typing import Any, Optional, Sequence
 _KIMI_K3_SLUG_RE = re.compile(r"(?:^|[^a-z0-9])k3(?:[^a-z0-9]|$)")
 
 # Canonical low→high ordering for nearest-level clamping. Includes "none" so an explicit
-# disable can be clamped when a provider publishes it as a level. ``ultra`` is Hermes-internal
+# disable can be clamped when a provider publishes it as a level. ``ultra`` is Aither-internal
 # (the Codex product tier): no wire accepts it, every declared set stops at ``max``.
 EFFORT_LADDER: tuple[str, ...] = ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
 
@@ -121,7 +121,7 @@ def bare_gemini_model_id(model: Optional[str]) -> str:
 
 
 def gemini_thinking_config(model: Optional[str], reasoning_config: object) -> Optional[dict]:
-    """Native Gemini ``thinkingConfig`` (camelCase) for a Hermes reasoning config, or ``None`` when the model
+    """Native Gemini ``thinkingConfig`` (camelCase) for a Aither reasoning config, or ``None`` when the model
     takes no such field or no reasoning config is set. Published for provider plugins on the native Gemini
     wire: the shared effort mapping plus the ``xhigh`` lift, keyed on :func:`bare_gemini_model_id` (the id
     the native client sends); the caller picks the request format."""
@@ -133,14 +133,14 @@ def gemini_thinking_config(model: Optional[str], reasoning_config: object) -> Op
 
 
 def is_astra_model(model: Optional[str]) -> bool:
-    """``gpt-6-astra`` or its Hermes-side ``-900k`` picker alias, with or without a ``vendor/`` prefix.
+    """``gpt-6-astra`` or its Aither-side ``-900k`` picker alias, with or without a ``vendor/`` prefix.
     The single home for the slug set: picker gating, effort vocabulary and the request sanitizer all
     key off it, so a new Astra alias is one edit."""
     return (model or "").strip().lower().rsplit("/", 1)[-1] in ASTRA_MODEL_IDS
 
 
 def is_gpt62_model(model: Optional[str]) -> bool:
-    """A GPT-6.2 wire slug or its Hermes-side ``-900k`` picker alias, with or without ``vendor/``.
+    """A GPT-6.2 wire slug or its Aither-side ``-900k`` picker alias, with or without ``vendor/``.
     Request-contract checks key off this; pricing keys off the wire slugs in ``GPT62_MODEL_IDS``."""
     return (model or "").strip().lower().rsplit("/", 1)[-1].removesuffix("-900k") in GPT62_MODEL_IDS
 
@@ -205,7 +205,7 @@ def _normalize_declared_efforts(raw: Any) -> tuple[str, ...]:
     """Declared levels normalized onto the canonical ladder: lowercase, deduped, order kept.
 
     Entries outside the wire vocabulary (:data:`OPENAI_COMPAT_WIRE_EFFORTS`) are ignored: a typo, or
-    Hermes-internal ``ultra``, must never become a wire level.
+    Aither-internal ``ultra``, must never become a wire level.
     """
     if not isinstance(raw, (list, tuple)):
         return ()
@@ -321,7 +321,7 @@ def offered_effort_levels(
 ) -> tuple[str, ...]:
     """Levels ``/reasoning`` offers for the route: ``none`` plus the model's explicitly declared
     levels (:func:`explicit_route_efforts`), else ``none`` plus the full ladder."""
-    from hermes_constants import VALID_REASONING_EFFORTS
+    from aither_constants import VALID_REASONING_EFFORTS
     try:
         explicit = explicit_route_efforts(provider, model, base_url)
     except Exception:  # a menu must never break on a catalog read
@@ -400,7 +400,7 @@ def effort_display_label(
     api_mode: Optional[str] = None, base_url: Optional[str] = None,
 ) -> str:
     """Picker / ``/reasoning`` status label for a ladder level: the level itself when the route sends
-    it verbatim, else ``"<level> (sends <clamped> on this route)"`` so a Hermes-internal step such as
+    it verbatim, else ``"<level> (sends <clamped> on this route)"`` so a Aither-internal step such as
     ``ultra`` (#61634) is never presented as a distinct wire level the route does not have."""
     requested = str(effort or "").strip().lower()
     clamped = route_effort(requested, provider, model, api_mode, base_url)
@@ -471,7 +471,7 @@ def clamp_reasoning_config(
     """Return ``reasoning_config`` with its ``effort`` clamped onto ``supported`` (non-dicts and
     configs without an effort pass through untouched), ``overrides`` first as in ``clamp_effort``.
 
-    The entry clamp for an OpenAI-compatible chat-completions request builder: Hermes-internal
+    The entry clamp for an OpenAI-compatible chat-completions request builder: Aither-internal
     ``ultra`` never reaches a wire (#89503 main transport, #112010 aux/MoA), while provider
     profiles with narrower vocabularies clamp again downstream. Unset stays unset.
     """

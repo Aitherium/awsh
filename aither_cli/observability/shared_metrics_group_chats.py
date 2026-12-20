@@ -1,4 +1,4 @@
-"""Group chat counts for the daily install snapshot (``hermes.install.snapshot``).
+"""Group chat counts for the daily install snapshot (``aither.install.snapshot``).
 
 A gateway keeps the group chats it hosts in its profile's ``state.db``; a standalone ``aither serve``
 keeps its own in the root ``shared-state.db`` until the root profile's gateway takes them over. Each
@@ -65,11 +65,11 @@ def group_chat_snapshot_fields() -> dict[str, str]:
     (the snapshot then keeps its pre-group-chat shape)."""
     try:
         from gateway.hosted_rooms import default_db_path
-        from hermes_constants import get_hermes_home
+        from aither_constants import get_aither_home
 
         from .shared_metrics_contract import size_bucket
 
-        home = get_hermes_home()
+        home = get_aither_home()
         since = time.time() - _WINDOW_SECONDS
         rooms, _ = _read(home / "state.db", since)
         standalone = default_db_path()

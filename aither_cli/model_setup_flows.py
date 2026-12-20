@@ -53,7 +53,7 @@ def _report_live_models(model_list, source: str) -> None:
 
 def _model_flow_openrouter(config, current_model=""):
     """OpenRouter provider: ensure API key, then pick model."""
-    from hermes_constants import OPENROUTER_BASE_URL
+    from aither_constants import OPENROUTER_BASE_URL
     from aither_cli.auth import ProviderConfig, _prompt_model_selection
 
     # OpenRouter isn't in PROVIDER_REGISTRY so we synthesize a minimal pconfig.
@@ -77,7 +77,7 @@ def _model_flow_openrouter(config, current_model=""):
 
 def _model_flow_ai_gateway(config, current_model=""):
     """Vercel AI Gateway provider: ensure API key, then pick model with pricing."""
-    from hermes_constants import AI_GATEWAY_BASE_URL
+    from aither_constants import AI_GATEWAY_BASE_URL
     from aither_cli.main_provider_setup import _prompt_api_key
     from aither_cli.auth import PROVIDER_REGISTRY, _prompt_model_selection
     from aither_cli.config import get_env_value
@@ -589,7 +589,7 @@ def _model_flow_vertex(config, current_model=""):
         _say("  Vertex credentials: Application Default Credentials (ADC)",
              "    Vertex uses OAuth2, not a static API key. Either:",
              "      • run 'gcloud auth application-default login', or",
-             "      • set VERTEX_CREDENTIALS_PATH in ~/.hermes/.env to a service account JSON")
+             "      • set VERTEX_CREDENTIALS_PATH in ~/.aither/.env to a service account JSON")
     print()
 
     vertex_cfg = load_config().get("vertex")
@@ -937,7 +937,7 @@ def _external_process_login_gate(profile, status) -> bool:
 def _plugin_flow_external_process(provider_id: str, profile) -> tuple[str, str] | None:
     from aither_cli.auth import get_external_process_provider_status, resolve_external_process_provider_credentials
     status = get_external_process_provider_status(provider_id)
-    _say(f"  {profile.display_name or provider_id} delegates Hermes turns to a local `{status.get('command') or profile.process_command}` process.",
+    _say(f"  {profile.display_name or provider_id} delegates Aither turns to a local `{status.get('command') or profile.process_command}` process.",
          f"  Command: {status.get('resolved_command') or status.get('command') or '(not found)'}",
          f"  Backend marker: {status.get('base_url') or profile.base_url}", "")
     try:
@@ -963,7 +963,7 @@ def _auth_add_args(provider_id: str):
 
     from aither_cli.subcommands.auth import build_auth_parser
 
-    parser = argparse.ArgumentParser(prog="hermes")
+    parser = argparse.ArgumentParser(prog="aither")
     build_auth_parser(parser.add_subparsers(dest="command"), cmd_auth=lambda _args: None)
     return parser.parse_args(["auth", "add", provider_id])
 

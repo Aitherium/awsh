@@ -68,7 +68,7 @@ def parse_trusted_workspaces(value: Any) -> list[str]:
     if (roots := _path_list(value)) is None:
         eventlog.event_log.warning(
             "lsp.trusted_workspaces must be a list of directories, e.g. ['~/code/my-app'] (got %s); only the "
-            "workspaces you launched Hermes or opened a session in are trusted until the key is fixed",
+            "workspaces you launched Aither or opened a session in are trusted until the key is fixed",
             type(value).__name__)
     return roots or []
 
@@ -91,7 +91,7 @@ class _BackgroundLoop:
     def start(self) -> None:
         if self._thread is not None:
             return
-        self._thread = threading.Thread(target=self._run_forever, name="hermes-lsp-loop", daemon=True)
+        self._thread = threading.Thread(target=self._run_forever, name="aither-lsp-loop", daemon=True)
         self._thread.start()
         self._ready.wait(timeout=5.0)
 

@@ -1,4 +1,4 @@
-"""``hermes clipboard image``: the clipboard image extractor as a device-local command.
+"""``aither clipboard image``: the clipboard image extractor as a device-local command.
 
 Runs ``aither_cli.clipboard.save_clipboard_image`` (the extractor the CLI and Ink use) and reports
 the outcome. It reads this machine's clipboard only: no gateway, no session store, no profile
@@ -46,7 +46,7 @@ def extract_clipboard_image(dest: Path) -> tuple[int, dict]:
             raise PermissionError("file is not writable")
         # Extract into a private directory beside dest, then rename over it: the extractor
         # deletes its target on failure, so dest itself is only ever replaced by a full image.
-        with tempfile.TemporaryDirectory(prefix=".hermes-clipboard-", dir=dest.parent) as tmp:
+        with tempfile.TemporaryDirectory(prefix=".aither-clipboard-", dir=dest.parent) as tmp:
             staged = Path(tmp) / dest.name
             if clipboard.save_clipboard_image(staged):
                 with staged.open("rb") as f:
@@ -69,7 +69,7 @@ def extract_clipboard_image(dest: Path) -> tuple[int, dict]:
 
 
 def cmd_clipboard(args) -> int:
-    """``hermes clipboard image --out PATH [--json]``."""
+    """``aither clipboard image --out PATH [--json]``."""
     code, reply = extract_clipboard_image(Path(args.out))
     if args.json:
         print(json.dumps(reply))

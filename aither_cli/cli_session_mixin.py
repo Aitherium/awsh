@@ -1,7 +1,7 @@
 """Session lifecycle for the interactive CLI: new/resume/save, undo/retry rewinds, yolo
 persistence, manual compression, and exit summary.
 
-Mixin bound onto ``HermesCLI`` via the MRO. cli.py-internal symbols are imported LAZILY
+Mixin bound onto ``AitherCLI`` via the MRO. cli.py-internal symbols are imported LAZILY
 inside each method (``from cli import ...``) — never at module load time (import cycle).
 """
 
@@ -13,7 +13,7 @@ import shutil
 import sys
 
 from agent.i18n import t
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 from session_rules.session_ids import new_session_id
 from pathlib import Path
 from rich.console import Console
@@ -140,7 +140,7 @@ def _print_save_refusal(error) -> None:
 
 
 def _export_on_gateway(connection, session_id, fmt, filename, redact):
-    """The owner's ``/save`` rendering of its stored row (``session.export``: the snapshot ``hermes
+    """The owner's ``/save`` rendering of its stored row (``session.export``: the snapshot ``aither
     sessions export`` writes, with title, metadata and archived rows), never this process's
     in-memory history. Nothing is written on the gateway host, so a remote owner's disk is never
     taken for this machine's. None when refused (printed), and also None when an older gateway
@@ -181,9 +181,9 @@ def _save_on_older_gateway(connection, session_id, fmt, filename, redact):
 
 def _write_save(session_id, fmt, filename, render):
     """Write a ``/save`` export on this machine: ``filename`` as typed (relative to the cwd), else
-    ``sessions/saved/hermes_conversation_<ts>.<fmt>`` under this CLI's home."""
+    ``sessions/saved/aither_conversation_<ts>.<fmt>`` under this CLI's home."""
     from cli import datetime
-    saved_dir = get_hermes_home() / "sessions" / "saved"
+    saved_dir = get_aither_home() / "sessions" / "saved"
     try:
         saved_dir.mkdir(parents=True, exist_ok=True)
     except OSError as e:
@@ -195,7 +195,7 @@ def _write_save(session_id, fmt, filename, render):
             path = Path.cwd() / path
     else:
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        path = saved_dir / f"hermes_conversation_{timestamp}.{fmt}"
+        path = saved_dir / f"aither_conversation_{timestamp}.{fmt}"
 
     try:
         content = render()
@@ -278,7 +278,7 @@ class CLISessionMixin:
         store = gateway_store(self)  # a gateway session's tools are the gateway's: never enumerated here
         inventory = store.banner_inventory() if store is not None else None
         # Avoid pulling the full tool registry into the bare Termux prompt path.
-        if os.environ.get("HERMES_DEFER_AGENT_STARTUP") == "1" or (store is not None and inventory is None):
+        if os.environ.get("AITHER_DEFER_AGENT_STARTUP") == "1" or (store is not None and inventory is None):
             tool_status = t("cli.session.status_tools_deferred")
         elif inventory is not None:
             tool_status = t("cli.session.status_tools_count", count=len(inventory["tools"] or []))
@@ -522,7 +522,7 @@ class CLISessionMixin:
         if getattr(self, "conversation_history", None):
             return False
         try:
-            from hermes_constants import get_hermes_home as _ghh
+            from aither_constants import get_aither_home as _ghh
             return self._session_db.delete_session_if_empty(
                 session_id, sessions_dir=_ghh() / "sessions")
         except Exception:
@@ -632,7 +632,7 @@ class CLISessionMixin:
                     self.agent._session_db_created = False
                     self._session_db.create_session(
                         session_id=self.session_id,
-                        source=os.environ.get("HERMES_SESSION_SOURCE", "cli"),
+                        source=os.environ.get("AITHER_SESSION_SOURCE", "cli"),
                         model=self.model,
                         model_config={
                             "max_iterations": self.max_turns, "reasoning_config": self.reasoning_config,
@@ -949,7 +949,7 @@ class CLISessionMixin:
         """Toggle per-session YOLO mode (skip dangerous-command approvals).
 
         Mirrors the gateway/TUI ``/yolo`` handlers. Deliberately does NOT touch
-        ``HERMES_YOLO_MODE``: that env var is frozen into ``approval.gate._YOLO_MODE_FROZEN``
+        ``AITHER_YOLO_MODE``: that env var is frozen into ``approval.gate._YOLO_MODE_FROZEN``
         at import (so prompt-injected skills can't flip the bypass), making a later set a
         silent no-op. ``run_conversation`` binds ``self.session_id`` as the active approval
         key, so the bypass applies to the very next dangerous command.
@@ -1229,7 +1229,7 @@ class CLISessionMixin:
 
         print(t("cli.session.exit_resume_hint"))
         # Session IDs are profile-constrained: non-default profiles need `-p <profile>` in
-        # the hint ("default"/"custom" use the standard HERMES_HOME).
+        # the hint ("default"/"custom" use the standard AITHER_HOME).
         try:
             from aither_cli.profiles import get_active_profile_name
             _active_profile = get_active_profile_name()

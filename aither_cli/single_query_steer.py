@@ -35,14 +35,14 @@ def drain_buffered_steer(agent, into: list) -> None:
 def may_run_steer_turns(result) -> bool:
     """Follow-up turns run only after a settled turn, and never in a Kanban worker: its claim may
     already be closed by the turn that just ended, so the worker log carries the steer instead."""
-    if os.environ.get("HERMES_KANBAN_TASK", "").strip():
+    if os.environ.get("AITHER_KANBAN_TASK", "").strip():
         return False
     return isinstance(result, dict) and not result.get("failed")
 
 
 def report_undelivered_steers(steers: list) -> None:
     for steer in steers:
-        print(f"hermes: /steer not delivered (the run ended first): {steer}", file=sys.stderr, flush=True)
+        print(f"aither: /steer not delivered (the run ended first): {steer}", file=sys.stderr, flush=True)
 
 
 def deliver_leftover_steers(

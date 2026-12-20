@@ -56,7 +56,7 @@ def _toggles():
 
 def _words():
     """key -> (display field, accepted words)."""
-    from hermes_constants import INDICATOR_STYLES
+    from aither_constants import INDICATOR_STYLES
     return {'theme': ('tui_theme', frozenset({'auto', 'light', 'dark'})),
             'indicator': ('tui_status_indicator', frozenset(INDICATOR_STYLES))}
 
@@ -233,7 +233,7 @@ async def _broadcast_skin(connection):
         import sys
         from gateway.run import _profile_runtime_scope
         from aither_cli.config import load_config
-        from hermes_constants import profile_name_for_home
+        from aither_constants import profile_name_for_home
         from tui_gateway.change_watcher import skin_payload
         with _profile_runtime_scope(home):
             payload = skin_payload(load_config())
@@ -409,7 +409,7 @@ async def _set_command_setting(connection, ref, params):
     if not value:
         raise AuthorityRefusal('invalid_params')
     from gateway.run import _profile_runtime_scope
-    from hermes_constants import parse_reasoning_effort
+    from aither_constants import parse_reasoning_effort
     from gateway.slash_commands_model import _REASONING_DISPLAY_TOGGLES
     if value not in _REASONING_DISPLAY_TOGGLES and value != 'reset' and parse_reasoning_effort(value) is None:
         raise AuthorityRefusal('invalid_params')

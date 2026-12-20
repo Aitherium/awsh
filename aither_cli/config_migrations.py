@@ -41,12 +41,12 @@ def _local_files_allowed() -> bool:
 
 def support_floor_message() -> str:
     """Human-facing explanation shown when a config is below the floor."""
-    from hermes_constants import display_hermes_home
+    from aither_constants import display_aither_home
 
     return (
         f"This config predates version {SUPPORT_FLOOR_VERSION} (~2 years old) "
         "and can no longer be auto-migrated. Back up "
-        f"{display_hermes_home()}/config.yaml and run `aither setup` to "
+        f"{display_aither_home()}/config.yaml and run `aither setup` to "
         f"regenerate, or manually set _config_version: {SUPPORT_FLOOR_VERSION} "
         "after reviewing the changelog.")
 
@@ -358,11 +358,11 @@ def _migrate_to_17(config: dict[str, Any], results: dict[str, Any], quiet: bool)
 
 
 def _installed_user_plugins(disabled: set) -> list[str]:
-    """Names of plugins under ``$HERMES_HOME/plugins/`` with a manifest, minus *disabled*."""
+    """Names of plugins under ``$AITHER_HOME/plugins/`` with a manifest, minus *disabled*."""
     _c = _cfg()
     found: list[str] = []
     try:
-        user_plugins_dir = _c.get_hermes_home() / "plugins"
+        user_plugins_dir = _c.get_aither_home() / "plugins"
         if user_plugins_dir.is_dir():
             for child in sorted(user_plugins_dir.iterdir()):
                 if not child.is_dir():
@@ -414,7 +414,7 @@ def _migrate_to_23(config: dict[str, Any], results: dict[str, Any], quiet: bool)
 
     if _local_files_allowed():
         def create_curator_dir() -> None:
-            curator_dir = _c.get_hermes_home() / "logs" / "curator"
+            curator_dir = _c.get_aither_home() / "logs" / "curator"
             try:
                 curator_dir.mkdir(parents=True, exist_ok=True)
             except OSError as exc:
@@ -576,7 +576,7 @@ def _migrate_to_38(config: dict[str, Any], results: dict[str, Any], quiet: bool)
     message = (
         "Removed legacy Relay plugin from plugins.enabled: "
         f"{', '.join(removed)}. Configure a standard user or system Relay plugins.toml, or use "
-        "HERMES_NEMO_RELAY_PLUGINS_TOML for an explicit user-file override.")
+        "AITHER_NEMO_RELAY_PLUGINS_TOML for an explicit user-file override.")
     results["warnings"].append(message)
     if not quiet:
         _print(f"  ⚠ {message}")
@@ -614,11 +614,11 @@ def _migrate_to_41(config: dict[str, Any], results: dict[str, Any], quiet: bool)
 
 
 def _clean_legacy_souls(results: dict[str, Any], quiet: bool) -> None:
-    from hermes_constants import get_hermes_home
-    from bots.roster_probe import _PROTOCOL_HEADING, _hermes_root, _roster, strip_legacy_protocol
+    from aither_constants import get_aither_home
+    from bots.roster_probe import _PROTOCOL_HEADING, _aither_root, _roster, strip_legacy_protocol
 
     cleaned: list[str] = []
-    for name, profile_dir in _roster(_hermes_root(get_hermes_home())):
+    for name, profile_dir in _roster(_aither_root(get_aither_home())):
         soul = profile_dir / "SOUL.md"
         try:
             text = soul.read_text(encoding="utf-8-sig") if soul.is_file() else ""
@@ -657,7 +657,7 @@ def _migrate_to_45(config: dict[str, Any], results: dict[str, Any], quiet: bool)
             continue
         if not toolset_allowed_for_platform("connections", platform):
             continue
-        # A composite like [hermes-cli] already inherits every core tool at read time.
+        # A composite like [aither-cli] already inherits every core tool at read time.
         if not any(str(ts) in explicit_keys for ts in toolsets):
             continue
         offered = known.get(platform)
@@ -768,7 +768,7 @@ _RETIRED_TIRITH_KEYS = ("tirith_enabled", "tirith_path", "tirith_timeout", "tiri
 
 
 def _migrate_to_50(config: dict[str, Any], results: dict[str, Any], quiet: bool) -> None:
-    # 49 → 50: the bundled tirith scanner left Hermes. Nothing reads its keys now, so they are
+    # 49 → 50: the bundled tirith scanner left Aither. Nothing reads its keys now, so they are
     # dropped; nothing replaces them.
     security = config.get("security")
     if not isinstance(security, dict):
@@ -779,11 +779,11 @@ def _migrate_to_50(config: dict[str, Any], results: dict[str, Any], quiet: bool)
     for key in present:
         del security[key]
     _record(results, quiet, "removed security.tirith_* (scanner no longer bundled)",
-            "  ✓ Removed security.tirith_* — the tirith scanner is no longer bundled with Hermes.")
+            "  ✓ Removed security.tirith_* — the tirith scanner is no longer bundled with Aither.")
 
 
 #: The line cli-config.yaml.example seeded (9e6f34a76e24) into every installer/Docker config. Its
-#: trailing comment intact with the value is the only byte-level proof Hermes wrote a "5m": the
+#: trailing comment intact with the value is the only byte-level proof Aither wrote a "5m": the
 #: pre-c717be8ded71 migrations and pre-98488c4be49e save_config wrote the same bare value a user
 #: types to pin the tier, so a bare "5m" is kept.
 _TEMPLATE_CACHE_TTL_LINE = re.compile(
@@ -817,7 +817,7 @@ def _prompt_caching_child_lines(text: str) -> list[str]:
 
 def _migrate_to_54(config: dict[str, Any], results: dict[str, Any], quiet: bool) -> None:
     # 53 → 54: prompt_caching.cache_ttl defaults to "auto" (1h for human-paced sessions, 5m for
-    # machine-paced ones). A "5m" still on the template's seeded line is Hermes' copy, not a choice,
+    # machine-paced ones). A "5m" still on the template's seeded line is Aither' copy, not a choice,
     # and is dropped; any other "5m" may be the user's pin and stays (with a notice).
     section = config.get("prompt_caching")
     if not isinstance(section, dict) or section.get("cache_ttl") != "5m":
@@ -842,16 +842,16 @@ def _migrate_to_54(config: dict[str, Any], results: dict[str, Any], quiet: bool)
 
 
 def _migrate_to_55(config: dict[str, Any], results: dict[str, Any], quiet: bool) -> None:
-    # 54 → 55: the Hermes Labs platforms leaving core in this release (every LEFT_CORE row with left_at=55).
+    # 54 → 55: the Aither Labs platforms leaving core in this release (every LEFT_CORE row with left_at=55).
     # A home that ran one is recorded from its pre-v55 files, so its left-core row installs the plugin once; a
     # home from v55 on that sets one up is told the install command instead (Labs code is installed only when
     # asked). One step for all of them: each further Labs platform move adds its row here, not a new step.
     from pathlib import Path
 
     from aither_cli.left_core_migration import record_core_use
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
-    if record_core_use(Path(get_hermes_home()), config, 55):
+    if record_core_use(Path(get_aither_home()), config, 55):
         _keep()
 
 
@@ -863,7 +863,7 @@ _MOA_CODEX_REPLACEMENT = "gpt-6.1-sol"
 def _migrate_to_56(config: dict[str, Any], results: dict[str, Any], quiet: bool) -> None:
     # 55 → 56: the default MoA preset's Codex advisor was gpt-5.5, which Codex with ChatGPT sign-in
     # retired on 2026-10-14 (HTTP 400 on every fan-out). The MoA editors save the whole preset map,
-    # so Hermes' copy sits in config.yaml files where it reads as a choice. A Codex slot naming it is
+    # so Aither' copy sits in config.yaml files where it reads as a choice. A Codex slot naming it is
     # dead whoever wrote it, so it moves to OpenAI's named replacement; every other slot is kept.
     from aither_cli.model_retirement import model_retirement
     from aither_cli.moa_config import _reference_slots
@@ -1096,7 +1096,7 @@ MIGRATIONS: tuple[tuple[int, Callable[[dict[str, Any], dict[str, Any], bool], No
 #: ``_config_version`` is current-schema content that was never stamped (installers seed it from
 #: cli-config.yaml.example; targeted writers never stamp), so it gets only these: every other step
 #: decides by a value or an absence that, in such a file, is the user's own choice. v13 is left
-#: out: it clears OPENAI_MODEL from .env, a generic name Hermes never reads but the user's tools may.
+#: out: it clears OPENAI_MODEL from .env, a generic name Aither never reads but the user's tools may.
 #: v41 is left out too: it rewrites profile SOUL.md on a heading match, an artifact whose
 #: provenance the config stamp says nothing about. v56 is in: a retired model id is dead whoever
 #: wrote it.

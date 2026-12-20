@@ -1,6 +1,6 @@
 """Managed scope — IT-pushed, user-immutable config & env layer.
 
-DISTINCT from ``aither_cli.config.is_managed()`` / ``HERMES_MANAGED`` (a coarse package-manager
+DISTINCT from ``aither_cli.config.is_managed()`` / ``AITHER_MANAGED`` (a coarse package-manager
 write-lock that blocks all mutation); this layer injects specific immutable values. The two are
 independent and may coexist. v1 enforcement is filesystem permissions only (see
 ``docs/design/managed-scope.md`` §7); ``get_managed_dir()`` is the single seam for adding
@@ -31,10 +31,10 @@ logger = logging.getLogger(__name__)
 
 
 def default_managed_dir(platform: str) -> Optional[Path]:
-    """``/etc/hermes`` on POSIX. None on Windows (``platform`` is ``sys.platform``'s value): there
-    that path is ``<drive>:\\etc\\hermes``, a folder any local account may create, so it says nothing
-    about who wrote it; IT sets ``HERMES_MANAGED_DIR`` instead. Other-platform locations belong ONLY here."""
-    return None if platform == "win32" else Path("/etc/hermes")
+    """``/etc/aither`` on POSIX. None on Windows (``platform`` is ``sys.platform``'s value): there
+    that path is ``<drive>:\\etc\\aither``, a folder any local account may create, so it says nothing
+    about who wrote it; IT sets ``AITHER_MANAGED_DIR`` instead. Other-platform locations belong ONLY here."""
+    return None if platform == "win32" else Path("/etc/aither")
 
 
 _DEFAULT_MANAGED_DIR = default_managed_dir(os_family())
@@ -46,20 +46,20 @@ _ENV_CACHE: dict[str, tuple] = {}
 
 
 def _under_pytest() -> bool:
-    """True inside the test suite: ignore the system ``/etc/hermes`` so a real managed scope on a
-    dev/CI box can't leak policy into the suite. An explicit ``HERMES_MANAGED_DIR`` still wins."""
+    """True inside the test suite: ignore the system ``/etc/aither`` so a real managed scope on a
+    dev/CI box can't leak policy into the suite. An explicit ``AITHER_MANAGED_DIR`` still wins."""
     return "PYTEST_CURRENT_TEST" in os.environ
 
 
 def get_managed_dir() -> Optional[Path]:
     """Resolve the managed-scope directory, or None when no scope is present.
 
-    Priority: ``$HERMES_MANAGED_DIR`` (IT-only bootstrap override; never persisted to any .env;
-    honored only when non-empty AND the directory exists), then ``/etc/hermes`` when it exists
+    Priority: ``$AITHER_MANAGED_DIR`` (IT-only bootstrap override; never persisted to any .env;
+    honored only when non-empty AND the directory exists), then ``/etc/aither`` when it exists
     (``default_managed_dir``: none on Windows). A missing directory resolves to None — the common
     case, so it must be cheap + side-effect-free.
     """
-    override = os.environ.get("HERMES_MANAGED_DIR", "").strip()
+    override = os.environ.get("AITHER_MANAGED_DIR", "").strip()
     if override:
         p = Path(override)
     elif _under_pytest() or _DEFAULT_MANAGED_DIR is None:
@@ -72,7 +72,7 @@ def get_managed_dir() -> Optional[Path]:
 def _raise_if_managed_dir_unreadable() -> None:
     """For strict loads that found no scope: ``Path.is_dir`` also says False when the stat fails,
     which must not read as "no managed scope"."""
-    override = os.environ.get("HERMES_MANAGED_DIR", "").strip()
+    override = os.environ.get("AITHER_MANAGED_DIR", "").strip()
     path = Path(override) if override else _DEFAULT_MANAGED_DIR
     if path is None or (not override and _under_pytest()):
         return

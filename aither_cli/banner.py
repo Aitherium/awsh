@@ -10,7 +10,7 @@ from pathlib import Path
 from aither_cli import source_check
 # Historical updater import (tests/compat/old_updater_surface.json). In-tree callers use the owner.
 from aither_cli.source_check import _github_compare_behind
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 from aither_cli._startup_fast import project_root_str
 
@@ -71,28 +71,24 @@ def _skin_color(key: str, fallback: str) -> str:
 from aither_cli import __release_date__ as RELEASE_DATE
 from aither_cli.version_info import get_version_info
 
-HERMES_AGENT_LOGO = """[bold #FFD700]██╗  ██╗███████╗██████╗ ███╗   ███╗███████╗███████╗       █████╗  ██████╗ ███████╗███╗   ██╗████████╗[/]
-[bold #FFD700]██║  ██║██╔════╝██╔══██╗████╗ ████║██╔════╝██╔════╝      ██╔══██╗██╔════╝ ██╔════╝████╗  ██║╚══██╔══╝[/]
-[#FFBF00]███████║█████╗  ██████╔╝██╔████╔██║█████╗  ███████╗█████╗███████║██║  ███╗█████╗  ██╔██╗ ██║   ██║[/]
-[#FFBF00]██╔══██║██╔══╝  ██╔══██╗██║╚██╔╝██║██╔══╝  ╚════██║╚════╝██╔══██║██║   ██║██╔══╝  ██║╚██╗██║   ██║[/]
-[#CD7F32]██║  ██║███████╗██║  ██║██║ ╚═╝ ██║███████╗███████║      ██║  ██║╚██████╔╝███████╗██║ ╚████║   ██║[/]
-[#CD7F32]╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝╚═╝     ╚═╝╚══════╝╚══════╝      ╚═╝  ╚═╝ ╚═════╝ ╚══════╝╚═╝  ╚═══╝   ╚═╝[/]"""
+AITHER_AGENT_LOGO = """[bold #00E5FF] █████╗ ██╗████████╗██╗  ██╗███████╗██████╗        ██████╗ ███████╗[/]
+[bold #1AD1FF]██╔══██╗██║╚══██╔══╝██║  ██║██╔════╝██╔══██╗      ██╔═══██╗██╔════╝[/]
+[#38BDF8]███████║██║   ██║   ███████║█████╗  ██████╔╝█████╗██║   ██║███████╗[/]
+[#5B9DF9]██╔══██║██║   ██║   ██╔══██║██╔══╝  ██╔══██╗╚════╝██║   ██║╚════██║[/]
+[#7C5CFF]██║  ██║██║   ██║   ██║  ██║███████╗██║  ██║      ╚██████╔╝███████║[/]
+[#6D28D9]╚═╝  ╚═╝╚═╝   ╚═╝   ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝       ╚═════╝ ╚══════╝[/]"""
 
-HERMES_CADUCEUS = """[#CD7F32]⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⣀⡀⠀⣀⣀⠀⢀⣀⡀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀[/]
-[#CD7F32]⠀⠀⠀⠀⠀⠀⢀⣠⣴⣾⣿⣿⣇⠸⣿⣿⠇⣸⣿⣿⣷⣦⣄⡀⠀⠀⠀⠀⠀⠀[/]
-[#FFBF00]⠀⢀⣠⣴⣶⠿⠋⣩⡿⣿⡿⠻⣿⡇⢠⡄⢸⣿⠟⢿⣿⢿⣍⠙⠿⣶⣦⣄⡀⠀[/]
-[#FFBF00]⠀⠀⠉⠉⠁⠶⠟⠋⠀⠉⠀⢀⣈⣁⡈⢁⣈⣁⡀⠀⠉⠀⠙⠻⠶⠈⠉⠉⠀⠀[/]
-[#FFD700]⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣴⣿⡿⠛⢁⡈⠛⢿⣿⣦⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀[/]
-[#FFD700]⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠿⣿⣦⣤⣈⠁⢠⣴⣿⠿⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀[/]
-[#FFBF00]⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠈⠉⠻⢿⣿⣦⡉⠁⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀[/]
-[#FFBF00]⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠘⢷⣦⣈⠛⠃⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀[/]
-[#CD7F32]⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢠⣴⠦⠈⠙⠿⣦⡄⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀[/]
-[#CD7F32]⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠸⣿⣤⡈⠁⢤⣿⠇⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀[/]
-[#B8860B]⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠉⠛⠷⠄⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀[/]
-[#B8860B]⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⣀⠑⢶⣄⡀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀[/]
-[#B8860B]⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣿⠁⢰⡆⠈⡿⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀[/]
-[#B8860B]⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠈⠳⠈⣡⠞⠁⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀[/]
-[#B8860B]⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠈⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀[/]"""
+AITHER_EMBLEM = """[#00E5FF]⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⡀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀[/]
+[#00E5FF]⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⣴⣿⣿⣦⡀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀[/]
+[#38BDF8]⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⣴⡿⠋⠀⠀⠙⢿⣦⡀⠀⠀⠀⠀⠀⠀⠀⠀⠀[/]
+[#38BDF8]⠀⠀⠀⠀⠀⠀⠀⢀⣴⡿⠋⠀⠀⣠⣄⠀⠀⠙⢿⣦⡀⠀⠀⠀⠀⠀⠀⠀[/]
+[#5B9DF9]⠀⠀⠀⠀⠀⢀⣴⡿⠋⠀⠀⢀⣾⣿⣿⣷⡀⠀⠀⠙⢿⣦⡀⠀⠀⠀⠀⠀[/]
+[#7C5CFF]⠀⠀⠀⢀⣴⡿⠋⠀⠀⢀⣴⡿⠋◈⠙⢿⣦⡀⠀⠀⠙⢿⣦⡀⠀⠀⠀[/]
+[#7C5CFF]⠀⠀⠀⠀⠙⢿⣦⡀⠀⠀⠙⢿⣦⡀⢀⣴⡿⠋⠀⠀⢀⣴⡿⠋⠀⠀⠀⠀[/]
+[#5B9DF9]⠀⠀⠀⠀⠀⠀⠙⢿⣦⡀⠀⠀⠙⠿⠿⠋⠀⠀⢀⣴⡿⠋⠀⠀⠀⠀⠀⠀[/]
+[#38BDF8]⠀⠀⠀⠀⠀⠀⠀⠀⠙⢿⣦⡀⠀⠀⠀⠀⢀⣴⡿⠋⠀⠀⠀⠀⠀⠀⠀⠀[/]
+[#00E5FF]⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠙⢿⣦⡀⢀⣴⡿⠋⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀[/]
+[#00E5FF]⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠙⢿⡿⠋⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀[/]"""
 
 # === Skills scanning ===
 
@@ -108,10 +104,10 @@ _UNCACHED = object()  # compute() result that must not be memoized
 def _memo(cache_name: str, compute):
     """Return the cached value under module global ``cache_name``, computing (and storing) it once.
 
-    Not consulted under a routed profile (HERMES_HOME override): every memo here is derived from the
+    Not consulted under a routed profile (AITHER_HOME override): every memo here is derived from the
     launch home (its skills tree, its checkout), and the TUI gateway calls these per profile."""
-    from hermes_constants import get_hermes_home_override
-    if get_hermes_home_override() is not None:
+    from aither_constants import get_aither_home_override
+    if get_aither_home_override() is not None:
         return compute()
     cached = globals()[cache_name]
     if cached is not None:
@@ -155,7 +151,7 @@ def _resolve_repo_dir() -> Optional[Path]:
             return None
     except Exception:
         pass
-    repo_dir = get_hermes_home() / "hermes-agent"
+    repo_dir = get_aither_home() / "aither-agent"
     return repo_dir if (repo_dir / ".git").exists() else None
 
 
@@ -412,7 +408,7 @@ _BANNER_SNAPSHOT_VERSION = 1
 
 
 def _banner_snapshot_path() -> Path:
-    return get_hermes_home() / "cache" / "banner_snapshot.json"
+    return get_aither_home() / "cache" / "banner_snapshot.json"
 
 
 def banner_snapshot_fingerprint() -> Optional[str]:
@@ -420,7 +416,7 @@ def banner_snapshot_fingerprint() -> Optional[str]:
     import hashlib
     def _inputs():
         from aither_cli.config import get_config_path
-        return (get_config_path(), get_hermes_home() / ".env")
+        return (get_config_path(), get_aither_home() / ".env")
     paths = _quiet(_inputs)
     if paths is None:
         return None
@@ -628,7 +624,7 @@ def _banner_left_lines(model: str, cwd: str, session_id, context_length, provide
     else:
         model_short = model.split("/")[-1].removesuffix(".gguf")
         lines.append(f"[{accent}]{_short_label(model_short)}[/]{ctx_str}{nous_str}")
-    if os.getenv("HERMES_YOLO_MODE"):
+    if os.getenv("AITHER_YOLO_MODE"):
         lines.append(f"[bold red]⚠ YOLO mode[/] [dim {dim}]— all approval prompts bypassed[/]")
     lines.append(f"[dim {dim}]{cwd}[/]")
     if session_id:
@@ -709,7 +705,7 @@ def build_welcome_banner(
     text = _skin_color("banner_text", "#FFF8DC")
     # Use skin's custom caduceus art if provided
     _bskin = _quiet(_active_skin)
-    left_lines = ["", getattr(_bskin, "banner_hero", None) or HERMES_CADUCEUS, ""]
+    left_lines = ["", getattr(_bskin, "banner_hero", None) or AITHER_EMBLEM, ""]
     left_lines += _banner_left_lines(model, cwd, session_id, context_length, provider, accent=accent, dim=dim,
                                      context_pinned=context_pinned, context_marker=context_marker)
     right_lines = _banner_tool_lines(
@@ -773,7 +769,7 @@ def build_welcome_banner(
         border_style=_skin_color("banner_border", "#CD7F32"), padding=(0, 2),
         expand=False, width=panel_width)
     console.print()
-    logo_text = getattr(_bskin, "banner_logo", None) or HERMES_AGENT_LOGO
+    logo_text = getattr(_bskin, "banner_logo", None) or AITHER_AGENT_LOGO
     logo_width = max((len(re.sub(r"\[/?[^\]]*\]", "", line)) for line in logo_text.splitlines()), default=95)
     if term_cols >= logo_width:
         console.print(logo_text)

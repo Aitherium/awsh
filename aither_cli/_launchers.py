@@ -1,7 +1,7 @@
 """Source-install launchers shared by setup, installers, and Windows repair.
 
 Launchers execute store Python in isolated mode. They set the install's
-default home and load hermes_bootstrap before the entry point. Bootstrap
+default home and load aither_bootstrap before the entry point. Bootstrap
 reads the selected dependency generation at each start.
 
 Windows uses distlib executables or a command-file fallback. POSIX uses
@@ -23,9 +23,9 @@ if __name__ == "__main__":
 
 from pm.environments import owning_home_root, payload_command_dir, store_root
 
-# ``sys`` attribute a launcher sets before ``import hermes_bootstrap``: pin HERMES_HOME to the
-# install's default root once the launch-time repair ran (``hermes_bootstrap._pin_launcher_home``).
-PIN_DEFAULT_HOME_FLAG = "_hermes_pin_default_home"
+# ``sys`` attribute a launcher sets before ``import aither_bootstrap``: pin AITHER_HOME to the
+# install's default root once the launch-time repair ran (``aither_bootstrap._pin_launcher_home``).
+PIN_DEFAULT_HOME_FLAG = "_aither_pin_default_home"
 
 
 def _inline_string_literal(value: str) -> str:
@@ -49,23 +49,23 @@ def runtime_command(repo_root: Path, args=(), *, module: str = "aither_cli.main"
     python = python or resolve_store_python(root) or Path(sys.executable)
     entry = f"exec({_inline_string_literal(code)})" if code is not None else (
         f"runpy.run_module({_inline_string_literal(module)}, run_name='__main__', alter_sys=True)")
-    # A literal home is pinned up front; the default one needs ``hermes_constants`` from the
-    # checkout, so it is pinned only after ``hermes_bootstrap``'s launch-time repair (see
+    # A literal home is pinned up front; the default one needs ``aither_constants`` from the
+    # checkout, so it is pinned only after ``aither_bootstrap``'s launch-time repair (see
     # ``_launcher_script``), here again for a bootstrap that predates that hook.
     if home is not None:
-        pin, settle = (f"os.environ['HERMES_HOME'] = os.environ.get('HERMES_HOME') or "
+        pin, settle = (f"os.environ['AITHER_HOME'] = os.environ.get('AITHER_HOME') or "
                        f"{_inline_string_literal(str(home))}; "), ""
     else:
         pin = f"sys.{PIN_DEFAULT_HOME_FLAG} = True; "
-        settle = ("os.environ.get('HERMES_HOME') or os.environ.__setitem__('HERMES_HOME', "
-                  "str(__import__('hermes_constants').get_default_hermes_root())); ")
+        settle = ("os.environ.get('AITHER_HOME') or os.environ.__setitem__('AITHER_HOME', "
+                  "str(__import__('aither_constants').get_default_aither_root())); ")
     bootstrap = (
         "import os, sys, runpy; "
         "os.environ.pop('PYTHONHOME', None); os.environ.pop('PYTHONPATH', None); "
         "os.environ.pop('VIRTUAL_ENV', None); "
         f"sys.path.insert(0, {_inline_string_literal(str(root))}); "
         + pin
-        + "import hermes_bootstrap; "
+        + "import aither_bootstrap; "
         + settle
         + entry
     )
@@ -98,22 +98,22 @@ def installation_command(repo_root: Path, args=(), *, module: str = "aither_cli.
         return [str(sealed), *prefix, *args]
     if resolve_store_python(root) is None:
         return runtime_command(root, args, module=module, python=python, home=home)
-    return [str(root / ".hermes" / "bin" / "hermes"), *prefix, *args]
+    return [str(root / ".aither" / "bin" / "aither"), *prefix, *args]
 
 
 def sealed_service_launcher(repo_root: Path) -> Path | None:
-    """A macOS bundle's own signed ``bin/hermes``, which its services run; None for other installs.
+    """A macOS bundle's own signed ``bin/aither``, which its services run; None for other installs.
 
     Publishing a launcher into the app breaks its code signature, and the next app update deletes
     it. The app's own launcher keeps its path across updates and caches bytecode outside the app.
-    The canonical name, never a channel's qualified alias: gateway identity checks match ``hermes``.
+    The canonical name, never a channel's qualified alias: gateway identity checks match ``aither``.
     Only macOS: a Linux bundle is an AppImage that mounts at a new path on every launch.
     """
     root = Path(repo_root).resolve()
     if sys.platform != "darwin" or not _is_bundled_payload(root):
         return None
     commands = payload_command_dir(root)
-    launcher = commands / "hermes" if commands is not None else None
+    launcher = commands / "aither" if commands is not None else None
     return launcher if launcher is not None and launcher.is_file() else None
 
 
@@ -125,13 +125,13 @@ def publishes_service_launcher(repo_root: Path) -> bool:
 
 #: Launcher command names — keep in lockstep with scripts/install.ps1
 #: Publish-UserCommand and aither_cli/_install_repair.py.
-WINDOWS_BIN_LAUNCHERS = ("hermes", "hermes-acp")
+WINDOWS_BIN_LAUNCHERS = ("aither", "aither-acp")
 
 #: command name -> (entry module, callable) — mirrors pyproject.toml
 #: [project.scripts].
 ENTRY_POINTS = {
-    "hermes": ("aither_cli.main", "main"),
-    "hermes-acp": ("acp_adapter.entry", "main"),
+    "aither": ("aither_cli.main", "main"),
+    "aither-acp": ("acp_adapter.entry", "main"),
 }
 
 
@@ -144,7 +144,7 @@ def resolve_store_python(repo_root: Path, *, publication: bool = False) -> Path 
 
     Callers that PERSIST the result in a launcher (``stage_launcher`` and the
     publication gates below) pass ``publication=True``: the tree's own store
-    wins over an inherited ``HERMES_RUNTIME_DIR``. The override names a store
+    wins over an inherited ``AITHER_RUNTIME_DIR``. The override names a store
     for the running process (an e2e fixture, a desktop toolchain) that a later
     scratch cleanup may delete, leaving the launcher to exit 127 forever
     (#131745). It still supplies the store when the tree records none.
@@ -197,9 +197,9 @@ def _store_script_maker(python_exe: Path):
 
     A launch activates only the dependency environment, which carries no
     distlib and drops the store's site-packages, so the update that repins
-    Python could only publish a .cmd and retire hermes.exe -- which Desktop's
+    Python could only publish a .cmd and retire aither.exe -- which Desktop's
     backend sweep, shortcuts and terminal profiles name. python-build-standalone
-    ships pip (the installer mints the first hermes.exe through it), and its
+    ships pip (the installer mints the first aither.exe through it), and its
     vendored distlib is self-contained. It loads under a private name so the
     store's pip never answers an ``import pip`` in this process."""
     package = Path(python_exe).parent / "Lib" / "site-packages" / "pip" / "_vendor" / "distlib"
@@ -210,7 +210,7 @@ def _store_script_maker(python_exe: Path):
     import importlib.util
 
     # One private package per store copy: a later repin's pip never reuses the first one's.
-    name = f"_hermes_store_distlib_{hashlib.sha256(str(package).encode()).hexdigest()[:12]}"
+    name = f"_aither_store_distlib_{hashlib.sha256(str(package).encode()).hexdigest()[:12]}"
     try:
         if name not in sys.modules:
             spec = importlib.util.spec_from_file_location(
@@ -235,12 +235,12 @@ def exe_is_venv_bound(exe: Path, venv_dir: Path | None) -> bool:
         return False
     needles = set()
     for interpreter in (
-        venv_dir / "Scripts" / "hermes.exe",
-        venv_dir / "Scripts" / "hermes-acp.exe",
+        venv_dir / "Scripts" / "aither.exe",
+        venv_dir / "Scripts" / "aither-acp.exe",
         venv_dir / "Scripts" / "python.exe",
         venv_dir / "bin" / "python3",
-        venv_dir / "bin" / "hermes",
-        venv_dir / "bin" / "hermes-acp",
+        venv_dir / "bin" / "aither",
+        venv_dir / "bin" / "aither-acp",
     ):
         for enc in ("utf-8", "utf-16-le"):
             try:
@@ -274,7 +274,7 @@ def _is_compatible_locked_exe(
 ) -> bool:
     """Whether a sharing-locked ``.exe`` already boots this exact checkout and Python.
 
-    Pre-fix Windows updaters leave their own ``hermes.exe`` zipapp on ``sys.path``;
+    Pre-fix Windows updaters leave their own ``aither.exe`` zipapp on ``sys.path``;
     ``importlib.metadata.FastPath`` then caches an open ``ZipFile`` handle on it
     without ``FILE_SHARE_DELETE``, so NTFS refuses both delete and rename
     (``WinError 32``) until the parent updater exits. When the locked ``.exe``
@@ -298,7 +298,7 @@ def _is_compatible_locked_exe(
     except (OSError, BadZipFile, KeyError):
         return False
     required = (
-        "import hermes_bootstrap\n",
+        "import aither_bootstrap\n",
         f"sys.{PIN_DEFAULT_HOME_FLAG} = True\n",
         "--print-runtime-command",
         "--run-module",
@@ -342,7 +342,7 @@ def _has_deferred_windows_launcher(root: Path, directory: Path) -> bool:
     if store_python is None:
         return False
     dirs = [directory]
-    local = root / ".hermes" / "bin"
+    local = root / ".aither" / "bin"
     if local != directory:
         dirs.append(local)
     for out_dir in dirs:
@@ -475,7 +475,7 @@ def mint_launcher(
     return _write_atomic(out_dir / f"{name}.cmd", lambda p: p.write_text(body, encoding="utf-8"))
 
 
-# A killed move can tear the repair's own code (``hermes_bootstrap``, ``aither_cli``). With the
+# A killed move can tear the repair's own code (``aither_bootstrap``, ``aither_cli``). With the
 # marker still there, a launcher whose checkout import failed runs the copy of the repair that the
 # updater published beside the marker (``update_cmd_commit.publish_recovery_closure``) once every
 # file hashes to the blob id its manifest names; a missing, torn or foreign closure (or none, from
@@ -484,7 +484,7 @@ def mint_launcher(
 # Stdlib plus that copy only, under the same claim and checkout lock (a live writer still refuses,
 # which exits 1 with the repair's own reason), then a relaunch from the restored tree.
 _CLOSURE_REPAIR = """\
-def _hermes_closure_repair():
+def _aither_closure_repair():
     import contextlib, hashlib, io, shutil, subprocess
     from pathlib import Path
     root = Path(__ROOT__)
@@ -556,7 +556,7 @@ def _hermes_closure_repair():
     # Same atomic-snapshot eviction as plugins_loader._evict_modules: a comprehension
     # walks the live dict and can race a concurrent import (#132259).
     for name in list(sys.modules):
-        if name.split('.')[0] in ('aither_cli', 'hermes_bootstrap', 'hermes_constants', 'pm'):
+        if name.split('.')[0] in ('aither_cli', 'aither_bootstrap', 'aither_constants', 'pm'):
             sys.modules.pop(name, None)
     tree = os.path.normcase(os.path.realpath(root))
     sys.path[:] = [str(closure)] + [p for p in sys.path if p and os.path.normcase(os.path.realpath(p)) != tree
@@ -569,13 +569,13 @@ def _hermes_closure_repair():
             from aither_cli import _early_recovery
             restored = _early_recovery.restore_interrupted_pull(root)
     except Exception as exc:
-        said.write('hermes: the checkout cannot start after an interrupted `aither update`, and it was not '
+        said.write('aither: the checkout cannot start after an interrupted `aither update`, and it was not '
                    'repaired: %s\\n' % (exc,))
     if restored:
-        sys.stderr.write('hermes: the checkout could not start after an interrupted `aither update`; '
+        sys.stderr.write('aither: the checkout could not start after an interrupted `aither update`; '
                          'repaired it with the recovery code saved before the update.\\n' + said.getvalue())
         _early_recovery.relaunch_after_restore()
-    sys.stderr.write(said.getvalue() or 'hermes: the checkout cannot start after an interrupted `aither update`; '
+    sys.stderr.write(said.getvalue() or 'aither: the checkout cannot start after an interrupted `aither update`; '
                      'launch again once the update that owns it finishes.\\n')
     raise SystemExit(1)
 """
@@ -586,11 +586,11 @@ def _launcher_script(name: str, repo_root: Path, dependencies: Path | None) -> s
     # Profile boot repairs shared launchers: their default must stay at the
     # install's dependency root, not whichever profile triggered publication.
     #
-    # The launch-time repair of a checkout a killed update left torn (``hermes_bootstrap`` ->
+    # The launch-time repair of a checkout a killed update left torn (``aither_bootstrap`` ->
     # ``_early_recovery.restore_interrupted_pull``) runs before ANY other checkout module is
-    # imported: a merge killed while writing ``hermes_constants.py`` must not stop every launch
-    # before the repair. The default-home pin (which needs ``hermes_constants``) happens inside
-    # ``hermes_bootstrap`` right after the repair (``_PIN_DEFAULT_HOME``), and here again for a
+    # imported: a merge killed while writing ``aither_constants.py`` must not stop every launch
+    # before the repair. The default-home pin (which needs ``aither_constants``) happens inside
+    # ``aither_bootstrap`` right after the repair (``_PIN_DEFAULT_HOME``), and here again for a
     # bootstrap that predates that hook.
     root = str(repo_root.resolve())
     from aither_cli._early_recovery import (
@@ -623,28 +623,28 @@ def _launcher_script(name: str, repo_root: Path, dependencies: Path | None) -> s
         "    try:\n"
         "        from aither_cli import _early_recovery\n"
         "    except Exception as exc:\n"
-        "        if _hermes_closure_repair() or not isinstance(exc, ImportError):\n"
+        "        if _aither_closure_repair() or not isinstance(exc, ImportError):\n"
         "            raise\n"
         "        _early_recovery = None  # a tree without the repair: the imports below report real damage\n"
         f"    if _early_recovery is not None and _early_recovery.restore_interrupted_pull(Path({root!r})):\n"
         "        _early_recovery.relaunch_after_restore()\n"
-        "    from hermes_constants import get_default_hermes_root\n"
-        "    os.environ['HERMES_HOME'] = os.environ.get('HERMES_HOME') or str(get_default_hermes_root())\n"
+        "    from aither_constants import get_default_aither_root\n"
+        "    os.environ['AITHER_HOME'] = os.environ.get('AITHER_HOME') or str(get_default_aither_root())\n"
         "    from aither_cli._launchers import print_runtime_command\n"
         f"    print_runtime_command(Path({root!r}), sys.argv[2:])\n"
         "    sys.exit(0)\n"
         f"sys.{PIN_DEFAULT_HOME_FLAG} = True\n"
         "try:\n"
-        "    import hermes_bootstrap\n"
+        "    import aither_bootstrap\n"
         "except Exception:\n"
-        "    _hermes_closure_repair()\n"
+        "    _aither_closure_repair()\n"
         "    raise\n"
-        "if not os.environ.get('HERMES_HOME'):\n"
-        "    from hermes_constants import get_default_hermes_root\n"
-        "    os.environ['HERMES_HOME'] = str(get_default_hermes_root())\n"
+        "if not os.environ.get('AITHER_HOME'):\n"
+        "    from aither_constants import get_default_aither_root\n"
+        "    os.environ['AITHER_HOME'] = str(get_default_aither_root())\n"
         "if sys.argv[1:2] == ['--run-module']:\n"
         "    import runpy\n"
-        "    if len(sys.argv) < 3: sys.exit('hermes: --run-module needs a module')\n"
+        "    if len(sys.argv) < 3: sys.exit('aither: --run-module needs a module')\n"
         "    module = sys.argv.pop(2)\n"
         "    del sys.argv[1]\n"
         "    runpy.run_module(module, run_name='__main__', alter_sys=True)\n"
@@ -684,18 +684,18 @@ def _owns_launcher(target: Path, root: Path) -> bool:
     except (OSError, UnicodeError, ValueError):
         return False
     paths = {str(root / p) for p in (
-        "hermes", "run_agent.py", "venv/bin/python", "venv/bin/python3",
-        "venv/bin/hermes",
-        ".hermes/bin/hermes", ".hermes/bin/hermes-acp",
+        "aither", "run_agent.py", "venv/bin/python", "venv/bin/python3",
+        "venv/bin/aither",
+        ".aither/bin/aither", ".aither/bin/aither-acp",
     )}
     # Current store launchers pass this Python bootstrap as one shell argument.
     bootstrap = f"sys.path.insert(0, {str(root)!r})"
     if paths.intersection(tokens) or any(bootstrap in token for token in tokens):
         return True
-    # The historical updater wrote ACP as a sibling-hermes forwarder. Adopt
+    # The historical updater wrote ACP as a sibling-aither forwarder. Adopt
     # it only when that sibling demonstrably belongs to this installation.
-    if target.name == "hermes-acp":
-        sibling = target.with_name("hermes")
+    if target.name == "aither-acp":
+        sibling = target.with_name("aither")
         return (tokens == ["exec", str(sibling), "acp", "$@"]
                 and _owns_launcher(sibling, root))
     return False
@@ -713,8 +713,8 @@ def _publish_conveniences(root: Path, out_dir: Path, names, *, create: bool = Tr
         if (not create or target.exists() or target.is_symlink()) and not _owns_launcher(target, root):
             continue
         before = target.lstat().st_mtime_ns if target.exists() or target.is_symlink() else None
-        command = ([str(root / ".hermes/bin/hermes"), "--run-module", "run_agent"]
-                   if name == "hermes-agent" else [str(root / ".hermes/bin" / name)])
+        command = ([str(root / ".aither/bin/aither"), "--run-module", "run_agent"]
+                   if name == "aither-agent" else [str(root / ".aither/bin" / name)])
         if _write_shell(target, command) is None:
             raise OSError(f"could not publish launcher {target}")
         published[target] = before != target.lstat().st_mtime_ns
@@ -935,10 +935,10 @@ def _is_home_checkout(root: Path, store: Path) -> bool:
 
     That checkout sits at ``<home>/<checkout>`` and runs ``<home>/tools``. The
     layout alone is not proof: a root that only borrows the checkout can match
-    it through HERMES_RUNTIME_DIR=<home>/tools, so the home must also own it.
+    it through AITHER_RUNTIME_DIR=<home>/tools, so the home must also own it.
     """
-    from hermes_constants import get_default_hermes_root
-    home = get_default_hermes_root().resolve()
+    from aither_constants import get_default_aither_root
+    home = get_default_aither_root().resolve()
     return (root.parent == home and store.resolve() == (home / "tools").resolve()
             and owning_home_root(root) is None)
 
@@ -946,9 +946,9 @@ def _is_home_checkout(root: Path, store: Path) -> bool:
 def _kept_shared_launcher(name: str, local: Path, store: Path, own: Path | None) -> Path | None:
     """Existing checkout launcher already bound outside this root's store.
 
-    Checkout launchers are shared by every HERMES_HOME; a launch under one
+    Checkout launchers are shared by every AITHER_HOME; a launch under one
     data root must never repoint them at another root's interpreter (#123238):
-    once that root is deleted, every hermes breaks. Keep the file when it
+    once that root is deleted, every aither breaks. Keep the file when it
     execs a live interpreter outside *store*. Missing launchers, dead
     interpreters and same-store repins still publish. A launcher whose
     interpreter is gone is never left in front of a kept one: PATHEXT resolves
@@ -996,7 +996,7 @@ def _kept_shared_launcher(name: str, local: Path, store: Path, own: Path | None)
 def ensure_install_launchers(repo_root: Path, out_dir: Path) -> list[str]:
     """Publish exact-install commands; conveniences follow them across Python repins."""
     root = Path(repo_root).resolve()
-    local = root / ".hermes" / "bin"
+    local = root / ".aither" / "bin"
     local.mkdir(parents=True, exist_ok=True)
     store = store_root(root)
     own = resolve_store_python(root)
@@ -1041,7 +1041,7 @@ def expose_cli(project_root: Path | None = None, *, create: bool = True) -> dict
 
     root = Path(project_root or install_root()).resolve()
     if _is_windows():
-        # The installer stages the user-facing commands into $HERMES_HOME\bin
+        # The installer stages the user-facing commands into $AITHER_HOME\bin
         # and registers that directory in the User PATH. An update skipped both
         # (this used to answer "windows-installer-owned"), so a machine updated
         # from a release predating that convention kept the old
@@ -1067,19 +1067,19 @@ def expose_cli(project_root: Path | None = None, *, create: bool = True) -> dict
     if resolve_store_python(root, publication=True) is None:
         return {"ok": True, "skipped": "no-store-python"}
     try:
-        local = root / ".hermes" / "bin"
+        local = root / ".aither" / "bin"
         if len(ensure_install_launchers(root, local)) != len(WINDOWS_BIN_LAUNCHERS):
             return {"ok": False, "error": "source launcher publication failed"}
         dirs = [Path.home() / ".local" / "bin"]
         # Repair existing FHS/custom-home exposure, but never create new global
         # entries or reclaim a convenience that was repointed to another root.
-        from hermes_constants import get_default_hermes_root
-        for directory in (get_default_hermes_root() / "bin", Path("/usr/local/bin")):
-            if directory not in dirs and (not create or _owns_launcher(directory / "hermes", root)):
+        from aither_constants import get_default_aither_root
+        for directory in (get_default_aither_root() / "bin", Path("/usr/local/bin")):
+            if directory not in dirs and (not create or _owns_launcher(directory / "aither", root)):
                 dirs.append(directory)
         written = []
         for directory in dirs:
-            published = _publish_conveniences(root, directory, (*WINDOWS_BIN_LAUNCHERS, "hermes-agent"), create=create)
+            published = _publish_conveniences(root, directory, (*WINDOWS_BIN_LAUNCHERS, "aither-agent"), create=create)
             written.extend(path.name for path, changed in published.items() if changed)
         return {"ok": True, "written": written}
     except OSError as exc:
@@ -1095,7 +1095,7 @@ def _new_console_environment() -> dict[str, str] | None:
 
     CreateEnvironmentBlock builds it from the user's stored variables
     (HKCU\\Environment, the profile folders, the system variables) and ignores
-    this process's environment. A sandbox that overrides HERMES_HOME or
+    this process's environment. A sandbox that overrides AITHER_HOME or
     LOCALAPPDATA for its own processes does not change the result. Names are
     upper-cased because Windows compares them case-insensitively.
     """
@@ -1145,12 +1145,12 @@ def _read_environment_block(address: int) -> dict[str, str]:
     return environ
 
 
-def new_console_hermes_root() -> Path | None:
-    """The Hermes root that a newly opened console resolves, or None when Windows cannot say."""
-    from hermes_constants import hermes_root_for_environment
+def new_console_aither_root() -> Path | None:
+    """The Aither root that a newly opened console resolves, or None when Windows cannot say."""
+    from aither_constants import aither_root_for_environment
 
     environ = _new_console_environment()
-    return None if environ is None else hermes_root_for_environment(environ)
+    return None if environ is None else aither_root_for_environment(environ)
 
 
 def owns_user_path(root: Path) -> bool:
@@ -1158,12 +1158,12 @@ def owns_user_path(root: Path) -> bool:
 
     Every console the user opens reads the User PATH, so only the root that
     new consoles resolve may register there. A custom root qualifies only when
-    HERMES_HOME is stored as a user variable. A process whose own HERMES_HOME,
+    AITHER_HOME is stored as a user variable. A process whose own AITHER_HOME,
     LOCALAPPDATA or USERPROFILE override selects a different root (a review
     sandbox, a test home, a suffixed data directory) gets False. So does any
     root when Windows cannot report the console environment.
     """
-    console_root = new_console_hermes_root()
+    console_root = new_console_aither_root()
     if console_root is not None and (
         os.path.normcase(os.path.realpath(root)) == os.path.normcase(os.path.realpath(console_root))
     ):
@@ -1172,7 +1172,7 @@ def owns_user_path(root: Path) -> bool:
 
     logging.getLogger(__name__).info(
         "User PATH left unchanged: new consoles use %s, not %s",
-        console_root or "an unknown Hermes home", root)
+        console_root or "an unknown Aither home", root)
     return False
 
 
@@ -1227,7 +1227,7 @@ def _broadcast_environment_change() -> None:
 def _expose_windows_user_bin(root: Path, *, create: bool) -> dict:
     """Windows twin of expose_cli's POSIX half.
 
-    Stage the user-facing commands into ``$HERMES_HOME\\bin`` and register that
+    Stage the user-facing commands into ``$AITHER_HOME\\bin`` and register that
     directory in the User PATH -- the same two things scripts/install.ps1 does --
     so an update converges a machine installed under the older venv\\Scripts
     convention instead of leaving it there forever. The registration happens
@@ -1235,11 +1235,11 @@ def _expose_windows_user_bin(root: Path, *, create: bool) -> dict:
 
     Commands there that start another checkout which still exists stay in
     place unless *root* is the home's own checkout: a review tree or worktree
-    started against the home leaves the installed ``hermes`` alone.
+    started against the home leaves the installed ``aither`` alone.
     """
-    from hermes_constants import get_default_hermes_root
+    from aither_constants import get_default_aither_root
 
-    directory = get_default_hermes_root() / "bin"
+    directory = get_default_aither_root() / "bin"
     try:
         if not create:
             # Bootstrap: repair only commands we already own, enable nothing new.
@@ -1281,7 +1281,7 @@ def _is_bundled_payload(root: Path) -> bool:
 
 
 def _symlink_sealed_launchers(payload_bin) -> dict:
-    """Link ~/.local/bin/{hermes,hermes-agent,hermes-acp} at a sealed
+    """Link ~/.local/bin/{aither,aither-agent,aither-acp} at a sealed
     bundle's own prebuilt shims (macOS only).
 
     Symlinks, not copies: the shims are signed as part of the app bundle,
@@ -1291,7 +1291,7 @@ def _symlink_sealed_launchers(payload_bin) -> dict:
 
     Ownership guard mirrors expose_cli's wrapper logic: an existing
     entry is replaced only when it is ours — a symlink into THIS app
-    bundle's payload — or missing/broken. A user's own `hermes` (pipx,
+    bundle's payload — or missing/broken. A user's own `aither` (pipx,
     another checkout's wrapper) is never touched.
     """
     link_dir = Path.home() / ".local" / "bin"
@@ -1299,7 +1299,7 @@ def _symlink_sealed_launchers(payload_bin) -> dict:
     written: list[str] = []
     try:
         link_dir.mkdir(parents=True, exist_ok=True)
-        for name in ("hermes", "hermes-agent", "hermes-acp"):
+        for name in ("aither", "aither-agent", "aither-acp"):
             source = payload_bin / name
             if not source.is_file():
                 continue
@@ -1336,9 +1336,9 @@ if __name__ == "__main__":
     args = parser.parse_args()
     repo_root = Path(__file__).resolve().parents[1]
     if resolve_store_python(repo_root, publication=True) is None:
-        parser.exit(1, "hermes: store interpreter is missing; finish pm install before publishing launchers\n")
+        parser.exit(1, "aither: store interpreter is missing; finish pm install before publishing launchers\n")
     args.out_dir.mkdir(parents=True, exist_ok=True)
     written = ensure_install_launchers(repo_root, args.out_dir)
     if len(written) != len(ENTRY_POINTS):
-        parser.exit(1, "hermes: launcher publication failed\n")
+        parser.exit(1, "aither: launcher publication failed\n")
     print("\n".join(written))

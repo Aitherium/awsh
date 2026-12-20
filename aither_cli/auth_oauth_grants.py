@@ -295,8 +295,8 @@ def strip_cloned_single_use_oauth_grants(profile_dir: Path,
     # a samefile() OSError as "two stores", which here would fail OPEN — so resolve identity
     # positively: same path, or samefile() says so; any error refuses.
     try:
-        from hermes_constants import get_default_hermes_root
-        root_auth_path = get_default_hermes_root() / "auth.json"
+        from aither_constants import get_default_aither_root
+        root_auth_path = get_default_aither_root() / "auth.json"
         if _same_path(auth_path, root_auth_path) or (
             root_auth_path.exists() and auth_path.samefile(root_auth_path)
         ):
@@ -355,7 +355,7 @@ _oauth_heal_notices: list[str] = []
 _oauth_heal_clean_marks: dict[str, tuple[Any, ...]] = {}
 
 # Filename for the ON-DISK twin of ``_oauth_heal_clean_marks``. The in-memory mark only silences
-# the heal for the life of ONE process, so every fresh `hermes` invocation and every new worker
+# the heal for the life of ONE process, so every fresh `aither` invocation and every new worker
 # re-pays the heal's two nested EXCLUSIVE auth-store locks just to discover there is nothing to
 # consolidate. Behind a sibling holding those locks that costs a full AUTH_LOCK_TIMEOUT_SECONDS
 # per provider (measured: 30s for two providers on an otherwise-idle machine) before the process
@@ -425,8 +425,8 @@ def _persist_oauth_heal_clean_mark(provider_id: str, fingerprint: tuple) -> None
         if marks.get(provider_id) == new_mark:
             return  # already recorded; skip the rewrite
         marks[provider_id] = new_mark
-        from hermes_constants import mkdir_under_hermes_home
-        mkdir_under_hermes_home(path.parent)
+        from aither_constants import mkdir_under_aither_home
+        mkdir_under_aither_home(path.parent)
         # 0o600 like the MCP schema cache: this names credential-store paths.
         atomic_json_write(path, marks, mode=0o600)
     except Exception:
@@ -689,7 +689,7 @@ class _HealPass:
                 self.lineage_proven = True
                 self._adopt_root_row(match_idx, row)
             # No root pool counterpart. Root's grant may live only in its .anthropic_oauth.json
-            # (the ``aither auth`` PKCE shape); a profile ``hermes_pkce`` row is its copy. Not
+            # (the ``aither auth`` PKCE shape); a profile ``aither_pkce`` row is its copy. Not
             # ``manual:hermes_pkce``: that is an ``auth add`` login the pool owns, never a copy.
             elif row.get("source") == "hermes_pkce" and self.root_singleton_row is not None and not self.r_oauth:
                 self._adopt_root_singleton(row)
@@ -746,7 +746,7 @@ class _HealPass:
             logger.debug("could not remove %s", profile_singleton, exc_info=True)
 
     def sync_root_singleton_with_pkce_row(self) -> None:
-        """Keep root's singleton and its ``hermes_pkce``-seeded pool row in step.
+        """Keep root's singleton and its ``aither_pkce``-seeded pool row in step.
 
         Root's next load_pool() re-seeds that row FROM the singleton file, so a stale file would
         resurrect the spent pair (and a stale row would be overwritten by a fresh file).
@@ -797,9 +797,9 @@ def _heal_forked_single_use_oauth_grants(provider_id: str) -> Optional[dict[str,
         return None  # classic mode: nothing to consolidate into
     if os.environ.get("PYTEST_CURRENT_TEST"):
         # Same seat belt as the write-through paths: never touch the real user's
-        # ~/.hermes/auth.json from a test that forgot to isolate HOME.
+        # ~/.aither/auth.json from a test that forgot to isolate HOME.
         real_home_env = os.environ.get("HOME", "")
-        if real_home_env and _same_path(root_path, Path(real_home_env) / ".hermes" / "auth.json"):
+        if real_home_env and _same_path(root_path, Path(real_home_env) / ".aither" / "auth.json"):
             return None
     profile_path = _auth_file_path()
     profile_home = profile_path.parent
@@ -867,8 +867,8 @@ def _heal_forked_single_use_oauth_grants(provider_id: str) -> Optional[dict[str,
                 _save_auth_store(root_store, target_path=root_path)
             singleton_row = run.root_singleton_row
             if summary["adopted"] and root_singleton is not None and singleton_row is not None:
-                from agent.anthropic_credentials import _write_hermes_oauth_credentials
-                _write_hermes_oauth_credentials(
+                from agent.anthropic_credentials import _write_aither_oauth_credentials
+                _write_aither_oauth_credentials(
                     singleton_row.get("access_token") or "", singleton_row.get("refresh_token"),
                     singleton_row.get("expires_at_ms"), target=root_singleton)
             if run.profile_changed and profile_path.exists():

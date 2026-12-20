@@ -21,7 +21,7 @@ from datetime import datetime, timedelta, timezone, UTC
 from pathlib import Path
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Set
 
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 from agent.skill_utils import get_disabled_skill_names
 from tools import skill_usage
 from utils import atomic_json_write
@@ -49,7 +49,7 @@ DEFAULT_CONSOLIDATE = False
 # --- .curator_state — persistent scheduler + status ---
 
 def _state_file() -> Path:
-    return get_hermes_home() / "skills" / ".curator_state"
+    return get_aither_home() / "skills" / ".curator_state"
 
 
 def load_state() -> dict[str, Any]:
@@ -93,7 +93,7 @@ def _subdict(node: Any, *keys: str) -> dict[str, Any]:
 
 
 def _read_config_section(*path: str, label: str, log: logging.Logger = logger) -> dict[str, Any]:
-    """Read a nested section of ~/.hermes/config.yaml. Tolerates missing file."""
+    """Read a nested section of ~/.aither/config.yaml. Tolerates missing file."""
     try:
         from aither_cli.config import load_config_readonly
         cfg = load_config_readonly()
@@ -291,7 +291,7 @@ CURATOR_DRY_RUN_BANNER = (
 
 
 CURATOR_REVIEW_PROMPT = (
-    "You are running as Hermes' background skill CURATOR. This is an "
+    "You are running as Aither' background skill CURATOR. This is an "
     "UMBRELLA-BUILDING consolidation pass, not a passive audit and not a "
     "duplicate-finder.\n\n"
     "The goal of the skill collection is a LIBRARY OF CLASS-LEVEL "
@@ -321,7 +321,7 @@ CURATOR_REVIEW_PROMPT = (
     "to local curator-managed skills only; external skills are externally "
     "owned and read-only to this background curator.\n"
     "2. DO NOT delete any skill. Archiving (moving the skill's directory "
-    "into ~/.hermes/skills/.archive/) is the maximum destructive action. "
+    "into ~/.aither/skills/.archive/) is the maximum destructive action. "
     "Archives are recoverable; deletion is not.\n"
     "3. DO NOT touch skills shown as pinned=yes. Skip them entirely.\n"
     "3b. DO NOT archive, delete, consolidate, move, or otherwise modify any "
@@ -350,7 +350,7 @@ CURATOR_REVIEW_PROMPT = (
     "How to work — not optional:\n"
     "1. Scan the full candidate list. Identify PREFIX CLUSTERS (skills "
     "sharing a first word or domain keyword). Examples you are likely "
-    "to find: hermes-config-*, hermes-dashboard-*, gateway-*, codex-*, "
+    "to find: aither-config-*, aither-dashboard-*, gateway-*, codex-*, "
     "ollama-*, anthropic-*, gemini-*, mcp-*, salvage-*, pr-*, "
     "competitor-*, python-*, security-*, etc. Expect 10-25 clusters.\n"
     "2. For each cluster with 2+ members, do NOT ask 'are these pairs "
@@ -474,8 +474,8 @@ CURATOR_REVIEW_PROMPT = (
 # --- Per-run reports — {YYYYMMDD-HHMMSS}/run.json + REPORT.md under logs/curator/ ---
 
 def _reports_root() -> Path:
-    """``~/.hermes/logs/curator/`` (telemetry next to agent.log, not under skills/). mkdir'd here too so gateway-only / bare-library entry paths work."""
-    root = get_hermes_home() / "logs" / "curator"
+    """``~/.aither/logs/curator/`` (telemetry next to agent.log, not under skills/). mkdir'd here too so gateway-only / bare-library entry paths work."""
+    root = get_aither_home() / "logs" / "curator"
     try:
         root.mkdir(parents=True, exist_ok=True)
     except OSError as e:
@@ -553,7 +553,7 @@ def _parse_structured_summary(llm_final: str) -> dict[str, list[dict[str, str]]]
     data = None
     if match:
         try:
-            import hermes_yaml as yaml
+            import aither_yaml as yaml
             data = yaml.safe_load(match.group(1))
         except Exception:
             pass
@@ -789,11 +789,11 @@ def _cron_rewrite_lines(entry: dict[str, Any]) -> list[str]:
 _REPORT_SECTIONS = (
     ("consolidated", "Consolidated into umbrella skills",
      "_These skills were **absorbed into another skill** during this run — their content still lives, just under a different name. "
-     "The original directory was moved to `~/.hermes/skills/.archive/` for safety and can be restored via "
+     "The original directory was moved to `~/.aither/skills/.archive/` for safety and can be restored via "
      "`aither curator restore <name>` if the consolidation was wrong._\n", _consolidated_lines, 50, "see `run.json`"),
     ("pruned", "Pruned — archived for staleness",
      "_These skills were archived without being merged into an umbrella (e.g. stale, unused, or judged irrelevant). "
-     "Directories live under `~/.hermes/skills/.archive/`. Restore any via `aither curator restore <name>`._\n",
+     "Directories live under `~/.aither/skills/.archive/`. Restore any via `aither curator restore <name>`._\n",
      _pruned_lines, 50, "see `run.json`"),
     ("added", "New skills this run", "_Usually these are new class-level umbrellas created via `skill_manage action=create`._\n",
      lambda n: [f"- `{n}`"], None, ""),
@@ -839,7 +839,7 @@ def _render_report_markdown(p: dict[str, Any]) -> str:
     elif not error and isinstance(p.get("llm_summary"), str) and p["llm_summary"]:
         lines += ["## LLM summary\n", p["llm_summary"], ""]
     lines += ["## Recovery\n", "- Restore an archived skill: `aither curator restore <name>`",
-              "- All archives live under `~/.hermes/skills/.archive/` and are recoverable by `mv`",
+              "- All archives live under `~/.aither/skills/.archive/` and are recoverable by `mv`",
               "- See `run.json` in this directory for the full machine-readable record.", ""]
     return "\n".join(lines)
 
@@ -941,7 +941,7 @@ def run_curator_review(
     recorded in ``state.last_report_path`` so users can read what WOULD have happened."""
     consolidate = get_consolidate() if consolidate is None else consolidate
     start = datetime.now(UTC)
-    hermes_home = get_hermes_home()  # the LLM pass may run on a thread with no profile binding
+    aither_home = get_aither_home()  # the LLM pass may run on a thread with no profile binding
     if dry_run:  # count candidates without mutating state
         counts = {"checked": len(_safe_curated_report()), "marked_stale": 0, "archived": 0, "reactivated": 0}
     else:
@@ -999,7 +999,7 @@ def run_curator_review(
         except Exception as e:
             logger.debug("Curator report write failed: %s", e, exc_info=True)
         save_state(state2)
-        _record_run_metric(trigger, dry_run, counts, before_report, after_report, llm_meta, hermes_home)
+        _record_run_metric(trigger, dry_run, counts, before_report, after_report, llm_meta, aither_home)
         _notify(on_summary, f"curator: {final_summary}")
         _notify_post_curator_run(report_path, dry_run)
 
@@ -1021,7 +1021,7 @@ def run_curator_review(
 
 # --- Provider/model resolution for the review fork ---
 
-def _record_run_metric(trigger, dry_run, counts, before_report, after_report, llm_meta, hermes_home) -> None:
+def _record_run_metric(trigger, dry_run, counts, before_report, after_report, llm_meta, aither_home) -> None:
     from aither_cli.observability.shared_metrics_loop import record_curator_run
 
     def what_changed() -> dict[str, int]:
@@ -1033,7 +1033,7 @@ def _record_run_metric(trigger, dry_run, counts, before_report, after_report, ll
                 "merged": len(diff.consolidated), "patched": patched}
 
     outcome = "skipped" if dry_run else "failed" if llm_meta.get("error") else "success"
-    record_curator_run(trigger=trigger, outcome=outcome, counts=what_changed, hermes_home=hermes_home)
+    record_curator_run(trigger=trigger, outcome=outcome, counts=what_changed, aither_home=aither_home)
 
 
 class _ReviewRuntimeBinding(NamedTuple):
@@ -1120,7 +1120,7 @@ def _run_llm_review(prompt: str) -> dict[str, Any]:
             agent_kwargs.update(acp_command=acp_command, acp_args=list(rp.get("args") or []))
         from agent.conversation_compression_checkpoint import checkpoint_required_from_config
         from aither_cli.config import load_config_readonly
-        from hermes_constants import resolve_reasoning_config
+        from aither_constants import resolve_reasoning_config
 
         review_agent = AIAgent(
             model=model_name, provider=provider, api_key=rp.get("api_key"), base_url=rp.get("base_url"),
@@ -1186,7 +1186,7 @@ _CLAIM_STALE_SECONDS = 3600.0
 
 
 def _run_claim_path() -> Path:
-    return get_hermes_home() / "skills" / ".locks" / "curator-run"
+    return get_aither_home() / "skills" / ".locks" / "curator-run"
 
 
 def _claim_run() -> bool:

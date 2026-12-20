@@ -86,7 +86,7 @@ def _pricing_api_key(base_url: Optional[str], serving: Optional[ServingCredentia
 
 
 def main_endpoint_pricing_key(base_url: Optional[str]) -> Optional[str]:
-    """The key Hermes' own pricing lookup sends to *base_url*'s ``/models``, or None to send none.
+    """The key Aither' own pricing lookup sends to *base_url*'s ``/models``, or None to send none.
 
     A key only when *base_url* is the configured main endpoint (``model.base_url``), so no saved key
     reaches another host; None when a live credential source (``key_cmd``, Entra ID) owns that

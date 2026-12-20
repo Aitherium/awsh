@@ -1,4 +1,4 @@
-"""Hermes Desktop (Chat GUI) uninstaller: removes only GUI state — built Electron artifacts, the packaged
+"""Aither Desktop (Chat GUI) uninstaller: removes only GUI state — built Electron artifacts, the packaged
 app, and the desktop's own ``userData`` — never agent source, venv, config, sessions or .env."""
 
 import os
@@ -6,7 +6,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 
 from aither_cli.colors import Colors, color
 
@@ -25,46 +25,46 @@ def _env_dir(var: str, fallback: Path) -> Path:
 
 
 def desktop_userdata_dir() -> Path:
-    """Electron ``app.getPath('userData')`` for an app named "Hermes" on each platform (GUI-only state)."""
+    """Electron ``app.getPath('userData')`` for an app named "Aither" on each platform (GUI-only state)."""
     home = Path.home()
     if sys.platform == "darwin":
-        return home / "Library" / "Application Support" / "Hermes"
+        return home / "Library" / "Application Support" / "Aither"
     if sys.platform == "win32":
-        return _env_dir("APPDATA", home / "AppData" / "Roaming") / "Hermes"
-    return _env_dir("XDG_CONFIG_HOME", home / ".config") / "Hermes"
+        return _env_dir("APPDATA", home / "AppData" / "Roaming") / "Aither"
+    return _env_dir("XDG_CONFIG_HOME", home / ".config") / "Aither"
 
 
-def source_built_gui_artifacts(hermes_home: Path) -> list[Path]:
-    """GUI build artifacts produced by ``aither desktop`` inside the checkout (same ``hermes-agent/`` layout
+def source_built_gui_artifacts(aither_home: Path) -> list[Path]:
+    """GUI build artifacts produced by ``aither desktop`` inside the checkout (same ``aither-agent/`` layout
     install.sh uses). The workspace-root node_modules is shared with the TUI, dashboard and other
     workspaces, so only the desktop workspace's own dependencies belong to GUI removal."""
-    agent_root = hermes_home / "hermes-agent"
+    agent_root = aither_home / "aither-agent"
     desktop_dir = agent_root / "apps" / "desktop"
     return [desktop_dir / "dist", desktop_dir / "release", desktop_dir / "node_modules",
-            hermes_home / "desktop-build-stamp.json"]
+            aither_home / "desktop-build-stamp.json"]
 
 
 def desktop_install_record() -> Path:
-    """Where ``aither update`` records the installed ``Hermes.app`` copies it keeps current. The apps
+    """Where ``aither update`` records the installed ``Aither.app`` copies it keeps current. The apps
     are machine-wide, so the record sits under the default root whichever profile runs; deleting it
     is what stops an uninstalled app from being put back by the next update."""
-    from hermes_constants import get_default_hermes_root
-    return get_default_hermes_root() / "desktop-installed-apps.json"
+    from aither_constants import get_default_aither_root
+    return get_default_aither_root() / "desktop-installed-apps.json"
 
 
 def packaged_gui_app_paths() -> list[Path]:
     """Standard install locations of the packaged desktop distributable for the current OS. Every candidate
     is returned; the caller filters to those that exist. Never globs system-wide — only the well-known
-    electron-builder output locations for the "Hermes" product."""
+    electron-builder output locations for the "Aither" product."""
     home = Path.home()
     if sys.platform == "darwin":
-        return [Path("/Applications/Hermes.app"), home / "Applications" / "Hermes.app"]
+        return [Path("/Applications/Aither.app"), home / "Applications" / "Aither.app"]
     if sys.platform == "win32":
         local_base = _env_dir("LOCALAPPDATA", home / "AppData" / "Local")
         # NSIS per-user install (perMachine=false), an older/alternate layout, NSIS per-machine (needs admin).
         program_files = os.environ.get("ProgramFiles")
-        return [local_base / "Programs" / "Hermes", local_base / "hermes-desktop"] + (
-            [Path(program_files) / "Hermes"] if program_files else [])
+        return [local_base / "Programs" / "Aither", local_base / "aither-desktop"] + (
+            [Path(program_files) / "Aither"] if program_files else [])
     # Linux: an AppImage lives wherever the user put it and deb/rpm files belong to the package manager
     # (see the hint in ``uninstall_gui``), so only the desktop entry + hicolor icons are cleaned here.
     from aither_cli.linux_desktop_entry import LEGACY_DESKTOP_ENTRY_NAME, desktop_entry_path
@@ -74,38 +74,38 @@ def packaged_gui_app_paths() -> list[Path]:
     # The legacy entry is a hidden alias of the app-id entry since #124492 — remove it with the real one.
     return [desktop_entry_path(),
             data_base / "applications" / LEGACY_DESKTOP_ENTRY_NAME,
-            data_base / "applications" / "Hermes.desktop"] + [
-        icons / size / "apps" / "hermes.png"
+            data_base / "applications" / "Aither.desktop"] + [
+        icons / size / "apps" / "aither.png"
         for size in ("scalable", "24x24", "32x32", "48x48", "256x256", "512x512", "1024x1024")]
 
 
-def agent_is_installed(hermes_home: Path) -> bool:
-    """True when a usable Python agent install exists under HERMES_HOME (gates the desktop UI's options).
+def agent_is_installed(aither_home: Path) -> bool:
+    """True when a usable Python agent install exists under AITHER_HOME (gates the desktop UI's options).
     Package source or a venv alone is enough — a source checkout without a venv is still "the agent is here"."""
-    return any((hermes_home / "hermes-agent" / sub).is_dir() for sub in ("aither_cli", "venv", ".venv"))
+    return any((aither_home / "aither-agent" / sub).is_dir() for sub in ("aither_cli", "venv", ".venv"))
 
 
-def gui_is_installed(hermes_home: Path) -> bool:
+def gui_is_installed(aither_home: Path) -> bool:
     """Return True when any desktop GUI artifact or install record exists."""
     return any(p.exists() for p in (
-        *source_built_gui_artifacts(hermes_home), *packaged_gui_app_paths(),
+        *source_built_gui_artifacts(aither_home), *packaged_gui_app_paths(),
         desktop_userdata_dir(), desktop_install_record(),
     ))
 
 
-def gui_install_summary(hermes_home: Path | None = None) -> dict:
+def gui_install_summary(aither_home: Path | None = None) -> dict:
     """JSON-serializable snapshot of what's installed, for the desktop UI to render via IPC."""
-    home: Path = hermes_home if hermes_home is not None else get_hermes_home()
+    home: Path = aither_home if aither_home is not None else get_aither_home()
     userdata = desktop_userdata_dir()
     # Steward facts, so the UI can gate its destructive options on the same
     # ladder the CLI uninstaller uses: only a git checkout may have its code
     # removed; sealed trees (nix / desktop-app / docker) get data-only.
     from aither_cli import steward as steward_mod
 
-    steward, code_removal_allowed = steward_mod.classify_install(home / "hermes-agent")
+    steward, code_removal_allowed = steward_mod.classify_install(home / "aither-agent")
 
     return {
-        "hermes_home": str(home),
+        "aither_home": str(home),
         "agent_installed": agent_is_installed(home),
         "gui_installed": gui_is_installed(home),
         "source_built_artifacts": [str(p) for p in source_built_gui_artifacts(home) if p.exists()],
@@ -133,9 +133,9 @@ def _remove_path(path: Path) -> bool:
         return False
 
 
-def uninstall_gui(hermes_home: Path | None = None, *, remove_userdata: bool = True) -> list[Path]:
+def uninstall_gui(aither_home: Path | None = None, *, remove_userdata: bool = True) -> list[Path]:
     """Remove the desktop GUI's artifacts, leaving the agent + user data intact."""
-    home: Path = hermes_home if hermes_home is not None else get_hermes_home()
+    home: Path = aither_home if aither_home is not None else get_aither_home()
     removed: list[Path] = []
 
     def _remove_existing(paths) -> bool:
@@ -158,7 +158,7 @@ def uninstall_gui(hermes_home: Path | None = None, *, remove_userdata: bool = Tr
     if not removed:
         log_info("No desktop GUI artifacts found to remove")
     if sys.platform.startswith("linux"):
-        # The desktop entry was removed above but the menu caches still list it; reindex so Hermes
+        # The desktop entry was removed above but the menu caches still list it; reindex so Aither
         # disappears from the launcher.
         try:
             from aither_cli.linux_desktop_entry import desktop_entry_path, refresh_desktop_databases
@@ -169,6 +169,6 @@ def uninstall_gui(hermes_home: Path | None = None, *, remove_userdata: bool = Tr
         except Exception as e:
             log_warn(f"Could not refresh the application menu cache: {e}")
         log_info("If you installed the desktop via a .deb / .rpm package, remove it with your package manager "
-                 "(e.g. 'sudo apt remove hermes' or 'sudo dnf remove hermes'). AppImage builds are a single "
+                 "(e.g. 'sudo apt remove aither' or 'sudo dnf remove aither'). AppImage builds are a single "
                  "file you can delete from wherever you saved it.")
     return removed

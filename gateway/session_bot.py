@@ -160,10 +160,10 @@ def _legacy_order(path, record):
 
 def _home(authority, actor, profile):
     from gateway.session_authorities import served_profile_name
-    from bots.roster_probe import _handle, _hermes_root, _roster
+    from bots.roster_probe import _handle, _aither_root, _roster
     home = authority_persistence(authority).scope.profile_dir
     name = served_profile_name(home)
-    handle = _handle(name, [n for n, _d in _roster(_hermes_root(home))]) if name == 'default' else name
+    handle = _handle(name, [n for n, _d in _roster(_aither_root(home))]) if name == 'default' else name
     if actor.profile_id != authority.profile_id or profile not in (name, handle):
         raise AuthorityRefusal('profile_mismatch')
     if 'session:submit' not in actor.capabilities:
@@ -404,7 +404,7 @@ def _bot_chat_creation_id(authority, actor):
     chain = LocalGenerations(profile_id=authority.profile_id, principal_id=actor.subject, base_request_id=base)
     pick = store.runtime.first_generation(chain)
     # Handed off (``/handoff``), it is a messaging lane's conversation: its receipt went with it,
-    # and a reset's head carried its name there (``hermes_state_local.hand_off_conversations``).
+    # and a reset's head carried its name there (``aither_state_local.hand_off_conversations``).
     while pick.row is not None and (bool(pick.row.title) or pick.row.archived or _messaging_platform(pick.row.source) is not None):
         pick = store.runtime.first_generation(chain, start=pick.generation + 1)
     return generation_request_id(base, pick.generation)

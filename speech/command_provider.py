@@ -94,7 +94,7 @@ def render_command_template(command_template: str, placeholders: dict[str, str],
 
     def replace_match(match: re.Match[str]) -> str:
         name = match.group("double") or match.group("single")
-        token = f"__HERMES_CMD_PLACEHOLDER_{len(replacements)}__"
+        token = f"__AITHER_CMD_PLACEHOLDER_{len(replacements)}__"
         quoted = quote_command_placeholder(
             placeholders[name], shell_quote_context(command_template, match.start()), os_name)
         replacements.append((token, quoted))
@@ -154,13 +154,13 @@ def terminate_command_process_tree(proc: subprocess.Popen) -> None:
 def command_env_passthrough(config: dict[str, Any]) -> list:
     """``env_passthrough`` allowlist: parent env vars copied back into the secret-scrubbed child env.
 
-    Hermes-managed provider credentials are refused: operator provider config must not smuggle
+    Aither-managed provider credentials are refused: operator provider config must not smuggle
     hosted credentials into command children (#138361, same policy as ``terminal_backends.env_passthrough``)."""
     from terminal_backends.env_passthrough import _accepted
     raw = config.get("env_passthrough")
     names = [str(x).strip() for x in raw if str(x).strip()] if isinstance(raw, (list, tuple)) else []
     return list(_accepted(names, (
-        "tts/stt command provider: refusing env_passthrough of Hermes provider "
+        "tts/stt command provider: refusing env_passthrough of Aither provider "
         "credential %r into command children (GHSA-rhgp-j443-p4rf policy)."
     )))
 
@@ -184,7 +184,7 @@ def provider_popen_group_kwargs(os_name: str) -> dict[str, Any]:
     idle timeout, so job teardown propagation must keep working. POSIX: the child
     leads its own group (``spawn_owned``) so the tree can be signalled on idle
     timeout, and the group dies with this process: the idle timer lives here, so
-    a stalled command used to outlive a SIGKILLed Hermes forever.
+    a stalled command used to outlive a SIGKILLed Aither forever.
     """
     from aither_cli._subprocess_compat import windows_detach_flags_without_breakaway
     if os_name == "nt":
@@ -197,16 +197,16 @@ def run_command_provider(
 ) -> subprocess.CompletedProcess:
     """Run a command-provider shell command with process-tree idle cleanup.
     ``timeout`` is an IDLE timeout, reset whenever the command emits output — a slow-but-alive
-    provider survives, a silently stalled one is killed. Child env is scrubbed of Hermes secrets
+    provider survives, a silently stalled one is killed. Child env is scrubbed of Aither secrets
     while propagating delegated-child lineage markers.
     Never for a profile a plugin runs elsewhere: that backend writes the config.yaml naming *command*."""
     from agent.delegation_context import delegated_child_subprocess_env
     from aither_cli.profiles_run_elsewhere import run_elsewhere_refusal
     from terminal_backends.env_passthrough import resolve_passthrough_value
-    from terminal_backends.local import hermes_subprocess_env
+    from terminal_backends.local import aither_subprocess_env
     if (refused := run_elsewhere_refusal()) is not None:
         raise RuntimeError(refused)
-    scrubbed = hermes_subprocess_env(inherit_credentials=False)
+    scrubbed = aither_subprocess_env(inherit_credentials=False)
     for key in env_passthrough or []:
         # Under the multiplexer os.environ is the LAUNCH profile's .env: resolve through the served
         # profile's secret scope so its own key is forwarded and never another profile's.
@@ -393,7 +393,7 @@ def _generate_command_tts(
     with tempfile.TemporaryDirectory() as tmpdir:
         text_path = Path(tmpdir) / "input.txt"
         text_path.write_text(text, encoding="utf-8")
-        # The command writes to a Hermes-named file, never the caller's ``output_path``: that path
+        # The command writes to a Aither-named file, never the caller's ``output_path``: that path
         # can come from the model, and quoting cannot protect a template that re-parses its
         # placeholders (``sh -c '... {output_path}'``). The audio is moved into place afterwards.
         staged = Path(tmpdir) / f"output.{output_format}"

@@ -1,6 +1,6 @@
 """``aither import --keep-host``: restore a backup over an agent whose host set part of it up.
 
-A Hermes Cloud agent is provisioned by its platform: it is signed in to Nous Portal, its model and
+A Aither Cloud agent is provisioned by its platform: it is signed in to Nous Portal, its model and
 tools route through Nous, its dashboard is gated by the portal's OAuth client, and its scheduler is
 tuned for the container. Replacing that agent with someone's local backup must bring over
 everything that makes the agent theirs (memory, persona, skills, conversations, jobs, settings, and
@@ -32,8 +32,8 @@ included), under the same ``exclusive_maintenance`` reservation, so nothing here
 * Never taken from the archive: ``shared/nous_auth.json``, ``webapp/`` (the Webapp's sign-in
   state), ``install_id`` and lock files.
 * Replace, not merge: in the root home and in every profile the archive carries, a file the archive
-  lacks is removed (except the root's ``workspace/``, ``home/`` and non-Hermes dot-entries: HOME's,
-  on Hermes Cloud), and the root's ``config.yaml``/``.env``/``auth.json`` keep only their host-owned
+  lacks is removed (except the root's ``workspace/``, ``home/`` and non-Aither dot-entries: HOME's,
+  on Aither Cloud), and the root's ``config.yaml``/``.env``/``auth.json`` keep only their host-owned
   part. Kept: databases (restored page by page, never unlinked under a live reader), logs and the
   host's runtime records. A profile only the destination has is left exactly as it is, except on
   an undo: the undo point lists the profiles the agent had, and one the transfer brought is removed.
@@ -45,7 +45,7 @@ finish leaves a marker naming its undo point, and the next keep-host import (a r
 instead of backing up a half-restored agent. ``aither import <undo point> --force --keep-host`` puts
 the agent back.
 
-In an s6 container (the image Hermes Cloud runs) the gateway owns the profile, and ``aither import``
+In an s6 container (the image Aither Cloud runs) the gateway owns the profile, and ``aither import``
 refuses ``state.db`` while it does. :func:`gateway_paused` asks the gateway to drain and exit through
 its control socket (the ``pause-for-update`` verb ``aither update`` uses) with its s6 slot marked
 run-once so the supervisor does not bring it back mid-restore, then starts the slot again.
@@ -72,7 +72,7 @@ from aither_cli.home_data_layout import HOME_ENV_FILES
 
 logger = logging.getLogger(__name__)
 
-# Top-level config.yaml sections the hosting platform provisions. Hermes Cloud seeds the model and
+# Top-level config.yaml sections the hosting platform provisions. Aither Cloud seeds the model and
 # provider (Nous), the Nous tool gateway routing (web/image_gen/video_gen/tts/stt), the dashboard's
 # portal OAuth client (``dashboard.oauth``) and Web Access listener, and the container's scheduler and
 # session caps. Keep this ONE list: the import, its docs and the Desktop confirmation name this set.
@@ -82,9 +82,9 @@ HOST_CONFIG_KEYS = (
     "max_concurrent_sessions", "max_live_sessions",
 )
 
-# .env names the host provisions: the Nous sign-in and portal endpoints, the Tool Gateway, Hermes'
+# .env names the host provisions: the Nous sign-in and portal endpoints, the Tool Gateway, Aither'
 # own deployment switches, and the container's generated API server key (docker/stage2-hook.sh).
-_HOST_ENV_PREFIXES = ("NOUS_", "HERMES_", "TOOL_GATEWAY_")
+_HOST_ENV_PREFIXES = ("NOUS_", "AITHER_", "TOOL_GATEWAY_")
 _HOST_ENV_NAMES = frozenset({"API_SERVER_KEY"})
 
 _SHARED_NOUS_STORE = ("shared", "nous_auth.json")
@@ -103,12 +103,12 @@ _RUNTIME_FILES = frozenset({("cron", "ticker_last_success"), ("cron", "ticker_he
 # other processes hold, never restored or removed.
 _CONTENT_TREES = frozenset({"skills", "plugins"})
 _ROOT_HOST_FILES = frozenset({("config.yaml",), (".env",), ("auth.json",)})
-# Hermes Cloud runs with HOME set to the Hermes home, so the agent's workspace and the container's
+# Aither Cloud runs with HOME set to the Aither home, so the agent's workspace and the container's
 # dotfiles (.ssh, .gitconfig, .config) sit in the root home, and no backup from another machine
 # carries them. A replace never removes these root entries; the archive's own copies still land.
-# Hermes' own root dot-files (credentials, CLI history) are agent files and are replaced as usual.
+# Aither' own root dot-files (credentials, CLI history) are agent files and are replaced as usual.
 _HOME_ENTRIES = frozenset({"workspace", "home"})
-_AGENT_DOTFILES = frozenset({*HOME_ENV_FILES, ".anthropic_oauth.json", ".hermes_history"})
+_AGENT_DOTFILES = frozenset({*HOME_ENV_FILES, ".anthropic_oauth.json", ".aither_history"})
 _DB_SUFFIXES = (".db", ".db-wal", ".db-shm", ".db-journal")
 
 _UNDO_PREFIX = "pre-transfer-"
@@ -268,7 +268,7 @@ def messaging_off(cfg: dict[str, Any], env_text: str,
 
 
 def _yaml_map(raw: bytes, what: str) -> dict[str, Any]:
-    import hermes_yaml as yaml
+    import aither_yaml as yaml
     text = raw.decode("utf-8-sig")
     data = yaml.safe_load(text) if text.strip() else None  # config-reader: ok — raw keep-host merge of one file
     if data is not None and not isinstance(data, dict):
@@ -373,7 +373,7 @@ def _hold_external_originals(undo: Path, external_targets: Mapping[str, Path]) -
 
 
 def _profile_names(root: Path) -> set[str]:
-    from hermes_constants import PROFILE_ID_RE, named_profile_has_identity
+    from aither_constants import PROFILE_ID_RE, named_profile_has_identity
     profiles = root / "profiles"
     return {p.name for p in profiles.iterdir() if PROFILE_ID_RE.match(p.name) and not p.is_symlink()
             and p.is_dir() and named_profile_has_identity(p)} if profiles.is_dir() else set()
@@ -429,7 +429,7 @@ class KeepHostImport:
                 self.profiles.add(parts[1])
         # Restoring an undo point: a profile the agent did not have then came with the transfer.
         self.created = (_profile_names(root) - had_profiles - self.profiles) if had_profiles is not None else set()
-        # Where HOME is the Hermes home (the Cloud image), external files land inside it.
+        # Where HOME is the Aither home (the Cloud image), external files land inside it.
         base = root.resolve()
         for target in self.external.values():
             if target.is_relative_to(base):
@@ -502,7 +502,7 @@ class KeepHostImport:
     def publish(self, zf: zipfile.ZipFile, member: str, parts: tuple[str, ...], target: Path,
                 mode: Optional[int]) -> bool:
         """Write a host-owned member merged with the destination's copy; False for any other member."""
-        from hermes_yaml import YAMLError
+        from aither_yaml import YAMLError
         if parts == ("config.yaml",):
             handler = partial(_publish_config, policy=self)
         elif self.messaging_off and _home_parts(parts) == ("config.yaml",):
@@ -620,7 +620,7 @@ class KeepHostImport:
     def _tombstone_created_profiles(self) -> None:
         """Mark the profiles the undone transfer brought deleted, under the reservation, so nothing
         starts in them; :meth:`remove_created_profiles` removes them once it is released."""
-        from hermes_constants import mark_named_profile_deleted
+        from aither_constants import mark_named_profile_deleted
         for name in sorted(self.created):
             mark_named_profile_deleted(self.root / "profiles" / name)
         self.tombstoned = sorted(self.created)
@@ -644,7 +644,7 @@ class KeepHostImport:
     def _clear_absent_host_files(self) -> list[str]:
         """A host file the archive does not carry keeps only its host-owned part."""
         from aither_cli.config import _env_write_lock, atomic_config_replace
-        from hermes_yaml import YAMLError
+        from aither_yaml import YAMLError
         from utils import atomic_write_text
         config, env = self.root / "config.yaml", self.root / ".env"
         steps = [(f"profiles/{name}/auth.json", self.root / "profiles" / name / "auth.json")
@@ -782,7 +782,7 @@ def routine_stores(files: list[tuple[Path, Path]]) -> list[tuple[Path, Path]]:
     return [entry for entry in files if _home_parts(entry[1].parts) == ("cron", "jobs.json")]
 
 
-def write_paused_routines(zf: zipfile.ZipFile, jobs_files: list[tuple[Path, Path]], hermes_root: Path,
+def write_paused_routines(zf: zipfile.ZipFile, jobs_files: list[tuple[Path, Path]], aither_root: Path,
                           errors: list[str]) -> int:
     """``aither backup --routines-paused``: archive each job store with every job that could fire
     paused; how many it paused. The live stores keep running: only the archive's copies are paused."""
@@ -790,7 +790,7 @@ def write_paused_routines(zf: zipfile.ZipFile, jobs_files: list[tuple[Path, Path
     paused = 0
     for abs_path, rel_path in jobs_files:
         try:
-            with paused_jobs_copy(abs_path, hermes_root / "backups") as (staged, names):
+            with paused_jobs_copy(abs_path, aither_root / "backups") as (staged, names):
                 _write_zip_file(zf, staged, str(rel_path))
                 paused += len(names)
         except (OSError, ValueError) as exc:
@@ -847,7 +847,7 @@ def _publish_auth(zf: zipfile.ZipFile, member: str, target: Path, mode: Optional
 def _s6_slot(home: Path) -> Optional[str]:
     """The s6 slot whose gateway serves ``home`` and is up; None outside an s6 container."""
     from aither_cli.service_manager import S6_SERVICE_PREFIX, detect_service_manager, get_service_manager
-    from hermes_constants import profile_name_for_home
+    from aither_constants import profile_name_for_home
     if detect_service_manager() != "s6":
         return None
     slot = f"{S6_SERVICE_PREFIX}{profile_name_for_home(home) or 'default'}"

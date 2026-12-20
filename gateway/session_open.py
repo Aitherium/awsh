@@ -64,12 +64,12 @@ class _Open:
         while self.unsettled:
             await asyncio.wait(set(self.unsettled))
         from aither_cli.lifecycle import hook_known_unused
-        from hermes_constants import reset_hermes_home_override, set_hermes_home_override
-        token = set_hermes_home_override(self.ref.profile_id)
+        from aither_constants import reset_aither_home_override, set_aither_home_override
+        token = set_aither_home_override(self.ref.profile_id)
         try:  # the owning profile's loaded plugins, read without discovery or config: no consumer, no thread
             unused = hook_known_unused('on_session_open')
         finally:
-            reset_hermes_home_override(token)
+            reset_aither_home_override(token)
         if self.opened is not None and not unused:
             from gateway.session_commands import _on_own_thread
             await _on_own_thread(lambda: self._deliver(*self.opened))

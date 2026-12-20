@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 def create() -> dict | None:
     """Make the worktree for a chat launched from the current directory: a fresh tree under
-    ``<repo>/.worktrees/`` on its own ``hermes/`` branch, locked so the stale-tree sweep keeps it.
+    ``<repo>/.worktrees/`` on its own ``aither/`` branch, locked so the stale-tree sweep keeps it.
 
     -> ``{path, branch, repo_root, base}``, or None when it could not be made (the reason was
     printed). Pass ``path`` as the session's cwd.
@@ -50,10 +50,10 @@ def _frozen_cwd(db, session_id) -> str:
 
 def restore(session_id: str) -> str | None:
     """Bring back the worktree a resumed session needs: when the session's cwd is a ``-w`` tree
-    Hermes recorded and a quit removed, recreate it at the same path, on its old branch when that
+    Aither recorded and a quit removed, recreate it at the same path, on its old branch when that
     survived. Call it before the client attaches, or every turn is refused ``workspace_unavailable``.
 
-    -> its path, or None when the session's directory exists or is not a tree Hermes recorded.
+    -> its path, or None when the session's directory exists or is not a tree Aither recorded.
     """
     cwd = ""
     from aither_cli.main import _session_db

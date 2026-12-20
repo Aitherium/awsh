@@ -1,4 +1,4 @@
-"""Enabled plugins whose declared Python dependency is missing from the environment Hermes runs in:
+"""Enabled plugins whose declared Python dependency is missing from the environment Aither runs in:
 tell the user once per home on the first turn someone watches (#134469). The memory provider
 has its own notice (``agent_init_memory_provider.resolve_memory_provider``).
 
@@ -20,7 +20,7 @@ _LOG_ONLY_KIND = "plugin-dependencies-log"
 def warn_dependency_blocked_plugins(say=None) -> None:
     """Name each user-installed plugin that ran while its declared requirements are not importable
     here, plus the repair. A log line alone left the plugin silently off or silently broken: the
-    console only shows warnings with ``--verbose``. Bundled plugins install through Hermes's own
+    console only shows warnings with ``--verbose``. Bundled plugins install through Aither's own
     extras, which ``aither pm repair`` does not pick, so they keep the log line only. ``say`` is None
     for a turn nobody watches (cron, curator, a background fork): it logs under its own key and leaves
     the notice for the next watched turn. The gateway builds an agent per message, so a plugin already
@@ -47,5 +47,5 @@ def warn_dependency_blocked_plugins(say=None) -> None:
             state = "is enabled but failed to load" if loaded.load_failed else "is loaded but will fail when used"
             _warn_once(key, (
                 f"⚠ Plugin '{loaded.manifest.name or key}' {state}: its Python "
-                f"dependencies are missing from the environment Hermes runs in ({', '.join(missing)}). "
-                "Run `aither pm repair`, then restart Hermes."), say=say, kind=kind)
+                f"dependencies are missing from the environment Aither runs in ({', '.join(missing)}). "
+                "Run `aither pm repair`, then restart Aither."), say=say, kind=kind)

@@ -98,7 +98,7 @@ def _aliases(entry, key: str = "") -> frozenset[str]:
 def merge_endpoint_seed(dst_cfg: dict, seed: dict, *, claimed: frozenset[str] | None = None) -> dict:
     """Return a copy of *dst_cfg* with the seeded endpoint written first; a same-key destination
     entry is replaced whole. When the seed is an endpoint (it resolves), destination entries that
-    claim any of its identities are dropped in both sections: Hermes has several name lookups with
+    claim any of its identities are dropped in both sections: Aither has several name lookups with
     different skip rules (URL validation, ``enabled``, keyed-first), so only removing every
     same-identity entry guarantees each of them lands on the inherited endpoint. A URL-less tuning
     seed (``providers.custom``) claims no identity and replaces only its own key. Dropped entries

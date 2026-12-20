@@ -1,4 +1,4 @@
-"""Hermes Cloud transfer: carry a backup from one dashboard to another over JSON, then restore it.
+"""Aither Cloud transfer: carry a backup from one dashboard to another over JSON, then restore it.
 
 A client with JSON-only transport (the Desktop's OAuth connections, the Webapp's relayed ones)
 reads a backup off the source in base64 slices and appends each slice to an upload on the
@@ -29,7 +29,7 @@ from aither_cli.web_routers._common import destructive_profile
 router = APIRouter()
 
 CHUNK_MAX = 8 * 1024 * 1024
-# A whole Hermes home (state.db, media) can be many GB; the managed-file upload cap is 100 MB.
+# A whole Aither home (state.db, media) can be many GB; the managed-file upload cap is 100 MB.
 TRANSFER_MAX_BYTES = 32 * 1024 ** 3
 # One chunk in base64 plus the JSON around it.
 _BODY_MAX = CHUNK_MAX * 4 // 3 + 4096

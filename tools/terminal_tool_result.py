@@ -143,7 +143,7 @@ def _sudo_annotations(command: str, output: str, env_type: str, raw_signals: lis
     auth_failed = _sudo_wrong_password_failure(evidence)
     cache_cleared = _invalidate_cached_sudo_on_auth_failure(command, evidence)
     can_reprompt = cache_cleared and (
-        tt._get_sudo_password_callback() is not None or env_var_enabled("HERMES_INTERACTIVE")
+        tt._get_sudo_password_callback() is not None or env_var_enabled("AITHER_INTERACTIVE")
     ) and not _no_sudo_user()
     if can_reprompt:
         output += ("\n\n⚠️ Sudo authentication failed — cached password "

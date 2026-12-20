@@ -19,7 +19,7 @@ from typing import List, Optional, Tuple
 
 # Dedicated logger name so the documented grep recipe survives any
 # ``logging.getLogger(__name__)`` rename of internal modules.
-event_log = logging.getLogger("hermes.lint.lsp")
+event_log = logging.getLogger("aither.lint.lsp")
 
 _announce_lock = threading.Lock()
 _ANNOUNCE_CAP = 512

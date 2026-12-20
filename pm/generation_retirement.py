@@ -1,6 +1,6 @@
 """When a supervised long-lived service should restart to let go of a superseded dependency generation.
 
-Every Hermes process leases the dependency generation it boots on (``pm.environments.activate_dependencies``),
+Every Aither process leases the dependency generation it boots on (``pm.environments.activate_dependencies``),
 and an in-process adoption (``pm.environments_adopt.adopt``) keeps that lease while it takes one on the new
 generation. Nothing moves a running process off a generation, so a service that runs for weeks (the
 container's dashboard, a supervised gateway) pins every generation it booted on or adopted, and the

@@ -196,7 +196,7 @@ awsh plugins install google --enable         # Install & hot-reload from the cur
 awsh plugins install owner/repo --enable     # Install any compatible GitHub plugin repo
 awsh plugins capabilities                    # Audit declared vs granted permissions
 awsh plugins doctor                          # Validate installed plugins against runtime contracts
-awsh plugins pack                            # Export/apply declarative hermes-pack.yaml bundles
+awsh plugins pack                            # Export/apply declarative aither-pack.yaml bundles
 awsh plugins update                          # Update installed plugins
 ```
 

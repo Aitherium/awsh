@@ -16,7 +16,7 @@ from aither_cli.doctor_report import (
     Finding, _fail_and_issue, _section, check_bool, check_fail, check_info, check_ok, check_warn, doctor_check,
     warn_on_error,
 )
-from hermes_constants import is_termux as _is_termux
+from aither_constants import is_termux as _is_termux
 from aither_cli._startup_fast import project_root_str
 from aither_cli.steward import is_bundled_payload, read_install_stamp
 from aither_platform.resolver import LookupContext, locate_command
@@ -55,12 +55,12 @@ def _sqlite_upgrade_hint(install_method: str | None = None) -> str:
     return f"({action}; fixed versions: 3.51.3+ / 3.50.7 / 3.44.6 — see https://sqlite.org/wal.html#walresetbug)"
 
 
-def _hermes_database_paths(hermes_home: Path) -> list[tuple[str, Path]]:
-    """(display name, path) pairs for Hermes-managed SQLite databases: backup.py's per-profile store list + per-board kanban.db."""
+def _aither_database_paths(aither_home: Path) -> list[tuple[str, Path]]:
+    """(display name, path) pairs for Aither-managed SQLite databases: backup.py's per-profile store list + per-board kanban.db."""
     from aither_cli.backup import _QUICK_STATE_FILES
-    entries = [(name, hermes_home / name) for name in _QUICK_STATE_FILES if name.endswith(".db")]
-    for board_db in sorted((hermes_home / "kanban" / "boards").glob("*/kanban.db")):
-        entries.append((str(board_db.relative_to(hermes_home)), board_db))
+    entries = [(name, aither_home / name) for name in _QUICK_STATE_FILES if name.endswith(".db")]
+    for board_db in sorted((aither_home / "kanban" / "boards").glob("*/kanban.db")):
+        entries.append((str(board_db.relative_to(aither_home)), board_db))
     return entries
 
 
@@ -134,10 +134,10 @@ def _report_database_holders(name: str, db_path: Path) -> None:
         check_info(f"{name}: no other process holds it right now — the offline conversion can run")
 
 
-def _report_database_journal_modes(hermes_home: Path | None = None, version_info: tuple[int, ...] | None = None) -> None:
+def _report_database_journal_modes(aither_home: Path | None = None, version_info: tuple[int, ...] | None = None) -> None:
     """List each database's journal mode; warn on WAL under a vulnerable SQLite, and on a configured
     ``database.journal_mode: delete`` that never took effect."""
-    from aither_cli.doctor import HERMES_HOME
+    from aither_cli.doctor import AITHER_HOME
     from sqlite_support import (
         _path_on_network_fs, is_sqlite_wal_reset_vulnerable, path_on_cross_vm_fs, resolve_journal_mode,
         wal_reset_repair_hint,
@@ -145,7 +145,7 @@ def _report_database_journal_modes(hermes_home: Path | None = None, version_info
     vulnerable = is_sqlite_wal_reset_vulnerable(version_info)
     configured = resolve_journal_mode()
     try:
-        databases = _hermes_database_paths(hermes_home if hermes_home is not None else HERMES_HOME)
+        databases = _aither_database_paths(aither_home if aither_home is not None else AITHER_HOME)
     except Exception as exc:
         check_warn(f"Could not list awsh databases: {exc}")
         return
@@ -214,7 +214,7 @@ def _check_s6_supervision(issues: list[str]) -> None:
         return
     _section("s6 Supervision")
     mgr = S6ServiceManager()
-    for static in ("main-hermes", "dashboard"):  # s6-rc symlinks in the root scandir, not the gateway one
+    for static in ("main-aither", "dashboard"):  # s6-rc symlinks in the root scandir, not the gateway one
         up = s6_service_up(S6_STATIC_SCANDIR / static)
         (check_ok if up else check_info)(f"{static}: up" if up else f"{static}: down (expected if not enabled via env)")
     _report_host_gateway_slot(mgr, issues)
@@ -334,18 +334,18 @@ def check_macos_tcc_grants() -> None:
     # --setup-tcc-identity or notarized build (certificate-anchored) is the strongest anchor.
     check_ok("macOS TCC signing identity is stable", _TCC_STABLE_DETAIL["certificate" in dr.lower()])
     check_info("If macOS still re-prompts for permissions (toggle shows ON): the stored grant is stale — run "
-               "`tccutil reset ScreenCapture com.nousresearch.hermes` (repeat per affected service), toggle it ON in "
-               "System Settings, then fully quit & relaunch Hermes once.")
+               "`tccutil reset ScreenCapture com.aitherium.aither` (repeat per affected service), toggle it ON in "
+               "System Settings, then fully quit & relaunch Aither once.")
 
 
 def _desktop_app_bundle() -> Path | None:
-    """Locate the locally-built desktop bundle (``apps/desktop/release/mac-<arch>/Hermes.app``), newest first.
+    """Locate the locally-built desktop bundle (``apps/desktop/release/mac-<arch>/Aither.app``), newest first.
 
-    The only layout whose ad-hoc re-signed bundle can invalidate TCC grants. ``/Applications/Hermes.app`` is
-    deliberately not probed: it is the separately-signed, certificate-anchored Hermes-Setup launcher.
+    The only layout whose ad-hoc re-signed bundle can invalidate TCC grants. ``/Applications/Aither.app`` is
+    deliberately not probed: it is the separately-signed, certificate-anchored Aither-Setup launcher.
     """
     release_dir = Path(project_root_str()) / "apps" / "desktop" / "release"
-    candidates = [p for p in release_dir.glob("mac*/Hermes.app") if p.is_dir()]
+    candidates = [p for p in release_dir.glob("mac*/Aither.app") if p.is_dir()]
     return max(candidates, key=lambda p: p.stat().st_mtime) if candidates else None
 
 
@@ -395,12 +395,12 @@ def check_macos_full_disk_access() -> None:
     try:
         os.listdir(Path.home() / "Library" / "Application Support" / "com.apple.TCC")
     except PermissionError:
-        check_info("One switch silences all macOS folder prompts: grant your terminal app Full Disk Access and Hermes "
+        check_info("One switch silences all macOS folder prompts: grant your terminal app Full Disk Access and Aither "
                    "will never trip per-folder dialogs (Desktop/Downloads/Documents/...) again. Open: System Settings → "
                    "Privacy & Security → Full Disk Access — or run:\n"
                    "      open \"x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles\"\n"
-                   "    then enable your terminal (and Hermes.app if you use Desktop), and restart them once. "
-                   "With Hermes' stable signing identities the grant survives every update.")
+                   "    then enable your terminal (and Aither.app if you use Desktop), and restart them once. "
+                   "With Aither' stable signing identities the grant survives every update.")
     except OSError:
         pass  # missing dir / other error: indeterminate, stay silent
     else:
@@ -464,7 +464,7 @@ def _check_python_environment(should_fix: bool, f: Finding) -> None:
         import sqlite3
         from sqlite_support import is_sqlite_wal_reset_vulnerable, sqlite_source_id
         src = sqlite_source_id()
-        # Warn-only: Hermes already refuses WAL on fresh DBs and runtime repair is best-effort.
+        # Warn-only: Aither already refuses WAL on fresh DBs and runtime repair is best-effort.
         check_bool(not is_sqlite_wal_reset_vulnerable(), f"SQLite {sqlite3.sqlite_version}",
                    (f"SQLite {sqlite3.sqlite_version} (WAL-reset bug)", _sqlite_upgrade_hint()))
         if src:
@@ -561,7 +561,7 @@ def _check_web_dashboard_import(should_fix: bool, f: Finding) -> None:
     """
     from aither_cli.doctor import PROJECT_ROOT
 
-    env = dict(os.environ, HERMES_DISABLE_LAZY_INSTALLS="1")
+    env = dict(os.environ, AITHER_DISABLE_LAZY_INSTALLS="1")
     try:
         proc = subprocess.run(
             [sys.executable, "-c", "import aither_cli.web_server"],
@@ -848,7 +848,7 @@ def _check_link_dir_on_path(
     link_dir: Path, display: str, cmd_name: str, entry_point: Path, termux: bool, f: Finding
 ) -> None:
 
-    # Startup put Hermes's own command dirs first on this PATH; a new terminal won't have them.
+    # Startup put Aither's own command dirs first on this PATH; a new terminal won't have them.
     terminal_path = inherited_path()
     if _dir_on_path(link_dir, terminal_path):
         return
@@ -884,13 +884,13 @@ def _bundled_launcher_target(project_root: Path) -> Path:
         return command_dir / cli_command_name(root)
     runtime = read_install_stamp(root).get("runtime")
     commands = runtime.get("commands") if isinstance(runtime, dict) else None
-    rel = commands.get("hermes") if isinstance(commands, dict) else None
+    rel = commands.get("aither") if isinstance(commands, dict) else None
     if isinstance(rel, str) and rel:
         candidate = (payload_root / rel).resolve()
         if not candidate.is_relative_to(payload_root):
             raise RuntimeError("payload launcher escapes its root")
         return candidate
-    return payload_root / "bin" / "hermes"
+    return payload_root / "bin" / "aither"
 
 
 def _is_owned_bundle_link(link: Path, expected: Path) -> bool:
@@ -951,8 +951,8 @@ def _resolve_command_entry_point(project_root: Path, f: Finding) -> tuple[Path, 
         return None
     pm_launcher = selected != base_venv(project_root) or resolve_store_python(project_root) is not None
     if pm_launcher:
-        return project_root / "hermes", "hermes", False, True
-    for candidate in ("awsh", "aither", "hermes"):
+        return project_root / "aither", "aither", False, True
+    for candidate in ("awsh", "aither", "aither"):
         candidate_path = selected / "bin" / candidate
         if candidate_path.is_file():
             return candidate_path, candidate, False, False
@@ -989,8 +989,8 @@ def _repair_command_link(
 
 
 def _find_managed_cli_command() -> tuple[str, str | None]:
-    """Return ``(label, path)`` for the first installed awsh/aither/hermes CLI on PATH."""
-    for candidate in ("awsh", "aither", "hermes"):
+    """Return ``(label, path)`` for the first installed awsh/aither/aither CLI on PATH."""
+    for candidate in ("awsh", "aither", "aither"):
         found = shutil.which(candidate)
         if found:
             return candidate, found
@@ -1019,7 +1019,7 @@ def _check_command_installation(should_fix: bool, f: Finding) -> None:
     if resolved is None:
         return
     venv_bin, cmd_name, bundled, pm_launcher = resolved
-    display_name = "awsh" if cmd_name == "hermes" else cmd_name
+    display_name = "awsh" if cmd_name == "aither" else cmd_name
     if not venv_bin.is_file():
         check_warn(f"{display_name} entry point not found", f"({venv_bin})")
         return f.manual_issues.append(f"Repair or reinstall the {display_name} launcher through the installation owner")
@@ -1041,7 +1041,7 @@ def _check_command_installation(should_fix: bool, f: Finding) -> None:
                 else target in {
                     (PROJECT_ROOT / env_name / "bin" / bin_name).resolve()
                     for env_name in ("venv", ".venv")
-                    for bin_name in (cmd_name, "awsh", "aither", "hermes")
+                    for bin_name in (cmd_name, "awsh", "aither", "aither")
                 }
             )
             if not owned:

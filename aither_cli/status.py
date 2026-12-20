@@ -1,4 +1,4 @@
-"""Status command for hermes CLI."""
+"""Status command for aither CLI."""
 
 import json
 import os
@@ -14,14 +14,14 @@ PROJECT_ROOT = Path(project_root_str())
 
 from aither_cli.auth import AuthError, resolve_provider
 from aither_cli.colors import Colors, color
-from aither_cli.config import get_env_path, get_env_value, get_hermes_home, load_config
+from aither_cli.config import get_env_path, get_env_value, get_aither_home, load_config
 from aither_cli.config_defaults import DEFAULT_SANDBOX_IMAGE, DEFAULT_VERCEL_IMAGE
 from aither_cli.models import provider_label
 from aither_cli.runtime_provider import resolve_requested_provider
 from aither_cli.vercel_auth import describe_vercel_auth
 from aither_cli.status_auth import (  # renderers wired into _SECTIONS below
     _render_api_keys, _render_apikey_providers, _render_auth_providers, _render_nous_gateway)
-from hermes_constants import OPENROUTER_MODELS_URL
+from aither_constants import OPENROUTER_MODELS_URL
 
 
 def check_mark(ok: bool) -> str:
@@ -128,7 +128,7 @@ def _banner(lines, *styles) -> None:
 
 def _render_header(ctx):
     _banner(("┌─────────────────────────────────────────────────────────┐",
-             "│                 ◈ Hermes Agent Status                  │",
+             "│                 ◈ Aither Status                  │",
              "└─────────────────────────────────────────────────────────┘"), Colors.CYAN)
     paused = _estop_status_line()
     if paused:
@@ -173,7 +173,7 @@ def _render_terminal(ctx):
         _kv("Image:", os.getenv('TERMINAL_VERCEL_RUNTIME') or terminal_cfg.get('vercel_runtime')
             or os.getenv('TERMINAL_VERCEL_IMAGE') or terminal_cfg.get('vercel_image') or DEFAULT_VERCEL_IMAGE)
         _kv_flag("SDK:", importlib.util.find_spec("vercel") is not None, "installed",
-                 "missing (run aither setup terminal and select Vercel Sandbox, then restart Hermes)")
+                 "missing (run aither setup terminal and select Vercel Sandbox, then restart Aither)")
         _kv("Auth:", f"{check_mark(auth_status.ok)} {auth_status.label}")
         for line in auth_status.detail_lines:
             _kv("Auth detail:", line)
@@ -252,7 +252,7 @@ def _render_gateway(ctx):
 
 def _render_web_row(ctx) -> None:
     """``Web:`` row on who owns this home's sessions, only where there is something to say (a Webapp, a
-    standalone serve/dashboard, ``dashboard.sessions: legacy``); never on Hermes Cloud. Read-only."""
+    standalone serve/dashboard, ``dashboard.sessions: legacy``); never on Aither Cloud. Read-only."""
     from aither_cli import serve_cutover
     if line := serve_cutover.status_line(serve_cutover.collect(thorough=False)):
         _kv("Web:", line)
@@ -265,7 +265,7 @@ def _load_json(path: Path, encoding: str = "utf-8"):
 
 def _cron_summary() -> str:
     """``N active, M total`` jobs line, shared by the full and short status renderers."""
-    jobs_file = get_hermes_home() / "cron" / "jobs.json"
+    jobs_file = get_aither_home() / "cron" / "jobs.json"
     if not jobs_file.exists():
         return "0"
     try:
@@ -288,7 +288,7 @@ def _render_sessions(ctx):
     # pre-migration installs.
     try:
         from persistence_assembly import open_persistence_reader
-        with open_persistence_reader(get_hermes_home()) as store:
+        with open_persistence_reader(get_aither_home()) as store:
             gateway_rows = store.sessions.list_gateway_sessions(active_only=True)
     except Exception:
         gateway_rows = []
@@ -299,7 +299,7 @@ def _render_sessions(ctx):
         if freshest > 0:
             from aither_cli.timefmt import relative_time
             print(f"  Last activity:{relative_time(freshest):>13}")
-    elif not (sessions_file := get_hermes_home() / "sessions" / "sessions.json").exists():
+    elif not (sessions_file := get_aither_home() / "sessions" / "sessions.json").exists():
         _kv("Active:", 0)
     else:
         try:

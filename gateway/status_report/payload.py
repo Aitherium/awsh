@@ -14,7 +14,7 @@ from gateway.status import get_process_start_time, read_runtime_status
 from gateway.status_report.public import public_exit_reason, public_platform_entry
 from aither_cli.auth import get_nous_session_validity
 from aither_cli.version_info import get_version_info
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +47,7 @@ def read_status_source() -> dict[str, Any]:
         "gateway_exit_reason": runtime.get("exit_reason"),
         "gateway_platforms": _own_platforms(runtime.get("platforms")),
     }
-    home = get_hermes_home()
+    home = get_aither_home()
     readers: tuple[tuple[str, Callable[[], Any]], ...] = (
         ("nous_session_valid", get_nous_session_validity),
         ("version", lambda: get_version_info().base_version),

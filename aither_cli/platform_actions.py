@@ -33,11 +33,11 @@ def _turn_message_thread(platform: str, required: dict[str, Any]) -> str:
     the thread-less chat is the chat's top level, which its route does not cover (#147602)."""
     from gateway.session_context import get_session_env
 
-    if (required.get("message_id") != get_session_env("HERMES_SESSION_MESSAGE_ID")
-            or required.get("chat_id") != get_session_env("HERMES_SESSION_CHAT_ID")
-            or str(platform).strip().lower() != get_session_env("HERMES_SESSION_PLATFORM")):
+    if (required.get("message_id") != get_session_env("AITHER_SESSION_MESSAGE_ID")
+            or required.get("chat_id") != get_session_env("AITHER_SESSION_CHAT_ID")
+            or str(platform).strip().lower() != get_session_env("AITHER_SESSION_PLATFORM")):
         return ""
-    return get_session_env("HERMES_SESSION_THREAD_ID")
+    return get_session_env("AITHER_SESSION_THREAD_ID")
 
 
 # -- per-platform verb implementations (adapter, *args) -> result ------------

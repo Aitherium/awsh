@@ -40,8 +40,8 @@ def _profile_home(authority):
     home = Path(str(authority.profile_id))
     if home.is_absolute() and home.is_dir():
         return home
-    from hermes_constants import get_hermes_home
-    return get_hermes_home()
+    from aither_constants import get_aither_home
+    return get_aither_home()
 
 
 def _multiplexed(authority):
@@ -77,7 +77,7 @@ async def save_session(connection, ref, params):
         if not data:
             raise AuthorityRefusal('not_found')
         path = (_profile_home(authority) / 'sessions' / 'saved'
-                / f'hermes_conversation_{datetime.now():%Y%m%d_%H%M%S}.json')
+                / f'aither_conversation_{datetime.now():%Y%m%d_%H%M%S}.json')
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(render_session_for_save(data, 'json'), encoding='utf-8')

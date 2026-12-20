@@ -22,11 +22,11 @@ _DEPRECATED_CONFIG_KEYS: tuple[tuple[str, str, str], ...] = (
 
 
 # Deprecated env vars (checked in the .env FILE, not process env, so config→env bridges like terminal.cwd →
-# TERMINAL_CWD do not false-positive). HERMES_TOOL_PROGRESS is silently ignored since the v12 config floor
-# removed its only consumer; HERMES_TOOL_PROGRESS_MODE is still read by the gateway as a back-compat fallback.
+# TERMINAL_CWD do not false-positive). AITHER_TOOL_PROGRESS is silently ignored since the v12 config floor
+# removed its only consumer; AITHER_TOOL_PROGRESS_MODE is still read by the gateway as a back-compat fallback.
 _DEPRECATED_ENV_VARS: tuple[tuple[str, str], ...] = (
-    ("HERMES_TOOL_PROGRESS", "display.tool_progress in config.yaml — ignored/unsupported since config floor v12"),
-    ("HERMES_TOOL_PROGRESS_MODE", "display.tool_progress in config.yaml"),
+    ("AITHER_TOOL_PROGRESS", "display.tool_progress in config.yaml — ignored/unsupported since config floor v12"),
+    ("AITHER_TOOL_PROGRESS_MODE", "display.tool_progress in config.yaml"),
     ("TERMINAL_CWD", "terminal.cwd in config.yaml"), ("MESSAGING_CWD", "terminal.cwd in config.yaml"),
     ("QQ_HOME_CHANNEL", "QQBOT_HOME_CHANNEL"), ("QQ_HOME_CHANNEL_NAME", "QQBOT_HOME_CHANNEL_NAME"),
 )
@@ -50,7 +50,7 @@ def collect_deprecated_env_vars(env_map: dict | None) -> list[tuple[str, str]]:
 
 
 def collect_relay_plugin_cutover_findings(raw_config: dict | None, env_map: dict | None) -> list[tuple[str, str]]:
-    """Return actionable findings for the removed Hermes Relay plugin."""
+    """Return actionable findings for the removed Aither Relay plugin."""
     from aither_cli.relay_plugin_cutover import (LEGACY_RELAY_EXPORT_ENV_VARS, RELAY_PLUGINS_CONFIG_ENV,
                                                  configured_legacy_relay_env_vars, legacy_relay_plugin_keys)
     findings: list[tuple[str, str]] = []
@@ -93,7 +93,7 @@ def report_deprecated_config_and_env(raw_config: dict | None = None, env_map: di
 
 @doctor_check("Relay plugin check failed: {e}")
 def _check_relay_plugins(should_fix: bool, f: Finding) -> None:
-    """Name the plugins.toml files Relay applies to Hermes, including ones outside the Hermes home."""
+    """Name the plugins.toml files Relay applies to Aither, including ones outside the Aither home."""
     from agent.relay_runtime import resolve_plugin_sources
     try:
         sources = resolve_plugin_sources()
@@ -130,7 +130,7 @@ def _relay_info_lines(lines) -> None:
 
 
 def managed_scope_check() -> None:
-    """Report the active managed scope (resolved dir + pinned key counts); silent when none. A HERMES_MANAGED_DIR
+    """Report the active managed scope (resolved dir + pinned key counts); silent when none. A AITHER_MANAGED_DIR
     override is surfaced too — a redirected scope is the documented foot-gun (docs/design/managed-scope.md §7)."""
     managed_dir = None
     with warn_on_error(""):  # diagnostics must never crash
@@ -140,8 +140,8 @@ def managed_scope_check() -> None:
         return
     n_cfg, n_env = len(managed_scope.managed_config_keys()), len(managed_scope.load_managed_env())
     check_ok(f"Managed scope active: {n_cfg} config key(s), {n_env} env key(s) pinned by {managed_dir}")
-    if os.environ.get("HERMES_MANAGED_DIR", "").strip():
-        check_info(f"managed dir set via HERMES_MANAGED_DIR={managed_dir}")
+    if os.environ.get("AITHER_MANAGED_DIR", "").strip():
+        check_info(f"managed dir set via AITHER_MANAGED_DIR={managed_dir}")
 
 
 @doctor_check("MCP security check failed: {e}")
@@ -164,14 +164,14 @@ def _check_mcp_security(should_fix: bool, f: Finding) -> None:
 
 @doctor_check()
 def _check_env_file(should_fix: bool, f: Finding) -> None:
-    """Managed scope plus ~/.hermes/.env presence and provider credentials."""
+    """Managed scope plus ~/.aither/.env presence and provider credentials."""
     from aither_cli.config_effective import load_user_config_effective
-    from aither_cli.doctor import HERMES_HOME, PROJECT_ROOT, _DHH
+    from aither_cli.doctor import AITHER_HOME, PROJECT_ROOT, _DHH
     managed_scope_check()
-    env_path = HERMES_HOME / '.env'
+    env_path = AITHER_HOME / '.env'
     if env_path.exists():
         check_ok(f"{_DHH}/.env file exists")
-        if source := _config_credential_source(load_user_config_effective(HERMES_HOME / "config.yaml")):
+        if source := _config_credential_source(load_user_config_effective(AITHER_HOME / "config.yaml")):
             check_ok("API key or custom endpoint configured", f"({source})")
         else:
             check_warn(f"No API key found in {_DHH}/.env, config.yaml or the credential pool")
@@ -526,10 +526,10 @@ def _validate_auxiliary_config(config_path, issues: list) -> None:
 def _check_config_file(should_fix: bool, f: Finding) -> None:
     """config.yaml presence; model/provider validation."""
     from aither_cli.config_backend import config_exists, get_config_backend
-    from aither_cli.doctor import HERMES_HOME, PROJECT_ROOT, _DHH
-    config_path = HERMES_HOME / 'config.yaml'
+    from aither_cli.doctor import AITHER_HOME, PROJECT_ROOT, _DHH
+    config_path = AITHER_HOME / 'config.yaml'
     backend = get_config_backend()
-    if not backend.supports_file_tooling() and not _check_config_backend(backend, HERMES_HOME, f):
+    if not backend.supports_file_tooling() and not _check_config_backend(backend, AITHER_HOME, f):
         return
     if config_exists(config_path):
         if backend.supports_file_tooling():
@@ -631,16 +631,16 @@ def _drift_stale_root_keys(f: Finding, should_fix: bool, config_path) -> None:
 
 
 def _drift_max_iterations_ghost(f: Finding, should_fix: bool, config_path) -> None:
-    """A stale HERMES_MAX_ITERATIONS in .env shadows agent.max_turns in config.yaml.
+    """A stale AITHER_MAX_ITERATIONS in .env shadows agent.max_turns in config.yaml.
 
-    The setup wizard used to dual-write the budget. The gateway bridge derives HERMES_MAX_ITERATIONS from
+    The setup wizard used to dual-write the budget. The gateway bridge derives AITHER_MAX_ITERATIONS from
     agent.max_turns, but if it bails on an earlier config-parse error the .env value silently wins. Read the
     .env FILE (load_env), not get_env_value/os.environ, which the bridge may have overridden already.
     """
     from aither_cli.doctor import _DHH
-    # Detect stale HERMES_MAX_ITERATIONS ghost in .env shadowing agent.max_turns in config.yaml (issue
+    # Detect stale AITHER_MAX_ITERATIONS ghost in .env shadowing agent.max_turns in config.yaml (issue
     # #17534). The setup wizard used to dual-write the iteration budget to both stores; users who later edit
-    # only config.yaml are left with a .env ghost. The gateway bridge normally derives HERMES_MAX_ITERATIONS
+    # only config.yaml are left with a .env ghost. The gateway bridge normally derives AITHER_MAX_ITERATIONS
     # from agent.max_turns at startup, but if that bridge bails (any earlier config-parse error), the stale
     # .env value silently wins and the agent runs at the wrong budget — e.g. config says 400 but the
     # activity line reads N/90.
@@ -650,19 +650,19 @@ def _drift_max_iterations_ghost(f: Finding, should_fix: bool, config_path) -> No
     cfg_max_turns = agent_cfg.get("max_turns") if isinstance(agent_cfg, dict) else None
     if cfg_max_turns is None:
         cfg_max_turns = raw_config.get("max_turns")  # legacy root-level key counts too
-    env_ghost = load_env().get("HERMES_MAX_ITERATIONS")
+    env_ghost = load_env().get("AITHER_MAX_ITERATIONS")
     if cfg_max_turns is None or env_ghost is None or str(cfg_max_turns).strip() == str(env_ghost).strip():
         return
-    check_warn(f"HERMES_MAX_ITERATIONS={env_ghost} in .env shadows agent.max_turns={cfg_max_turns} in config.yaml",
+    check_warn(f"AITHER_MAX_ITERATIONS={env_ghost} in .env shadows agent.max_turns={cfg_max_turns} in config.yaml",
                "(stale ghost from an earlier `aither setup` run)")
     if not should_fix:
-        f.issues.append("Stale HERMES_MAX_ITERATIONS in .env shadows config.yaml — run 'aither doctor --fix'")
-    elif remove_env_value("HERMES_MAX_ITERATIONS"):
-        check_ok(f"Removed stale HERMES_MAX_ITERATIONS from .env (config.yaml agent.max_turns={cfg_max_turns} is now authoritative)")
+        f.issues.append("Stale AITHER_MAX_ITERATIONS in .env shadows config.yaml — run 'aither doctor --fix'")
+    elif remove_env_value("AITHER_MAX_ITERATIONS"):
+        check_ok(f"Removed stale AITHER_MAX_ITERATIONS from .env (config.yaml agent.max_turns={cfg_max_turns} is now authoritative)")
         f.fixed += 1
     else:
-        check_warn("Could not remove HERMES_MAX_ITERATIONS from .env")
-        f.manual_issues.append(f"Manually delete the HERMES_MAX_ITERATIONS line from {_DHH}/.env — config.yaml agent.max_turns is authoritative.")
+        check_warn("Could not remove AITHER_MAX_ITERATIONS from .env")
+        f.manual_issues.append(f"Manually delete the AITHER_MAX_ITERATIONS line from {_DHH}/.env — config.yaml agent.max_turns is authoritative.")
 
 
 def _drift_deprecations(f: Finding, should_fix: bool, config_path) -> None:
@@ -734,11 +734,11 @@ def _warn_ignored_profile_channel_records() -> None:
     from aither_cli.config import require_readable_config_before_write
     from aither_cli.config_backend import supports_file_tooling
     from aither_cli.update_channel import _install_records, channel_config_path, install_id
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
     if not supports_file_tooling():
         return  # an effective remote document can't say which records the profile itself holds
-    active_home = get_hermes_home()
+    active_home = get_aither_home()
     root_cfg_path = channel_config_path(active_home)
     profile_cfg_path = active_home / "config.yaml"
     try:  # resolve() raises RuntimeError on a symlink loop before Python 3.13
@@ -809,13 +809,13 @@ def _check_channel_record_hygiene() -> None:
 
 @doctor_check()
 def _check_config_drift(should_fix: bool, f: Finding) -> None:
-    """Config version, stale root keys, HERMES_MAX_ITERATIONS ghost, deprecations, structure.
+    """Config version, stale root keys, AITHER_MAX_ITERATIONS ghost, deprecations, structure.
 
     Each step is independent and best-effort: a failure in one never hides the next.
     """
     from aither_cli.config_backend import config_exists
-    from aither_cli.doctor import HERMES_HOME
-    config_path = HERMES_HOME / 'config.yaml'
+    from aither_cli.doctor import AITHER_HOME
+    config_path = AITHER_HOME / 'config.yaml'
     if not config_exists(config_path):
         config_path = None
     for step in _CONFIG_DRIFT_STEPS if config_path else (_drift_deprecations,):

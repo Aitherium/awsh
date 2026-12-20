@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 # in `desktop_ui`/`project`, enabled per desktop-sourced session by the GUI gateway
 # (tui_gateway/server.py::_load_enabled_toolsets). HA, kanban and computer_use
 # entries are further gated by their tools' check_fns.
-_HERMES_CORE_TOOLS = [
+_AITHER_CORE_TOOLS = [
     "web_search", "web_extract",
     "terminal", "process_manage",
     "read_file", "write_file", "patch", "search_files",
@@ -60,10 +60,10 @@ _HERMES_CORE_TOOLS = [
 ]
 # An assignment and not a method call: a process that started on a release up to v0.23.5 keeps its
 # loaded registry after an update and imports this file against it.
-tool_registry.core_tool_names = frozenset(_HERMES_CORE_TOOLS)
+tool_registry.core_tool_names = frozenset(_AITHER_CORE_TOOLS)
 
 # Webhook payloads are untrusted third-party content: no file/system execution.
-_HERMES_WEBHOOK_SAFE_TOOLS = ["web_search", "web_extract", "vision_analyze", "clarify"]
+_AITHER_WEBHOOK_SAFE_TOOLS = ["web_search", "web_extract", "vision_analyze", "clarify"]
 
 
 def _ts(description, tools=(), includes=(), **extra):
@@ -72,13 +72,13 @@ def _ts(description, tools=(), includes=(), **extra):
 
 
 def _bundle(description, extras=()):
-    """A `hermes-*` platform bundle: the shared core tools plus optional platform extras."""
-    return _ts(description, _HERMES_CORE_TOOLS + list(extras))
+    """A `aither-*` platform bundle: the shared core tools plus optional platform extras."""
+    return _ts(description, _AITHER_CORE_TOOLS + list(extras))
 
 
 def _core_without(*excluded, kanban=True):
-    """_HERMES_CORE_TOOLS minus *excluded* (and, unless kanban=True, every kanban_* tool); order preserved."""
-    return [t for t in _HERMES_CORE_TOOLS if t not in excluded and (kanban or not t.startswith("kanban_"))]
+    """_AITHER_CORE_TOOLS minus *excluded* (and, unless kanban=True, every kanban_* tool); order preserved."""
+    return [t for t in _AITHER_CORE_TOOLS if t not in excluded and (kanban or not t.startswith("kanban_"))]
 
 
 # Coding posture: everything you reach for while pairing on code; drops messaging,
@@ -135,7 +135,7 @@ def ensure_native_core_toolsets(
     ``write_file``, ``patch``, and ``search_files``.
 
     Explicit opt-outs are ALWAYS respected:
-    - ``explicit_override=True`` (user passed ``-t`` / ``toolsets=[...]`` / ``HERMES_TUI_TOOLSETS``)
+    - ``explicit_override=True`` (user passed ``-t`` / ``toolsets=[...]`` / ``AITHER_TUI_TOOLSETS``)
     - Explicit empty ``platform_toolsets.<platform>: []`` (zero-tool opt-out)
     - Explicit non-empty ``platform_toolsets.<platform>`` that already names built-in configurable toolsets
     - Any core toolset listed in ``agent.disabled_toolsets`` or top-level ``disabled_toolsets``
@@ -210,7 +210,7 @@ TOOLSETS = {
     "browser": _ts(
         "Browser automation: drive a real browser with Python over CDP (navigate, "
         "click, type, extract, screenshots), raw CDP, dialogs and vault logins",
-        [t for t in _HERMES_CORE_TOOLS if t.startswith("browser_")],
+        [t for t in _AITHER_CORE_TOOLS if t.startswith("browser_")],
     ),
     "cronjob": _ts(
         "Cronjob management tool - create, list, update, pause, resume, remove, and "
@@ -254,13 +254,13 @@ TOOLSETS = {
     "delegation": _ts("Spawn subagents with isolated context for complex subtasks", ["delegate_task"]),
     "kanban": _ts(
         "Kanban multi-agent coordination — only active when the agent is spawned by "
-        "the kanban dispatcher (HERMES_KANBAN_TASK env set). The dispatcher runs "
+        "the kanban dispatcher (AITHER_KANBAN_TASK env set). The dispatcher runs "
         "inside the gateway by default; see `kanban.dispatch_in_gateway` in "
         "config.yaml. Lets workers mark tasks done with structured handoffs, enter "
         "first-class review (request_review — not a block), return review changes, "
         "block for human input, heartbeat during long ops, comment on threads, attach "
         "files, and (for orchestrators) list, unblock, and fan out tasks.",
-        [t for t in _HERMES_CORE_TOOLS if t.startswith("kanban_")],
+        [t for t in _AITHER_CORE_TOOLS if t.startswith("kanban_")],
     ),
     "discord": _ts("Discord read and participate tools (fetch messages, search members, create threads)", ["discord"]),
     "discord_admin": _ts("Discord server management (list channels/roles, pin messages, assign roles)", ["discord_admin"]),
@@ -280,57 +280,57 @@ TOOLSETS = {
         posture=True,
     ),
 
-    # Full Hermes toolsets (CLI + messaging platforms). All share the core tools;
-    # there is deliberately no agent-callable send_message tool. hermes-acp is the
+    # Full Aither toolsets (CLI + messaging platforms). All share the core tools;
+    # there is deliberately no agent-callable send_message tool. aither-acp is the
     # coding posture minus the interactive clarify UI.
-    "hermes-acp": _ts(
+    "aither-acp": _ts(
         "Editor integration (VS Code, Zed, JetBrains) — coding-focused tools without "
         "messaging, audio, or clarify UI",
         [t for t in _CODING_TOOLS if t != "clarify"],
     ),
-    "hermes-api-server": _ts(
+    "aither-api-server": _ts(
         "OpenAI-compatible API server — full agent tools accessible via HTTP (no "
         "interactive UI tools like clarify or send_message)",
         _core_without("text_to_speech", "clarify", "computer_use", kanban=False),
     ),
-    "hermes-cli": _bundle("Full interactive CLI toolset - all default tools plus cronjob management"),
+    "aither-cli": _bundle("Full interactive CLI toolset - all default tools plus cronjob management"),
 
-    # Mirrors hermes-cli; `aither tools` platform config filters it down and
+    # Mirrors aither-cli; `aither tools` platform config filters it down and
     # _get_platform_tools() drops _DEFAULT_OFF_TOOLSETS unless user-enabled.
-    "hermes-cron": _bundle("Default cron toolset - same core tools as hermes-cli; gated by `aither tools`"),
-    "hermes-telegram": _bundle("Telegram bot toolset - full access for personal use (terminal has safety checks)"),
-    "hermes-discord": _bundle(
+    "aither-cron": _bundle("Default cron toolset - same core tools as aither-cli; gated by `aither tools`"),
+    "aither-telegram": _bundle("Telegram bot toolset - full access for personal use (terminal has safety checks)"),
+    "aither-discord": _bundle(
         "Discord bot toolset - full access (terminal has safety checks via dangerous "
         "command approval)",
         ["discord", "discord_admin"],
     ),
-    "hermes-whatsapp": _bundle("WhatsApp bot toolset - similar to Telegram (personal messaging, more trusted)"),
-    "hermes-slack": _bundle("Slack bot toolset - full access for workspace use (terminal has safety checks)"),
-    "hermes-signal": _bundle("Signal bot toolset - encrypted messaging platform (full access)"),
-    "hermes-bluebubbles": _bundle("BlueBubbles iMessage bot toolset - Apple iMessage via local BlueBubbles server"),
-    "hermes-email": _bundle("Email bot toolset - interact with Hermes via email (IMAP/SMTP)"),
-    "hermes-mattermost": _bundle("Mattermost bot toolset - self-hosted team messaging (full access)"),
-    "hermes-matrix": _bundle("Matrix bot toolset - decentralized encrypted messaging (full access)"),
-    "hermes-sms": _bundle("SMS bot toolset - interact with Hermes via SMS (Twilio)"),
-    "hermes-webhook": _ts("Webhook toolset - receive and process external webhook events", _HERMES_WEBHOOK_SAFE_TOOLS),
-    "hermes-gateway": _ts(
+    "aither-whatsapp": _bundle("WhatsApp bot toolset - similar to Telegram (personal messaging, more trusted)"),
+    "aither-slack": _bundle("Slack bot toolset - full access for workspace use (terminal has safety checks)"),
+    "aither-signal": _bundle("Signal bot toolset - encrypted messaging platform (full access)"),
+    "aither-bluebubbles": _bundle("BlueBubbles iMessage bot toolset - Apple iMessage via local BlueBubbles server"),
+    "aither-email": _bundle("Email bot toolset - interact with Aither via email (IMAP/SMTP)"),
+    "aither-mattermost": _bundle("Mattermost bot toolset - self-hosted team messaging (full access)"),
+    "aither-matrix": _bundle("Matrix bot toolset - decentralized encrypted messaging (full access)"),
+    "aither-sms": _bundle("SMS bot toolset - interact with Aither via SMS (Twilio)"),
+    "aither-webhook": _ts("Webhook toolset - receive and process external webhook events", _AITHER_WEBHOOK_SAFE_TOOLS),
+    "aither-gateway": _ts(
         "Gateway toolset - union of all messaging platform tools",
         [],
         includes=[
-            "hermes-telegram", "hermes-discord", "hermes-whatsapp", "hermes-slack",
-            "hermes-signal", "hermes-bluebubbles", "hermes-email",
-            "hermes-sms", "hermes-mattermost", "hermes-matrix",
-            "hermes-webhook",
+            "aither-telegram", "aither-discord", "aither-whatsapp", "aither-slack",
+            "aither-signal", "aither-bluebubbles", "aither-email",
+            "aither-sms", "aither-mattermost", "aither-matrix",
+            "aither-webhook",
         ],
     ),
 }
 
-# Core-tools-only ``hermes-<platform>`` bundles of platforms that left core (their plugin registers no toolset).
+# Core-tools-only ``aither-<platform>`` bundles of platforms that left core (their plugin registers no toolset).
 # A saved selection naming one (a cron job's ``enabled_toolsets``, a ``platform_toolsets`` row, delegation) still
-# resolves to the core tools it carried; they stay out of TOOLSETS, ``hermes-gateway`` and every listing so no
+# resolves to the core tools it carried; they stay out of TOOLSETS, ``aither-gateway`` and every listing so no
 # surface advertises an adapter core no longer ships.
-RETIRED_CORE_BUNDLES = {"hermes-weixin": _bundle("Weixin toolset (retired; Weixin is the weixin plugin)"),
-                        "hermes-qqbot": _bundle("QQ Bot toolset (retired; QQ Bot is the qqbot plugin)")}
+RETIRED_CORE_BUNDLES = {"aither-weixin": _bundle("Weixin toolset (retired; Weixin is the weixin plugin)"),
+                        "aither-qqbot": _bundle("QQ Bot toolset (retired; QQ Bot is the qqbot plugin)")}
 
 # Toolset -> the session platforms it exists for, from the specs that carry ``platforms``.
 TOOLSET_SESSION_PLATFORMS = {name: spec["platforms"] for name, spec in TOOLSETS.items() if "platforms" in spec}
@@ -364,7 +364,7 @@ def _registry_generation() -> tuple[int, int]:
 
 
 def _left_core_bundle(name: str, registry: Any) -> Optional[dict[str, Any]]:
-    """Core's ``hermes-<platform>`` bundle for a platform that left core with tools (``hermes-feishu``: the core
+    """Core's ``aither-<platform>`` bundle for a platform that left core with tools (``aither-feishu``: the core
     tools plus feishu_doc + feishu_drive), so a saved explicit selection keeps resolving. Only in a profile where
     the plugin registered every one of those toolsets; elsewhere the name stays unknown, as no bundled code is
     left to back it."""
@@ -372,7 +372,7 @@ def _left_core_bundle(name: str, registry: Any) -> Optional[dict[str, Any]]:
     includes = legacy_bundle_toolsets(name)
     if not includes or not all(registry.get_tool_names_for_toolset(part) for part in includes):
         return None
-    return _ts(f"Platform bundle from before {name[len('hermes-'):]} left core", _HERMES_CORE_TOOLS, includes)
+    return _ts(f"Platform bundle from before {name[len('aither-'):]} left core", _AITHER_CORE_TOOLS, includes)
 
 
 _VIRTUAL_TOOLSET_OVERLAY: ContextVar[Optional[tuple[str, str]]] = ContextVar(
@@ -434,13 +434,13 @@ def get_toolset(name: str, *, include_registry: bool = True) -> Optional[dict[st
 
 
 def bundle_non_core_tools(toolset_name: str) -> set[str]:
-    """A bundle's tools minus _HERMES_CORE_TOOLS (one level of includes).
+    """A bundle's tools minus _AITHER_CORE_TOOLS (one level of includes).
 
     Disabling a `core + extras` bundle must not strip the core tools every other
-    toolset shares. One `includes` pass suffices (only hermes-gateway nests
+    toolset shares. One `includes` pass suffices (only aither-gateway nests
     bundles). Unknown names: full resolution minus core.
     """
-    core = set(_HERMES_CORE_TOOLS)
+    core = set(_AITHER_CORE_TOOLS)
     ts_def = get_toolset(toolset_name)
     if not (ts_def and "tools" in ts_def):
         return set(resolve_toolset(toolset_name)) - core
@@ -459,22 +459,22 @@ _resolve_toolset_memo: dict[tuple[str, bool, int, int, str], list[str]] = {}
 
 
 def _plugin_platform_bundle(name: str) -> list[str]:
-    """Implicit `hermes-<platform>` bundle for a registered plugin platform: core
+    """Implicit `aither-<platform>` bundle for a registered plugin platform: core
     tools plus whatever the plugin registered under the platform name. [] otherwise."""
-    if not name.startswith("hermes-"):
+    if not name.startswith("aither-"):
         return []
-    platform_name = name[len("hermes-"):]
+    platform_name = name[len("aither-"):]
     try:
         from gateway.platform_registry import platform_registry
         if not platform_registry.is_registered(platform_name):
-            # ``hermes-wecom-callback`` names platform ``wecom_callback``: toolset names use dashes
+            # ``aither-wecom-callback`` names platform ``wecom_callback``: toolset names use dashes
             # where platform names use underscores (the name core's built-in bundle had).
             platform_name = platform_name.replace("-", "_")
             if not platform_registry.is_registered(platform_name):
                 return []
     except Exception:
         return []
-    tools = set(_HERMES_CORE_TOOLS)
+    tools = set(_AITHER_CORE_TOOLS)
     try:
         tools.update(e.name for e in _registry_call("get_all_entries", ()) if e.toolset == platform_name)
     except Exception:
@@ -635,7 +635,7 @@ def agent_tool_surface(agent: Any, tools: list[dict[str, Any]]) -> list[dict[str
 def validate_toolset(name: str) -> bool:
     return (name in {"all", "*"} or name in TOOLSETS or name in RETIRED_CORE_BUNDLES
             or name in _get_plugin_toolset_names() or name in _get_registry_toolset_aliases()
-            or (name.startswith("hermes-") and get_toolset(name) is not None))
+            or (name.startswith("aither-") and get_toolset(name) is not None))
 
 
 def create_custom_toolset(name: str, description: str, tools: list[str] | None = None, includes: list[str] | None = None) -> None:
@@ -672,7 +672,7 @@ def _is_delegated_child_context() -> bool:
 
 
 def _is_dispatcher_owned_worker() -> bool:
-    """False when HERMES_KANBAN_* is present but this execution does not own it
+    """False when AITHER_KANBAN_* is present but this execution does not own it
     (delegate_task child, or a cron job fired in-process from a worker)."""
     try:
         from agent.delegation_context import is_dispatcher_owned_worker_context
@@ -700,11 +700,11 @@ def _apply_toolset_selection(tools: set, names: list[str], quiet_mode: bool, *, 
     for name in names:
         if validate_toolset(name):
             label = f"{verb} toolset"
-            if disable and (name.startswith("hermes-") or (get_toolset(name) or {}).get("posture")):
+            if disable and (name.startswith("aither-") or (get_toolset(name) or {}).get("posture")):
                 # Bundles/postures re-list the core tools without owning them;
                 # subtracting the whole set would empty the list — remove only the non-core delta.
                 resolved = sorted(bundle_non_core_tools(name))
-                if not quiet_mode and name.startswith("hermes-") and name not in _WARNED_DISABLED_BUNDLES:
+                if not quiet_mode and name.startswith("aither-") and name not in _WARNED_DISABLED_BUNDLES:
                     _WARNED_DISABLED_BUNDLES.add(name)
                     logger.info(
                         "agent.disabled_toolsets contains platform-bundle name '%s'; core tools are "
@@ -733,7 +733,7 @@ def _select_tool_names(enabled_toolsets: Optional[list[str]], disabled_toolsets:
         enabled = list(enabled_toolsets)
         # Dispatcher-spawned kanban workers always get the lifecycle handoff
         # tools, even when the assignee profile restricts its chat toolsets.
-        if (os.environ.get("HERMES_KANBAN_TASK") and not _is_delegated_child_context()
+        if (os.environ.get("AITHER_KANBAN_TASK") and not _is_delegated_child_context()
                 and _is_dispatcher_owned_worker() and "kanban" not in enabled):
             enabled.append("kanban")
         _apply_toolset_selection(tools, enabled, quiet_mode, disable=False)
@@ -742,8 +742,8 @@ def _select_tool_names(enabled_toolsets: Optional[list[str]], disabled_toolsets:
             if ts_name not in TOOLSET_SESSION_PLATFORMS:
                 tools.update(resolve_toolset(ts_name))
     # Disabled toolsets are always subtracted LAST, so a tool in a disabled
-    # toolset is stripped even when a composite (hermes-cli) re-enables it.
-    # This ensures that even if a composite toolset (like hermes-cli) is enabled, any tools belonging to a
+    # toolset is stripped even when a composite (aither-cli) re-enables it.
+    # This ensures that even if a composite toolset (like aither-cli) is enabled, any tools belonging to a
     # disabled toolset are strictly stripped out. See issue #17309.
     if disabled_toolsets:
         _apply_toolset_selection(tools, disabled_toolsets, quiet_mode, disable=True)
@@ -806,7 +806,7 @@ CONFIGURABLE_TOOLSETS = [
 ]
 
 
-# OFF by default for new installs (still in _HERMES_CORE_TOOLS; the checklist won't pre-select them). x_search
+# OFF by default for new installs (still in _AITHER_CORE_TOOLS; the checklist won't pre-select them). x_search
 # auto-enables when xAI creds exist; its check_fn still gates the schema. ``spotify`` and ``a2a`` are plugin
 # toolsets (catalog / bundled plugin) that stay opt-in once installed.
 _DEFAULT_OFF_TOOLSETS = {"spotify", "discord", "discord_admin", "video", "video_gen", "x_search", "a2a", "kanban"}
@@ -880,8 +880,8 @@ def _plugin_toolset_view() -> tuple[set[str], dict[str, frozenset[str]]]:
 
 
 def _platform_default_toolset(platform: str) -> str:
-    """Composite toolset a platform falls back to (plugin platforms derive ``hermes-<platform>``)."""
-    return PLATFORMS[platform]["default_toolset"] if platform in PLATFORMS else f"hermes-{platform}"
+    """Composite toolset a platform falls back to (plugin platforms derive ``aither-<platform>``)."""
+    return PLATFORMS[platform]["default_toolset"] if platform in PLATFORMS else f"aither-{platform}"
 
 
 def enabled_mcp_server_names(config: dict) -> set[str]:
@@ -908,7 +908,7 @@ def enabled_mcp_server_names(config: dict) -> set[str]:
 
 #: Toolsets young enough that absence from a saved ``platform_toolsets`` list means "never offered", not
 #: "declined": saving ``aither tools`` freezes a platform's composite into an explicit list nothing adds to, so
-#: a later toolset stays off forever for picker users while ``[hermes-cli]`` users inherit it.
+#: a later toolset stays off forever for picker users while ``[aither-cli]`` users inherit it.
 #: MUST ship in the same release as the toolset and be emptied in the next: once a released build has put the
 #: toolset on a checklist, an unchecking user's config is byte-identical to one saved before it existed and this
 #: rule would turn the opt-out back on (stuck checkbox). ``check_fn``-gated toolsets cost nothing here; never
@@ -929,7 +929,7 @@ def _enable_recently_shipped_toolsets(enabled_toolsets: set[str], config: dict, 
         if ts_key in enabled_toolsets or ts_key in declined or not _toolset_allowed_for_platform(ts_key, platform):
             continue
         # Only enable where staying on the composite would have enabled it anyway; deliberately narrow
-        # composites (hermes-acp, hermes-webhook) stay narrow.
+        # composites (aither-acp, aither-webhook) stay narrow.
         ts_tools = set(resolve_toolset(ts_key, include_registry=False))
         if composite_tools is None:
             composite_tools = set(resolve_toolset(default_ts))
@@ -965,7 +965,7 @@ def _configurable_keys() -> set[str]:
 
 
 def _left_core_core_bundles() -> set[str]:
-    """``tools.toolsets.RETIRED_CORE_BUNDLES`` (``hermes-weixin``, ``hermes-qqbot``): core's bundle carried only core
+    """``tools.toolsets.RETIRED_CORE_BUNDLES`` (``aither-weixin``, ``aither-qqbot``): core's bundle carried only core
     tools, so it still reads as them and the picker still treats it as a preset."""
     return set(RETIRED_CORE_BUNDLES)
 
@@ -986,7 +986,7 @@ def _explicit_toolsets(
     toolset_names: list[str], explicit_known_keys: set[str], config: dict, platform: str,
     explicitly_configured: bool) -> set[str]:
     """Enabled set when the saved list names configurable/plugin keys directly (subset inference over
-    ``hermes-cli`` would re-enable disabled toolsets). A mixed list (``[hermes-cli, discord]``) still expands the
+    ``aither-cli`` would re-enable disabled toolsets). A mixed list (``[aither-cli, discord]``) still expands the
     composite; _DEFAULT_OFF_TOOLSETS applies to that implicit expansion only."""
 
     enabled = {ts for ts in toolset_names if ts in explicit_known_keys and _toolset_allowed_for_platform(ts, platform)}
@@ -1059,7 +1059,7 @@ def _get_platform_tools(config: dict, platform: str, *, include_default_mcp_serv
     """Resolve which individual toolset names are enabled for a platform."""
     platform_toolsets = config.get("platform_toolsets") or {}
     toolset_names = _coerce_platform_toolsets_value(platform_toolsets.get(platform), platform)
-    # An explicitly saved list (even a composite like ``hermes-discord``) is an opt-in to the platform's
+    # An explicitly saved list (even a composite like ``aither-discord``) is an opt-in to the platform's
     # native default-off toolsets — see _default_off_toolsets.
     # Track whether the user explicitly saved a toolset list for this platform (vs. falling back to the
     # platform default). See #35527.
@@ -1069,15 +1069,15 @@ def _get_platform_tools(config: dict, platform: str, *, include_default_mcp_serv
     # YAML may parse bare numeric names (``12306:``) as int; normalise so sorted() never mixes types.
     toolset_names = [str(ts) for ts in toolset_names]
 
-    # Expand legacy toolset aliases.  Older Hermes versions and clients used
-    # bare ``"hermes"`` as a composite toolset covering both the CLI and the
-    # API-server surface.  Modern code expects ``"hermes-cli"`` (and
-    # ``"hermes-api-server"`` for the HTTP endpoint), so configs persisted
+    # Expand legacy toolset aliases.  Older Aither versions and clients used
+    # bare ``"aither"`` as a composite toolset covering both the CLI and the
+    # API-server surface.  Modern code expects ``"aither-cli"`` (and
+    # ``"aither-api-server"`` for the HTTP endpoint), so configs persisted
     # by those older versions still carry the legacy name; without expansion
-    # ``resolve_toolset("hermes")`` returns ``[]`` — all tools silently
+    # ``resolve_toolset("aither")`` returns ``[]`` — all tools silently
     # disappear.
     _LEGACY_TOOLSET_ALIASES: dict = {
-        "hermes": ("hermes-cli", "hermes-api-server"),
+        "aither": ("aither-cli", "aither-api-server"),
     }
     expanded: list = []
     for name in toolset_names:
@@ -1091,9 +1091,9 @@ def _get_platform_tools(config: dict, platform: str, *, include_default_mcp_serv
     configurable_keys = _configurable_keys()
     plugin_ts_keys, scoped = _plugin_toolset_view()
     platform_default_keys = _platform_default_keys()
-    # Plugin toolsets are first-class on a saved list: ``[hermes-cli, a2a]`` must survive filtering.
+    # Plugin toolsets are first-class on a saved list: ``[aither-cli, a2a]`` must survive filtering.
     # Plugin-provided toolsets are first-class on a platform-toolsets list — explicit config like
-    # ``[hermes-cli, a2a]`` must survive filtering just like a built-in configurable toolset would. See
+    # ``[aither-cli, a2a]`` must survive filtering just like a built-in configurable toolset would. See
     # issue #81163.
     explicit_known_keys = configurable_keys | plugin_ts_keys
 
@@ -1160,7 +1160,7 @@ def _recover_platform_native_toolsets(enabled_toolsets: set[str], platform: str,
     platform_tool_universe = set(resolve_toolset(_platform_default_toolset(platform)))
     configurable_tool_universe = {t for ts_key, _, _ in CONFIGURABLE_TOOLSETS for t in resolve_toolset(ts_key)}
     claimed = {t for ts_key in enabled_toolsets for t in resolve_toolset(ts_key)}
-    skip = skip | {k for k in TOOLSETS if k.startswith("hermes-")} | (set(_DEFAULT_OFF_TOOLSETS) - {platform})
+    skip = skip | {k for k in TOOLSETS if k.startswith("aither-")} | (set(_DEFAULT_OFF_TOOLSETS) - {platform})
     for ts_key, ts_def in TOOLSETS.items():
         # Posture toolsets (``coding``) are session-level selections made by agent/coding_context.py, not
         # per-platform capabilities to recover.
@@ -1201,9 +1201,9 @@ def _merge_mcp_servers(
 
 
 def _warn_all_invalid_platform_toolsets(platform: str, explicit: list, config: dict) -> None:
-    """Warn once when an explicit platform list has only invalid names (``hermes`` for ``hermes-cli`` → no
+    """Warn once when an explicit platform list has only invalid names (``aither`` for ``aither-cli`` → no
     native tools), at session tool resolution rather than only in update/doctor. Names are judged the way
-    ``aither config check`` judges them, and a known platform's own ``hermes-<platform>`` bundle always
+    ``aither config check`` judges them, and a known platform's own ``aither-<platform>`` bundle always
     counts (``is_known_platform_bundle``): a plugin platform has no sessions to leave toolless until its
     plugin loads, and once it loads the registry resolves the bundle.
     The own-bundle and registered-toolset checks run first because this is reached on every schema build

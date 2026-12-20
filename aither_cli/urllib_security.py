@@ -142,7 +142,7 @@ class _CrossOriginRequestSanitizer(urllib.request.BaseHandler):
 
 
 def _resolved_https_context() -> ssl.SSLContext | None:
-    """TLS context for Hermes-owned urllib openers.
+    """TLS context for Aither-owned urllib openers.
 
     None means "use urllib's default", which — with the OS trust store
     installed process-wide — already verifies against the platform's
@@ -178,7 +178,7 @@ def _secure_opener_from_installed_policy(original_url: str, *, ssl_context=None,
 
     When ``ssl_context`` is provided, the cloned HTTPS handler is replaced with
     one bound to that context so per-provider TLS settings (``ssl_ca_cert`` /
-    ``ssl_verify``) apply to this request. When it is None, Hermes-owned
+    ``ssl_verify``) apply to this request. When it is None, Aither-owned
     openers verify against the OS trust store; an application-installed
     opener's TLS policy is preserved unchanged.
     """
@@ -204,7 +204,7 @@ def _secure_opener_from_installed_policy(original_url: str, *, ssl_context=None,
     secured = urllib.request.build_opener(*handlers)
     # OpenerDirector injects addheaders after request processors (bypassing the
     # sanitizer on redirects), so carry them on the initial request instead.
-    secured._hermes_initial_addheaders = list(getattr(installed, "addheaders", ()))
+    secured._aither_initial_addheaders = list(getattr(installed, "addheaders", ()))
     secured.addheaders = []
     return secured
 
@@ -250,7 +250,7 @@ def open_tls_or_loopback_url(request: urllib.request.Request, *, timeout: float)
 
 def _open_with(opener, request: urllib.request.Request, timeout: float):
     """Open ``request`` with a cloned opener, carrying its ``addheaders`` on the first hop only."""
-    for name, value in getattr(opener, "_hermes_initial_addheaders", ()):
+    for name, value in getattr(opener, "_aither_initial_addheaders", ()):
         if not request.has_header(name):
             request.add_header(name, value)
     return opener.open(request, timeout=timeout)

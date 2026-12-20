@@ -166,8 +166,8 @@ _VAR = re.compile(r"\$\{(\w+)\}|\$(\w+)")
 
 
 def _shell_env(assigned: dict[str, str] | None = None) -> dict[str, str]:
-    from hermes_constants import get_hermes_home
-    return {**os.environ, "HOME": os.path.expanduser("~"), "HERMES_HOME": str(get_hermes_home()),
+    from aither_constants import get_aither_home
+    return {**os.environ, "HOME": os.path.expanduser("~"), "AITHER_HOME": str(get_aither_home()),
             **(assigned or {})}
 
 
@@ -288,7 +288,7 @@ class _Scope:
 
 
 def _check_unlock(verb: str, args: list[str], scope: _Scope) -> str | None:
-    if verb == "hermes" or (verb.startswith("python") and "aither_cli.main" in args):
+    if verb == "aither" or (verb.startswith("python") and "aither_cli.main" in args):
         if "curator" in args and "unlock" in args[args.index("curator"):]:
             return UNLOCK_REFUSAL
     return None
@@ -407,13 +407,13 @@ def _argv_refusal(argv: list[str], cwd: str, locked, record, depth: int,
 def _code_refusal(code: str, locked, record, cwd: str = "") -> str | None:
     """Inline interpreter code that looks like it writes AND names a locked skill (or the record),
     or runs with its working directory inside one (relative paths)."""
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
     if not _WRITEISH_CODE.search(code):
         return None
     if cwd and (reason := _hit(cwd, locked, record)):
         return reason
-    home, hermes_home = os.path.expanduser("~"), str(get_hermes_home())
-    text = code.replace("$HERMES_HOME", hermes_home).replace("~", home)
+    home, aither_home = os.path.expanduser("~"), str(get_aither_home())
+    text = code.replace("$AITHER_HOME", aither_home).replace("~", home)
     skills_root = os.path.realpath(_skill_usage()._skills_dir())
     if ".usage.json" in text:
         return RECORD_REFUSAL

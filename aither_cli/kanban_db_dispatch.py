@@ -51,7 +51,7 @@ TERMINAL_WORKER_REAP_GRACE_SECONDS = 120
 # Cooldown after a rate-limited (quota-wall) requeue before re-spawning. Without
 # it the task would re-spawn on the very next tick and bounce off the same quota
 # wall, burning a worker slot every tick for hours. Overridable via
-# ``HERMES_KANBAN_RATE_LIMIT_COOLDOWN_SECONDS``.
+# ``AITHER_KANBAN_RATE_LIMIT_COOLDOWN_SECONDS``.
 DEFAULT_RATE_LIMIT_COOLDOWN_SECONDS = 300  # 5 minutes
 
 
@@ -89,7 +89,7 @@ class DispatchResult:
     acting on the fallback rule rather than explicit assignments."""
     skipped_nonspawnable: list[str] = field(default_factory=list)
     """Ready task ids whose assignee names a control-plane lane (e.g. a Claude
-    Code terminal like ``orion-cc``), not a Hermes profile. Expected steady-state
+    Code terminal like ``orion-cc``), not a Aither profile. Expected steady-state
     on multi-lane setups, NOT operator-actionable; tracked apart so health
     telemetry can tell "stuck" from "correctly idle"."""
     skipped_per_profile_capped: list[tuple[str, str, int]] = field(default_factory=list)
@@ -958,7 +958,7 @@ _PROTOCOL_VIOLATION_ERROR = (
 
 
 # Rich panel/rule chrome around the rendered response, and the CLI's own preamble lines.
-_LOG_CHROME = re.compile(r"[─━═╭╮╰╯│┃┌┐└┘]+|[☤◈]\s*(?:Hermes|Aither)")
+_LOG_CHROME = re.compile(r"[─━═╭╮╰╯│┃┌┐└┘]+|[☤◈]\s*(?:Aither|Aither)")
 
 
 def _exit_summary_marker() -> str:
@@ -1553,7 +1553,7 @@ def _profile_exists_fn() -> Optional[Callable[[str], bool]]:
 def _dispatch_profile_allowlist(normalize_profile_name) -> Optional[frozenset]:
     """Per-home claim allowlist ``kanban.dispatch_profiles`` (#110995).
 
-    On a shared board (one ``kanban.db`` mounted across several Hermes homes),
+    On a shared board (one ``kanban.db`` mounted across several Aither homes),
     every home's ``profile_exists`` returns True for ``default`` — the root
     profile every home has — so a card assigned to ``default`` is claimable by
     every home's dispatcher. A home opts out of foreign claims by declaring
@@ -1634,7 +1634,7 @@ def _has_spawnable(conn: sqlite3.Connection, status: str) -> bool:
 
 
 def has_spawnable_ready(conn: sqlite3.Connection) -> bool:
-    """True iff a ready+assigned+unclaimed task maps to a real Hermes profile.
+    """True iff a ready+assigned+unclaimed task maps to a real Aither profile.
 
     Lets health telemetry tell "stuck" (``0 spawned`` with spawnable work) from
     "correctly idle" (only control-plane lanes waiting on ``claim_task``). Falls
@@ -1649,7 +1649,7 @@ def has_spawnable_review(conn: sqlite3.Connection) -> bool:
 
 
 def review_dispatch_enabled() -> bool:
-    """Whether review tasks dispatch automatically. Default true (Hermes ships
+    """Whether review tasks dispatch automatically. Default true (Aither ships
     ``sdlc-review``); operators disable it for human-only review boards.
     """
     try:
@@ -1756,7 +1756,7 @@ def count_running_tasks_other_boards(board: Optional[str] = None) -> int:
 
     Caps bound the HOST, but each board's tick only sees its own DB; without
     this a derived cap of N gets multiplied by the number of active boards.
-    Boards are matched by resolved DB path, so ``HERMES_KANBAN_DB`` (pins every
+    Boards are matched by resolved DB path, so ``AITHER_KANBAN_DB`` (pins every
     board to one file) yields 0. Fails open per board.
     """
     try:
@@ -2258,14 +2258,14 @@ def _positive_int(value: Any, default: int, *, minimum: int = 1) -> int:
     return parsed if parsed >= minimum else default
 
 
-def _module_hermes_argv() -> list[str]:
-    """Interpreter-bound Hermes CLI invocation (``aither_cli.main`` is the
-    console-script target — there is no top-level ``hermes`` package)."""
+def _module_aither_argv() -> list[str]:
+    """Interpreter-bound Aither CLI invocation (``aither_cli.main`` is the
+    console-script target — there is no top-level ``aither`` package)."""
     return [sys.executable, "-m", "aither_cli.main"]
 
 
-def _absolute_hermes_path(path: str) -> str:
-    """Return an absolute filesystem path for a resolved Hermes shim."""
+def _absolute_aither_path(path: str) -> str:
+    """Return an absolute filesystem path for a resolved Aither shim."""
     expanded = os.path.expanduser(path)
     return expanded if os.path.isabs(expanded) else os.path.abspath(expanded)
 
@@ -2313,49 +2313,49 @@ def _safe_which_no_cwd(command: str) -> Optional[str]:
     return None
 
 
-def _hermes_path_argv(path: str) -> list[str]:
-    """argv for a resolved Hermes executable path. Windows batch shims
+def _aither_path_argv(path: str) -> list[str]:
+    """argv for a resolved Aither executable path. Windows batch shims
     (``.cmd``/``.bat``) are unsafe as argv[0] because the argument vector
     includes task-derived values; prefer the module form."""
     if _kb._IS_WINDOWS and _is_windows_batch_shim(path):
-        return _module_hermes_argv()
-    return [_absolute_hermes_path(path)]
+        return _module_aither_argv()
+    return [_absolute_aither_path(path)]
 
 
-def _resolve_hermes_argv() -> list[str]:
-    """Resolve the ``hermes`` invocation as argv for ``Popen``: ``$HERMES_BIN``
+def _resolve_aither_argv() -> list[str]:
+    """Resolve the ``aither`` invocation as argv for ``Popen``: ``$AITHER_BIN``
     (path-like -> absolute; bare names keep PATH semantics, never a
     same-directory file), then the running interpreter's ``sys.executable -m
     aither_cli.main`` (exactly this install; also covers shim-less cron,
-    systemd ``User=``, launchd), then ``which("hermes")`` (Windows: safe PATH
+    systemd ``User=``, launchd), then ``which("aither")`` (Windows: safe PATH
     search, batch shims fall back to the module form) only when ``aither_cli``
     is not importable. The module argv must win over PATH: a PATH-first lookup
-    lets an attacker-planted ``hermes`` shadow the running install (#111569).
-    Mirrors ``gateway.run._resolve_hermes_bin``; local because ``aither_cli``
+    lets an attacker-planted ``aither`` shadow the running install (#111569).
+    Mirrors ``gateway.run._resolve_aither_bin``; local because ``aither_cli``
     sits below ``gateway`` in the dependency order.
     """
     import importlib.util
     import shutil
 
-    env_bin = os.environ.get("HERMES_BIN", "").strip()
+    env_bin = os.environ.get("AITHER_BIN", "").strip()
     if env_bin:
         if _looks_like_path(env_bin):
-            return _hermes_path_argv(env_bin)
+            return _aither_path_argv(env_bin)
         resolved_env_bin = _safe_which_no_cwd(env_bin)
         if resolved_env_bin:
-            return _hermes_path_argv(resolved_env_bin)
-        return _module_hermes_argv()
+            return _aither_path_argv(resolved_env_bin)
+        return _module_aither_argv()
 
     try:
         if importlib.util.find_spec("aither_cli") is not None:
-            return _module_hermes_argv()
+            return _module_aither_argv()
     except Exception:
         pass
 
-    hermes_bin = _safe_which_no_cwd("hermes") if _kb._IS_WINDOWS else shutil.which("hermes")
-    if hermes_bin:
-        return _hermes_path_argv(hermes_bin)
-    return _module_hermes_argv()
+    aither_bin = _safe_which_no_cwd("aither") if _kb._IS_WINDOWS else shutil.which("aither")
+    if aither_bin:
+        return _aither_path_argv(aither_bin)
+    return _module_aither_argv()
 
 
 def _worker_terminal_timeout_env(
@@ -2388,7 +2388,7 @@ def _worker_terminal_timeout_env(
 
 
 @contextlib.contextmanager
-def _worker_profile_scope(hermes_home: str):
+def _worker_profile_scope(aither_home: str):
     """Bind an assigned profile's whole runtime scope (home, secrets, terminal policy) for one
     dispatch-side read or spawn-env build.
 
@@ -2408,33 +2408,33 @@ def _worker_profile_scope(hermes_home: str):
     resolves for a standalone dispatcher.
     """
     from agent.runtime_scope import bind_profile_scope
-    with bind_profile_scope(hermes_home, hydrate_secrets=False):
+    with bind_profile_scope(aither_home, hydrate_secrets=False):
         yield
 
 
-def _resolve_worker_cli_toolsets(hermes_home: Optional[str]) -> Optional[list[str]]:
+def _resolve_worker_cli_toolsets(aither_home: Optional[str]) -> Optional[list[str]]:
     """Return the assigned profile's effective CLI toolsets for a worker.
 
     Resolved at dispatch time and passed as an explicit ``--toolsets`` pin so
     worker startup cannot fall back to a stale root/active-profile config or a
     profile whose top-level ``toolsets`` is only the kanban orchestrator
     surface. ``model_tools`` still appends the task-scoped kanban lifecycle
-    tools when ``HERMES_KANBAN_TASK`` is set.
+    tools when ``AITHER_KANBAN_TASK`` is set.
     """
-    if not hermes_home:
+    if not aither_home:
         return None
     try:
         from aither_cli.config import load_config
         from tools.toolsets import _get_platform_tools
 
-        with _worker_profile_scope(hermes_home):
+        with _worker_profile_scope(aither_home):
             cfg = load_config()
             toolsets = sorted(_get_platform_tools(cfg, "cli"))
         return toolsets or None
     except Exception as exc:
         _kb._log.debug(
-            "kanban worker: could not resolve CLI toolsets for HERMES_HOME=%r (%s)",
-            hermes_home,
+            "kanban worker: could not resolve CLI toolsets for AITHER_HOME=%r (%s)",
+            aither_home,
             exc,
         )
         return None
@@ -2467,9 +2467,9 @@ def _retag_legacy_worker_sessions(workspaces_root_path: str) -> None:
         _kb._log.debug("kanban worker: legacy session retag skipped (%s)", exc)
 
 
-def _worker_argv(task: Task, profile_arg: str, hermes_home: Optional[str]) -> list[str]:
+def _worker_argv(task: Task, profile_arg: str, aither_home: Optional[str]) -> list[str]:
     """The profile owner executes; this subprocess only waits for its receipt. ``-P``: cwd is the
-    task workspace, and a Hermes worktree there must not shadow the tree pinned on PYTHONPATH."""
+    task workspace, and a Aither worktree there must not shadow the tree pinned on PYTHONPATH."""
     return [sys.executable, "-P", "-m", "aither_cli.kanban_worker_client"]
 
 
@@ -2517,7 +2517,7 @@ def _default_spawn(task: Task, workspace: str, *, board: Optional[str] = None) -
     Returns the child's PID so the dispatcher can detect crashes before the
     claim TTL expires; completion is still observed via the worker's own
     ``complete`` / ``block`` transitions. ``board`` pins the child's
-    ``HERMES_KANBAN_DB`` / ``HERMES_KANBAN_BOARD`` / workspaces_root to the
+    ``AITHER_KANBAN_DB`` / ``AITHER_KANBAN_BOARD`` / workspaces_root to the
     board the task was claimed from, so workers cannot see other boards.
     """
     if not task.assignee:
@@ -2537,7 +2537,7 @@ def _default_spawn(task: Task, workspace: str, *, board: Optional[str] = None) -
         profile_home = resolve_profile_env(profile_arg)
     except FileNotFoundError:
         # No profile dir (isolated test fixtures) — the CLI resolves it from
-        # HERMES_PROFILE (set below) instead.
+        # AITHER_PROFILE (set below) instead.
         profile_home = None
 
     # Scrub for a ROUTED home, not only under multiplex: the authority test is "does this worker act
@@ -2564,19 +2564,19 @@ def _default_spawn(task: Task, workspace: str, *, board: Optional[str] = None) -
     for key in _VAR_MAP:
         env.pop(key, None)
 
-    # Inject HERMES_HOME so the worker reads the profile-scoped config.yaml:
-    # without it the child's get_hermes_home() falls back to the DEFAULT
-    # profile root because `hermes -p` applies its override before
-    # hermes_constants is imported.
+    # Inject AITHER_HOME so the worker reads the profile-scoped config.yaml:
+    # without it the child's get_aither_home() falls back to the DEFAULT
+    # profile root because `aither -p` applies its override before
+    # aither_constants is imported.
     if profile_home:
-        env["HERMES_HOME"] = profile_home
+        env["AITHER_HOME"] = profile_home
     if task.tenant:
-        env["HERMES_TENANT"] = task.tenant
-    env["HERMES_KANBAN_TASK"] = task.id
-    env["HERMES_KANBAN_WORKSPACE"] = workspace
+        env["AITHER_TENANT"] = task.tenant
+    env["AITHER_KANBAN_TASK"] = task.id
+    env["AITHER_KANBAN_WORKSPACE"] = workspace
     # Tag the session `kanban` so session-browsing surfaces filter it out by
     # source instead of rendering one sidebar row per attempt.
-    env["HERMES_SESSION_SOURCE"] = "kanban"
+    env["AITHER_SESSION_SOURCE"] = "kanban"
     # TERMINAL_CWD takes precedence over process cwd in file_tools and
     # build_context_files_prompt; without it relative writes land in the gateway
     # user's home and workers load the gateway's AGENTS.md. file_tools rejects
@@ -2591,43 +2591,43 @@ def _default_spawn(task: Task, workspace: str, *, board: Optional[str] = None) -
     if workspace and os.path.isabs(workspace) and os.path.isdir(workspace):
         env["TERMINAL_CWD"] = workspace
     if task.branch_name:
-        env["HERMES_KANBAN_BRANCH"] = task.branch_name
+        env["AITHER_KANBAN_BRANCH"] = task.branch_name
     if task.current_run_id is not None:
-        env["HERMES_KANBAN_RUN_ID"] = str(task.current_run_id)
+        env["AITHER_KANBAN_RUN_ID"] = str(task.current_run_id)
     if task.claim_lock:
-        env["HERMES_KANBAN_CLAIM_LOCK"] = task.claim_lock
+        env["AITHER_KANBAN_CLAIM_LOCK"] = task.claim_lock
     # Goal-loop mode (Ralph-style /goal judge loop in cli.py quiet-mode path).
     # Only set when enabled so non-goal tasks keep a clean env.
     if task.goal_mode:
-        env["HERMES_KANBAN_GOAL_MODE"] = "1"
+        env["AITHER_KANBAN_GOAL_MODE"] = "1"
         if task.goal_max_turns is not None:
-            env["HERMES_KANBAN_GOAL_MAX_TURNS"] = str(int(task.goal_max_turns))
+            env["AITHER_KANBAN_GOAL_MAX_TURNS"] = str(int(task.goal_max_turns))
     for var in ("TERMINAL_TIMEOUT", "TERMINAL_MAX_FOREGROUND_TIMEOUT"):
         override = _worker_terminal_timeout_env(task.max_runtime_seconds, env.get(var))
         if override is not None:
             env[var] = override
     # Pin the board DB + workspaces root so the worker's kanban paths still
-    # match after `hermes -p` rewrites HERMES_HOME (symlink / Docker layouts).
-    env["HERMES_KANBAN_DB"] = str(_kb.kanban_db_path(board=board))
-    env["HERMES_KANBAN_WORKSPACES_ROOT"] = str(_kb.workspaces_root(board=board))
+    # match after `aither -p` rewrites AITHER_HOME (symlink / Docker layouts).
+    env["AITHER_KANBAN_DB"] = str(_kb.kanban_db_path(board=board))
+    env["AITHER_KANBAN_WORKSPACES_ROOT"] = str(_kb.workspaces_root(board=board))
     # Board slug — defense-in-depth pin if a path is resolved without the
     # DB / workspaces env vars.
-    env["HERMES_KANBAN_BOARD"] = _kb._normalize_board_slug(board) or _kb.get_current_board()
-    # kanban_comment reads HERMES_PROFILE for its default author; `-p` alone
+    env["AITHER_KANBAN_BOARD"] = _kb._normalize_board_slug(board) or _kb.get_current_board()
+    # kanban_comment reads AITHER_PROFILE for its default author; `-p` alone
     # doesn't set the env var.
-    env["HERMES_PROFILE"] = profile_arg
-    # This is the grant boundary: the dispatcher assigned this new worker's task. HERMES_TUI: older
-    # hermes builds on PATH predate `--cli`'s precedence.
+    env["AITHER_PROFILE"] = profile_arg
+    # This is the grant boundary: the dispatcher assigned this new worker's task. AITHER_TUI: older
+    # aither builds on PATH predate `--cli`'s precedence.
     from agent.delegation_context import DELEGATED_CHILD_ENV_MARKER
     env.pop(DELEGATED_CHILD_ENV_MARKER, None)
-    env.pop("HERMES_TUI", None)
+    env.pop("AITHER_TUI", None)
 
-    cmd = _worker_argv(task, profile_arg, env.get("HERMES_HOME"))
+    cmd = _worker_argv(task, profile_arg, env.get("AITHER_HOME"))
     # The worker is `-m aither_cli.kanban_worker_client` with no console-script bootstrap, and the scrub
     # above strips our PYTHONPATH entries, so a PYTHONPATH-launched dispatcher's child died on
     # `No module named 'aither_cli'` (#112729). Pinned last, after every other env decision.
-    from cron.scheduler_worker_env import anchor_pythonpath, pin_hermes_tree_on_pythonpath
-    env = anchor_pythonpath(pin_hermes_tree_on_pythonpath(env, Path(project_root_str())))
+    from cron.scheduler_worker_env import anchor_pythonpath, pin_aither_tree_on_pythonpath
+    env = anchor_pythonpath(pin_aither_tree_on_pythonpath(env, Path(project_root_str())))
     # A worker spawned by a managed systemd gateway must leave the gateway's
     # cgroup before startup; otherwise restarting the service kills the worker
     # that is performing the handoff.
@@ -2649,8 +2649,8 @@ def _default_spawn(task: Task, workspace: str, *, board: Optional[str] = None) -
     except FileNotFoundError:
         log_f.close()
         raise RuntimeError(
-            "`hermes` executable not found on PATH. "
-            "Install Hermes Agent or activate its venv before running the kanban dispatcher."
+            "`aither` executable not found on PATH. "
+            "Install Aither or activate its venv before running the kanban dispatcher."
         )
     # Intentionally NOT closing log_f: the child keeps writing after return;
     # the OS-level FD stays open in the child until it exits.

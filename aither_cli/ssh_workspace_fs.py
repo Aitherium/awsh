@@ -74,14 +74,14 @@ class SshWorkspaceFs:
             if self._rename_supported is not None:
                 return self._rename_supported
             result = self._execute(
-                "command -v python3 >/dev/null 2>&1 && printf __HERMES_PY3_OK__ || printf __HERMES_PY3_MISSING__",
+                "command -v python3 >/dev/null 2>&1 && printf __AITHER_PY3_OK__ || printf __AITHER_PY3_MISSING__",
                 timeout=5,
             )
             output = str(result.get("output") or "")
-            if "__HERMES_PY3_OK__" in output:
+            if "__AITHER_PY3_OK__" in output:
                 self._rename_supported = True
                 return True
-            if "__HERMES_PY3_MISSING__" in output:
+            if "__AITHER_PY3_MISSING__" in output:
                 self._rename_supported = False
                 return False
             return False
@@ -120,7 +120,7 @@ class SshWorkspaceFs:
 
     @staticmethod
     def _error_code(output: str, fallback: str = "EIO") -> str:
-        marker = "__HERMES_FS_ERROR__:"
+        marker = "__AITHER_FS_ERROR__:"
         for line in (output or "").splitlines():
             if line.startswith(marker):
                 return line[len(marker) :].strip() or fallback
@@ -131,9 +131,9 @@ class SshWorkspaceFs:
         quoted = shlex.quote(target)
         command = f"""
 p={quoted}
-if [ ! -e "$p" ] && [ ! -L "$p" ]; then printf '__HERMES_FS_ERROR__:ENOENT\\n'; exit 44; fi
-if [ ! -d "$p" ]; then printf '__HERMES_FS_ERROR__:ENOTDIR\\n'; exit 45; fi
-if [ ! -r "$p" ]; then printf '__HERMES_FS_ERROR__:EACCES\\n'; exit 46; fi
+if [ ! -e "$p" ] && [ ! -L "$p" ]; then printf '__AITHER_FS_ERROR__:ENOENT\\n'; exit 44; fi
+if [ ! -d "$p" ]; then printf '__AITHER_FS_ERROR__:ENOTDIR\\n'; exit 45; fi
+if [ ! -r "$p" ]; then printf '__AITHER_FS_ERROR__:EACCES\\n'; exit 46; fi
 for child in "$p"/* "$p"/.[!.]* "$p"/..?*; do
   [ -e "$child" ] || [ -L "$child" ] || continue
   name=${{child##*/}}
@@ -180,19 +180,19 @@ done
         )
         command = f"""
 p={quoted}
-if [ ! -e "$p" ] && [ ! -L "$p" ]; then printf '__HERMES_FS_ERROR__:ENOENT\\n'; exit 44; fi
-if [ ! -f "$p" ]; then printf '__HERMES_FS_ERROR__:ENOTREG\\n'; exit 45; fi
-size=$(stat -c %s "$p" 2>/dev/null || stat -f %z "$p" 2>/dev/null) || {{ printf '__HERMES_FS_ERROR__:EACCES\\n'; exit 46; }}
-if [ "$size" -gt {int(max_bytes)} ]; then printf '__HERMES_FS_ERROR__:EFBIG\\n'; exit 47; fi
-printf '__HERMES_FS_SIZE__:%s\\n' "$size"
-{{ {read_command}; }} || {{ printf '__HERMES_FS_ERROR__:EACCES\\n'; exit 46; }}
+if [ ! -e "$p" ] && [ ! -L "$p" ]; then printf '__AITHER_FS_ERROR__:ENOENT\\n'; exit 44; fi
+if [ ! -f "$p" ]; then printf '__AITHER_FS_ERROR__:ENOTREG\\n'; exit 45; fi
+size=$(stat -c %s "$p" 2>/dev/null || stat -f %z "$p" 2>/dev/null) || {{ printf '__AITHER_FS_ERROR__:EACCES\\n'; exit 46; }}
+if [ "$size" -gt {int(max_bytes)} ]; then printf '__AITHER_FS_ERROR__:EFBIG\\n'; exit 47; fi
+printf '__AITHER_FS_SIZE__:%s\\n' "$size"
+{{ {read_command}; }} || {{ printf '__AITHER_FS_ERROR__:EACCES\\n'; exit 46; }}
 """
         result = self._execute(command)
         output = result.get("output", "")
         if result.get("returncode") != 0:
             raise SshWorkspaceFsError(self._error_code(output))
         lines = output.splitlines()
-        if not lines or not lines[0].startswith("__HERMES_FS_SIZE__:"):
+        if not lines or not lines[0].startswith("__AITHER_FS_SIZE__:"):
             raise SshWorkspaceFsError("EIO", "SSH filesystem did not return a file size")
         try:
             size = int(lines[0].split(":", 1)[1])
@@ -214,30 +214,30 @@ printf '__HERMES_FS_SIZE__:%s\\n' "$size"
                 "|| stat -c '%s %i %Y %Z' \"$target\" 2>/dev/null "
                 "|| stat -f '%z %i %Fm %Fc' \"$target\" 2>/dev/null "
                 "|| stat -f '%z %i %m %c' \"$target\" 2>/dev/null) "
-                "|| { printf '__HERMES_FS_ERROR__:EACCES\\n'; exit 46; }\n"
-                "printf '__HERMES_FS_META__:%s\\n' \"$meta\""
+                "|| { printf '__AITHER_FS_ERROR__:EACCES\\n'; exit 46; }\n"
+                "printf '__AITHER_FS_META__:%s\\n' \"$meta\""
             )
-            marker = "__HERMES_FS_META__:"
+            marker = "__AITHER_FS_META__:"
         else:
             field_cmd = (
                 "size=$(stat -c %s \"$target\" 2>/dev/null || stat -f %z \"$target\" 2>/dev/null) "
-                "|| { printf '__HERMES_FS_ERROR__:EACCES\\n'; exit 46; }\n"
-                "printf '__HERMES_FS_SIZE__:%s\\n' \"$size\""
+                "|| { printf '__AITHER_FS_ERROR__:EACCES\\n'; exit 46; }\n"
+                "printf '__AITHER_FS_SIZE__:%s\\n' \"$size\""
             )
-            marker = "__HERMES_FS_SIZE__:"
+            marker = "__AITHER_FS_SIZE__:"
         command = f"""
 p={shlex.quote(target)}
-target=$(realpath "$p" 2>/dev/null || readlink -f "$p" 2>/dev/null) || {{ printf '__HERMES_FS_ERROR__:ENOENT\\n'; exit 44; }}
-if [ ! -e "$target" ]; then printf '__HERMES_FS_ERROR__:ENOENT\\n'; exit 44; fi
-if [ ! -f "$target" ]; then printf '__HERMES_FS_ERROR__:ENOTREG\\n'; exit 45; fi
-printf '__HERMES_FS_TARGET__:%s\\n' "$(printf '%s' "$target" | base64 | tr -d '\\r\\n')"
+target=$(realpath "$p" 2>/dev/null || readlink -f "$p" 2>/dev/null) || {{ printf '__AITHER_FS_ERROR__:ENOENT\\n'; exit 44; }}
+if [ ! -e "$target" ]; then printf '__AITHER_FS_ERROR__:ENOENT\\n'; exit 44; fi
+if [ ! -f "$target" ]; then printf '__AITHER_FS_ERROR__:ENOTREG\\n'; exit 45; fi
+printf '__AITHER_FS_TARGET__:%s\\n' "$(printf '%s' "$target" | base64 | tr -d '\\r\\n')"
 {field_cmd}
 """
         result = self._execute(command)
         output = result.get("output", "")
         if result.get("returncode") != 0:
             raise SshWorkspaceFsError(self._error_code(output))
-        target_line = next((line for line in output.splitlines() if line.startswith("__HERMES_FS_TARGET__:")), "")
+        target_line = next((line for line in output.splitlines() if line.startswith("__AITHER_FS_TARGET__:")), "")
         value_line = next((line for line in output.splitlines() if line.startswith(marker)), "")
         if not target_line or not value_line:
             raise SshWorkspaceFsError("EIO", "SSH filesystem did not return file metadata")
@@ -299,7 +299,7 @@ printf '__HERMES_FS_TARGET__:%s\\n' "$(printf '%s' "$target" | base64 | tr -d '\
         if encoded_size > max_bytes:
             raise SshWorkspaceFsError("EFBIG")
         parent = posixpath.dirname(target) or "/"
-        temp_path = posixpath.join(parent, f".{posixpath.basename(target)}.hermes-tmp-{uuid.uuid4().hex[:12]}")
+        temp_path = posixpath.join(parent, f".{posixpath.basename(target)}.aither-tmp-{uuid.uuid4().hex[:12]}")
         q_target = shlex.quote(target)
         q_parent = shlex.quote(parent)
         q_temp = shlex.quote(temp_path)
@@ -307,8 +307,8 @@ printf '__HERMES_FS_TARGET__:%s\\n' "$(printf '%s' "$target" | base64 | tr -d '\
 target={q_target}
 parent={q_parent}
 tmp={q_temp}
-if [ ! -d "$parent" ]; then printf '__HERMES_FS_ERROR__:ENOENT\\n'; exit 44; fi
-if [ -e "$target" ] && [ ! -f "$target" ]; then printf '__HERMES_FS_ERROR__:ENOTREG\\n'; exit 45; fi
+if [ ! -d "$parent" ]; then printf '__AITHER_FS_ERROR__:ENOENT\\n'; exit 44; fi
+if [ -e "$target" ] && [ ! -f "$target" ]; then printf '__AITHER_FS_ERROR__:ENOTREG\\n'; exit 45; fi
 trap 'rm -f "$tmp"' EXIT HUP INT TERM
 cat > "$tmp" && mv -f "$tmp" "$target"
 """
@@ -389,7 +389,7 @@ cfg = json.loads(sys.stdin.read())
 src = cfg["source"]
 dst = cfg["destination"]
 home = os.path.realpath(cfg["remote_home"] or os.path.expanduser("~"))
-hermes_root = os.path.join(home, ".hermes")
+aither_root = os.path.join(home, ".aither")
 casefold_fs = sys.platform == "darwin"
 sfiles = set(cfg["sensitive_files"])
 sseqs = [tuple(s) for s in cfg["sensitive_dir_seqs"]]
@@ -397,7 +397,7 @@ home_denied_files = [os.path.join(home, *p.split("/")) for p in cfg["home_denied
 home_denied_dirs = [os.path.join(home, *p.split("/")) for p in cfg["home_denied_dirs"]]
 sys_denied_files = list(cfg["system_denied_files"])
 sys_denied_dirs = list(cfg["system_denied_dirs"])
-hermes_subpaths = [tuple(p.split("/")) for p in cfg["hermes_protected_subpaths"]]
+aither_subpaths = [tuple(p.split("/")) for p in cfg["aither_protected_subpaths"]]
 max_entries = int(cfg["max_entries"])
 linux_sys_nr = {
     "x86_64": 316, "amd64": 316, "aarch64": 276, "arm64": 276,
@@ -406,7 +406,7 @@ linux_sys_nr = {
 }
 
 def fail(code):
-    print("__HERMES_FS_ERROR__:" + code)
+    print("__AITHER_FS_ERROR__:" + code)
     sys.exit(42)
 
 def k(p):
@@ -416,8 +416,8 @@ def under(p, base):
     kp, kb = k(p), k(base).rstrip("/")
     return kp == kb or kp.startswith(kb + "/")
 
-def under_hermes_protected(p):
-    kp, kh = k(p), k(hermes_root).rstrip("/")
+def under_aither_protected(p):
+    kp, kh = k(p), k(aither_root).rstrip("/")
     if not (kp == kh or kp.startswith(kh + "/")):
         return False
     rel = kp[len(kh):].lstrip("/")
@@ -428,7 +428,7 @@ def under_hermes_protected(p):
     if len(parts) >= 3 and parts[0] == "profiles":
         candidates.append(parts[2:])
     for cand in candidates:
-        for sub in hermes_subpaths:
+        for sub in aither_subpaths:
             sub_k = tuple(k(seg) for seg in sub)
             if cand[:len(sub_k)] == sub_k:
                 return True
@@ -446,10 +446,10 @@ def is_sensitive(p):
         return True
     if any(under(p, d) for d in (*home_denied_dirs, *sys_denied_dirs)):
         return True
-    return under_hermes_protected(p)
+    return under_aither_protected(p)
 
 def is_protected_root(p):
-    return p == "/" or under(home, p) or under(hermes_root, p)
+    return p == "/" or under(home, p) or under(aither_root, p)
 
 def check_pair(raw_p, resolved_p):
     if is_protected_root(raw_p) or is_protected_root(resolved_p):
@@ -571,7 +571,7 @@ def _ssh_rename_payload(source: str, destination: str, remote_home: str) -> str:
         SHELL_RC_FILES,
     )
     from aither_cli.home_data_layout import (
-        HERMES_PROTECTED_SUBPATHS,
+        AITHER_PROTECTED_SUBPATHS,
         HOME_ENV_FILES,
         PROXY_TOKEN_FILE,
         SECRET_CACHE_STORES,
@@ -592,8 +592,8 @@ def _ssh_rename_payload(source: str, destination: str, remote_home: str) -> str:
         *SHELL_RC_FILES,
         *HOME_CREDENTIAL_FILES,
     ]
-    hermes_subpaths = [
-        *HERMES_PROTECTED_SUBPATHS,
+    aither_subpaths = [
+        *AITHER_PROTECTED_SUBPATHS,
         "state.db-wal",
         "state.db-shm",
         *HOME_ENV_FILES,
@@ -614,7 +614,7 @@ def _ssh_rename_payload(source: str, destination: str, remote_home: str) -> str:
             "home_denied_dirs": list(HOME_CREDENTIAL_DIRS),
             "system_denied_files": ["/etc/sudoers", "/etc/passwd", "/etc/shadow"],
             "system_denied_dirs": ["/etc/sudoers.d", "/etc/systemd"],
-            "hermes_protected_subpaths": hermes_subpaths,
+            "aither_protected_subpaths": aither_subpaths,
             "max_entries": 10_000,
         }
     )

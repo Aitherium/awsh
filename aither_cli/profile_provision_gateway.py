@@ -1,6 +1,6 @@
 """``aither profile create`` through the running gateway: one ``profiles.create`` RPC, one receipt.
 
-The CLI asks the gateway that serves its profile to make the profile (``HERMES_TUI_GATEWAY_URL``, the dial
+The CLI asks the gateway that serves its profile to make the profile (``AITHER_TUI_GATEWAY_URL``, the dial
 ``connect_gateway`` honours for every client, names a remote one), so a terminal attached to a gateway
 creates profiles on the gateway's machine. The gateway answers with the same
 :class:`~aither_cli.profile_provision.ProfileCreateReceipt` a local create builds, so the output does not depend
@@ -45,7 +45,7 @@ class GatewayCreateError(RuntimeError):
 
 
 def _wire(request: ProfileCreateRequest, profile: Optional[str]) -> dict[str, Any]:
-    # ``no_alias`` always: the wrapper belongs to the terminal's machine, PATH and ``hermes``
+    # ``no_alias`` always: the wrapper belongs to the terminal's machine, PATH and ``aither``
     # (written here when the profile landed in this machine's profiles directory). ``profile``: a URL's
     # connection carries no profile-bound ticket, so the terminal's profile is named (Desktop's routing).
     wire = {"name": request.name, "description": request.description, "clone_from": request.clone_from,
@@ -69,10 +69,10 @@ def _where(remote: str) -> str:
     except ValueError:  # an out-of-range port or a malformed authority; its message quotes the authority
         ok = False
     if not ok:
-        raise GatewayCreateError("HERMES_TUI_GATEWAY_URL is not a ws:// or wss:// URL with a host; nothing was created")
+        raise GatewayCreateError("AITHER_TUI_GATEWAY_URL is not a ws:// or wss:// URL with a host; nothing was created")
     from gateway.platforms.base_log_safety import safe_proxy_url_for_log  # a URL only: it loads gateway.platforms
     named = safe_proxy_url_for_log(remote)
-    return f"the gateway at {named}" if named.startswith(("ws://", "wss://")) else "the HERMES_TUI_GATEWAY_URL gateway"
+    return f"the gateway at {named}" if named.startswith(("ws://", "wss://")) else "the AITHER_TUI_GATEWAY_URL gateway"
 
 
 def _local_profile_dir(name: str) -> Optional[Path]:
@@ -86,7 +86,7 @@ def _local_profile_dir(name: str) -> Optional[Path]:
 def _is_profile(local: Optional[Path]) -> bool:
     """Whether ``-p <name>``'s directory here is a profile: it carries an identity marker. A shell a deleted
     profile left behind carries none (``create_profile`` replaces it), and nothing else creates one."""
-    from hermes_constants import named_profile_has_identity
+    from aither_constants import named_profile_has_identity
     return local is not None and local.is_dir() and named_profile_has_identity(local)
 
 
@@ -112,7 +112,7 @@ async def _described_instance(client) -> Optional[str]:
 def create_through_gateway(request: ProfileCreateRequest) -> Optional[ProfileCreateReceipt]:
     """The receipt of the gateway's create for *request*, or None to create here.
 
-    ``HERMES_TUI_GATEWAY_URL`` set: that gateway makes the profile, in this terminal's profile, and anything
+    ``AITHER_TUI_GATEWAY_URL`` set: that gateway makes the profile, in this terminal's profile, and anything
     short of its answer is a :class:`GatewayCreateError`, never a local create. Otherwise a live gateway for
     this profile (discovery only; one is never started for this) makes it; with none, or one that predates
     the fields this sends, the caller creates locally. A refused create raises the gateway's own
@@ -120,17 +120,17 @@ def create_through_gateway(request: ProfileCreateRequest) -> Optional[ProfileCre
     machine's profiles directory, the terminal's ``~/.local/bin`` wrapper is written here.
     """
     from aither_cli.sessions_owner import live_owner
-    remote = os.environ.get("HERMES_TUI_GATEWAY_URL", "").strip()
+    remote = os.environ.get("AITHER_TUI_GATEWAY_URL", "").strip()
     where = _where(remote)
     endpoint, profile = None, None
     if remote:
         # The profile this terminal runs in, resolved like the local dial (an overlay task home is served by
         # the profile its lock names); a home outside the profiles tree has no name a gateway can resolve.
         from aither_cli.gateway_runtime import gateway_profile_home
-        from hermes_constants import get_hermes_home, profile_name_for_home
-        profile = profile_name_for_home(gateway_profile_home(get_hermes_home()))
+        from aither_constants import get_aither_home, profile_name_for_home
+        profile = profile_name_for_home(gateway_profile_home(get_aither_home()))
         if not profile:
-            raise GatewayCreateError(f"this terminal's HERMES_HOME is not a named profile, so {where} cannot "
+            raise GatewayCreateError(f"this terminal's AITHER_HOME is not a named profile, so {where} cannot "
                                      "create from it; nothing was created")
     if not remote or request.alias:
         try:
@@ -171,7 +171,7 @@ def create_through_gateway(request: ProfileCreateRequest) -> Optional[ProfileCre
         if exc.code in _OLDER_OR_RETIRING or unknown_method or draining:
             if remote:
                 why = "is restarting; retry" if exc.code == 5035 or draining else (
-                    "predates this version; update it, or unset HERMES_TUI_GATEWAY_URL to create locally")
+                    "predates this version; update it, or unset AITHER_TUI_GATEWAY_URL to create locally")
                 raise GatewayCreateError(f"{where} cannot create profiles for this terminal (it {why})") from exc
             return None
         refused = refusal_from(exc.data)

@@ -22,12 +22,12 @@ from aither_cli.bundle_migration.models import GATEWAY_SERVICE_KINDS, SourceServ
 import aither_cli.dashboard_procs as _dashboard_procs
 
 _SYS_PATH_INSERT_RE = re.compile(r"""sys\.path\.insert\(\s*0\s*,\s*(['"])(.*?)\1\s*\)""")
-_EXEC_BIN_RE = re.compile(r"""(?:^|\s)(['"]?)([^'"\s]+?)/\.hermes/bin/hermes(?:-acp)?\1(?:\s|$)""")
+_EXEC_BIN_RE = re.compile(r"""(?:^|\s)(['"]?)([^'"\s]+?)/\.aither/bin/aither(?:-acp)?\1(?:\s|$)""")
 _VENV_BIN_RE = re.compile(r"""(?:^|\s)(['"]?)([^'"\s]+?)/\.?venv/(?:bin|Scripts)/[^\s'"]+\1""")
-_WIN_PATH_RE = re.compile(r"""([A-Za-z]:\\[^"'\r\n]+?)(?:\\\.?venv\\|\\\.hermes\\bin\\|\\aither_cli\\)""", re.IGNORECASE)
+_WIN_PATH_RE = re.compile(r"""([A-Za-z]:\\[^"'\r\n]+?)(?:\\\.?venv\\|\\\.aither\\bin\\|\\aither_cli\\)""", re.IGNORECASE)
 
 
-def _extract_source_root_from_text(text: str, hermes_home: Path) -> Path | None:
+def _extract_source_root_from_text(text: str, aither_home: Path) -> Path | None:
     """Infer a source checkout root from a wrapper script, launcher, or service definition."""
     if not text or _is_bundle_path_text(text):
         return None
@@ -36,7 +36,7 @@ def _extract_source_root_from_text(text: str, hermes_home: Path) -> Path | None:
         if raw and not _is_bundle_path_text(raw):
             return Path(raw)
     for token in _extract_path_candidates(text):
-        root = _extract_source_root_from_path_token(token, hermes_home)
+        root = _extract_source_root_from_path_token(token, aither_home)
         if root is not None:
             return root
     for pattern in (_EXEC_BIN_RE, _VENV_BIN_RE):
@@ -48,7 +48,7 @@ def _extract_source_root_from_text(text: str, hermes_home: Path) -> Path | None:
         return Path(win_match.group(1))
     installs_match = re.search(r"installs[/\\]([0-9a-f]{16})[/\\]", text, re.IGNORECASE)
     if installs_match:
-        marker = hermes_home / "installs" / installs_match.group(1) / "inputs" / ".project-root"
+        marker = aither_home / "installs" / installs_match.group(1) / "inputs" / ".project-root"
         if marker.is_file():
             try:
                 recorded = marker.read_text(encoding="utf-8-sig").strip()
@@ -59,7 +59,7 @@ def _extract_source_root_from_text(text: str, hermes_home: Path) -> Path | None:
     return None
 
 
-def _source_root_from_distlib_exe(exe_path: Path, hermes_home: Path) -> Path | None:
+def _source_root_from_distlib_exe(exe_path: Path, aither_home: Path) -> Path | None:
     from zipfile import BadZipFile, ZipFile
 
     try:
@@ -69,10 +69,10 @@ def _source_root_from_distlib_exe(exe_path: Path, hermes_home: Path) -> Path | N
             script = archive.read("__main__.py").decode("utf-8", errors="replace")
     except (BadZipFile, OSError, KeyError):
         return None
-    return _extract_source_root_from_text(script, hermes_home)
+    return _extract_source_root_from_text(script, aither_home)
 
 
-def _source_root_from_shim(shim: Path, hermes_home: Path) -> tuple[Path | None, bool]:
+def _source_root_from_shim(shim: Path, aither_home: Path) -> tuple[Path | None, bool]:
     """Return ``(referenced_root, is_dangling_source_shim)`` for a CLI shim file or symlink."""
     if not (shim.exists() or shim.is_symlink()):
         return None, False
@@ -88,10 +88,10 @@ def _source_root_from_shim(shim: Path, hermes_home: Path) -> tuple[Path | None, 
             return None, False
         resolved_exists = shim.exists()
         for parent in (target, *target.parents):
-            if parent.name in {"venv", ".venv", ".hermes"} and parent.parent != parent:
+            if parent.name in {"venv", ".venv", ".aither"} and parent.parent != parent:
                 candidate = parent.parent
                 return candidate, not resolved_exists
-        if target.name == "hermes" and target.parent.name == "bin":
+        if target.name == "aither" and target.parent.name == "bin":
             return target.parent.parent, not resolved_exists
         return None, False
 
@@ -111,7 +111,7 @@ def _source_root_from_shim(shim: Path, hermes_home: Path) -> tuple[Path | None, 
             py = _launcher_python(shim)
             if py is None or _is_bundle_path_text(str(py)):
                 return None, False
-            root_from_zip = _source_root_from_distlib_exe(shim, hermes_home)
+            root_from_zip = _source_root_from_distlib_exe(shim, aither_home)
             if root_from_zip is not None:
                 return root_from_zip, not root_from_zip.is_dir()
             for parent in py.parents:
@@ -123,7 +123,7 @@ def _source_root_from_shim(shim: Path, hermes_home: Path) -> tuple[Path | None, 
         text = shim.read_text(encoding="utf-8-sig", errors="replace")
     except OSError:
         return None, False
-    root = _extract_source_root_from_text(text, hermes_home)
+    root = _extract_source_root_from_text(text, aither_home)
     if root is not None:
         return root, not root.is_dir()
     return None, False
@@ -132,10 +132,10 @@ def _source_root_from_shim(shim: Path, hermes_home: Path) -> tuple[Path | None, 
 def is_valid_source_checkout(
     candidate: Path,
     *,
-    hermes_home: Path,
+    aither_home: Path,
     running_bundle_root: Path | None = None,
 ) -> bool:
-    """True only when *candidate* is a real Hermes git checkout distinct from the running bundle."""
+    """True only when *candidate* is a real Aither git checkout distinct from the running bundle."""
     try:
         resolved = candidate.resolve()
     except OSError:
@@ -147,7 +147,7 @@ def is_valid_source_checkout(
     home_dir = Path.home().resolve()
     if resolved == home_dir or home_dir.is_relative_to(resolved):
         return False
-    if resolved == hermes_home.resolve() or hermes_home.resolve().is_relative_to(resolved):
+    if resolved == aither_home.resolve() or aither_home.resolve().is_relative_to(resolved):
         return False
     if running_bundle_root is not None and _paths_overlap(resolved, running_bundle_root):
         return False
@@ -163,26 +163,26 @@ def is_valid_source_checkout(
     return (resolved / "aither_cli" / "__init__.py").is_file() or (resolved / "aither_cli" / "main.py").is_file()
 
 
-def _candidate_shim_paths(hermes_home: Path, platform: str) -> list[Path]:
+def _candidate_shim_paths(aither_home: Path, platform: str) -> list[Path]:
     if platform == "win32":
-        bin_dir = hermes_home / "bin"
+        bin_dir = aither_home / "bin"
         return [
             bin_dir / f"{cmd}{ext}"
-            for cmd in ("hermes", "hermes-acp", "hermes-agent")
+            for cmd in ("aither", "aither-acp", "aither-agent")
             for ext in (".exe", ".cmd", ".ps1")
         ]
     home = Path.home()
     paths = [
-        home / ".local" / "bin" / "hermes",
-        home / ".local" / "bin" / "hermes-acp",
-        home / ".local" / "bin" / "hermes-agent",
+        home / ".local" / "bin" / "aither",
+        home / ".local" / "bin" / "aither-acp",
+        home / ".local" / "bin" / "aither-agent",
     ]
     if platform in {"darwin", "linux"}:
         paths.extend(
             [
-                Path("/usr/local/bin/hermes"),
-                Path("/usr/local/bin/hermes-acp"),
-                Path("/usr/local/bin/hermes-agent"),
+                Path("/usr/local/bin/aither"),
+                Path("/usr/local/bin/aither-acp"),
+                Path("/usr/local/bin/aither-agent"),
             ]
         )
     return paths
@@ -243,15 +243,15 @@ def _process_cmdline(pid: int, platform: str) -> str:
         return ""
 
 
-def _process_matches_source(pid: int, source_root: Path, hermes_home: Path, platform: str) -> bool:
+def _process_matches_source(pid: int, source_root: Path, aither_home: Path, platform: str) -> bool:
     argv = _process_argv(pid, platform)
     if argv:
-        return _argv_references_source(argv, source_root, hermes_home, platform=platform)
+        return _argv_references_source(argv, source_root, aither_home, platform=platform)
     cmd = _process_cmdline(pid, platform)
-    return _text_references_source(cmd, source_root, hermes_home, platform=platform)
+    return _text_references_source(cmd, source_root, aither_home, platform=platform)
 
 
-def _extract_source_root_from_path_token(token: str, hermes_home: Path) -> Path | None:
+def _extract_source_root_from_path_token(token: str, aither_home: Path) -> Path | None:
     """Extract a source checkout root from an intact path token without splitting on spaces."""
     raw = token.strip().strip('"').strip("'")
     if not raw or _is_bundle_path_text(raw):
@@ -264,7 +264,7 @@ def _extract_source_root_from_path_token(token: str, hermes_home: Path) -> Path 
             candidate = raw[:idx]
             if _is_absolute_target_path(candidate, "win32") or _is_absolute_target_path(candidate, "linux"):
                 return Path(candidate)
-    for marker in ("/.hermes/bin/hermes", "/aither_cli/"):
+    for marker in ("/.aither/bin/aither", "/aither_cli/"):
         idx = norm_lower.find(marker)
         if idx > 0:
             candidate = raw[:idx]
@@ -272,7 +272,7 @@ def _extract_source_root_from_path_token(token: str, hermes_home: Path) -> Path 
                 return Path(candidate)
     installs_match = re.search(r"installs[/\\]([0-9a-f]{16})[/\\]", raw, re.IGNORECASE)
     if installs_match:
-        marker_file = hermes_home / "installs" / installs_match.group(1) / "inputs" / ".project-root"
+        marker_file = aither_home / "installs" / installs_match.group(1) / "inputs" / ".project-root"
         if marker_file.is_file():
             try:
                 recorded = marker_file.read_text(encoding="utf-8-sig").strip()
@@ -283,20 +283,20 @@ def _extract_source_root_from_path_token(token: str, hermes_home: Path) -> Path 
     return None
 
 
-def _extract_source_root_from_argv(argv: list[str], hermes_home: Path) -> Path | None:
+def _extract_source_root_from_argv(argv: list[str], aither_home: Path) -> Path | None:
     """Extract a source checkout root from exact process/launcher argv tokens preserving spaces."""
     if not argv or any(_is_bundle_path_text(arg) for arg in argv):
         return None
     for arg in argv:
         if not arg:
             continue
-        root = _extract_source_root_from_path_token(arg, hermes_home)
+        root = _extract_source_root_from_path_token(arg, aither_home)
         if root is not None:
             return root
         if "=" in arg:
             _, _, rhs = arg.partition("=")
             if rhs:
-                root = _extract_source_root_from_path_token(rhs, hermes_home)
+                root = _extract_source_root_from_path_token(rhs, aither_home)
                 if root is not None:
                     return root
         for match in _SYS_PATH_INSERT_RE.finditer(arg):
@@ -306,13 +306,13 @@ def _extract_source_root_from_argv(argv: list[str], hermes_home: Path) -> Path |
     return None
 
 
-def _source_root_from_active_gateways(hermes_home: Path, platform: str) -> tuple[Path | None, list[int]]:
+def _source_root_from_active_gateways(aither_home: Path, platform: str) -> tuple[Path | None, list[int]]:
     """Probe active gateway control sockets and PIDs to find a running source-checkout gateway."""
     from aither_cli.gateway_runtime_discovery import DiscoveryError, query_identify
 
     found_root: Path | None = None
     pids: list[int] = []
-    for _, home in _profile_homes(hermes_home):
+    for _, home in _profile_homes(aither_home):
         try:
             payload = query_identify(home, timeout=1.5)
         except (OSError, ValueError, TypeError, DiscoveryError):
@@ -323,12 +323,12 @@ def _source_root_from_active_gateways(hermes_home: Path, platform: str) -> tuple
         argv = _process_argv(pid, platform)
         root: Path | None
         if argv:
-            root = _extract_source_root_from_argv(argv, hermes_home)
+            root = _extract_source_root_from_argv(argv, aither_home)
         else:
             cmd = _process_cmdline(pid, platform)
             if not cmd or _is_bundle_path_text(cmd):
                 continue
-            root = _extract_source_root_from_text(cmd, hermes_home)
+            root = _extract_source_root_from_text(cmd, aither_home)
         if root is not None:
             pids.append(pid)
             if found_root is None:
@@ -338,7 +338,7 @@ def _source_root_from_active_gateways(hermes_home: Path, platform: str) -> tuple
 
 def find_source_cli_shims(
     source_root: Path,
-    hermes_home: Path,
+    aither_home: Path,
     *,
     platform: str | None = None,
 ) -> list[Path]:
@@ -347,7 +347,7 @@ def find_source_cli_shims(
     shims: list[Path] = []
     from aither_cli._launchers import _owns_launcher
 
-    for candidate in _candidate_shim_paths(hermes_home, plat):
+    for candidate in _candidate_shim_paths(aither_home, plat):
         if not (candidate.exists() or candidate.is_symlink()):
             continue
         if candidate.is_symlink():
@@ -357,7 +357,7 @@ def find_source_cli_shims(
                 continue
             if _is_bundle_path_text(raw_target):
                 continue
-        ref_root, _ = _source_root_from_shim(candidate, hermes_home)
+        ref_root, _ = _source_root_from_shim(candidate, aither_home)
         if ref_root is not None and _norm_path_key(ref_root) == _norm_path_key(source_root):
             shims.append(candidate)
             continue
@@ -383,7 +383,7 @@ def _is_bundled_mac_app(app_bundle: Path) -> bool:
 
 
 def _is_source_owned_mac_app(app_bundle: Path) -> bool:
-    """Require positive on-disk Hermes source-build ownership before deleting a macOS `.app`."""
+    """Require positive on-disk Aither source-build ownership before deleting a macOS `.app`."""
     if _is_bundled_mac_app(app_bundle):
         return False
     stamp_path = app_bundle / "Contents" / "Resources" / "install-stamp.json"
@@ -407,7 +407,7 @@ def _is_source_owned_mac_app(app_bundle: Path) -> bool:
                 info = plistlib.load(fh)
             if isinstance(info, dict):
                 bundle_id = str(info.get("CFBundleIdentifier") or "").lower()
-                if bundle_id.startswith(("ai.hermes.", "com.nousresearch.hermes", "io.nousresearch.hermes")):
+                if bundle_id.startswith(("ai.aither.", "com.aitherium.aither", "io.aitherium.aither")):
                     return True
         except (OSError, ValueError):
             return False
@@ -432,7 +432,7 @@ def _is_source_owned_windows_gui(legacy_dir: Path) -> bool:
 
 def find_source_gui_leftovers(
     source_root: Path,
-    hermes_home: Path,
+    aither_home: Path,
     *,
     running_app_path: Path | None = None,
     platform: str | None = None,
@@ -442,13 +442,13 @@ def find_source_gui_leftovers(
     plat = platform or sys.platform
     running_key = _norm_path_key(running_app_path) if running_app_path is not None else None
     leftovers: list[Path] = []
-    for record in (hermes_home / "desktop-build-stamp.json", hermes_home / "desktop-installed-apps.json"):
+    for record in (aither_home / "desktop-build-stamp.json", aither_home / "desktop-installed-apps.json"):
         if record.is_file():
             leftovers.append(record)
     if plat == "darwin":
         app_dirs = mac_applications_dirs or (Path("/Applications"), Path.home() / "Applications")
         for app_dir in app_dirs:
-            app_path = app_dir / "Hermes.app"
+            app_path = app_dir / "Aither.app"
             if not app_path.exists():
                 continue
             if running_key and _norm_path_key(app_path) == running_key:
@@ -458,7 +458,7 @@ def find_source_gui_leftovers(
             leftovers.append(app_path)
     elif plat == "win32":
         local_app = Path(os.environ.get("LOCALAPPDATA", "") or (Path.home() / "AppData" / "Local"))
-        for legacy in (local_app / "Programs" / "Hermes", local_app / "hermes-desktop"):
+        for legacy in (local_app / "Programs" / "Aither", local_app / "aither-desktop"):
             if (
                 legacy.exists()
                 and (not running_key or _norm_path_key(legacy) != running_key)
@@ -468,7 +468,7 @@ def find_source_gui_leftovers(
     elif plat == "linux":
         xdg_data = os.environ.get("XDG_DATA_HOME", "").strip()
         apps_dir = (Path(xdg_data) if xdg_data else Path.home() / ".local" / "share") / "applications"
-        for name in ("com.nousresearch.hermes.desktop", "hermes.desktop", "Hermes.desktop"):
+        for name in ("com.aitherium.aither.desktop", "aither.desktop", "Aither.desktop"):
             entry = apps_dir / name
             if not entry.is_file():
                 continue
@@ -476,21 +476,21 @@ def find_source_gui_leftovers(
                 text = entry.read_text(encoding="utf-8-sig", errors="replace")
             except OSError:
                 continue
-            if _text_references_source(text, source_root, hermes_home):
+            if _text_references_source(text, source_root, aither_home):
                 leftovers.append(entry)
     return leftovers
 
 
-def find_stale_install_keys(source_root: Path, hermes_home: Path) -> list[str]:
+def find_stale_install_keys(source_root: Path, aither_home: Path) -> list[str]:
     """Keys under ``update.installs`` in root ``config.yaml`` pointing at *source_root*."""
     try:
         from aither_cli.config_backend import get_config_backend
         from pm.environments import install_key
 
         backend = get_config_backend()
-        if not backend.exists(hermes_home):
+        if not backend.exists(aither_home):
             return []
-        cfg = backend.read_user_doc(hermes_home)
+        cfg = backend.read_user_doc(aither_home)
     except (OSError, ValueError, ImportError):
         return []
     installs = (cfg.get("update") or {}).get("installs") if isinstance(cfg, dict) else None
@@ -509,7 +509,7 @@ def find_stale_install_keys(source_root: Path, hermes_home: Path) -> list[str]:
     return matches
 
 
-_ARGV_HERMES_HOME_RE = re.compile(r"^HERMES_HOME=(.+)$", re.IGNORECASE)
+_ARGV_AITHER_HOME_RE = re.compile(r"^AITHER_HOME=(.+)$", re.IGNORECASE)
 _WIN_ABS_TARGET_PATH_RE = re.compile(r"^(?:[A-Za-z]:[/\\]|(?:\\\\|//)[^/\\\s]+[/\\])")
 
 
@@ -520,15 +520,15 @@ def _is_absolute_target_path(raw: str, platform: str) -> bool:
     return raw.startswith("/")
 
 
-def _linux_pid_hermes_home(pid: int) -> Path | None:
+def _linux_pid_aither_home(pid: int) -> Path | None:
     try:
         raw = Path(f"/proc/{pid}/environ").read_bytes()
     except OSError:
         return None
     home_val: str | None = None
     for entry in raw.split(b"\0"):
-        if entry.startswith(b"HERMES_HOME="):
-            val = entry[len(b"HERMES_HOME=") :].decode("utf-8", errors="replace").strip()
+        if entry.startswith(b"AITHER_HOME="):
+            val = entry[len(b"AITHER_HOME=") :].decode("utf-8", errors="replace").strip()
             if val and _is_absolute_target_path(val, "linux"):
                 return Path(val)
             return None
@@ -536,14 +536,14 @@ def _linux_pid_hermes_home(pid: int) -> Path | None:
             val = entry[len(b"HOME=") :].decode("utf-8", errors="replace").strip()
             if val and _is_absolute_target_path(val, "linux"):
                 home_val = val
-    return Path(home_val) / ".hermes" if home_val else None
+    return Path(home_val) / ".aither" if home_val else None
 
 
-def _argv_hermes_home(argv: list[str], platform: str) -> Path | None:
-    """Extract the last absolute ``HERMES_HOME=...`` from discrete *argv* tokens (never flattened strings)."""
+def _argv_aither_home(argv: list[str], platform: str) -> Path | None:
+    """Extract the last absolute ``AITHER_HOME=...`` from discrete *argv* tokens (never flattened strings)."""
     matches: list[str] = []
     for tok in argv:
-        m = _ARGV_HERMES_HOME_RE.match(tok)
+        m = _ARGV_AITHER_HOME_RE.match(tok)
         if not m:
             continue
         raw = m.group(1).strip()
@@ -562,33 +562,33 @@ def _lexical_path_key(path: Path) -> str:
     return os.path.normcase(os.path.normpath(os.path.abspath(str(path))))
 
 
-def _pid_hermes_home(pid: int, argv: list[str], platform: str) -> Path | None:
-    """Resolve a live gateway PID's owning HERMES_HOME across platforms, or None if unverifiable."""
+def _pid_aither_home(pid: int, argv: list[str], platform: str) -> Path | None:
+    """Resolve a live gateway PID's owning AITHER_HOME across platforms, or None if unverifiable."""
     with suppress(*_PID_LOOKUP_ERRORS):
-        resolved = _dashboard_procs._hermes_home_for_pid(pid, require_launch_identity=True)
+        resolved = _dashboard_procs._aither_home_for_pid(pid, require_launch_identity=True)
         if resolved and _is_absolute_target_path(resolved, platform):
             return Path(resolved)
     if platform == "linux":
-        proc_home = _linux_pid_hermes_home(pid)
+        proc_home = _linux_pid_aither_home(pid)
         if proc_home is not None:
             return proc_home
-    return _argv_hermes_home(argv, platform)
+    return _argv_aither_home(argv, platform)
 
 
 def _dangling_roots_by_home(
-    hermes_home: Path,
+    aither_home: Path,
     dangling_services: tuple[SourceServiceRef, ...] | list[SourceServiceRef],
 ) -> tuple[list[tuple[str, Path]], dict[str, list[Path]]]:
     """Return affected ``(profile, home)`` pairs and each home's own missing checkout roots."""
     gateways = [s for s in dangling_services if s.kind in GATEWAY_SERVICE_KINDS]
     if not gateways:
         return [], {}
-    homes = _profile_homes(hermes_home)
+    homes = _profile_homes(aither_home)
     matched_homes: list[tuple[str, Path]] = []
     roots_by_home: dict[str, list[Path]] = {}
     seen_homes: set[str] = set()
     for svc in gateways:
-        svc_home_key = _norm_path_key(Path(svc.hermes_home)) if svc.hermes_home else None
+        svc_home_key = _norm_path_key(Path(svc.aither_home)) if svc.aither_home else None
         for profile, home in homes:
             norm_key = _norm_path_key(home)
             lex_key = _lexical_path_key(home)
@@ -618,12 +618,12 @@ def _verified_pid_for_home_fallback(home: Path) -> int | None:
     return None
 
 
-def _pid_is_bundled(pid: int, argv: list[str], cmd: str, running_bundle_root: Path | None, hermes_home: Path, plat: str) -> bool:
+def _pid_is_bundled(pid: int, argv: list[str], cmd: str, running_bundle_root: Path | None, aither_home: Path, plat: str) -> bool:
     if argv:
         if any(_is_bundle_path_text(arg) for arg in argv):
             return True
         if running_bundle_root is not None and _argv_references_source(
-            argv, running_bundle_root, hermes_home, platform=plat
+            argv, running_bundle_root, aither_home, platform=plat
         ):
             return True
         return False
@@ -632,17 +632,17 @@ def _pid_is_bundled(pid: int, argv: list[str], cmd: str, running_bundle_root: Pa
     if _is_bundle_path_text(cmd):
         return True
     return running_bundle_root is not None and _text_references_source(
-        cmd, running_bundle_root, hermes_home, platform=plat
+        cmd, running_bundle_root, aither_home, platform=plat
     )
 
 
 def _pid_matches_any_missing_root(
     pid: int,
     missing_roots: list[Path],
-    hermes_home: Path,
+    aither_home: Path,
     plat: str,
 ) -> bool:
-    return any(_process_matches_source(pid, root, hermes_home, plat) for root in missing_roots)
+    return any(_process_matches_source(pid, root, aither_home, plat) for root in missing_roots)
 
 
 def capture_pid_start_times(pids: tuple[int, ...] | list[int]) -> tuple[tuple[int, float | None], ...]:
@@ -655,7 +655,7 @@ def capture_pid_start_times(pids: tuple[int, ...] | list[int]) -> tuple[tuple[in
 
 
 def find_surviving_dangling_gateway_targets(
-    hermes_home: Path,
+    aither_home: Path,
     *,
     dangling_services: tuple[SourceServiceRef, ...] | list[SourceServiceRef] = (),
     running_bundle_root: Path | None = None,
@@ -665,7 +665,7 @@ def find_surviving_dangling_gateway_targets(
     from aither_cli.gateway_runtime_discovery import DiscoveryError, query_identify
 
     plat = platform or sys.platform
-    target_homes, roots_by_home = _dangling_roots_by_home(hermes_home, dangling_services)
+    target_homes, roots_by_home = _dangling_roots_by_home(aither_home, dangling_services)
     if not target_homes:
         return {}
 
@@ -694,9 +694,9 @@ def find_surviving_dangling_gateway_targets(
             continue
         argv = _process_argv(identified_pid, plat)
         cmd = "" if argv else _process_cmdline(identified_pid, plat)
-        if _pid_is_bundled(identified_pid, argv, cmd, running_bundle_root, hermes_home, plat):
+        if _pid_is_bundled(identified_pid, argv, cmd, running_bundle_root, aither_home, plat):
             continue
-        proc_home = _pid_hermes_home(identified_pid, argv, plat)
+        proc_home = _pid_aither_home(identified_pid, argv, plat)
         if proc_home is not None and (
             _lexical_path_key(proc_home) not in home_keys and _norm_path_key(proc_home) not in home_keys
         ):
@@ -705,7 +705,7 @@ def find_surviving_dangling_gateway_targets(
             # Unreadable cmdline on a live PID serving this dangling home: retain ONLY this home's roots.
             _record(identified_pid, home_roots)
             continue
-        if home_roots and not _pid_matches_any_missing_root(identified_pid, home_roots, hermes_home, plat):
+        if home_roots and not _pid_matches_any_missing_root(identified_pid, home_roots, aither_home, plat):
             continue
         _record(identified_pid, home_roots)
 
@@ -715,9 +715,9 @@ def find_surviving_dangling_gateway_targets(
             from aither_cli.gateway import find_gateway_pids
 
             for pid in find_gateway_pids(all_profiles=True):
-                if not _pid_matches_any_missing_root(pid, all_missing_roots, hermes_home, plat):
+                if not _pid_matches_any_missing_root(pid, all_missing_roots, aither_home, plat):
                     continue
-                proc_home = _pid_hermes_home(pid, _process_argv(pid, plat), plat)
+                proc_home = _pid_aither_home(pid, _process_argv(pid, plat), plat)
                 if proc_home is None:
                     continue
                 pid_roots = roots_by_home.get(_lexical_path_key(proc_home)) or roots_by_home.get(
@@ -725,13 +725,13 @@ def find_surviving_dangling_gateway_targets(
                 )
                 if not pid_roots:
                     continue
-                if _pid_matches_any_missing_root(pid, pid_roots, hermes_home, plat):
+                if _pid_matches_any_missing_root(pid, pid_roots, aither_home, plat):
                     _record(pid, pid_roots)
     return {pid: tuple(matched[pid]) for pid in sorted(matched)}
 
 
 def find_surviving_dangling_gateway_pids(
-    hermes_home: Path,
+    aither_home: Path,
     *,
     dangling_services: tuple[SourceServiceRef, ...] | list[SourceServiceRef] = (),
     running_bundle_root: Path | None = None,
@@ -740,7 +740,7 @@ def find_surviving_dangling_gateway_pids(
     """PIDs of live source gateways attributable to *dangling_services* whose checkout is gone."""
     return list(
         find_surviving_dangling_gateway_targets(
-            hermes_home,
+            aither_home,
             dangling_services=dangling_services,
             running_bundle_root=running_bundle_root,
             platform=platform,
@@ -750,30 +750,30 @@ def find_surviving_dangling_gateway_pids(
 
 def find_running_source_gateway_pids(
     source_root: Path,
-    hermes_home: Path,
+    aither_home: Path,
     *,
     platform: str | None = None,
 ) -> list[int]:
-    """PIDs of live gateway processes running from *source_root* for *hermes_home* only."""
+    """PIDs of live gateway processes running from *source_root* for *aither_home* only."""
     plat = platform or sys.platform
     allowed_homes = {
-        _norm_path_key(hermes_home),
-        _lexical_path_key(hermes_home),
-        *(_norm_path_key(h) for _, h in _profile_homes(hermes_home)),
-        *(_lexical_path_key(h) for _, h in _profile_homes(hermes_home)),
+        _norm_path_key(aither_home),
+        _lexical_path_key(aither_home),
+        *(_norm_path_key(h) for _, h in _profile_homes(aither_home)),
+        *(_lexical_path_key(h) for _, h in _profile_homes(aither_home)),
     }
-    _, identify_pids = _source_root_from_active_gateways(hermes_home, plat)
+    _, identify_pids = _source_root_from_active_gateways(aither_home, plat)
     matched: set[int] = set()
     for pid in identify_pids:
-        if _process_matches_source(pid, source_root, hermes_home, plat):
+        if _process_matches_source(pid, source_root, aither_home, plat):
             matched.add(pid)
     with suppress(ImportError, OSError):
         from aither_cli.gateway import find_gateway_pids
 
         for pid in find_gateway_pids(all_profiles=True):
-            if not _process_matches_source(pid, source_root, hermes_home, plat):
+            if not _process_matches_source(pid, source_root, aither_home, plat):
                 continue
-            proc_home = _pid_hermes_home(pid, _process_argv(pid, plat), plat)
+            proc_home = _pid_aither_home(pid, _process_argv(pid, plat), plat)
             if proc_home is None:
                 continue
             if (
@@ -786,16 +786,16 @@ def find_running_source_gateway_pids(
 
 
 def collect_live_work_units(
-    hermes_home: Path,
+    aither_home: Path,
     *,
     profiles: set[str] | frozenset[str] | None = None,
 ) -> list[str]:
-    """Human-readable descriptions of active turns/work on gateways serving *hermes_home*."""
+    """Human-readable descriptions of active turns/work on gateways serving *aither_home*."""
     from aither_cli.gateway_lifecycle_guards import live_work
     from aither_cli.update_cmd_drain_report import describe_active_work_unit
 
     descriptions: list[str] = []
-    for profile, home in _profile_homes(hermes_home):
+    for profile, home in _profile_homes(aither_home):
         if profiles is not None and profile not in profiles:
             continue
         work = live_work(home)

@@ -1,6 +1,6 @@
 """Build and launch plumbing for the browser-hosted Desktop workspace.
 
-The browser surface shares Hermes' hardened dashboard server. This module owns
+The browser surface shares Aither' hardened dashboard server. This module owns
 only the separate renderer artifact and the one-way handoff into that server;
 it never creates a second HTTP/WebSocket stack. The renderer is compiled by the
 shared product builders (``apps/desktop/scripts/build-webapp.mjs``), whose
@@ -21,10 +21,10 @@ _LOCK_WAIT_SECONDS = 30 * 60
 # the Webapp unavailable instead of serving it against the updated backend. Publishing a build
 # replaces the whole folder, and the receipt's output hash covers this file, so a marked bundle is
 # never reused as current.
-STALE_MARKER = ".hermes-stale"
-# A packaged bundle (the Nix package), like HERMES_WEB_DIST for the dashboard: the packager
-# builds it, so Hermes serves it as it is and never builds or marks it.
-DIST_ENV = "HERMES_WEBAPP_DIST"
+STALE_MARKER = ".aither-stale"
+# A packaged bundle (the Nix package), like AITHER_WEB_DIST for the dashboard: the packager
+# builds it, so Aither serves it as it is and never builds or marks it.
+DIST_ENV = "AITHER_WEBAPP_DIST"
 
 
 class WebappBuildError(RuntimeError):
@@ -32,7 +32,7 @@ class WebappBuildError(RuntimeError):
 
 
 def packaged_webapp_dist() -> Path | None:
-    """The bundle :data:`DIST_ENV` names, or None when Hermes builds its own."""
+    """The bundle :data:`DIST_ENV` names, or None when Aither builds its own."""
     value = os.environ.get(DIST_ENV)
     return Path(value).expanduser() if value else None
 
@@ -78,7 +78,7 @@ def _exclusive_build_lock(path: Path):
     try:
         try:
             if not lock_fd(handle.fileno(), wait=False):
-                print("→ Another Hermes Webapp build is running; waiting for it...")
+                print("→ Another Aither Webapp build is running; waiting for it...")
                 if not lock_fd(handle.fileno(), wait=True, timeout=_LOCK_WAIT_SECONDS):
                     raise WebappBuildError(f"Timed out waiting for another Webapp build ({path})")
         except OSError as exc:
@@ -112,7 +112,7 @@ def prepare_webapp_renderer(
             raise WebappBuildError(f"{DIST_ENV} is set but no Webapp renderer exists at {dist}")
         if force:
             raise WebappBuildError(f"The Webapp renderer at {dist} comes from {DIST_ENV} and cannot be rebuilt here")
-        print(f"→ Using Hermes Webapp renderer from {DIST_ENV}: {dist}")
+        print(f"→ Using Aither Webapp renderer from {DIST_ENV}: {dist}")
         return dist
     if is_bundled_payload(project_root):
         # A desktop app's sealed payload ships the renderer prebuilt, without the sources or scripts to build it.
@@ -129,22 +129,22 @@ def prepare_webapp_renderer(
             raise WebappBuildError(
                 f"--skip-build was passed but no Webapp renderer exists at {dist}"
             )
-        print(f"→ Reusing Hermes Webapp renderer at {dist} (--skip-build)")
+        print(f"→ Reusing Aither Webapp renderer at {dist} (--skip-build)")
         return dist
     # A current, unmarked bundle needs no lock either, so a read-only install
     # (the Docker image) reuses the one baked at build time.
     if not force and not webapp_bundle_stale(dist) and source_product_current(project_root, "webapp", dist):
-        print(f"✓ Hermes Webapp renderer is up to date: {dist}")
+        print(f"✓ Aither Webapp renderer is up to date: {dist}")
         return dist
     with _exclusive_build_lock(project_root / _LOCK_NAME):
         if not force and source_product_current(project_root, "webapp", dist):
             _clear_stale_mark(dist)
-            print(f"✓ Hermes Webapp renderer is up to date: {dist}")
+            print(f"✓ Aither Webapp renderer is up to date: {dist}")
             return dist
         try:
             build_source_webapp(project_root, env=source_build_env(explicit=explicit), explicit=explicit)
         except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
             raise WebappBuildError(f"Browser-hosted Desktop build failed: {exc}") from exc
         _clear_stale_mark(dist)
-        print(f"✓ Hermes Webapp renderer built: {dist}")
+        print(f"✓ Aither Webapp renderer built: {dist}")
         return dist

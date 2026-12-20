@@ -120,7 +120,7 @@ def pending_oauth_flow_count() -> int:
 
 
 def _mcp_oauth_transaction(flow) -> threading.Lock:
-    key = (flow.hermes_home, flow.server_name)
+    key = (flow.aither_home, flow.server_name)
     with _mcp_oauth_transactions_lock:
         return _mcp_oauth_transactions.setdefault(key, threading.Lock())
 
@@ -129,4 +129,4 @@ def _run_dashboard_mcp_oauth(flow, cfg: dict) -> None:
     from tools.connectors.mcp_oauth import run_worker
 
     with _mcp_oauth_transaction(flow):
-        run_worker(flow.hermes_home, flow.server_name, cfg, flow.reconnect_live, flow=flow)
+        run_worker(flow.aither_home, flow.server_name, cfg, flow.reconnect_live, flow=flow)

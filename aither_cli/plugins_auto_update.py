@@ -39,15 +39,15 @@ def plugin_update_lock(target: Path) -> Iterator[None]:
     A busy lock raises ``PluginOperationError`` after a short wait, so every caller reports it like
     any other refusal (nothing changed); reentrant per thread."""
     from aither_cli.auth import _file_lock
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
-    lock = get_hermes_home() / "cache" / "plugin-update-locks" / f"{target.name}.lock"
+    lock = get_aither_home() / "cache" / "plugin-update-locks" / f"{target.name}.lock"
     stack = ExitStack()
     try:
         stack.enter_context(_file_lock(lock, _holder(str(lock)), _LOCK_WAIT_SECONDS, "plugin update busy"))
     except TimeoutError as exc:
         raise _pc().PluginOperationError(
-            f"Plugin '{target.name}' is already being updated by another Hermes process; "
+            f"Plugin '{target.name}' is already being updated by another Aither process; "
             "nothing was changed. Try again when that update finishes.") from exc
     with stack:
         yield
@@ -121,14 +121,14 @@ def set_auto_update(enabled: bool) -> dict[str, Any]:
     waiting out the rest of the interval."""
     from aither_cli.config import get_config_path, is_managed
     from aither_cli.config_backend import write_config_key
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
     if is_managed():
         raise _pc().PluginOperationError(
-            "This Hermes install's configuration is managed by a package manager; set plugins.auto_apply there.")
+            "This Aither install's configuration is managed by a package manager; set plugins.auto_apply there.")
     write_config_key(get_config_path(), "plugins.auto_apply", bool(enabled))
     if enabled:
-        _clear_check_marker(get_hermes_home())
+        _clear_check_marker(get_aither_home())
     return auto_update_state()
 
 
@@ -243,7 +243,7 @@ def catalog_pins_behind(home: Path) -> list[str]:
     return sorted(behind)
 
 
-def report_catalog_updates_after_hermes_update(home: Path, sibling_homes: list[tuple[str, Path]]) -> None:
+def report_catalog_updates_after_aither_update(home: Path, sibling_homes: list[tuple[str, Path]]) -> None:
     """An update can move catalog pins; installed plugins stay on their old pin until updated. Name
     them per profile, and clear that profile's check marker so its gateway re-checks on the next tick
     (which applies them when that profile opted into ``plugins.auto_apply``)."""

@@ -8,7 +8,7 @@ import os
 import threading
 import time
 from contextlib import contextmanager, nullcontext
-import hermes_yaml as yaml
+import aither_yaml as yaml
 from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketException
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -18,7 +18,7 @@ from starlette.requests import HTTPConnection
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from aither_cli.config import cfg_get, get_process_hermes_home
+from aither_cli.config import cfg_get, get_process_aither_home
 from utils import env_var_enabled
 
 # Serve assets with explicit MIME types: the host's map (on Windows the
@@ -47,7 +47,7 @@ def _layer_hex(palette: dict[str, Any], key: str, default: str) -> str:
 
 def _render_active_theme_bootstrap_css() -> str:
     """Critical-CSS ``<style>`` shim for the active *user* theme, so the first paint uses the
-    target palette instead of flashing the bundle's default Hermes Teal until
+    target palette instead of flashing the bundle's default Aither Teal until
     ``ThemeProvider.applyTheme()`` runs. Built-in themes return "" (the bundle owns them).
 
     Variable names MUST match what the bundle consumes (``layerVars()`` /
@@ -73,7 +73,7 @@ def _render_active_theme_bootstrap_css() -> str:
             def _esc(s: str) -> str:  # defensive ``</style>`` escape
                 return str(s).replace("</", "<\\/")
             return (
-                '<style id="hermes-theme-bootstrap">'
+                '<style id="aither-theme-bootstrap">'
                 ":root{"
                 f"--background-base:{_esc(_layer_hex(palette, 'background', '#0a0a0a'))};"
                 f"--midground-base:{_esc(_layer_hex(palette, 'midground', '#e5e5e5'))};"
@@ -115,13 +115,13 @@ def _bundle_unavailable(request: Request, message: str, status_code: int) -> Res
     html = (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        "<title>Hermes is unavailable</title><style>"
+        "<title>Aither is unavailable</title><style>"
         "body{font-family:system-ui,sans-serif;max-width:36rem;margin:15vh auto;padding:0 1rem;"
         "line-height:1.5;color:#1c1c1c;background:#fafafa}"
         "@media (prefers-color-scheme:dark){body{color:#e8e8e8;background:#141414}}"
-        "</style></head><body><h1>Hermes is unavailable</h1>"
+        "</style></head><body><h1>Aither is unavailable</h1>"
         f"<p>{escape(message)}</p>"
-        "<p>Ask whoever runs this Hermes host to run that command, then reload this page.</p>"
+        "<p>Ask whoever runs this Aither host to run that command, then reload this page.</p>"
         "</body></html>"
     )
     return HTMLResponse(html, status_code=status_code, headers=page_headers(request, html, _NO_STORE))
@@ -131,7 +131,7 @@ def _should_mount_headless(application: FastAPI) -> bool:
     """Headless mode applies to ``aither serve``, never to the gateway's Webapp surface (#158262)."""
     if getattr(application.state, "ui_surface", None) == "webapp":
         return False
-    return os.environ.get("HERMES_SERVE_HEADLESS") == "1"
+    return os.environ.get("AITHER_SERVE_HEADLESS") == "1"
 
 
 def mount_spa(application: FastAPI):
@@ -139,8 +139,8 @@ def mount_spa(application: FastAPI):
 
     No HTML carries the session token on the dashboard or the Webapp: a browser receives it through
     an operator-only launch link (``/webapp/launch``). Behind a path-prefix reverse
-    proxy (``X-Forwarded-Prefix: /hermes``) the served index.html is rewritten so absolute
-    asset URLs and the runtime ``__HERMES_BASE_PATH__`` honour that prefix without a rebuild.
+    proxy (``X-Forwarded-Prefix: /aither``) the served index.html is rewritten so absolute
+    asset URLs and the runtime ``__AITHER_BASE_PATH__`` honour that prefix without a rebuild.
 
     A missing WEB_DIST is deliberately NOT a mount-time terminal state: every route copes
     with a missing dist per-request (404 JSON / ``check_dir=False``), so a long-lived
@@ -167,7 +167,7 @@ def mount_spa(application: FastAPI):
             return JSONResponse({"error": _HEADLESS_MSG}, status_code=404)
         return
 
-    # A missing WEB_DIST is deliberately NOT a mount-time terminal state (#82614): a long-lived `hermes
+    # A missing WEB_DIST is deliberately NOT a mount-time terminal state (#82614): a long-lived `aither
     # dashboard --skip-build` process that survives a `git pull` (or starts before the first build) used to
     # install a permanent no_frontend catch-all here and could never recover — every route answered 404
     # "Frontend not built" until the process was restarted, even after `npm run build` completed. The SPA
@@ -184,7 +184,7 @@ def mount_spa(application: FastAPI):
         Only a surface whose policy allows it (``html_token``, the gateway listener while it does not
         withhold it) gets the session token; the dashboard and the Webapp never do. When the OAuth
         auth gate is active (``app.state.auth_required``) the SPA reads identity from
-        ``/api/auth/me`` over cookie auth; ``__HERMES_AUTH_REQUIRED__`` tells it which scheme to use
+        ``/api/auth/me`` over cookie auth; ``__AITHER_AUTH_REQUIRED__`` tells it which scheme to use
         for /api/pty and /api/ws (ticket vs token).
         """
         try:
@@ -207,14 +207,14 @@ def mount_spa(application: FastAPI):
         gated = bool(getattr(application.state, "auth_required", False))
         # Only a host that records its surface (the gateway's Webapp) names it to the page.
         surface = getattr(application.state, "ui_surface", None)
-        surface_js = "" if surface is None else f"window.__HERMES_UI_SURFACE__={json.dumps(surface)};"
+        surface_js = "" if surface is None else f"window.__AITHER_UI_SURFACE__={json.dumps(surface)};"
         # The session token must come from the operator (a launch link), never anonymous HTML: any
         # local account, or a sandbox reaching host loopback, can fetch this page. The
         # gateway-hosted listener (gateway/run_api.py) never publishes it either: local clients
         # use tickets.
         withheld = (gated or bool(getattr(_server().app.state, "withhold_session_token", False))
                     or not policy(application.state).html_token)
-        token_js = "" if withheld else f'window.__HERMES_SESSION_TOKEN__="{_server()._SESSION_TOKEN}";'
+        token_js = "" if withheld else f'window.__AITHER_SESSION_TOKEN__="{_server()._SESSION_TOKEN}";'
         # Launcher-preselected profile (``--open-profile``): the SPA's fallback scope when the URL
         # omits ``?profile=`` (#73085). ``</`` escaped so a hostile name cannot close the script tag.
         initial_profile_js = json.dumps(str(getattr(application.state, "initial_profile", "") or "")).replace("</", "<\\/")
@@ -228,12 +228,12 @@ def mount_spa(application: FastAPI):
         serving_profile_js = json.dumps(_serving_profile_name()).replace("</", "<\\/")
         bootstrap_script = (
             f"<script>{token_js}"
-            f"window.__HERMES_DASHBOARD_EMBEDDED_CHAT__={chat_js};"
-            f'window.__HERMES_BASE_PATH__="{prefix}";'
-            f"window.__HERMES_AUTH_REQUIRED__={'true' if gated else 'false'};"
-            f"window.__HERMES_INITIAL_PROFILE__={initial_profile_js};"
+            f"window.__AITHER_DASHBOARD_EMBEDDED_CHAT__={chat_js};"
+            f'window.__AITHER_BASE_PATH__="{prefix}";'
+            f"window.__AITHER_AUTH_REQUIRED__={'true' if gated else 'false'};"
+            f"window.__AITHER_INITIAL_PROFILE__={initial_profile_js};"
             f"{surface_js}"
-            f"window.__HERMES_DASHBOARD_PROFILE__={serving_profile_js};"
+            f"window.__AITHER_DASHBOARD_PROFILE__={serving_profile_js};"
             f"</script>"
         )
         if prefix:
@@ -326,8 +326,8 @@ def mount_spa(application: FastAPI):
 
 # Built-in themes — label + description only; colors live in web/src/themes/presets.ts.
 _BUILTIN_DASHBOARD_THEMES = [
-    {"name": "default",       "label": "Hermes Teal",         "description": "Classic dark teal — the canonical Hermes look"},
-    {"name": "default-large", "label": "Hermes Teal (Large)", "description": "Hermes Teal with bigger fonts and roomier spacing"},
+    {"name": "default",       "label": "Aither Teal",         "description": "Classic dark teal — the canonical Aither look"},
+    {"name": "default-large", "label": "Aither Teal (Large)", "description": "Aither Teal with bigger fonts and roomier spacing"},
     {"name": "nous-blue",     "label": "Nous Blue",           "description": "Light mode — vivid Nous-blue accents on cream canvas"},
     {"name": "midnight",      "label": "Midnight",            "description": "Deep blue-violet with cool accents"},
     {"name": "ember",     "label": "Ember",          "description": "Warm crimson and bronze — forge vibes"},
@@ -406,7 +406,7 @@ def _normalise_theme_definition(data: dict[str, Any]) -> Optional[dict[str, Any]
     unusable. Accepts the full schema and a loose form (top-level ``colors``, bare hex).
 
     customCSS is clipped but intentionally NOT sanitised — themes are user-authored YAML in
-    ~/.hermes/, the same trust level as config.yaml. Empty asset values are dropped so a
+    ~/.aither/, the same trust level as config.yaml. Empty asset values are dropped so a
     theme can explicitly clear a slot.
     """
     if not isinstance(data, dict):
@@ -501,10 +501,10 @@ def _normalise_theme_definition(data: dict[str, Any]) -> Optional[dict[str, Any]
 def _discover_user_themes() -> list:
     """Fully-normalised user themes from ``<launch home>/dashboard-themes/*.yaml``.
 
-    Uses the process launch home, not ``get_hermes_home()``, so a transient profile override
-    from embedded chat does not hide themes under the server's own ``HERMES_HOME``.
+    Uses the process launch home, not ``get_aither_home()``, so a transient profile override
+    from embedded chat does not hide themes under the server's own ``AITHER_HOME``.
     """
-    themes_dir = get_process_hermes_home() / "dashboard-themes"
+    themes_dir = get_process_aither_home() / "dashboard-themes"
     if not themes_dir.is_dir():
         return []
     result = []
@@ -553,28 +553,28 @@ def _dashboard_plugin_search_dirs() -> list[tuple]:
 
     User dashboard plugins are a dashboard-owned asset (like theme YAML): resolved from the
     process launch home so they don't vanish when a request is scoped to another profile.
-    When the process itself is profile-scoped (``HERMES_HOME=<root>/profiles/<name>``) the
-    launch home has no ``plugins/`` — user plugins live in the hermes root — so the default
+    When the process itself is profile-scoped (``AITHER_HOME=<root>/profiles/<name>``) the
+    launch home has no ``plugins/`` — user plugins live in the aither root — so the default
     root is scanned too; profile-local plugins stay authoritative over same-named root ones.
     The project source is gated on shared truthy semantics (``1``/``true``/``yes``/``on``):
     a bare non-empty check let ``=0``/``=false`` silently enable it (GHSA-5qr3-c538-wm9j).
     """
     from aither_cli.plugins import get_bundled_plugins_dir
-    from hermes_constants import get_default_hermes_root
+    from aither_constants import get_default_aither_root
 
     bundled_root = get_bundled_plugins_dir()
     # User dashboard plugins are a dashboard-owned asset (same category as theme YAML): resolve them from
     # the process launch home so they don't vanish when a request is scoped to another profile via a
-    # context-local HERMES_HOME override (e.g. embedded /chat under --open-profile). #87197: when the
-    # process itself is profile-scoped (``--profile <name>`` sets ``HERMES_HOME=<root>/profiles/<name>``),
+    # context-local AITHER_HOME override (e.g. embedded /chat under --open-profile). #87197: when the
+    # process itself is profile-scoped (``--profile <name>`` sets ``AITHER_HOME=<root>/profiles/<name>``),
     # the launch home is the profile directory, which has no ``plugins/`` — user plugins are installed in
-    # the hermes root (``~/.hermes/plugins``). Scan the default root as well (``get_default_hermes_root()``
-    # unwraps ``<root>/profiles/<name>`` → ``<root>`` and returns a custom ``HERMES_HOME`` unchanged when it
+    # the aither root (``~/.aither/plugins``). Scan the default root as well (``get_default_aither_root()``
+    # unwraps ``<root>/profiles/<name>`` → ``<root>`` and returns a custom ``AITHER_HOME`` unchanged when it
     # *is* the root), mirroring how ``aither_cli.plugins`` resolves plugin install locations. The
     # ``seen_names`` dedupe below keeps profile-local plugins (if any) authoritative over same-named root
     # plugins.
-    user_plugin_roots = [get_process_hermes_home() / "plugins"]
-    root_plugins = get_default_hermes_root() / "plugins"
+    user_plugin_roots = [get_process_aither_home() / "plugins"]
+    root_plugins = get_default_aither_root() / "plugins"
     if root_plugins.resolve(strict=False) != user_plugin_roots[0].resolve(strict=False):
         user_plugin_roots.append(root_plugins)
     search_dirs = [(d, "user") for d in user_plugin_roots]
@@ -586,8 +586,8 @@ def _dashboard_plugin_search_dirs() -> list[tuple]:
     # this turned the opt-in into a sticky always-on switch. Use the shared truthy semantics (``1`` /
     # ``true`` / ``yes`` / ``on``) so the gate matches ``aither_cli/plugins.py`` and the documented user
     # contract.
-    if env_var_enabled("HERMES_ENABLE_PROJECT_PLUGINS"):
-        search_dirs.append((Path.cwd() / ".hermes" / "plugins", "project"))
+    if env_var_enabled("AITHER_ENABLE_PROJECT_PLUGINS"):
+        search_dirs.append((Path.cwd() / ".aither" / "plugins", "project"))
     return search_dirs
 
 
@@ -847,9 +847,9 @@ def _schedule_check_fn_probe(fn) -> Optional[threading.Thread]:
 
 
 def _plugin_login_command(name: str) -> str:
-    """A plugin that left core with its own login command (``hermes spotify login``), else ``aither auth <name>``."""
+    """A plugin that left core with its own login command (``aither spotify login``), else ``aither auth <name>``."""
     from aither_cli.left_core_migration import LEFT_CORE
-    return next((f"hermes {f.cli} login" for f in LEFT_CORE if f.plugin == name and f.cli), f"aither auth {name}")
+    return next((f"aither {f.cli} login" for f in LEFT_CORE if f.plugin == name and f.cli), f"aither auth {name}")
 
 
 def _plugin_auth_hint(name: str, provides_tools: list) -> tuple:
@@ -889,10 +889,10 @@ def _merged_plugins_hub(force_refresh: bool = False) -> dict[str, Any]:
     """
     from aither_cli.web_server_memory import _discover_memory_provider_statuses, _normalize_memory_provider_name
     from aither_cli.web_server import _get_dashboard_plugins
-    from aither_cli.config import get_hermes_home, load_config
-    from hermes_constants import hermes_home_key
+    from aither_cli.config import get_aither_home, load_config
+    from aither_constants import aither_home_key
 
-    cache_key = hermes_home_key(get_hermes_home())
+    cache_key = aither_home_key(get_aither_home())
     now = time.monotonic()
     if not force_refresh:
         with _plugins_hub_cache_lock:
@@ -920,7 +920,7 @@ def _merged_plugins_hub(force_refresh: bool = False) -> dict[str, Any]:
     disabled_set = _get_disabled_set()
     enabled_set = _get_enabled_set()
     hidden_plugins: list = cfg_get(load_config(), "dashboard", "hidden_plugins", default=[]) or []
-    plugins_root_resolved = (get_hermes_home() / "plugins").resolve()
+    plugins_root_resolved = (get_aither_home() / "plugins").resolve()
     rows: list[dict[str, Any]] = []
 
     # One kill-list resolution for the whole rebuild: resolving per row costs a live-catalog
@@ -1002,7 +1002,7 @@ def _plugin_api_mount_skip_reason(plugin: dict[str, Any], enabled_set: set, disa
 
     User plugins must be in ``plugins.enabled`` and not ``plugins.disabled`` before their
     Python runs (GHSA-mcfc-hp25-cjv7); bundled plugins are trusted but respect an explicit
-    disable; project plugins (``./.hermes/plugins/``) ship with the CWD and are
+    disable; project plugins (``./.aither/plugins/``) ship with the CWD and are
     attacker-controlled when opening a malicious repo — never auto-imported (GHSA-5qr3-c538-wm9j).
 
     ``plugins.disabled`` matches every name the plugin declares (``_spellings`` from discovery:
@@ -1025,14 +1025,14 @@ def _launch_profile_scope():
     """Resolve config as the launch profile's, whichever profile the request is scoped to: home and
     secrets switch together, so the launch config's ``${VAR}`` refs (and its last-good copy) never
     expand through another profile's secrets."""
-    from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+    from aither_constants import reset_aither_home_override, set_aither_home_override
     from aither_cli.web_server_profiles import _config_profile_scope
-    token = set_hermes_home_override(None)
+    token = set_aither_home_override(None)
     try:
         with _config_profile_scope(None):
             yield
     finally:
-        reset_hermes_home_override(token)
+        reset_aither_home_override(token)
 
 
 def _plugin_enable_sets_here() -> tuple[set, set]:
@@ -1084,7 +1084,7 @@ async def _plugin_api_request_refused(name: str) -> bool:
 
 def _webapp_requires_plugin_ticket(ws: WebSocket) -> bool:
     """True when a non-native plugin WS upgrade on the Webapp surface must present a scoped
-    ``hermes-plugin-ticket.`` subprotocol: every web-origin (browser) dial, any dial carrying a
+    ``aither-plugin-ticket.`` subprotocol: every web-origin (browser) dial, any dial carrying a
     gateway subprotocol ticket, and any query ``?ticket=`` dial unless ``Origin`` is absent in a
     non-browser ``Sec-Fetch-Site`` shape (absent or ``["none"]``, matching
     ``cookie_origin_is_allowed``). Non-browser ``?token=`` clients and absent-Origin native
@@ -1154,7 +1154,7 @@ class PluginApiWebSocketGate:
 
     async def _handle_plugin_ticket_ws(self, scope, receive, send, ws: WebSocket, name: str) -> None:
         from aither_cli.web_server_plugin_profiles import refuse_secondary_plugin_socket
-        from aither_cli.web_server_profiles import _config_profile_scope, _hermes_home_scope
+        from aither_cli.web_server_profiles import _config_profile_scope, _aither_home_scope
         from aither_cli.web_session_sockets import (
             admitted_with,
             redeem_plugin_ws_ticket,
@@ -1179,7 +1179,7 @@ class PluginApiWebSocketGate:
         if (admitted := admitted_with(info)) is not None:
             track(tracked, admitted)
         profile_home = info.get("profile_home")
-        home_ctx = _hermes_home_scope(profile_home) if profile_home else nullcontext()
+        home_ctx = _aither_home_scope(profile_home) if profile_home else nullcontext()
         with home_ctx, _config_profile_scope(None):
             if not await _plugin_api_request_refused(name):
                 if not await refuse_secondary_plugin_socket(wrapped_scope, receive, wrapped_send, name):
@@ -1190,7 +1190,7 @@ class PluginApiWebSocketGate:
 
 @contextmanager
 def _native_ws_scope(scope):
-    """Yield whether a plugin socket's native grant (``X-Hermes-Gateway-Ticket``) was admitted,
+    """Yield whether a plugin socket's native grant (``X-Aither-Gateway-Ticket``) was admitted,
     with that grant's home and secret scope bound for the rest of the connection; without the
     header, True and the ambient scope. The grant is redeemed here only: the route's credential
     check reads the principal stamped on the connection, and its scope dependency resolves the
@@ -1306,7 +1306,7 @@ def _mount_plugin_api_routes():
     ``/api/plugins/<name>/``. See ``_plugin_api_mount_skip_reason`` for the trust gates.
 
     Backend import is restricted to ``bundled`` and ``user`` sources. Project plugins
-    (``./.hermes/plugins/``) ship with the CWD and are therefore attacker-controlled in any threat model
+    (``./.aither/plugins/``) ship with the CWD and are therefore attacker-controlled in any threat model
     where the user opens a malicious repo; they can extend the dashboard UI via static JS/CSS but their
     Python ``api`` file is never auto-imported by the web server. See GHSA-5qr3-c538-wm9j (#29156).
     Additionally, user plugins must be explicitly enabled via the ``plugins.enabled`` allow-list in
@@ -1347,7 +1347,7 @@ def _try_hot_mount_plugin_api(name: str) -> bool:
     from aither_cli.plugins_cmd import _get_disabled_set, _get_enabled_set
     from aither_cli.web_server import _get_dashboard_plugins, app
     from aither_cli.web_server_plugin_profiles import plugin_api_path, secondary_plugin, secondary_profile_home
-    # A secondary profile reaches this router only for its own bundled copy (Hermes code), and its
+    # A secondary profile reaches this router only for its own bundled copy (Aither code), and its
     # own lists decide that one (PLG-3).
     secondary, own, requester_sets = secondary_profile_home() is not None, secondary_plugin(name), _plugin_enable_sets_here()
     with _launch_profile_scope(), _plugin_api_mount_lock:
@@ -1445,7 +1445,7 @@ def _mount_one_plugin_api(app, plugin: dict[str, Any], enabled_set: set, disable
         _log.warning(
             "Plugin %s: ignoring backend api=%s (project plugins may "
             "not auto-import Python code; move the plugin to "
-            "~/.hermes/plugins/ if you trust it)",
+            "~/.aither/plugins/ if you trust it)",
             plugin["name"], api_file_name,
         )
         return False
@@ -1468,7 +1468,7 @@ def _mount_one_plugin_api(app, plugin: dict[str, Any], enabled_set: set, disable
         from aither_cli.plugin_isolation import import_user_code
         # Registered in sys.modules while the body runs so pydantic/FastAPI can resolve
         # string annotations (``from __future__ import annotations``) by module name.
-        mod = import_user_code(api_path, f"hermes_dashboard_plugin_{plugin['name']}")
+        mod = import_user_code(api_path, f"aither_dashboard_plugin_{plugin['name']}")
         if mod is None:
             return False
         router = getattr(mod, "router", None)

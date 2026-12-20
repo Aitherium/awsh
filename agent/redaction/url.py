@@ -74,10 +74,10 @@ def _env_items() -> list[tuple[str, str]]:
     Sources are concatenated, never merged by name: a managed ``.env`` the startup loader applied to
     ``os.environ`` holds a different value under the same name than the profile ``.env``, and
     ``get_secret`` can return either, so both are held."""
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
     own = [] if secret_scope.serves_routed_profile() else list(os.environ.items())
-    return [*own, *load_env_file(Path(get_hermes_home()) / ".env").items(),
+    return [*own, *load_env_file(Path(get_aither_home()) / ".env").items(),
             *(secret_scope.current_secret_scope() or {}).items()]
 
 
@@ -93,9 +93,9 @@ class _HeldSecrets:
         self._windows: frozenset[str] = frozenset()
 
     def _build(self) -> None:
-        from hermes_constants import hermes_home_key
+        from aither_constants import aither_home_key
 
-        raw = [*_vault.vault_values(_vault.vault_scope()), *_sources.secret_source_values(hermes_home_key())]
+        raw = [*_vault.vault_values(_vault.vault_scope()), *_sources.secret_source_values(aither_home_key())]
         raw += [v for k, v in _env_items() if isinstance(v, str) and _sources._worth_registering(k, v)]
         folded = {f for f in map(_fold, raw) if len(f) >= _MIN_HELD_CHARS}
         self._short = tuple(f for f in folded if len(f) < _HELD_WINDOW)

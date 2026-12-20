@@ -1,4 +1,4 @@
-"""``aither gateway restart`` for a gateway whose supervisor Hermes did not install.
+"""``aither gateway restart`` for a gateway whose supervisor Aither did not install.
 
 A custom launchd agent / systemd unit / any KeepAlive-style manager running ``gateway run
 --external-supervisor`` owns the respawn. The manual fallback in ``_cmd_restart`` (SIGTERM, then a
@@ -34,10 +34,10 @@ def gateway_declares_external_supervisor(pid: int, home: Path | None = None) -> 
     if not pid or pid <= 1:
         return False
     from gateway.control_socket import identify_gateway, launch_supervisor
-    from gateway.status import _get_process_hermes_home, read_runtime_status
+    from gateway.status import _get_process_aither_home, read_runtime_status
     from aither_cli.gateway import _capture_gateway_argv
 
-    home = home or _get_process_hermes_home()
+    home = home or _get_process_aither_home()
     identity = identify_gateway(home) or {}
     # Not ``identity["supervisor"]``: the runtime protocol reports a manual gateway as "none".
     if identity.get("pid") == pid and launch_supervisor(identity) not in (None, "manual"):
@@ -110,7 +110,7 @@ def restart_externally_supervised_gateway(supervised_pid: int) -> None:
 def refuse_restart_of_service_managed_gateway(pid: int | None) -> None:
     """Refuse the manual restart fallback when systemd owns the gateway under ANY unit name.
 
-    Canonical-unit checks miss pre-convention installs (``hermes.service``), so the fallback's
+    Canonical-unit checks miss pre-convention installs (``aither.service``), so the fallback's
     stop + in-process ``run_gateway`` SIGKILLed a live service-managed gateway and spawned an
     unsupervised orphan in the caller's cgroup while the unit flapped against the stolen lock
     (#126474). Reuses the dashboard's MainPID-verified lookup: a bare ``.service`` cgroup alone
@@ -134,7 +134,7 @@ def refuse_restart_of_service_managed_gateway(pid: int | None) -> None:
         "  cgroup while the unit keeps failing against the stolen lock.",
         "  Restart it through its unit instead:",
         *(f"    {c}" for c in cmds),
-        "  (Pre-convention `hermes.service` installs: `aither gateway migrate-legacy`",
+        "  (Pre-convention `aither.service` installs: `aither gateway migrate-legacy`",
         "  removes the legacy unit so the canonical one can own the gateway.)",
     )
     sys.exit(1)
@@ -150,5 +150,5 @@ def start_restart_replacement(args, *, force: bool) -> None:
     from aither_cli import gateway as gw
     if getattr(args, "detach", False):
         from aither_cli.gateway_runtime_start import start_detached_replacement
-        sys.exit(start_detached_replacement(gw.get_hermes_home(), force=force))
+        sys.exit(start_detached_replacement(gw.get_aither_home(), force=force))
     gw.run_gateway(verbose=0, force=force)

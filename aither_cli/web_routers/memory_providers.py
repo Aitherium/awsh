@@ -33,7 +33,7 @@ router = APIRouter()
 
 # Late-bound so a test's monkeypatch on the owning module wins at call time.
 _discover_memory_provider_statuses = late("_discover_memory_provider_statuses", "aither_cli.web_server_memory")
-get_hermes_home = late("get_hermes_home", "aither_cli.config")
+get_aither_home = late("get_aither_home", "aither_cli.config")
 load_config = late("load_config", "aither_cli.config")
 save_config = late("save_config", "aither_cli.config")
 save_env_value = late("save_env_value", "aither_cli.config")
@@ -116,7 +116,7 @@ def _read_json_dict(path: Path, what: str) -> dict[str, Any]:
 
 
 def _flat_json_path(provider: ProviderConfigSchema) -> Path:
-    return get_hermes_home() / provider.name / "config.json"
+    return get_aither_home() / provider.name / "config.json"
 
 
 def _read_flat_json(provider: ProviderConfigSchema) -> dict[str, Any]:
@@ -165,8 +165,8 @@ def _apply_field_values(provider: ProviderConfigSchema, values: dict[str, str], 
 
 def _write_json_0600(path: Path, data: dict[str, Any]) -> None:
     from utils import atomic_json_write
-    from hermes_constants import mkdir_under_hermes_home
-    mkdir_under_hermes_home(path.parent)
+    from aither_constants import mkdir_under_aither_home
+    mkdir_under_aither_home(path.parent)
     atomic_json_write(path, data, mode=0o600)
 
 
@@ -190,7 +190,7 @@ def _write_provider_own(provider: ProviderConfigSchema, values: dict[str, str]) 
     fields: dict[str, Any] = {field.key: submitted for field, submitted in _submitted_secrets(provider, values)}
     fields.update({k: None if v is _UNSET else v for k, v in _submitted_natives(provider, values).items()})
     try:
-        _provider_instance(provider).write_config_fields(fields, str(get_hermes_home()))
+        _provider_instance(provider).write_config_fields(fields, str(get_aither_home()))
     except NotImplementedError as exc:  # declares storage=provider without the writer: a plugin bug
         raise HTTPException(status_code=501, detail=str(exc)) from exc
     _save_submitted_secrets(provider, values)
@@ -244,7 +244,7 @@ def _declared_provider_payload(provider: ProviderConfigSchema) -> dict[str, Any]
     # A provider-owned layout reports presence (a stored False/0 is set); a flat file, truthiness.
     own = provider.storage == STORAGE_PROVIDER
     if own:
-        stored = _provider_instance(provider).read_config_fields(str(get_hermes_home())) or {}
+        stored = _provider_instance(provider).read_config_fields(str(get_aither_home())) or {}
         data, placeholders = dict(stored.get("values") or {}), dict(stored.get("placeholders") or {})
     else:
         data, placeholders = _read_flat_json(provider), {}
@@ -451,7 +451,7 @@ def _save_memory_provider_native_config(name: str, provider: Any, values: dict[s
         except Exception:
             _BaseMemoryProvider = None
         if _BaseMemoryProvider is None or type(provider).save_config is not _BaseMemoryProvider.save_config:
-            provider.save_config(values, str(get_hermes_home()))
+            provider.save_config(values, str(get_aither_home()))
             return
     with CONFIG_MUTATION_LOCK:  # RMW span vs. the dashboard's config autosave
         cfg = load_config()

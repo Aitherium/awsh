@@ -1,4 +1,4 @@
-"""Replace a gateway left running by an older Hermes on this install's own home.
+"""Replace a gateway left running by an older Aither on this install's own home.
 
 After an upgrade the old daemon keeps answering the home's control socket, but its ``identify`` has
 no ``runtime_protocol`` (it predates the session-authority runtime). Every client of this version
@@ -10,7 +10,7 @@ bounded wait; a start-time-guarded force kill), and then starts the current one 
 Refused, never stopped:
 - a gateway that speaks a NEWER runtime protocol than this client (a downgrade must not kill it);
 - a gateway of another install: its home resolves outside this install's root (a profile symlinked
-  into another HERMES root), or the process serves another home than the socket that answered;
+  into another AITHER root), or the process serves another home than the socket that answered;
 - anything whose ``identify`` cannot be pinned to one live process (pid/start time disagree, our
   own process, not a gateway).
 """
@@ -27,17 +27,17 @@ _FORCED_STOP_SECONDS = 5.0
 
 # One line each, short enough for the TUI's activity row after its "gateway incompatible: " prefix.
 REFUSAL_DETAIL = {
-    "owner_newer": "a newer Hermes's gateway owns this profile; update Hermes or run: aither gateway stop",
-    "foreign_install": "another Hermes install's gateway owns this profile; stop it there: aither gateway stop",
-    "owner_unverified": "an older Hermes gateway owns this profile and was not verified; run: aither gateway stop",
-    "owner_did_not_exit": "an older Hermes gateway owns this profile and did not stop; run: aither gateway stop",
-    "owner_unreachable": "an older Hermes gateway owns this profile; run: aither gateway stop",
+    "owner_newer": "a newer Aither's gateway owns this profile; update Aither or run: aither gateway stop",
+    "foreign_install": "another Aither install's gateway owns this profile; stop it there: aither gateway stop",
+    "owner_unverified": "an older Aither gateway owns this profile and was not verified; run: aither gateway stop",
+    "owner_did_not_exit": "an older Aither gateway owns this profile and did not stop; run: aither gateway stop",
+    "owner_unreachable": "an older Aither gateway owns this profile; run: aither gateway stop",
 }
 
 
 def _install_root() -> Path:
-    from hermes_constants import get_default_hermes_root
-    return Path(get_default_hermes_root()).resolve()
+    from aither_constants import get_default_aither_root
+    return Path(get_default_aither_root()).resolve()
 
 
 def _identify(home: Path, timeout: float) -> tuple[Path, dict] | None:
@@ -72,7 +72,7 @@ def _verified_owner(control: Path, payload: dict) -> tuple[int, Any] | str:
     protocol = payload.get("runtime_protocol")
     if type(protocol) is int and protocol > 1:
         return "owner_newer"
-    if not _within_install(control, _install_root()) or not _same(payload.get("hermes_home"), control):
+    if not _within_install(control, _install_root()) or not _same(payload.get("aither_home"), control):
         return "foreign_install"
     pid, recorded = payload.get("pid"), payload.get("start_time")
     if (payload.get("kind") != _GATEWAY_KIND or type(pid) is not int or pid <= 1
@@ -112,8 +112,8 @@ def sessions_only_owner_replaceable(home: Path | None = None, pid: int | None = 
     end it. One with live work (a dashboard turn, a manual Run now), or one that cannot say, is left
     running, as ``gateway stop`` would not end it without asking: this says so and answers False."""
     from gateway.run_sessions_only import running_gateway_is_sessions_only
-    from hermes_constants import get_hermes_home
-    target = Path(home) if home is not None else Path(get_hermes_home())
+    from aither_constants import get_aither_home
+    target = Path(home) if home is not None else Path(get_aither_home())
     if not running_gateway_is_sessions_only(target, pid):
         return False
     from aither_cli.gateway_runtime import _owner_has_live_work
@@ -128,8 +128,8 @@ def retire_sessions_only_owner(home: Path | None = None, pid: int | None = None,
     """A full start found *home*'s gateway (*pid*, else the live one) running ``--sessions-only`` (the
     dashboard's): end it through the planned stop so the full gateway takes over. True once it is gone;
     False when no such idle gateway runs or it would not stop (the caller then reports it as running)."""
-    from hermes_constants import get_hermes_home
-    target = Path(home) if home is not None else Path(get_hermes_home())
+    from aither_constants import get_aither_home
+    target = Path(home) if home is not None else Path(get_aither_home())
     if not sessions_only_owner_replaceable(target, pid):
         return False
     print("↻ Replacing the dashboard's sessions-only gateway with the full gateway")
@@ -137,7 +137,7 @@ def retire_sessions_only_owner(home: Path | None = None, pid: int | None = None,
 
 
 def replace_incompatible_owner(home: Path, *, deadline: float) -> str | None:
-    """Stop the older-Hermes gateway answering for *home*; None once it is gone, else a refusal code
+    """Stop the older-Aither gateway answering for *home*; None once it is gone, else a refusal code
     (see :data:`REFUSAL_DETAIL`). Never starts anything: the caller's ensure loop does that."""
     from gateway.status import terminate_pid
     budget = deadline - time.monotonic()

@@ -16,7 +16,7 @@ from typing import Any, Callable, Iterator, Mapping, Optional, TypeVar, cast
 from aither_cli.profile_env import is_global_env
 
 _F = TypeVar("_F", bound=Callable[..., Any])
-_STAGED_ENVIRON: ContextVar[Optional[Mapping[str, str]]] = ContextVar("hermes_staged_environ", default=None)
+_STAGED_ENVIRON: ContextVar[Optional[Mapping[str, str]]] = ContextVar("aither_staged_environ", default=None)
 
 
 def process_env_key(name: str) -> str:

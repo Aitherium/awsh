@@ -22,8 +22,8 @@ def reconcile_running_gateway_platforms(profile_name: str, home: str | Path, *,
     from gateway.control_socket import query_gateway_control
     from gateway.host_attach import host_gateway_serving, launched_by_other_tenant
     from aither_cli.gateway import named_profile_served_by_running_multiplexer
-    from hermes_constants import _expand_hermes_home, get_default_hermes_root
-    resolved_home = _expand_hermes_home(str(home)).resolve()
+    from aither_constants import _expand_aither_home, get_default_aither_root
+    resolved_home = _expand_aither_home(str(home)).resolve()
     try:
         host = host_gateway_serving(profile_name)
     except Exception:
@@ -32,7 +32,7 @@ def reconcile_running_gateway_platforms(profile_name: str, home: str | Path, *,
     if host is not None and getattr(host, "home", None) and not launched_by_other_tenant(host.home, resolved_home):
         gateway_home = Path(host.home)
     elif profile_name != "default" and named_profile_served_by_running_multiplexer(profile_name):
-        gateway_home = get_default_hermes_root()
+        gateway_home = get_default_aither_root()
     else:
         gateway_home = resolved_home
     return query_gateway_control(gateway_home, "reconcile-platforms", params={"home": str(resolved_home)},
@@ -56,8 +56,8 @@ def config_set_live_note(key: str) -> Optional[str]:
     if not _can_change_a_platform(key):
         return None
     from aither_cli.gateway import _current_profile_name
-    from hermes_constants import get_hermes_home
-    answer = reconcile_running_gateway_platforms(_current_profile_name() or "default", get_hermes_home())
+    from aither_constants import get_aither_home
+    answer = reconcile_running_gateway_platforms(_current_profile_name() or "default", get_aither_home())
     if answer is None:
         return None
     # What the gateway's plugin recovery said for this profile (installed, or why not and the command
@@ -71,7 +71,7 @@ def config_set_live_note(key: str) -> Optional[str]:
     elif answer.get("changed"):
         lines.append(_live_note(answer))
     elif not lines:
-        lines.append(_unserved_note(key, answer, get_hermes_home()))
+        lines.append(_unserved_note(key, answer, get_aither_home()))
     return "\n".join(line for line in lines if line) or None
 
 

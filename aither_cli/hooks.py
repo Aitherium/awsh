@@ -34,14 +34,14 @@ def _cmd_list(_args) -> None:
     outbound = outbound_webhooks.iter_configured_targets(cfg)
 
     if not specs and not outbound:
-        print("No shell hooks or outbound webhooks configured in ~/.hermes/config.yaml.")
+        print("No shell hooks or outbound webhooks configured in ~/.aither/config.yaml.")
         print("See `aither hooks --help` or")
         print("    apps/docs/content/en/user-guide/features/hooks.md")
         print("for the config schema and worked examples.")
         return
 
     if not specs:
-        print("No shell hooks configured in ~/.hermes/config.yaml.")
+        print("No shell hooks configured in ~/.aither/config.yaml.")
     else:
         by_event: dict[str, list] = {}
         for spec in specs:
@@ -172,9 +172,9 @@ _DEFAULT_PAYLOADS = {
         "assistant_content_chars": 40, "assistant_tool_call_count": 0, "error": None, "error_type": None,
     },
     "post_curator_run": {
-        "run_dir": "/home/user/.hermes/logs/curator/20260101-000000",
-        "run_json_path": "/home/user/.hermes/logs/curator/20260101-000000/run.json",
-        "report_md_path": "/home/user/.hermes/logs/curator/20260101-000000/REPORT.md",
+        "run_dir": "/home/user/.aither/logs/curator/20260101-000000",
+        "run_json_path": "/home/user/.aither/logs/curator/20260101-000000/run.json",
+        "report_md_path": "/home/user/.aither/logs/curator/20260101-000000/REPORT.md",
         "dry_run": False,
     },
     "subagent_stop": {
@@ -252,7 +252,7 @@ def _print_run_result(result: dict[str, Any]) -> None:
     # to show — failed-open and failed-closed must not render identically (#115968).
     parsed = result.get("parsed")
     if parsed:
-        print(f"      parsed (Hermes wire shape): {json.dumps(parsed)}")
+        print(f"      parsed (Aither wire shape): {json.dumps(parsed)}")
     else:
         print("      parsed: <none — hook contributed nothing to the dispatcher>")
 
@@ -275,7 +275,7 @@ def _cmd_revoke(args) -> None:
     print(f"Removed {removed} allowlist entry/entries for: {args.command}")
     print(
         "Note: a running gateway stops running it within about 30 seconds (unless "
-        "--accept-hooks / HERMES_ACCEPT_HOOKS / hooks_auto_accept approves every hook there); "
+        "--accept-hooks / AITHER_ACCEPT_HOOKS / hooks_auto_accept approves every hook there); "
         "other running processes keep it until they restart."
     )
 

@@ -114,8 +114,8 @@ def _dirty_split(path: str) -> tuple[bool, list[str]]:
 def _archive_untracked(tree: Path, untracked: list[str]) -> Optional[Path]:
     """Copy untracked files out of a doomed tree; None on any failure (caller must then keep)."""
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    from hermes_constants import get_hermes_home
-    dest = get_hermes_home() / "archive" / "worktree-prune" / f"{tree.name}-{stamp}"
+    from aither_constants import get_aither_home
+    dest = get_aither_home() / "archive" / "worktree-prune" / f"{tree.name}-{stamp}"
     try:
         for rel in untracked:
             src = tree / rel
@@ -138,7 +138,7 @@ def _classify_tree(_ops, repo_root: str, entry: Path, merge_cache, remote_heads)
     if _KANBAN_RE.match(entry.name):
         return "keep", "kanban task tree (owned by kanban gc)", []
     if _ops._worktree_lock_is_live(repo_root, path, timeout=5) == "live":
-        return "keep", "in use by a running hermes session", []
+        return "keep", "in use by a running aither session", []
     tracked_dirty, untracked = _dirty_split(path)
     if tracked_dirty:
         return "keep", "uncommitted tracked changes (real work)", []
@@ -193,7 +193,7 @@ def audit_external_trees(repo_root: str) -> list[ExternalTreeRecord]:
         if real == main_root:
             return  # the main checkout itself
         if real == managed_root or real.startswith(managed_root + os.sep):
-            return  # hermes-managed scratch tree — covered by audit_worktrees
+            return  # aither-managed scratch tree — covered by audit_worktrees
         branch = current.get("branch", "")
         if not branch and current.get("head"):
             branch = f"detached @{current['head'][:10]}"
@@ -395,7 +395,7 @@ def audit_branches(repo_root: str) -> list[BranchRecord]:
     workers = max(1, min(8, (os.cpu_count() or 4), len(branches)))
     if workers > 1:
         try:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=workers, thread_name_prefix="hermes-branch-gc") as pool:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=workers, thread_name_prefix="aither-branch-gc") as pool:
                 return list(pool.map(_classify_branch, branches))
         except Exception:
             pass

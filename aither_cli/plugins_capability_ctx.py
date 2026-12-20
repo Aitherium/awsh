@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 
 def _core_tool_grants(granted) -> frozenset:
-    """The ``fork_tools`` names that are tools Hermes ships. An MCP server's tool or another
+    """The ``fork_tools`` names that are tools Aither ships. An MCP server's tool or another
     plugin's tool named there grants nothing: the grant is for core tools only."""
     if not isinstance(granted, list):
         return frozenset()

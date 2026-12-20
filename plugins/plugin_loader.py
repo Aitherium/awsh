@@ -80,10 +80,10 @@ def register_synthetic_package(name: str, search_locations: list[str]) -> None:
 
 
 def user_plugins_dir() -> Optional[Path]:
-    """Return ``$HERMES_HOME/plugins/`` or None if unavailable."""
+    """Return ``$AITHER_HOME/plugins/`` or None if unavailable."""
     try:
-        from hermes_constants import get_hermes_home
-        d = get_hermes_home() / "plugins"
+        from aither_constants import get_aither_home
+        d = get_aither_home() / "plugins"
         return d if d.is_dir() else None
     except Exception:
         return None
@@ -196,14 +196,14 @@ def describe_without_import(name: str, plugin_dir: Path) -> tuple[str, str, bool
 
 
 def enable_command(name: str) -> str:
-    """``plugins enable`` for the active home from any shell, so HERMES_HOME names that home. A
-    profile-shaped HERMES_HOME already beats the sticky profile; any other home needs ``-p default``,
-    which resolves to HERMES_HOME itself (:func:`aither_cli.profiles.profile_root_for_env_home`)."""
+    """``plugins enable`` for the active home from any shell, so AITHER_HOME names that home. A
+    profile-shaped AITHER_HOME already beats the sticky profile; any other home needs ``-p default``,
+    which resolves to AITHER_HOME itself (:func:`aither_cli.profiles.profile_root_for_env_home`)."""
     from aither_cli.profiles import profile_root_for_env_home
-    from hermes_constants import get_hermes_home
-    home = get_hermes_home()
+    from aither_constants import get_aither_home
+    home = get_aither_home()
     selector = "" if profile_root_for_env_home(str(home), home) != home else "-p default "
-    return f"`hermes {selector}plugins enable {name}` with HERMES_HOME set to {home}"
+    return f"`aither {selector}plugins enable {name}` with AITHER_HOME set to {home}"
 
 
 def refused_as_disabled(name: str, plugin_dir: Path, *, bundled: bool, kind: str,

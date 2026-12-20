@@ -3,14 +3,14 @@
 Core stopped rotating gateway conversations on timers (1d5d059410) and reads nothing under
 ``session_reset``. A household that relied on it silently gets conversations that never end and
 a bill that grows with them, so gateway startup and ``aither doctor`` say so. The
-``hermes-session-reset-policy`` catalog plugin reads the top-level block unchanged, which is why
+``aither-session-reset-policy`` catalog plugin reads the top-level block unchanged, which is why
 this module reports and never rewrites or drops the key.
 """
 from __future__ import annotations
 
 from typing import Any, Optional, Tuple
 
-PLUGIN_NAME = "hermes-session-reset-policy"
+PLUGIN_NAME = "aither-session-reset-policy"
 _TIMED_MODES = frozenset({"idle", "daily", "both"})
 
 

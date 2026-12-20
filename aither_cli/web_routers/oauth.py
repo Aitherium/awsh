@@ -20,7 +20,7 @@ from aither_cli.web_deps import LateState, late
 from aither_cli.web_server_oauth import (  # session registry re-exported: tests and callers use these names
     _drop_oauth_session, _external_process_cli_command, _gc_oauth_sessions, _new_oauth_session, _oauth_profile_name,
     _oauth_sessions, _oauth_sessions_lock, _scoped_card, _start_poller, _track_oauth_setup, _truncate_token,
-    is_hermes_minted_anthropic_oauth, login_inherited_from_root, own_credential_pool,
+    is_aither_minted_anthropic_oauth, login_inherited_from_root, own_credential_pool,
 )
 from aither_cli.web_models import OAuthSubmitBody
 from aither_cli.web_routers import oauth_pkce
@@ -75,7 +75,7 @@ def _codex_device_code_start_error(resp: Any) -> str:
     if "device" in lower and ("authori" in lower or "enable" in lower):
         message = (
             "OpenAI rejected the device-code login request. Your OpenAI "
-            "account may need device-code authorization enabled before Hermes "
+            "account may need device-code authorization enabled before Aither "
             "can start this dashboard login. Enable device-code authorization "
             "in OpenAI, then return here and click Login again."
         )
@@ -402,7 +402,7 @@ async def _start_nous_device_code(profile: Optional[str]) -> dict[str, Any]:
     from aither_cli.web_server_profiles import _config_profile_scope
     pconfig = PROVIDER_REGISTRY["nous"]
     portal_base_url = (
-        os.getenv("HERMES_PORTAL_BASE_URL") or os.getenv("NOUS_PORTAL_BASE_URL") or pconfig.portal_base_url
+        os.getenv("AITHER_PORTAL_BASE_URL") or os.getenv("NOUS_PORTAL_BASE_URL") or pconfig.portal_base_url
     ).rstrip("/")
 
     # The session is registered BEFORE the generator exists, so a cancel landing in the start
@@ -618,14 +618,14 @@ def _oauth_provider_disconnect_command(
 
 def _oauth_provider_disconnect_hint(provider: dict[str, Any], status: dict[str, Any]) -> Optional[str]:
     """Return the manual disconnect path when the API cannot clear this provider."""
-    # "anthropic" is flow == "external" (no in-dashboard login) but Hermes still
-    # OWNS its credential (the PKCE file ~/.hermes/.anthropic_oauth.json and its
+    # "anthropic" is flow == "external" (no in-dashboard login) but Aither still
+    # OWNS its credential (the PKCE file ~/.aither/.anthropic_oauth.json and its
     # credential-pool entry, written by `aither auth add anthropic`), so it is
     # excluded from the "external providers can't be auto-disconnected" rule.
     if provider.get("flow") == "external" and provider.get("id") != "anthropic":
         if _oauth_provider_disconnect_command(provider):
             # Fallback wording for surfaces without the one-click "run in terminal" path.
-            return "Managed outside Hermes — run the disconnect command to remove it."
+            return "Managed outside Aither — run the disconnect command to remove it."
         return "Managed by that provider's CLI; remove it there."
     if status.get("source") == "env_var":
         return "Remove the API key from Settings → Keys instead."
@@ -711,7 +711,7 @@ def _reject_if_not_disconnectable(provider: dict[str, Any], status: dict[str, An
 
 
 def _clear_anthropic_auth() -> bool:
-    """Clear the Hermes-managed PKCE file and the pool's Hermes-minted OAuth rows (never ~/.claude/*).
+    """Clear the Aither-managed PKCE file and the pool's Aither-minted OAuth rows (never ~/.claude/*).
 
     The card names one sign-in, so its delete removes that sign-in: API-key rows (``aither auth add
     anthropic --type api-key``), ``claude_code`` and env-seeded rows stay. Only when nothing is left
@@ -719,8 +719,8 @@ def _clear_anthropic_auth() -> bool:
     a pool read through the default profile's fallback is root's, never rewritten here."""
     cleared = False
     try:
-        from agent.anthropic_credentials import _get_hermes_oauth_file
-        oauth_file = _get_hermes_oauth_file()
+        from agent.anthropic_credentials import _get_aither_oauth_file
+        oauth_file = _get_aither_oauth_file()
         if oauth_file.exists():
             oauth_file.unlink()
             cleared = True
@@ -730,7 +730,7 @@ def _clear_anthropic_auth() -> bool:
     try:
         from aither_cli.auth import clear_provider_auth, write_credential_pool
         rows = own_credential_pool("anthropic")
-        minted = {str(row["id"]) for row in rows if is_hermes_minted_anthropic_oauth(row) and row.get("id")}
+        minted = {str(row["id"]) for row in rows if is_aither_minted_anthropic_oauth(row) and row.get("id")}
         kept = [row for row in rows if not (isinstance(row, dict) and str(row.get("id")) in minted)]
         if kept:
             if minted:

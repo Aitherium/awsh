@@ -90,9 +90,9 @@ def _ready_gateway_exists() -> bool:
     """Fast-check whether a local gateway daemon is already ``ready`` (<1ms when absent)."""
     try:
         from aither_cli.gateway_runtime import discover_gateway_endpoint, gateway_profile_home
-        from hermes_constants import get_hermes_home
+        from aither_constants import get_aither_home
 
-        home = gateway_profile_home(get_hermes_home())
+        home = gateway_profile_home(get_aither_home())
         if not ((home / "gateway.sock").exists() or (home / "gateway.pid").exists()):
             return False
         return discover_gateway_endpoint(home, timeout=0.25).state == "ready"
@@ -134,11 +134,11 @@ def should_use_direct_http_oneshot(args: Any) -> bool:
         if getattr(args, flag, None):
             return False
 
-    if os.environ.get("HERMES_KANBAN_TASK", "").strip():
+    if os.environ.get("AITHER_KANBAN_TASK", "").strip():
         return False
-    if os.environ.get("HERMES_KANBAN_GOAL_MODE", "").strip() == "1":
+    if os.environ.get("AITHER_KANBAN_GOAL_MODE", "").strip() == "1":
         return False
-    if os.environ.get("HERMES_TUI_GATEWAY_URL", "").strip():
+    if os.environ.get("AITHER_TUI_GATEWAY_URL", "").strip():
         return False
     if os.environ.get("AWSH_ONESHOT_FORCE_GATEWAY", "").strip() == "1":
         return False
@@ -380,7 +380,7 @@ def resolve_oneshot_http_target(args: Any) -> dict[str, Any] | None:
 
     # 3. Zero-touch fallback (strictly in-memory; never writes config.yaml).
     in_test_isolation = (
-        os.environ.get("HERMES_TEST_ISOLATION") == "1"
+        os.environ.get("AITHER_TEST_ISOLATION") == "1"
         or bool(os.environ.get("PYTEST_CURRENT_TEST"))
     )
 
@@ -519,7 +519,7 @@ def _resolve_timeout_seconds(args: Any) -> float:
                 return val
         except (TypeError, ValueError):
             pass
-    env_timeout = os.environ.get("HERMES_ONESHOT_TIMEOUT", "").strip()
+    env_timeout = os.environ.get("AITHER_ONESHOT_TIMEOUT", "").strip()
     if env_timeout:
         try:
             val = float(env_timeout)

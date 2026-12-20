@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Mapping, Optional
 
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 from utils import is_truthy_value
 
 from agent.usage_gauges import (
@@ -88,7 +88,7 @@ class CreditsState:
 
     @property
     def credits_pay(self) -> bool:
-        """Top-up credits will cover Hermes usage once the included allowance is used up."""
+        """Top-up credits will cover Aither usage once the included allowance is used up."""
         return self.purchased_micros > 0 and self.keep_going_on_credits is not False
 
     @property
@@ -618,7 +618,7 @@ def parse_credits_headers(headers: Mapping[str, str], provider: str = "") -> Opt
         if version_val != 1:
             if version_val > 1 and not _version_warning_emitted:
                 _version_warning_emitted = True
-                logger.warning("credits header version %d unsupported, ignoring — update Hermes", version_val)
+                logger.warning("credits header version %d unsupported, ignoring — update Aither", version_val)
             return None
         denominator_kind = lowered.get("x-nous-credits-denominator-kind", "none")
         window_note = denominator_kind == "usage_window"
@@ -663,7 +663,7 @@ def response_is_usage_window(http_response: Any) -> bool:
         return False
 
 
-# ── Dev fixtures (HERMES_DEV_CREDITS_FIXTURE): throwaway scaffolding to trigger any notice state
+# ── Dev fixtures (AITHER_DEV_CREDITS_FIXTURE): throwaway scaffolding to trigger any notice state
 # without real spend. Value is a state NAME or a FILE PATH whose contents are a name (re-read every
 # turn → `echo depleted > /tmp/cf` flips live). Drives per-turn notices, the cold-start seed, and /usage.
 def _fixture(remaining: str, subscription: str, limit: Optional[str] = None, purchased: Optional[str] = None,
@@ -694,10 +694,10 @@ _DEV_FIXTURES: dict[str, dict] = {
 
 
 def dev_fixture_credits_state() -> Optional[CreditsState]:
-    """Fixture CreditsState for HERMES_DEV_CREDITS_FIXTURE, or None (unknown name / unset). Prod-leak guard:
-    applies ONLY when HERMES_DEV_CREDITS is also on, so a stray fixture env var never surfaces fabricated balances."""
-    name = os.environ.get("HERMES_DEV_CREDITS_FIXTURE", "").strip()
-    if not name or not is_truthy_value(os.environ.get("HERMES_DEV_CREDITS")):
+    """Fixture CreditsState for AITHER_DEV_CREDITS_FIXTURE, or None (unknown name / unset). Prod-leak guard:
+    applies ONLY when AITHER_DEV_CREDITS is also on, so a stray fixture env var never surfaces fabricated balances."""
+    name = os.environ.get("AITHER_DEV_CREDITS_FIXTURE", "").strip()
+    if not name or not is_truthy_value(os.environ.get("AITHER_DEV_CREDITS")):
         return None
     if os.path.sep in name or "/" in name:  # looks like a path → read the name from the file
         try:
@@ -844,7 +844,7 @@ _shown_route_notices: dict = {}
 def _route_notice_slot(session_id) -> tuple:
     """One process serves many profiles and a session id is unique only within its home: the shown-lines memory
     is keyed by (the turn's bound profile home, session id)."""
-    return (str(get_hermes_home()), session_id)
+    return (str(get_aither_home()), session_id)
 
 
 def remember_shown_notices(session_id, shown_keys, cleared_keys) -> None:

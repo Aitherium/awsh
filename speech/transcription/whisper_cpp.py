@@ -6,7 +6,7 @@ import logging
 import shlex
 from pathlib import Path
 
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 
 logger = logging.getLogger("speech.transcription.transcriber")
 
@@ -27,7 +27,7 @@ _MODEL_FILES = (
 
 
 def _model_dir() -> Path:
-    return get_hermes_home() / "cache" / "whisper.cpp"
+    return get_aither_home() / "cache" / "whisper.cpp"
 
 
 def _file_signature(path: Path, digest: str) -> tuple | None:

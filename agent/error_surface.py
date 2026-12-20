@@ -131,7 +131,7 @@ def _provider_label(provider: str) -> str:
 def _agent_signed_in(agent: Any, slug: str) -> bool:
     """True when ``agent`` sent ``slug``'s request with a sign-in grant rather than an API key.
 
-    Anthropic is on the API-keys tab yet is often reached through a Claude Code or Hermes login
+    Anthropic is on the API-keys tab yet is often reached through a Claude Code or Aither login
     (or an ``sk-ant-oat`` token in ``ANTHROPIC_TOKEN``, which the pool stores as an ``api_key``
     row): the adapter's own OAuth verdict is the authority there (#158828)."""
     if agent is None or str(getattr(agent, "provider", "") or "").strip().lower() != slug:

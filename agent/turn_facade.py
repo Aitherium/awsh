@@ -16,7 +16,7 @@ from terminal_backends.terminal_scope import bind_terminal_task
 
 # Same logger name as the origin module so log records / caplog filters are unchanged.
 logger = logging.getLogger("run_agent")
-_FORK_ORIGIN: ContextVar[str] = ContextVar("hermes_detached_fork_origin", default="")
+_FORK_ORIGIN: ContextVar[str] = ContextVar("aither_detached_fork_origin", default="")
 
 
 def detached_fork_origin() -> str:

@@ -1,7 +1,7 @@
 """``/api/gateway-connections``: the Webapp's door to this machine's saved gateways list.
 
 Thin HTTP over :mod:`aither_cli.gateway_connections`, answering in the shapes native Desktop's
-``hermesDesktop.connections`` IPC answers (``{ok, registry}``, plus ``connection`` on save), so the
+``aitherDesktop.connections`` IPC answers (``{ok, registry}``, plus ``connection`` on save), so the
 browser bridge is a transport swap. Mounted only where the surface policy names
 ``gateway_connections`` (the Webapp) and, like every ``/api/`` route, only past the sign-in gate.
 Token and header values never leave the server: the registry is :func:`public_registry`'s view.

@@ -34,9 +34,9 @@ _READERS = hasattr(_vault, "vault_values") and hasattr(_sources, "secret_source_
 
 def _scope() -> tuple[str, str]:
     """The current profile's (vault scope, home key)."""
-    from hermes_constants import hermes_home_key
+    from aither_constants import aither_home_key
 
-    return (_vault.vault_scope() if _READERS else ""), hermes_home_key()
+    return (_vault.vault_scope() if _READERS else ""), aither_home_key()
 
 
 def _values(vault_home: str, home: str) -> tuple[tuple[str, ...], tuple[str, ...]]:

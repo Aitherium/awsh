@@ -3,7 +3,7 @@
 Every browser-based sign-in callback (provider PKCE/DPoP, Codex/OpenRouter
 loopback, MCP OAuth, and remote gateway connections) lands the user on a
 short-lived tab. This module renders one self-contained, script-free page
-matching the Hermes Agent / Nous Research Portal visual language (light + dark
+matching the Aither / Nous Research Portal visual language (light + dark
 via ``prefers-color-scheme``) and attaches strict no-referrer / no-store / CSP
 headers so callback query parameters (``code`` / ``state``) never leak.
 """
@@ -233,7 +233,7 @@ def _normalize_status(status: str) -> str:
 def render_oauth_callback_page(
     *,
     heading: str,
-    subtitle: str = "You can close this tab and return to Hermes Agent.",
+    subtitle: str = "You can close this tab and return to Aither.",
     status: str = "success",
     pill: str | None = None,
     title: str | None = None,
@@ -242,7 +242,7 @@ def render_oauth_callback_page(
     safe_status = _normalize_status(status)
     safe_heading = html.escape(heading, quote=True)
     safe_subtitle = html.escape(subtitle, quote=True)
-    safe_title = html.escape(title or f"{heading.rstrip('.')} — Hermes Agent", quote=True)
+    safe_title = html.escape(title or f"{heading.rstrip('.')} — Aither", quote=True)
     pill_html = ""
     if pill and pill.strip():
         safe_pill = html.escape(pill.strip(), quote=True)
@@ -272,7 +272,7 @@ def render_oauth_callback_page(
         f'<p class="subtitle">{safe_subtitle}</p>\n'
         f"{pill_html}\n"
         '<footer class="foot">'
-        '<span class="brand">Hermes Agent</span>'
+        '<span class="brand">Aither</span>'
         "<span>Nous Research</span>"
         "</footer>\n"
         "</main>\n"
@@ -292,25 +292,25 @@ def render_provider_callback_page(
     if error == "access_denied":
         return render_oauth_callback_page(
             heading="Sign-in canceled.",
-            subtitle="You can close this tab and try again from Hermes Agent.",
+            subtitle="You can close this tab and try again from Aither.",
             status="canceled",
             pill=label,
-            title=title_override or f"{label} sign-in canceled — Hermes Agent",
+            title=title_override or f"{label} sign-in canceled — Aither",
         )
     if error:
         return render_oauth_callback_page(
             heading="Sign-in did not complete.",
-            subtitle="Return to Hermes Agent for details and try again.",
+            subtitle="Return to Aither for details and try again.",
             status="error",
             pill=label,
-            title=title_override or f"{label} authorization failed — Hermes Agent",
+            title=title_override or f"{label} authorization failed — Aither",
         )
     return render_oauth_callback_page(
         heading="Authorization received.",
-        subtitle="Return to Hermes Agent to confirm sign-in completed. You can close this tab.",
+        subtitle="Return to Aither to confirm sign-in completed. You can close this tab.",
         status="success",
         pill=label,
-        title=title_override or f"{label} authorization received — Hermes Agent",
+        title=title_override or f"{label} authorization received — Aither",
     )
 
 

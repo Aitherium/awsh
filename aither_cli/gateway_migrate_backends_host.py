@@ -7,7 +7,7 @@ home's config and ``.env``, the gateway's user service, lingering, the Webapp bu
 lightweight health and interactive-provider reads on the old address; and the changes the engine makes (config/``.env`` writes, the gateway service, the
 old backend's supervisor, a detached run). This module owns no decisions.
 
-Process identity comes from Hermes' own detection (``gateway_migrate_backends.collect_backends``,
+Process identity comes from Aither' own detection (``gateway_migrate_backends.collect_backends``,
 ``gateway.status``, ``dashboard_procs``), never from text matching on ``ps`` output.
 """
 
@@ -38,7 +38,7 @@ _SHOW_PROPS = ("MainPID", "ActiveState", "UnitFileState", "FragmentPath", "ExecS
                "Environment", "EnvironmentFiles", "User")
 _TIMEOUT = 30
 #: The transient unit a ``--detach`` run is (``<prefix><seconds>.service``): what it starts dies with it.
-DETACHED_UNIT_PREFIX = "hermes-backend-migration-"
+DETACHED_UNIT_PREFIX = "aither-backend-migration-"
 HEALTH_TIMEOUT = 3  # seconds for the by-hand plan's one GET /api/health
 
 
@@ -170,7 +170,7 @@ def _env_tokens(environment: str) -> dict[str, str]:
 
 
 #: Set by the gateway service's own unit (``gateway.generate_systemd_unit``): a legacy unit's values are not carried.
-_GATEWAY_UNIT_ENV = frozenset({"HOME", "USER", "LOGNAME", "PATH", "VIRTUAL_ENV", "HERMES_HOME", "HERMES_SUPERVISED_CHILD"})
+_GATEWAY_UNIT_ENV = frozenset({"HOME", "USER", "LOGNAME", "PATH", "VIRTUAL_ENV", "AITHER_HOME", "AITHER_SUPERVISED_CHILD"})
 
 
 def _systemd_words(environment: str) -> list[str]:
@@ -194,7 +194,7 @@ def _systemd_words(environment: str) -> list[str]:
     return [*words, word] if word else words
 
 
-_HOME_KEYS = ("HERMES_HOME", "HOME", "HERMES_DATA_DIR_SUFFIX")  # the variables that decide a unit's home
+_HOME_KEYS = ("AITHER_HOME", "HOME", "AITHER_DATA_DIR_SUFFIX")  # the variables that decide a unit's home
 _HOME_LINE = re.compile(r"^\s*(export\s+)?(" + "|".join(_HOME_KEYS) + r")\s*=(.*)$")
 
 
@@ -228,8 +228,8 @@ def _alive_markers(path, pid: int) -> Optional[int]:
 
 def _unit_file_syntax(path: str) -> Optional[str]:
     """Why *path* cannot be read the way systemd reads it, or None. systemd's EnvironmentFile= rules
-    (systemd.exec(5)) differ from a Hermes ``.env`` for continuation lines, backslashes, quotes and a
-    ``#`` after the value, so a HERMES_HOME written with any of those is not guessed."""
+    (systemd.exec(5)) differ from a Aither ``.env`` for continuation lines, backslashes, quotes and a
+    ``#`` after the value, so a AITHER_HOME written with any of those is not guessed."""
     with contextlib.suppress(OSError, UnicodeDecodeError):
         lines = Path(path).read_text(encoding="utf-8-sig").splitlines()
         if any(line.rstrip().endswith("\\") for line in lines):
@@ -281,9 +281,9 @@ def run_quietly(fn):
 
 def profile_args(home) -> list[str]:
     """``["-p", NAME]`` for the profile that owns *home* (``default`` for the root home), [] for a home
-    that is no profile. Every re-launch and printed command carries it: without it a ``hermes`` started
+    that is no profile. Every re-launch and printed command carries it: without it a ``aither`` started
     with the root home re-reads the sticky ``aither profile use`` choice and acts on another profile."""
-    from hermes_constants import profile_name_for_home
+    from aither_constants import profile_name_for_home
     name = profile_name_for_home(home) if home else None
     return ["-p", name] if name else []
 
@@ -403,7 +403,7 @@ class SystemHost:
         ``("own", None)`` for the default home, a profile with its own installed service, or a profile
         whose own process hosts the multiplexer; ``("other", description)`` when the live host gateway
         of another home serves it; ``("unknown", None)`` otherwise. Nothing is guessed."""
-        from hermes_constants import profile_name_for_home
+        from aither_constants import profile_name_for_home
         name = profile_name_for_home(self.home)
         if name in (None, "default"):
             return "own", None
@@ -425,11 +425,11 @@ class SystemHost:
 
     def default_home(self, env: Optional[dict] = None) -> Optional[bool]:
         """Whether this home is the default home of a process with *env* running as the caller: the
-        platform default (``hermes_constants._platform_default_hermes_home``) of *env*'s own ``HOME`` and
-        ``HERMES_DATA_DIR_SUFFIX``, its ``HOME`` defaulting to the account's passwd home, never this
-        shell's HOME or HERMES_HOME root (a unit started by systemd does not inherit them). None when
+        platform default (``aither_constants._platform_default_aither_home``) of *env*'s own ``HOME`` and
+        ``AITHER_DATA_DIR_SUFFIX``, its ``HOME`` defaulting to the account's passwd home, never this
+        shell's HOME or AITHER_HOME root (a unit started by systemd does not inherit them). None when
         *env*'s ``HOME`` is not a plain absolute path, so the default cannot be told."""
-        from hermes_constants import _get_platform_default_hermes_home, _platform_default_hermes_home
+        from aither_constants import _get_platform_default_aither_home, _platform_default_aither_home
         env = env or {}
         account = None
         with contextlib.suppress(ImportError, KeyError):
@@ -439,9 +439,9 @@ class SystemHost:
         if home is not None and (not home.startswith("/") or any(c in home for c in "$~")):
             return None
         if home is None and account is None:
-            return self.same_home(str(_get_platform_default_hermes_home()))
+            return self.same_home(str(_get_platform_default_aither_home()))
         user_home = Path(home) if home else account
-        return self.same_home(str(_platform_default_hermes_home(env, lambda: user_home)))
+        return self.same_home(str(_platform_default_aither_home(env, lambda: user_home)))
 
     def unit_props(self, unit: str, scope: str) -> dict[str, str]:
         res = _systemctl(scope, ["show", unit, "--no-pager", *(f"--property={p}" for p in _SHOW_PROPS)])
@@ -473,7 +473,7 @@ class SystemHost:
                 files += [(path, flag == "yes") for path, flag in _ENV_FILE_ENTRY.findall(value)]
         for path, optional in files:
             if any(c in path for c in "*?["):  # systemd expands it; which files it matches is not read here
-                return env, f"its EnvironmentFile={path} is a pattern, so the files that set its HERMES_HOME are unknown"
+                return env, f"its EnvironmentFile={path} is a pattern, so the files that set its AITHER_HOME are unknown"
             try:
                 Path(path).read_bytes()
             except FileNotFoundError:
@@ -553,12 +553,12 @@ class SystemHost:
     def _turn_activity(self, pid: int) -> tuple[Optional[int], list[str]]:
         from tui_gateway import turn_marker
         from aither_cli.profiles import profiles_to_serve
-        from hermes_constants import hermes_home_key
+        from aither_constants import aither_home_key
         try:
             profiles = profiles_to_serve(True, include_standalone=True, include_parked=True)
         except OSError:
             return None, []
-        homes = {hermes_home_key(self.home), *(hermes_home_key(h) for _, h in profiles)}
+        homes = {aither_home_key(self.home), *(aither_home_key(h) for _, h in profiles)}
         count, unknown = 0, []
         for h in homes:
             path = turn_marker._marker_path(h)
@@ -651,7 +651,7 @@ class SystemHost:
                 save_env_value(key, value)
             os.chmod(env, 0o600)
             return None
-        with _env_write_lock(env), _staged_copy(env, expect, private=True) as staged:  # Hermes' .env writers wait
+        with _env_write_lock(env), _staged_copy(env, expect, private=True) as staged:  # Aither' .env writers wait
             for key, value in values.items():
                 save_env_value(key, value, env_path=staged)  # it keeps the copy's 0600
             os.chmod(staged, 0o600)  # a .env that did not exist: the writer's new file
@@ -693,7 +693,7 @@ class SystemHost:
         """None when ``GET /`` on *host:port* serves this install's Webapp bundle; else why not.
 
         Without sign-in ``/`` must be the bundle's own index.html (it references the build's entry
-        asset), never the "Hermes is unavailable" page. Behind sign-in ``/`` redirects to ``/login``,
+        asset), never the "Aither is unavailable" page. Behind sign-in ``/`` redirects to ``/login``,
         so the bundle is proven through its entry asset, which the gate serves publicly: it must come
         back byte for byte as built."""
         import hashlib
@@ -788,8 +788,8 @@ class SystemHost:
         return state
 
     def foreign_gateway_home(self) -> Optional[str]:
-        """The HERMES_HOME pinned by the gateway's unit or LaunchAgent when it belongs to ANOTHER home (two
-        homes can share ``hermes-gateway-NAME``: ``~/.hermes/profiles/NAME`` and ``/srv/x/profiles/NAME``),
+        """The AITHER_HOME pinned by the gateway's unit or LaunchAgent when it belongs to ANOTHER home (two
+        homes can share ``aither-gateway-NAME``: ``~/.aither/profiles/NAME`` and ``/srv/x/profiles/NAME``),
         else None. Driving it would restart, stop or remove that home's gateway."""
         from aither_cli import gateway as gw
         from aither_cli import gateway_service_owner as owner
@@ -798,26 +798,26 @@ class SystemHost:
             return owner.foreign_systemd_unit_home(False)
         if kind == "launchd":
             pinned = owner.pinned_home(gw.get_launchd_plist_path()) if gw.get_launchd_plist_path().exists() else None
-            if pinned and owner._resolve(pinned) != owner._resolve(gw.get_hermes_home()):
+            if pinned and owner._resolve(pinned) != owner._resolve(gw.get_aither_home()):
                 return pinned
         return None
 
     def legacy_gateway_units(self) -> bool:
-        """Whether a legacy ``hermes.service`` exists: ``aither gateway install`` would stop, disable and
+        """Whether a legacy ``aither.service`` exists: ``aither gateway install`` would stop, disable and
         delete it, which no rollback or --restore could bring back."""
         from aither_cli import gateway as gw
-        return self.gateway_kind() == "systemd" and gw.has_legacy_hermes_units()
+        return self.gateway_kind() == "systemd" and gw.has_legacy_aither_units()
 
     # ------------------------------------------------------------------ what the move takes over
 
     def legacy_unit_records(self) -> list[dict]:
-        """The pre-rename ``hermes.service`` gateway units (``gateway._find_legacy_hermes_units``) with their state:
+        """The pre-rename ``aither.service`` gateway units (``gateway._find_legacy_aither_units``) with their state:
         ``unit``, ``path``, ``system``, ``enabled`` (``systemctl is-enabled``), ``active``, ``main_pid``."""
         from aither_cli import gateway as gw
         if self.gateway_kind() != "systemd":
             return []
         found = []
-        for name, path, system in gw._find_legacy_hermes_units():
+        for name, path, system in gw._find_legacy_aither_units():
             props = self.unit_props(name, "system" if system else "user")
             found.append({"unit": name, "path": str(path), "system": system,
                           "enabled": props.get("UnitFileState") or "", "active": props.get("ActiveState") == "active",
@@ -850,12 +850,12 @@ class SystemHost:
         return str(self.user_unit_dir() / f"{gw.get_service_name()}.service.d" / name)
 
     def remove_legacy_units(self) -> None:
-        """Stop, disable and delete this user's legacy units (``gateway.remove_legacy_hermes_units``)."""
+        """Stop, disable and delete this user's legacy units (``gateway.remove_legacy_aither_units``)."""
         from aither_cli import gateway as gw
         units = [u["unit"] for u in self.legacy_unit_records() if not u["system"]]
 
         def remove() -> None:  # raises inside run_quietly, so systemctl's own reason is shown with it
-            gw.remove_legacy_hermes_units(interactive=False)
+            gw.remove_legacy_aither_units(interactive=False)
             if left := [u["unit"] for u in self.legacy_unit_records() if not u["system"]]:
                 raise RuntimeError(f"could not remove {', '.join(left)}")
         run_quietly(remove)
@@ -959,7 +959,7 @@ class SystemHost:
             else:
                 run_quietly(lambda: owner.refuse_foreign_systemd_unit(action, False))
         except SystemExit:
-            raise RuntimeError(f"refusing to {action} the gateway service: it belongs to another Hermes home "
+            raise RuntimeError(f"refusing to {action} the gateway service: it belongs to another Aither home "
                                f"({self.foreign_gateway_home()})") from None
 
     def gateway_preflight(self) -> Optional[str]:
@@ -1035,7 +1035,7 @@ class SystemHost:
 
     def live_manual_backend(self, port: int) -> Optional[dict]:
         """``{"pid", "start_time"}`` of a hand-started old backend of this home that listens on *port*
-        now (found by Hermes' own backend scan and the listener's pid), else None."""
+        now (found by Aither' own backend scan and the listener's pid), else None."""
         from aither_cli.gateway_migrate_backends_plan import backend_address
         for item in self.backends():
             address = backend_address(list(item.argv))  # None: not a backend command line
@@ -1203,7 +1203,7 @@ class SystemHost:
     # The old unit stays installed (disabled) after a migration. Started again by hand, the old command
     # sees the gateway on its port and exits 78 (configuration error); this drop-in makes systemd stop
     # there instead of looping under Restart=always.
-    DROPIN_NAME = "hermes-migrated.conf"
+    DROPIN_NAME = "aither-migrated.conf"
     DROPIN_TEXT = ("# Written by `aither gateway migrate --backends`: the gateway serves this backend's address now.\n"
                    "# Started by hand, the old command exits 78 (configuration error) and is not restarted.\n"
                    "# `aither gateway migrate --backends --restore` removes this file.\n"
@@ -1238,7 +1238,7 @@ class SystemHost:
         self._require(_systemctl(scope, ["daemon-reload"]), "reload the systemd unit files")
 
     def spawn_detached(self, flags: list[str], log: Path) -> dict:
-        """Run ``hermes <flags>`` outside this process's session and systemd cgroup; returns at once.
+        """Run ``aither <flags>`` outside this process's session and systemd cgroup; returns at once.
 
         Under a systemd user manager it becomes its own transient unit, so stopping the old backend's
         unit (which may be the caller, e.g. the dashboard's button) cannot take it down; elsewhere it is
@@ -1251,13 +1251,13 @@ class SystemHost:
         from terminal_backends.local import build_subprocess_env
         # The caller's env unscrubbed (the run reads the same credentials), pinned to this home.
         env = build_subprocess_env(scrub_secrets=False, inherit_profile_home=False,
-                                   extra={"HERMES_HOME": str(self.home)})
+                                   extra={"AITHER_HOME": str(self.home)})
         unit = f"{DETACHED_UNIT_PREFIX}{int(time.time())}"
         systemd_run = locate_command("systemd-run").command  # a tuple: () when missing, else (path,)
         if systemd_run and self.gateway_kind() == "systemd":
             cmd = [*systemd_run, "--user", "--collect", f"--unit={unit}", "--quiet",
                    f"--property=StandardOutput=append:{log}", f"--property=StandardError=append:{log}",
-                   *(f"--setenv={k}={env[k]}" for k in ("HERMES_HOME", "PATH") if k in env),
+                   *(f"--setenv={k}={env[k]}" for k in ("AITHER_HOME", "PATH") if k in env),
                    *argv]
             res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
                                  timeout=30, check=False)
@@ -1295,7 +1295,7 @@ class SystemHost:
 
     def health_status(self, host: str, port: int) -> Optional[dict]:
         """One GET /api/health with one bounded timeout and no redirect followed: ``{"health": "missing"}``
-        on 401, 403 or 404 (a Hermes older than v2026.7.30), the JSON object on 200, else None."""
+        on 401, 403 or 404 (a Aither older than v2026.7.30), the JSON object on 200, else None."""
         from aither_cli.url_utils import format_url_host
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
         request = urllib.request.Request(f"http://{format_url_host(host)}:{port}/api/health",
@@ -1311,7 +1311,7 @@ class SystemHost:
 
     def http_status(self, host: str, port: int) -> Optional[dict]:
         """Read sign-in state without invoking /api/status's install-ID or stale-record maintenance.
-        ``{"health": "missing"}`` when the backend answers 401, 403 or 404 there (a Hermes older than v2026.7.30)."""
+        ``{"health": "missing"}`` when the backend answers 401, 403 or 404 there (a Aither older than v2026.7.30)."""
         from aither_cli.url_utils import format_url_host
         origin = f"http://{format_url_host(host)}:{port}"
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -1323,7 +1323,7 @@ class SystemHost:
             try:
                 data = read("/api/health")
             except urllib.error.HTTPError as exc:
-                # Hermes before v2026.7.30 has no /api/health: v2026.7.1-v2026.7.20 401 every /api/* path
+                # Aither before v2026.7.30 has no /api/health: v2026.7.1-v2026.7.20 401 every /api/* path
                 # outside their public list before routing (signed in or not), older ones 404 it. Since
                 # v2026.7.30 /api/health is in dashboard_auth.public_paths, which both auth gates use.
                 if exc.code in (401, 403, 404):

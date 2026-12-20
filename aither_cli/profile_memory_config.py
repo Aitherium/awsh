@@ -68,7 +68,7 @@ def clone_memory_provider_config(source_dir: Path, profile_dir: Path, provider: 
 
 def _load_config_dict(profile_dir: Path) -> Optional[dict]:
     """A profile's config.yaml mapping read through the config backend; None when absent or unreadable."""
-    from hermes_yaml import YAMLError
+    from aither_yaml import YAMLError
     from aither_cli.config_backend import read_config_doc
     try:
         data = read_config_doc(profile_dir / "config.yaml") or {}
@@ -102,10 +102,10 @@ def notify_memory_provider(profile_dir: Path, call: Callable[[MemoryProvider], N
     provider, or an unreadable config, is logged and never fails the create/rename that called it
     (the directory is already published). With ``plugins.isolation: host`` the hook runs in its own
     throwaway plugin host, stopped afterwards; the profile's shared host is never touched."""
-    from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+    from aither_constants import reset_aither_home_override, set_aither_home_override
 
     name = None
-    home_token = set_hermes_home_override(str(profile_dir))
+    home_token = set_aither_home_override(str(profile_dir))
     secret_token = None
     try:
         if not _names_external_provider(profile_dir):
@@ -132,7 +132,7 @@ def notify_memory_provider(profile_dir: Path, call: Callable[[MemoryProvider], N
         if secret_token is not None:
             from agent.secret_scope import reset_secret_scope
             reset_secret_scope(secret_token)
-        reset_hermes_home_override(home_token)
+        reset_aither_home_override(home_token)
 
 
 def cloned_memory_provider(profile_dir: Path) -> Optional[str]:

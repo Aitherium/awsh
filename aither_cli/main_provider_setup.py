@@ -34,7 +34,7 @@ def _short_url(url: str) -> str:
 
 
 def _clear_stale_openai_base_url():
-    """Remove OPENAI_BASE_URL from ~/.hermes/.env unless the active provider is 'custom' — a
+    """Remove OPENAI_BASE_URL from ~/.aither/.env unless the active provider is 'custom' — a
     leftover value routes provider:auto auxiliary clients to the old custom endpoint."""
     from aither_cli.config import get_env_value, save_env_value, load_config
     model_cfg = load_config().get("model", {})
@@ -193,7 +193,7 @@ def _prompt_aux_reasoning_effort(task: str, current: str) -> Optional[str]:
     """Effort step for an aux task: a level, "none", "" (provider default / inherit parent), or None to
     keep current. The empty-value row is "Inherit parent" for delegation (a child inherits the parent's
     effort; wording from #105431 by @fangliquanflq) and "Provider default" for aux tasks."""
-    from hermes_constants import VALID_REASONING_EFFORTS
+    from aither_constants import VALID_REASONING_EFFORTS
     label = "Inherit parent" if task == _DELEGATION_TASK_KEY else "Provider default"
     return _prompt_reasoning_effort_selection(
         list(VALID_REASONING_EFFORTS), current_effort=current, default_label=label)
@@ -436,7 +436,7 @@ _DEFAULT_QWEN_PORTAL_MODELS = [
 
 # (mode value, label, description, accepted answers); "" = auto-detect
 _CUSTOM_API_MODES = (
-    ("", "Auto-detect", "Use Hermes URL heuristics; best for standard OpenAI-compatible endpoints.",
+    ("", "Auto-detect", "Use Aither URL heuristics; best for standard OpenAI-compatible endpoints.",
      ("1", "auto", "detect", "auto-detect")),
     ("chat_completions", "Chat Completions", "Use /chat/completions for standard OpenAI-compatible servers.",
      ("2", "chat", "chat_completions", "completions")),
@@ -701,7 +701,7 @@ def _prompt_main_reasoning_effort(model: str, provider: str) -> None:
 
 def _main_model_reasoning_efforts(model: str, provider: str) -> Optional[list[str]]:
     """Levels to offer for *model* on *provider*: None when the route has no reasoning control."""
-    from hermes_constants import VALID_REASONING_EFFORTS
+    from aither_constants import VALID_REASONING_EFFORTS
     slug = (provider or "").strip().lower()
     from providers import get_provider_profile
     profile = get_provider_profile(slug) if slug else None
@@ -803,8 +803,8 @@ def _run_anthropic_oauth_flow(save_env_value):
         if creds and (is_claude_code_token_valid(creds) or bool(creds.get("refreshToken"))):
             use_anthropic_claude_code_credentials(save_fn=save_env_value)
             print("  ✓ Claude Code credentials linked.")
-            from hermes_constants import display_hermes_home as _dhh_fn
-            print(f"    Hermes will use Claude's credential store directly instead of copying a setup-token into {_dhh_fn()}/.env.")
+            from aither_constants import display_aither_home as _dhh_fn
+            print(f"    Aither will use Claude's credential store directly instead of copying a setup-token into {_dhh_fn()}/.env.")
             return True
         return False
 

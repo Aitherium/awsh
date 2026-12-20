@@ -38,7 +38,7 @@ def _cu_status(args) -> int:
     from tools.computer_use.cua_backend_driver import resolve_cua_driver_cmd
 
     path = resolve_cua_driver_cmd()
-    override = _os.environ.get("HERMES_CUA_DRIVER_CMD", "").strip()
+    override = _os.environ.get("AITHER_CUA_DRIVER_CMD", "").strip()
     if not path:
         print("cua-driver: not installed")
         print("  Run: aither computer-use install")
@@ -48,13 +48,13 @@ def _cu_status(args) -> int:
     # Name the override here too. Without it the operator is told to repair an
     # install that `aither computer-use install` will (correctly) refuse to touch,
     # with nothing pointing at the env var that actually selected the binary.
-    origin = " [custom binary from HERMES_CUA_DRIVER_CMD]" if override else ""
+    origin = " [custom binary from AITHER_CUA_DRIVER_CMD]" if override else ""
     print(f"cua-driver: installed at {path}{origin}" + (f" ({version})" if version else ""))
     if not contract.get("ready"):
         print("  ⚠ Repair required: " + (contract.get("reason") or "runtime contract is incomplete"))
         if override:
             print(
-                "    Update the binary selected by HERMES_CUA_DRIVER_CMD, or unset "
+                "    Update the binary selected by AITHER_CUA_DRIVER_CMD, or unset "
                 "the override and run: aither computer-use install --upgrade")
         else:
             print("    Run: aither computer-use install")
@@ -69,7 +69,7 @@ def _cu_status(args) -> int:
                 print(f"    Check: systemctl --user status {unit}  (reinstalling the driver does not start it)")
                 rc = 1
     print("  ✓ Runtime contract ready (externally managed)." if override
-          else "  ✓ Runtime contract ready (Hermes PM pin).")
+          else "  ✓ Runtime contract ready (Aither PM pin).")
     return rc
 
 
@@ -145,7 +145,7 @@ def build_computer_use_parser(subparsers) -> None:
         "install", help="Install or repair the cua-driver binary (macOS/Windows/Linux)")
     computer_use_install.add_argument(
         "--upgrade", action="store_true",
-        help="Reconcile cua-driver with Hermes' pinned PM package and repair host setup.")
+        help="Reconcile cua-driver with Aither' pinned PM package and repair host setup.")
     computer_use_sub.add_parser("status", help="Check the selected cua-driver and its runtime contract")
     computer_use_doctor = computer_use_sub.add_parser(
         "doctor", help="Run cua-driver `health_report` and surface the check matrix",
@@ -170,7 +170,7 @@ def build_computer_use_parser(subparsers) -> None:
         "permissions", help="Check or grant macOS Accessibility + Screen Recording (macOS)",
         description="Computer Use drives the Mac through cua-driver, whose TCC grants\n"
             "attach to cua-driver's own identity (com.trycua.driver) — not the\n"
-            "terminal or the Hermes app. `status` reports the driver's grant\n"
+            "terminal or the Aither app. `status` reports the driver's grant\n"
             "state; `grant` launches CuaDriver via LaunchServices so the macOS\n"
             "permission dialog is attributed to the process that does the work.")
     computer_use_perms_sub = computer_use_perms.add_subparsers(dest="computer_use_perms_action")

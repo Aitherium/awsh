@@ -1,6 +1,6 @@
 """Classic-TUI run loop phases: input processing, after-turn bookkeeping, startup banner/prewarm/maintenance, prompt_toolkit application build, signal handlers and shutdown.
 
-Mixin split out of ``cli.py``; bound onto ``HermesCLI`` via the MRO.
+Mixin split out of ``cli.py``; bound onto ``AitherCLI`` via the MRO.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from agent.i18n import t
 from agent.interrupt_compat import request_hard_interrupt
 from agent import terminal_image
 from contextlib import suppress
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 from prompt_toolkit.application import Application
 from rich.markup import escape as _escape
 
@@ -390,7 +390,7 @@ class CLITuiRuntimeMixin:
 
         # Pre-import the agent runtime (~1.5s: run_agent + OpenAI SDK) off-thread; running this
         # after the first prompt paint prevents import-lock contention with prompt_toolkit setup.
-        if os.environ.get("HERMES_DEFER_AGENT_STARTUP") != "1":
+        if os.environ.get("AITHER_DEFER_AGENT_STARTUP") != "1":
             def _prewarm_agent_runtime() -> None:
                 try:
                     import run_agent
@@ -409,7 +409,7 @@ class CLITuiRuntimeMixin:
             # The redactor snapshots its state at import time so any toggle now won't affect the running
             # process — we just want the operator to see that they're running without the safety net. See
             # #17691.
-            _redact_raw = os.getenv("HERMES_REDACT_SECRETS", "true")
+            _redact_raw = os.getenv("AITHER_REDACT_SECRETS", "true")
             if _redact_raw.lower() not in {"1", "true", "yes", "on"}:
                 self._console_print(
                     f"[bold red]{t('cli.tui.redaction_disabled_title')}[/] "
@@ -547,9 +547,9 @@ class CLITuiRuntimeMixin:
         from cli import _DIM, _RST, _cprint, _invoke_interrupted_session_end, _run_cleanup, set_approval_callback, set_secret_capture_callback, set_sudo_password_callback
         user_exit, self._should_exit = self._should_exit, True
         # First, before anything that can hang or be cut short by the exit watchdog: a pane back at its
-        # shell must not keep listing Hermes as an agent (OSC 7501 idle/done outlive the process).
+        # shell must not keep listing Aither as an agent (OSC 7501 idle/done outlive the process).
         self._clear_program_status()
-        # OSC 7577: clear only when the user ended Hermes (/quit, Ctrl+D set _should_exit before app.run()
+        # OSC 7577: clear only when the user ended Aither (/quit, Ctrl+D set _should_exit before app.run()
         # returned). Keep the record on a signal, terminal loss, the /update relaunch, and an exception that
         # unwinds app.run() before any exit was asked for.
         import cli as _cli_mod_resume
@@ -609,7 +609,7 @@ class CLITuiRuntimeMixin:
                 # /exit --delete: remove transcripts + SQLite history.
                 try:
                     _sid = _closing_sid
-                    if self._session_db.delete_session(_sid, sessions_dir=get_hermes_home() / "sessions"):
+                    if self._session_db.delete_session(_sid, sessions_dir=get_aither_home() / "sessions"):
                         _cprint(f"  {_DIM}{t('cli.tui.session_deleted', session_id=_escape(_sid))}{_RST}")
                     else:
                         _cprint(f"  {_DIM}{t('cli.tui.session_delete_missing', session_id=_escape(_sid))}{_RST}")

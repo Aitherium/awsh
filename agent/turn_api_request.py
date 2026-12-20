@@ -210,7 +210,7 @@ def build_api_request(
         effective_task_id=effective_task_id, turn_id=turn_id,
     )
 
-    if env_var_enabled("HERMES_DUMP_REQUESTS"):
+    if env_var_enabled("AITHER_DUMP_REQUESTS"):
         agent._dump_api_request_debug(api_kwargs, reason="preflight")
 
     # Private to the in-process MoA facade; added after middleware/hooks/debug dumps so

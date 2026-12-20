@@ -207,7 +207,7 @@ def _stop_one(token: dict, entry: dict, lock: threading.Lock) -> tuple[bool, str
             print(f"  ⏹ {_names([entry])}: also stopped {swept} background process(es) it left behind", flush=True)
         if skipped:
             print(f"  ℹ {_names([entry])}: left {skipped} recorded background process(es) running that another "
-                  "process (or an older Hermes) recorded", flush=True)
+                  "process (or an older Aither) recorded", flush=True)
         if leftover:
             return True, (f"background scope(s) {', '.join(leftover)} of gateway PID {entry['pid']} still running "
                           f"after SIGKILL (check `systemctl --user status {leftover[0]}`)")

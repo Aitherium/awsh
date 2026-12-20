@@ -19,7 +19,7 @@ from tests.e2e.core.providers import _native_helpers as nh
 from tests.fakes.providers.gemini_native import HERMES_CONFIG, HERMES_ENV, GeminiFake, Text, hermes_model
 
 ANSWER = "GEMINI-MUST-NOT-BE-SHOWN"
-INSTALL = "hermes plugins install google"
+INSTALL = "awsh plugins install google"
 
 
 @pytest.fixture(scope="module")

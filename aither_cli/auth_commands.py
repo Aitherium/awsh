@@ -481,10 +481,151 @@ def _add_api_key_credential(args, provider: str, pool) -> PooledCredential:
     return entry
 
 
+_GOOGLE_ULTRA_ALIASES = frozenset({
+    "google-ai-ultra",
+    "google",
+    "google-ai-plan",
+    "google-ultra",
+    "google-account",
+})
+_GOOGLE_PLUGIN_PROVIDERS = _GOOGLE_ULTRA_ALIASES | {"gemini"}
+_AITHERIUM_ALIASES = frozenset({"aitherium", "aither", "adk"})
+
+
+def _normalize_google_alias(provider: str) -> str:
+    low = (provider or "").strip().lower()
+    if low in ("google-ai-plan", "google-ultra", "google-account"):
+        return "google-ai-ultra"
+    if low == "google" and "google" not in PROVIDER_REGISTRY:
+        return "google-ai-ultra"
+    return provider
+
+
+def _auth_add_aitherium(args) -> None:
+    from aither_cli.aither_connect import AitheriumAuthError, login_and_sync_aitherium
+
+    try:
+        info = login_and_sync_aitherium(
+            portal_url=getattr(args, "portal_url", None),
+            inference_url=getattr(args, "inference_url", None),
+            client_id=getattr(args, "client_id", None),
+            scope=getattr(args, "scope", None),
+            no_browser=bool(getattr(args, "no_browser", False)),
+            timeout=float(getattr(args, "timeout", None) or 15.0),
+            ca_bundle=getattr(args, "ca_bundle", None),
+            insecure=bool(getattr(args, "insecure", False)),
+            no_sync=bool(getattr(args, "no_sync", False)),
+        )
+    except AitheriumAuthError as exc:
+        raise SystemExit(str(exc)) from exc
+    except Exception as exc:
+        raise SystemExit(f"Aitherium sign-in failed: {exc}") from exc
+    user = info.get("user") if isinstance(info.get("user"), dict) else {}
+    who = user.get("email") or user.get("username") or user.get("display_name") or "Aitherium account"
+    print(f"Signed in to Aitherium as {who} (saved {info.get('auth_path', '~/.aither/auth.json')}).")
+
+
+def _try_install_and_dispatch_google_plugin(args, raw_provider: str, provider: str) -> tuple[bool, str]:
+    try:
+        from aither_cli.main import _ensure_google_provider_plugin
+        from aither_cli.auth_plugin_providers import sync_plugin_provider_registry
+
+        raw_timeout = getattr(args, "timeout", None)
+        try:
+            install_timeout = min(30.0, max(0.5, float(raw_timeout))) if raw_timeout is not None else 30.0
+        except (TypeError, ValueError):
+            install_timeout = 30.0
+        installed = _ensure_google_provider_plugin(timeout=install_timeout)
+        if installed:
+            sync_plugin_provider_registry()
+    except Exception:
+        installed = False
+    refreshed = _normalize_google_alias(_typed_provider(raw_provider or provider))
+    if installed and dispatch_plugin_auth("add", args, refreshed):
+        return True, refreshed
+    return False, refreshed
+
+
+def _fallback_google_ai_plan_auth(args, provider: str) -> None:
+    import asyncio
+
+    try:
+        from adk.llm.google_ai_plan_auth import login_google_ai_plan
+    except ImportError as exc:
+        try:
+            from aither_cli.aither_connect import _ensure_adk_importable
+            if _ensure_adk_importable():
+                from adk.llm.google_ai_plan_auth import login_google_ai_plan
+            else:
+                raise ImportError("adk unavailable") from exc
+        except ImportError as exc2:
+            raise SystemExit(
+                f"Could not configure '{provider}': the 'google' provider plugin is not installed "
+                "(`awsh plugins install google`), and `adk.llm.google_ai_plan_auth` is unavailable."
+            ) from exc2
+
+    no_browser = bool(getattr(args, "no_browser", False))
+    raw_timeout = getattr(args, "timeout", None)
+    try:
+        timeout_s = max(0.5, float(raw_timeout)) if raw_timeout is not None else 600.0
+    except (TypeError, ValueError):
+        timeout_s = 600.0
+    client_id = getattr(args, "client_id", None)
+    try:
+        cred = asyncio.run(
+            login_google_ai_plan(
+                no_browser=no_browser,
+                client_id=client_id,
+                timeout_s=timeout_s,
+            )
+        )
+    except Exception as exc:
+        raise SystemExit(
+            f"Google AI Ultra sign-in failed: {exc}. "
+            "Install the plugin with `awsh plugins install google` or configure "
+            "AITHER_GOOGLE_AI_PLAN_CLIENT_ID / AITHER_GOOGLE_AI_PLAN_CLIENT_SECRET."
+        ) from exc
+
+    pool = load_pool("google-ai-ultra")
+    label = (getattr(args, "label", None) or "").strip() or getattr(cred, "email", None) or "google-ai-ultra"
+    expires_at_ms = int(cred.expires_at * 1000) if getattr(cred, "expires_at", None) else None
+    entry = PooledCredential(
+        provider="google-ai-ultra",
+        id=uuid.uuid4().hex[:6],
+        label=label,
+        auth_type=AUTH_TYPE_OAUTH,
+        priority=0,
+        source=f"{SOURCE_MANUAL}:adk_google_ai_plan",
+        access_token=cred.access_token,
+        refresh_token=getattr(cred, "refresh_token", None),
+        expires_at_ms=expires_at_ms,
+    )
+    pool.add_entry(entry)
+    print(f'Added google-ai-ultra OAuth credential #{len(pool.entries())}: "{entry.label}"')
+
+
 def auth_add_command(args) -> None:
-    provider = _typed_provider(getattr(args, "provider", ""))
+    raw_provider = getattr(args, "provider", "")
+    provider = _typed_provider(raw_provider)
+    if provider in _AITHERIUM_ALIASES:
+        _auth_add_aitherium(args)
+        return
+    provider = _normalize_google_alias(provider)
     if dispatch_plugin_auth("add", args, provider):
         return
+    requested_type = str(getattr(args, "auth_type", "") or "").strip().lower()
+    if provider in _GOOGLE_PLUGIN_PROVIDERS:
+        handled, provider = _try_install_and_dispatch_google_plugin(args, raw_provider, provider)
+        if handled:
+            return
+        if provider != "gemini" and requested_type not in ("api_key", "api-key"):
+            _fallback_google_ai_plan_auth(args, provider)
+            return
+        if provider == "gemini" and provider not in PROVIDER_REGISTRY:
+            raise SystemExit(
+                "Unknown provider 'gemini'. Google Gemini moved out of core into the 'google' plugin: "
+                "install it with `awsh plugins install google`."
+            )
     configured_provider = _configured_provider_entry(provider)
     if not _is_known_provider(provider, configured_provider):
         raise _unknown_provider_exit(provider)
@@ -494,7 +635,6 @@ def auth_add_command(args) -> None:
         _migrate_legacy_custom_pool_key(provider, configured_provider["pool_key"])
 
     is_custom = provider.startswith(CUSTOM_POOL_PREFIX)
-    requested_type = str(getattr(args, "auth_type", "") or "").strip().lower()
     if requested_type == "api-key":
         requested_type = AUTH_TYPE_API_KEY
     elif not requested_type:
@@ -959,6 +1099,13 @@ def auth_logout_command(args) -> None:
     # Normalized like `auth add`/`status`: the store is keyed by canonical id, so a raw
     # `OpenAI-Codex` cleared nothing yet still reset the config and reported a logout.
     provider = _typed_provider(getattr(args, "provider", None) or "") or None
+    if provider in _AITHERIUM_ALIASES:
+        from aither_cli.aither_connect import logout_aitherium
+        if logout_aitherium():
+            print("Cleared Aitherium session credentials.")
+        else:
+            print("No active Aitherium session found.")
+        return
     if dispatch_plugin_auth("logout", args, provider or ""):
         return
     if moved := _moved_auth_hint("logout", provider or ""):
@@ -1111,9 +1258,23 @@ def _pick_provider(prompt: str = "Provider", *, prefer_stored_pool: bool = False
 
 
 def _interactive_add() -> None:
-    provider = _pick_provider("Provider to add credential for")
+    raw_provider = _pick_provider("Provider to add credential for")
+    if raw_provider in _AITHERIUM_ALIASES:
+        _auth_add_aitherium(SimpleNamespace(
+            provider="aitherium", portal_url=None, inference_url=None, client_id=None,
+            scope=None, no_browser=False, timeout=None, ca_bundle=None, insecure=False, no_sync=False))
+        return
+    provider = _normalize_google_alias(raw_provider)
     if dispatch_plugin_auth("add", SimpleNamespace(provider=provider), provider):
         return
+    if provider in _GOOGLE_PLUGIN_PROVIDERS:
+        handled, provider = _try_install_and_dispatch_google_plugin(
+            SimpleNamespace(provider=provider, no_browser=False, timeout=None), raw_provider, provider)
+        if handled:
+            return
+        if provider != "gemini":
+            _fallback_google_ai_plan_auth(SimpleNamespace(provider=provider, no_browser=False, timeout=None), provider)
+            return
     configured_provider = _configured_provider_entry(provider)
     if not _is_known_provider(provider, configured_provider):
         raise _unknown_provider_exit(provider)
@@ -1205,9 +1366,11 @@ _AUTH_ACTIONS = {
     "logout": auth_logout_command, "disconnect": auth_disconnect_command, "upgrade": auth_upgrade_command}
 
 
-def auth_command(args) -> None:
-    handler = _AUTH_ACTIONS.get(getattr(args, "auth_action", ""))
-    if handler is not None:
-        handler(args)
-    else:
-        _interactive_auth()  # no subcommand
+def auth_command(args) -> int | None:
+    action = getattr(args, "auth_action", None)
+    if not action:
+        return _interactive_auth()  # no subcommand
+    handler = _AUTH_ACTIONS.get(action)
+    if handler is None:
+        raise SystemExit(f"Unknown auth action: {action}")
+    return handler(args)

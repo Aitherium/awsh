@@ -245,7 +245,7 @@ def test_catalog_platform_credentials_install_a_default_entry_and_point_to_any_o
     assert catalog_platforms.recover_in(home, report=said.append) == ["chatone"]
     assert calls == ["chatone"]
     told = [line for line in said if "chattwo" in line]
-    assert len(told) == 1 and "`hermes plugins install chattwo`" in told[0] and "CHATTWO_TOKEN" in told[0]
+    assert len(told) == 1 and "`awsh plugins install chattwo`" in told[0] and "CHATTWO_TOKEN" in told[0]
     assert not any("chatthree" in line for line in said)
 
 
@@ -377,7 +377,7 @@ def test_catalog_platforms_makes_no_network_fetch_when_lazy_installs_off(tmp_pat
     notices: list[str] = []
     installed = catalog_platforms.recover_in(home, report=notices.append)
     assert installed == []
-    assert any("fluxer-platform" in msg and "hermes plugins install" in msg for msg in notices), notices
+    assert any("fluxer-platform" in msg and "awsh plugins install" in msg for msg in notices), notices
 
 
 # A real default-plugins pass over one platform default (argv: name, signals dir): its install holds until

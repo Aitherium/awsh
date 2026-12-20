@@ -42,8 +42,9 @@ PRE_ARGPARSE_INHERITED_FLAGS: list[tuple[str, bool]] = [("--profile", True), ("-
 # test_top_level_value_flags_parity.py fails CI if the parser grows a value-taking flag this
 # snapshot lacks AND derivation regresses.
 _VALUE_FLAGS_FALLBACK: frozenset[str] = frozenset({
-    "-z", "--oneshot", "-m", "--model", "--provider", "--reasoning", "-t", "--toolsets",
-    "-r", "--resume", "-s", "--skills", "--usage-file", "--in", "--cpu-profile",
+    "-z", "--oneshot", "-m", "--model", "--provider", "--base-url", "--api-key",
+    "--reasoning", "-t", "--toolsets", "-r", "--resume", "-s", "--skills",
+    "--usage-file", "--in", "--cpu-profile",
 })
 _OPTIONAL_VALUE_FLAGS_FALLBACK: frozenset[str] = frozenset({"-c", "--continue"})
 
@@ -198,6 +199,11 @@ def _add_top_level_flags(parser: argparse.ArgumentParser) -> None:
         "Provider override for this invocation (e.g. openrouter, anthropic). "
         "Applies to -z/--oneshot and --tui. The persistent provider lives in config.yaml "
         "under model.provider — use `aither setup` or edit the file to change it."))
+    inherited(parser, "--base-url", dest="base_url", default=None, metavar="URL", help=(
+        "OpenAI-compatible endpoint for --provider custom or one-shot runs "
+        "(e.g. http://127.0.0.1:8200/v1)."))
+    inherited(parser, "--api-key", dest="api_key", default=None, metavar="KEY", help=(
+        "API key for this invocation only; not persisted."))
     inherited(parser, "--reasoning", default=None, metavar="LEVEL", help=(
         "Reasoning effort for this invocation: none, minimal, low, medium, "
         "high, xhigh, max, or ultra. Overrides agent.reasoning_effort in "
@@ -275,9 +281,18 @@ def _build_chat_parser(subparsers) -> argparse.ArgumentParser:
     # Distinct dest: the top-level `-z/--oneshot PROMPT` is value-taking and its dispatch sites do
     # read `args.oneshot` as the prompt — a shared boolean dest would be passed as the prompt.
     add("--oneshot", dest="oneshot_exit", action="store_true", default=False, help=(
-        "With -q/--query-file: answer the query and exit (legacy "
+        "With -q/--query-file or positional prompt: answer the query and exit (legacy "
         "single-query behavior) instead of seeding an interactive "
         "session. Implied on non-TTY stdio and by -Q/--quiet."))
+    add("--usage-file", metavar="PATH", default=SUPPRESS, help=(
+        "One-shot mode only: after the run, write a JSON usage report "
+        "(estimated cost, token counts, model, api_calls) to PATH. "
+        "The report is written even when the run fails, so pipelines "
+        "can always account for spend."))
+    chat_parser.add_argument(
+        "prompt", nargs="?", default=None,
+        help="Optional prompt (alternative to -q/--query; pairs with --oneshot).",
+    )
     add("--image", help="Optional local image path to attach to a single query")
     inherited(chat_parser, "-m", "--model", default=SUPPRESS,
               help="Model to use (e.g., anthropic/claude-sonnet-4)")

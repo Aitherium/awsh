@@ -132,7 +132,7 @@ def test_a_home_from_v55_on_that_sets_wecom_up_is_told_the_install_command(tmp_p
     said = []
     assert lcm.migrate_home(home, install=lambda name: pytest.fail("Labs code is installed only when asked"),
                             say=said.append) == []
-    assert len(said) == 1 and "hermes plugins install wecom" in said[0]
+    assert len(said) == 1 and "awsh plugins install wecom" in said[0]
     assert (home / "config.yaml").read_bytes() == before
 
 
@@ -149,7 +149,7 @@ def test_a_home_that_cannot_prove_it_ran_core_wecom_is_told_the_install_command(
         (home / "cache" / "left-core.failed-wecom").unlink(missing_ok=True)
         assert lcm.migrate_home(home, install=lambda name: pytest.fail("Labs code is installed only when asked"),
                                 say=said.append) == []
-        assert len(said) == 1 and "hermes plugins install wecom" in said[0], said
+        assert len(said) == 1 and "awsh plugins install wecom" in said[0], said
         token = set_hermes_home_override(home)
         try:
             save_config({"display": {"compact": True}}, merge_existing=True)  # the home's first stamp
@@ -168,7 +168,7 @@ def test_a_bare_wecom_in_plugins_disabled_is_kept_with_one_enable_notice(tmp_pat
 
     assert lcm.migrate_home(home, install=install, say=said.append) == ["wecom"]
     assert len(said) == 1 and said[0].count("plugins.disabled lists 'wecom'") == 1, said
-    assert "hermes plugins enable wecom" in said[0]
+    assert "awsh plugins enable wecom" in said[0]
 
 
 def test_no_channels_install_takes_the_labs_plugin_for_a_set_up_wecom_home(monkeypatch):

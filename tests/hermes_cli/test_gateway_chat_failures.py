@@ -210,7 +210,7 @@ async def test_oneshot_refuses_unknown_blocked_session_before_submitting(capsys)
     assert await asyncio.wait_for(GatewayChatView(Peer(), snapshot, quiet=True).run("pong", oneshot=True), 2) == 3
     err = capsys.readouterr().err
     # A one-shot cannot take /discard: it names the command that can, not a line to type.
-    assert "hermes sessions discard stored --yes" in err
+    assert "aither sessions discard stored --yes" in err
     assert not [line for line in err.splitlines() if line.startswith("/discard")], err
 
 

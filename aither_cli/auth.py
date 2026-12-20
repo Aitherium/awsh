@@ -2539,11 +2539,59 @@ def _reset_config_provider() -> Path:
     return config_path
 
 
-def login_command(args) -> None:
-    """Deprecated: use 'aither model' or 'aither setup' instead."""
-    print("The 'aither login' command has been removed.\nUse 'aither auth' to manage credentials,\n"
-          "'aither model' to select a provider, or 'aither setup' for full setup.")
-    raise SystemExit(0)
+def login_command(args) -> int:
+    """Sign in to Aitherium via RFC 8628 device flow (or dispatch ``--provider``)."""
+    import sys
+
+    provider = str(getattr(args, "provider", None) or "").strip().lower()
+    if provider and provider not in ("aitherium", "aither", "adk"):
+        from types import SimpleNamespace
+        from aither_cli.auth_commands import auth_add_command
+
+        forwarded = SimpleNamespace(
+            provider=provider,
+            auth_type=None,
+            api_key=None,
+            label=None,
+            priority=None,
+            portal_url=getattr(args, "portal_url", None),
+            inference_url=getattr(args, "inference_url", None),
+            client_id=getattr(args, "client_id", None),
+            scope=getattr(args, "scope", None),
+            no_browser=bool(getattr(args, "no_browser", False)),
+            timeout=getattr(args, "timeout", None),
+            ca_bundle=getattr(args, "ca_bundle", None),
+            insecure=bool(getattr(args, "insecure", False)),
+            no_sync=bool(getattr(args, "no_sync", False)),
+        )
+        auth_add_command(forwarded)
+        return 0
+
+    from aither_cli.aither_connect import AitheriumAuthError, login_and_sync_aitherium
+
+    try:
+        info = login_and_sync_aitherium(
+            portal_url=getattr(args, "portal_url", None),
+            inference_url=getattr(args, "inference_url", None),
+            client_id=getattr(args, "client_id", None),
+            scope=getattr(args, "scope", None),
+            no_browser=bool(getattr(args, "no_browser", False)),
+            timeout=float(getattr(args, "timeout", None) or 15.0),
+            ca_bundle=getattr(args, "ca_bundle", None),
+            insecure=bool(getattr(args, "insecure", False)),
+            no_sync=bool(getattr(args, "no_sync", False)),
+        )
+    except AitheriumAuthError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        raise SystemExit(1) from exc
+    except Exception as exc:
+        print(f"Error: Aitherium login failed: {exc}", file=sys.stderr)
+        raise SystemExit(1) from exc
+
+    user = info.get("user") if isinstance(info.get("user"), dict) else {}
+    who = user.get("email") or user.get("username") or user.get("display_name") or "Aitherium account"
+    print(f"Signed in as {who} (saved {info.get('auth_path', '~/.aither/auth.json')}).")
+    return 0
 
 
 def get_minimax_oauth_auth_status() -> dict[str, Any]:

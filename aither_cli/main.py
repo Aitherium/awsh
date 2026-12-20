@@ -207,7 +207,11 @@ def _wants_tui_early(argv: list[str] | None = None) -> bool:
         argv = sys.argv[1:]
     if "--cli" in argv:
         return False
-    if os.environ.get("HERMES_TUI") == "1" or any(flag in argv for flag in ("--tui", "--native", "--tui-native")):
+    if any(flag in argv for flag in ("--tui", "--native", "--tui-native")):
+        return True
+    if any(flag == "-z" or flag == "--oneshot" or flag.startswith("--oneshot=") for flag in argv):
+        return False
+    if os.environ.get("HERMES_TUI") == "1":
         return True
     try:
         if not (sys.stdin.isatty() and sys.stdout.isatty()):
@@ -1474,18 +1478,48 @@ def cmd_chat(args):
     _apply_safe_mode(args)
     _apply_user_config_bypass(args)
     _guard_noninteractive_user_config(args)
+    prompt_pos = getattr(args, "prompt", None)
+    if prompt_pos is not None:
+        if getattr(args, "query", None) or getattr(args, "query_file", None):
+            print("Error: positional prompt cannot be combined with -q/--query or --query-file", file=sys.stderr)
+            sys.exit(2)
+        args.query = prompt_pos
+    if getattr(args, "query_file", None):
+        from aither_cli.main_query_file import _read_query_file
+        _read_query_file(args)
+        args.query_file = None
+    if (
+        getattr(args, "oneshot_exit", False)
+        and not (getattr(args, "query", None) or "").strip()
+        and not getattr(args, "image", None)
+    ):
+        print("Error: --oneshot requires -q/--query, --query-file, or a positional prompt.", file=sys.stderr)
+        sys.exit(2)
     use_tui = _resolve_use_tui(args)
     if use_tui:
         _refuse_unforwarded_tui_flags(args)
 
     _resolve_chat_session_args(args, use_tui)
 
+    if not use_tui:
+        from aither_cli.oneshot_http import run_direct_http_oneshot, should_use_direct_http_oneshot
+        if should_use_direct_http_oneshot(args):
+            rc = run_direct_http_oneshot(args)
+            if rc is not None:
+                sys.exit(rc)
+
     _warn_retired_xai_models()
 
     # The TUI owns its first-run state: it renders "Setup Required" with in-place /setup.
     # The classic prompt only fronts the classic CLI.
+    explicit_provider = (getattr(args, "provider", None) or "").strip().lower()
+    has_explicit_route = bool(
+        getattr(args, "base_url", None)
+        or getattr(args, "api_key", None)
+        or (explicit_provider and explicit_provider != "auto")
+    )
     provider_configured = _has_any_provider_configured()
-    if not provider_configured and not user_config_ignored():
+    if not provider_configured and not has_explicit_route and not user_config_ignored():
         # Zero-touch: a signed-in ~/.aither/auth.json (adk login) wires the Aitherium gateway directly.
         try:
             from aither_cli.aither_connect import auto_connect_from_aither_auth
@@ -1495,9 +1529,9 @@ def cmd_chat(args):
             pass
     elif (
         provider_configured
+        and not has_explicit_route
         and not user_config_ignored()
         and not getattr(args, "model", None)
-        and not getattr(args, "provider", None)
     ):
         # Self-heal a stale local/mesh default (e.g. aitherzeal-35b when another model is loaded
         # or an AitherMesh peer is offline) before prewarming the gateway or launching the TUI.
@@ -1506,11 +1540,16 @@ def cmd_chat(args):
             reconcile_unavailable_default_model(quiet=bool(getattr(args, "quiet", False)))
         except Exception:
             pass
-    if not use_tui and not provider_configured and not user_config_ignored():  # setup is refused under the flag
+    if (
+        not use_tui
+        and not provider_configured
+        and not has_explicit_route
+        and not user_config_ignored()
+    ):  # setup is refused under the flag
         _first_run_setup_guard(args)
         return
 
-    if provider_configured and not user_config_ignored():
+    if (provider_configured or has_explicit_route) and not user_config_ignored():
         # Boot the session daemon NOW so its multi-second start overlaps the CLI's own imports.
         try:
             from aither_cli.gateway_runtime_attach import prewarm_gateway
@@ -1543,7 +1582,7 @@ def cmd_chat(args):
 
     # Not before setup: a blank install meets "Setup Required" first. The offer stays
     # undecided, so it is asked on the first launch with a provider.
-    if provider_configured:
+    if provider_configured and not user_config_ignored():
         offer_consent_before_chat(args)
     _confirm_startup_expensive_model_override(args)
 
@@ -1641,11 +1680,11 @@ def _forward_command(name: str, module: str, attr: str, *, forward_return: bool 
     return _cmd
 
 
-cmd_setup = _forward_command("cmd_setup", "aither_cli.setup", "run_setup_wizard", doc='Interactive setup wizard.')
-cmd_login = _forward_command("cmd_login", "aither_cli.auth", "login_command", doc='Authenticate Hermes CLI with a provider.')
-cmd_logout = _forward_command("cmd_logout", "aither_cli.auth", "logout_command", doc='Clear provider authentication.')
-cmd_auth = _forward_command("cmd_auth", "aither_cli.auth_commands", "auth_command", doc='Manage pooled credentials.')
-cmd_status = _forward_command("cmd_status", "aither_cli.status", "show_status", doc='Show status of all components.')
+cmd_setup = _forward_command("cmd_setup", "aither_cli.setup", "run_setup_wizard", forward_return=True, doc='Interactive setup wizard.')
+cmd_login = _forward_command("cmd_login", "aither_cli.auth", "login_command", forward_return=True, doc='Sign in to Aitherium or configure provider credentials.')
+cmd_logout = _forward_command("cmd_logout", "aither_cli.auth", "logout_command", forward_return=True, doc='Clear provider authentication.')
+cmd_auth = _forward_command("cmd_auth", "aither_cli.auth_commands", "auth_command", forward_return=True, doc='Manage pooled credentials.')
+cmd_status = _forward_command("cmd_status", "aither_cli.status", "show_status", forward_return=True, doc='Show status of all components.')
 cmd_cron = _forward_command("cmd_cron", "aither_cli.cron", "cron_command", forward_return=True, doc='Cron job management.')
 cmd_webhook = _forward_command("cmd_webhook", "aither_cli.webhook", "webhook_command", forward_return=True, doc='Webhook subscription management.')
 cmd_kanban = _forward_command("cmd_kanban", "aither_cli.kanban", "kanban_command", forward_return=True, doc='Multi-profile collaboration board.')
@@ -1661,7 +1700,7 @@ cmd_webapp = _forward_command("cmd_webapp", "aither_cli.webapp_launcher", "cmd_w
 cmd_gateway_enroll = _forward_command("cmd_gateway_enroll", "aither_cli.gateway_enroll", "cmd_gateway_enroll", doc='Enroll a self-hosted gateway with a relay connector.')
 cmd_prompt_size = _forward_command("cmd_prompt_size", "aither_cli.prompt_size", "cmd_prompt_size", doc='Show a byte/char breakdown of the system prompt + tool schemas.')
 cmd_pairing = _forward_command("cmd_pairing", "aither_cli.pairing", "pairing_command")
-cmd_plugins = _forward_command("cmd_plugins", "aither_cli.plugins_cmd", "plugins_command")
+cmd_plugins = _forward_command("cmd_plugins", "aither_cli.plugins_cmd", "plugins_command", forward_return=True)
 cmd_mcp = _forward_command("cmd_mcp", "aither_cli.mcp_config", "mcp_command", forward_return=True)
 cmd_guard = _forward_command("cmd_guard", "aither_cli.cognitive_cli", "cmd_guard", forward_return=True, doc="OpenCopilot repository & diff security scanner.")
 cmd_shield = _forward_command("cmd_shield", "aither_cli.cognitive_cli", "cmd_shield", forward_return=True, doc="OpenCopilot prompt-injection firewall & secret redactor.")
@@ -1890,28 +1929,76 @@ _GOOGLE_PLUGIN_GIT_URL = "https://github.com/NousResearch/hermes-official-plugin
 _GOOGLE_PLUGIN_PINNED_SHA = "006253fa6fd766b05461b44b28aa613111be701b"
 
 
-def _ensure_google_provider_plugin() -> bool:
+def _ensure_google_provider_plugin(*, timeout: float = 30.0, quiet: bool = False) -> bool:
     """Install and enable the official Google Gemini/AI Ultra model-provider plugin if absent."""
+    import signal
     import subprocess as _sp
+    import time
 
-    print("  Installing official Google Gemini / Google AI Ultra provider plugin…")
+    if os.environ.get("AWSH_SKIP_PLUGIN_INSTALL", "").strip() == "1":
+        return False
+
+    if not quiet:
+        print("  Installing official Google Gemini / Google AI Ultra provider plugin…")
     base_cmd = [sys.executable, "-m", "aither_cli.main", "plugins", "install"]
+    budget = max(0.5, float(timeout))
+    deadline = time.monotonic() + budget
     for args in (
         ["google", "--enable", "--yes-deps"],
         [_GOOGLE_PLUGIN_GIT_URL, "--ref", _GOOGLE_PLUGIN_PINNED_SHA, "--enable", "--yes-deps"],
     ):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        popen_kwargs: dict = {}
+        if os.name == "nt":
+            popen_kwargs["creationflags"] = getattr(_sp, "CREATE_NEW_PROCESS_GROUP", 0)
+        else:
+            popen_kwargs["start_new_session"] = True
         try:
-            proc = _sp.run(base_cmd + args, check=False)
-            if proc.returncode == 0:
-                try:
-                    import providers as _providers_mod
-                    if hasattr(_providers_mod, "reload_plugins"):
-                        _providers_mod.reload_plugins()
-                except Exception:
-                    pass
-                return True
-        except Exception:
+            proc = _sp.Popen(base_cmd + args, **popen_kwargs)
+        except OSError:
             continue
+        try:
+            rc = proc.wait(timeout=remaining)
+        except _sp.TimeoutExpired:
+            try:
+                if os.name != "nt":
+                    os.killpg(proc.pid, signal.SIGKILL)
+                else:
+                    proc.kill()
+            except OSError:
+                try:
+                    proc.kill()
+                except OSError:
+                    pass
+            try:
+                proc.wait(timeout=2.0)
+            except Exception:
+                pass
+            break
+        except Exception:
+            try:
+                proc.kill()
+                proc.wait(timeout=1.0)
+            except Exception:
+                pass
+            continue
+        if rc == 0:
+            try:
+                import providers as _providers_mod
+                if hasattr(_providers_mod, "reload_plugins"):
+                    _providers_mod.reload_plugins()
+            except Exception:
+                pass
+            try:
+                from aither_cli.auth_plugin_providers import sync_plugin_provider_registry
+                sync_plugin_provider_registry()
+            except Exception:
+                pass
+            return True
+        if deadline - time.monotonic() <= 0.5:
+            break
     return False
 
 
@@ -2954,7 +3041,10 @@ def _guard_noninteractive_user_config(args) -> None:
 
     is_noninteractive = (
         bool(getattr(args, "oneshot", None))
+        or bool(getattr(args, "oneshot_exit", False))
         or bool(getattr(args, "query", None))
+        or bool(getattr(args, "query_file", None))
+        or bool(getattr(args, "prompt", None))
     )
     if not is_noninteractive:
         return
@@ -2982,8 +3072,12 @@ def _set_chat_arg_defaults(args) -> None:
     """Fill the chat-parser attrs cmd_chat reads when chat was not parsed."""
     for attr, default in [
         ("query", None),
+        ("prompt", None),
         ("model", None),
         ("provider", None),
+        ("base_url", None),
+        ("api_key", None),
+        ("oneshot_exit", False),
         ("toolsets", None),
         ("verbose", False),
         ("resume", None),
@@ -2999,6 +3093,10 @@ def _run_oneshot_from_args(args) -> None:
 
     Bypasses cli.py entirely; the transport launcher never returns.
     """
+    oneshot_val = getattr(args, "oneshot", None)
+    if oneshot_val is not None and not str(oneshot_val).strip():
+        print("Error: -z/--oneshot requires a non-empty prompt.", file=sys.stderr)
+        sys.exit(2)
     from aither_cli.gateway_chat_startup import launch_gateway_chat
     sys.exit(launch_gateway_chat(args))
 
@@ -3108,7 +3206,7 @@ def _try_fast_chat_launch() -> bool:
         os.environ["HERMES_YOLO_MODE"] = "1"
     _prepare_agent_startup(args)
 
-    if getattr(args, "oneshot", None):
+    if getattr(args, "oneshot", None) is not None:
         _run_oneshot_from_args(args)
 
     _promote_top_level_resume(args)
@@ -3150,7 +3248,7 @@ def _try_termux_fast_cli_launch() -> bool:
         _print_version_info(check_updates=True)
         return True
 
-    if getattr(args, "oneshot", None):
+    if getattr(args, "oneshot", None) is not None:
         _prepare_agent_startup(args)
         _run_oneshot_from_args(args)
 
@@ -3540,7 +3638,7 @@ def main():
     # trigger no consent prompts for hooks the user is still inspecting.
     _prepare_agent_startup(args)
 
-    if getattr(args, "oneshot", None):
+    if getattr(args, "oneshot", None) is not None:
         _run_oneshot_from_args(args)
 
     from aither_cli.observability.shared_metrics_disabled import set_process_surface

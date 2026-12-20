@@ -14,11 +14,13 @@ def ensure_launch_provider(args) -> bool:
 
     # A resumed/remote session owns its provider policy. Explicit endpoint/key
     # launches can also be usable without a configured local profile.
+    explicit_provider = (getattr(args, "provider", None) or "").strip().lower()
     if (
         getattr(args, "resume", None)
         or os.environ.get("HERMES_TUI_GATEWAY_URL", "").strip()
         or getattr(args, "base_url", None)
         or getattr(args, "api_key", None)
+        or (explicit_provider and explicit_provider != "auto")
     ):
         return True
     from aither_cli.free_tier_bootstrap import run_bootstrap

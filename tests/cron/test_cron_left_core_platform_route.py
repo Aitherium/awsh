@@ -55,7 +55,7 @@ def test_route_without_the_plugin_names_the_install(feature):
     assert platform_registry.get(feature.platform) is None
     error = _deliver_result({"id": "j1", "name": "Report", "deliver": f"{feature.platform}:chat-1"},
                             "the report", adapters=None, loop=None)
-    assert error and f"hermes plugins install {feature.plugin}" in error
+    assert error and f"awsh plugins install {feature.plugin}" in error
 
 
 @pytest.mark.parametrize("feature", _MOVED, ids=[f.platform for f in _MOVED])
@@ -71,7 +71,7 @@ def test_an_origin_saved_on_a_moved_platform_without_the_plugin_names_the_instal
     job = {"id": "j1", "name": "Report", "deliver": "origin",
            "origin": {"platform": feature.platform, "chat_id": "chat-1"}}
     error = _deliver_result(job, "the report", adapters=None, loop=None)
-    assert error and f"hermes plugins install {feature.plugin}" in error, error
+    assert error and f"awsh plugins install {feature.plugin}" in error, error
 
 
 @pytest.mark.parametrize("feature", _MOVED, ids=[f.platform for f in _MOVED])
@@ -104,7 +104,7 @@ def test_route_beside_a_delivered_one_still_names_the_install(feature, route):
     finally:
         platform_registry.unregister("standin")
     assert sent == ["chat-0"]
-    assert error and f"hermes plugins install {feature.plugin}" in error
+    assert error and f"awsh plugins install {feature.plugin}" in error
 
 
 @pytest.mark.parametrize("malformed", [
@@ -142,7 +142,7 @@ def test_a_config_the_gateway_cannot_merge_still_delivers_the_other_destinations
         error = _deliver_result({"id": "j1", "name": "Report", "deliver": f"telegram:chat-0,{feature.platform}"},
                                 "the report", adapters={Platform.TELEGRAM: telegram}, loop=loop)
     assert sent == ["chat-0"]
-    assert error and f"hermes plugins install {feature.plugin}" in error
+    assert error and f"awsh plugins install {feature.plugin}" in error
 
 
 @pytest.mark.parametrize("feature", _MOVED, ids=[f.platform for f in _MOVED])
@@ -151,7 +151,7 @@ def test_origin_on_a_moved_platform_names_the_install(feature):
         {"id": "j1", "name": "Report", "deliver": "origin",
          "origin": {"platform": feature.platform, "chat_id": "chat-1"}},
         "the report", adapters=None, loop=None)
-    assert error and f"hermes plugins install {feature.plugin}" in error
+    assert error and f"awsh plugins install {feature.plugin}" in error
 
 
 @pytest.mark.parametrize("deliver", ["all,{p}", "{p},all", "{p}", "origin", "origin,{p}"])
@@ -165,7 +165,7 @@ def test_a_saved_moved_platform_home_is_reported_once(feature, deliver):
     assert platform_registry.get(feature.platform) is None
     error = _deliver_result({"id": "j1", "name": "Report", "deliver": deliver.format(p=feature.platform)},
                             "the report", adapters=None, loop=None)
-    assert error and error.count(f"hermes plugins install {feature.plugin}") == 1, error
+    assert error and error.count(f"awsh plugins install {feature.plugin}") == 1, error
 
 
 def _feishu_style_parser(ref):

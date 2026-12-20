@@ -205,7 +205,7 @@ def _pending_provider(home: Path, *, say: Callable[[str], None]) -> Optional[str
     if is_core_memory_provider(name) or provider_present(name, home):
         return None
     if name in choice.disabled:
-        say(f"  ⚠ Memory provider '{name}' is turned off: plugins.disabled lists it, so Hermes did not install "
+        say(f"  ⚠ Memory provider '{name}' is turned off: plugins.disabled lists it, so awsh did not install "
             f"its plugin and external memory is off (built-in memory still works). To use it, run "
             f"`{_install_command(name, home)}`." + _LABS_NOTICES.get(name, ""))
         return None
@@ -221,15 +221,15 @@ def _install_command(name: str, home: Path) -> str:
 
 
 def _profile_command(command: str, home: Path) -> str:
-    """``hermes <command>`` aimed at *home*. ``-p`` is dropped only for the default home while no
+    """``awsh <command>`` aimed at *home*. ``-p`` is dropped only for the default home while no
     sticky profile is set: a bare command run from a shell targets the sticky profile, never the
-    home of the agent (Desktop, gateway, ``hermes -p``) that printed it."""
+    home of the agent (Desktop, gateway, ``awsh -p``) that printed it."""
     from aither_cli.profiles import get_active_profile
     from hermes_constants import profile_name_for_home
     profile = profile_name_for_home(home)
     if profile is None or (profile == "default" and get_active_profile() == "default"):
-        return f"hermes {command}"
-    return f"aither -p {profile} {command}"
+        return f"awsh {command}"
+    return f"awsh -p {profile} {command}"
 
 
 def kept_off_sentence(name: str, home: Path) -> str:
@@ -359,12 +359,12 @@ def _update_may_install(home: Path, name: str, *, say: Callable[[str], None]) ->
     declares no dependencies (ByteRover) is placed and enabled whatever it says, so without this a
     stale ``memory.provider`` alone would fetch and activate code."""
     if name not in _LEFT_CORE:
-        say(f"  ⚠ Memory provider '{name}' is configured but not installed. It never shipped with Hermes, so "
-            f"`aither update` does not install it: run `{_install_command(name, home)}`.")
+        say(f"  ⚠ Memory provider '{name}' is configured but not installed. It never shipped with awsh, so "
+            f"`awsh update` does not install it: run `{_install_command(name, home)}`.")
         return False
     if not _interactive() and not _home_allows_lazy_installs(home):
         say(f"  ⚠ Memory provider '{name}' moved out of core and is not installed. security.allow_lazy_installs "
-            f"is off, so `aither update` did not fetch it: run `{_install_command(name, home)}`."
+            f"is off, so `awsh update` did not fetch it: run `{_install_command(name, home)}`."
             + _LABS_NOTICES.get(name, ""))
         return False
     return True
@@ -445,17 +445,17 @@ def migrate_all_homes(*, say: Callable[[str], None] = print) -> list[str]:
                     break
     except KeyboardInterrupt:
         say("  ⚠ Memory provider migration cancelled. Profiles already migrated keep their plugin; "
-            "run `aither plugins install <name>` (with `-p <profile>`) for the rest.")
+            "run `awsh plugins install <name>` (with `-p <profile>`) for the rest.")
     return installed
 
 
 def _lazy_installs_off_line(name: str, home: Path) -> str:
-    return (f"  ⚠ Memory provider '{name}' is not installed: security.allow_lazy_installs is off, so Hermes did "
+    return (f"  ⚠ Memory provider '{name}' is not installed: security.allow_lazy_installs is off, so awsh did "
             f"not fetch it. Run `{_install_command(name, home)}`." + _LABS_NOTICES.get(name, ""))
 
 
 def _busy_line(name: str, home: Path) -> str:
-    return (f"  ⚠ Memory provider '{name}': another Hermes process is still installing plugins, so its "
+    return (f"  ⚠ Memory provider '{name}': another awsh process is still installing plugins, so its "
             f"plugin was not installed now. Run `{_install_command(name, home)}`." + _LABS_NOTICES.get(name, ""))
 
 
@@ -503,7 +503,7 @@ def recover_at_startup(name: str, *, say: Optional[Callable[[str], None]] = None
     from pm.install import lazy_installs_allowed
     if not lazy_installs_allowed():
         report(f"⚠ Memory provider '{name}' is not installed, so external memory is off for this session. "
-               f"security.allow_lazy_installs is off, so Hermes did not fetch it: "
+               f"security.allow_lazy_installs is off, so awsh did not fetch it: "
                f"run `{_install_command(name, home)}`." + _LABS_NOTICES.get(name, ""))
         return False
     # Agent init cannot answer a dependency prompt: under the CLI the prompt_toolkit input owns the
@@ -513,7 +513,7 @@ def recover_at_startup(name: str, *, say: Optional[Callable[[str], None]] = None
     if name not in _LEFT_CORE:
         if _pending_provider(home, say=report) == name:
             report(f"⚠ Memory provider '{name}' is not installed, so external memory is off for this session. "
-                   f"It never shipped with Hermes, so Hermes installs it only when you ask: "
+                   f"It never shipped with awsh, so awsh installs it only when you ask: "
                    f"run `{_install_command(name, home)}`.")
         return False
     if _failed_recently(home, name):

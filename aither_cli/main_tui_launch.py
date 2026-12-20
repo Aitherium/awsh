@@ -596,6 +596,12 @@ def _resolve_use_tui(args) -> bool:
         return False
     if getattr(args, "tui", False) or getattr(args, "tui_native", False):
         return True
+    if (
+        getattr(args, "oneshot_exit", False)
+        or getattr(args, "oneshot", None) is not None
+        or getattr(args, "output_format", "text") == "stream-json"
+    ):
+        return False
     try:
         if not (sys.stdin.isatty() and sys.stdout.isatty()):
             return False

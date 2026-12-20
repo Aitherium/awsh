@@ -1504,11 +1504,16 @@ class CLICommandsMixin(CLICommandsSessionToolsMixin, CLIHandoffMixin):
 
     def _handle_login_command(self, cmd_original: str) -> None:
         """Sign in to Aitherium or a frontier AI subscription (Google AI Ultra, Codex, Claude)."""
+        import os as _os
         import shutil as _shutil
         import subprocess as _sp
         import sys as _sys
 
-        arg = _command_arg(cmd_original).strip().lower()
+        raw_arg = _command_arg(cmd_original).strip()
+        tokens = raw_arg.split()
+        no_browser = "--no-browser" in tokens
+        positional = [tok.lower() for tok in tokens if not tok.startswith("-")]
+        arg = positional[0] if positional else ""
         provider_aliases = {
             "google": "google-ai-ultra",
             "google-ai-ultra": "google-ai-ultra",
@@ -1538,39 +1543,71 @@ class CLICommandsMixin(CLICommandsSessionToolsMixin, CLIHandoffMixin):
 
         if arg in provider_aliases:
             target = provider_aliases[arg]
+            skip_plugin_install = False
             if target == "google-ai-ultra":
                 from aither_cli.main import _ensure_google_provider_plugin
                 from aither_cli.auth_plugin_providers import canonical_registry_rows
                 known = {row[0] for row in canonical_registry_rows()}
                 if "google-ai-ultra" not in known:
                     _cp("  ◈ Installing official Google Gemini / Google AI Ultra plugin…")
-                    _ensure_google_provider_plugin()
+                    if not _ensure_google_provider_plugin():
+                        _cp("  ⚠ Could not auto-install the `google` plugin; attempting native login fallback…")
+                        skip_plugin_install = True
             _cp(f"  ◈ Launching browser OAuth login for `{target}` (`awsh auth add {target}`)…")
+            cmd = [_sys.executable, "-m", "aither_cli.main", "auth", "add", target]
+            if no_browser:
+                cmd.append("--no-browser")
+            run_kwargs: dict = {}
+            if skip_plugin_install:
+                run_kwargs["env"] = {**_os.environ, "AWSH_SKIP_PLUGIN_INSTALL": "1"}
             try:
-                proc = _sp.run([_sys.executable, "-m", "aither_cli.main", "auth", "add", target], check=False)
+                proc = _sp.run(cmd, check=False, **run_kwargs)
                 if proc.returncode == 0:
                     _cp(f"  ✓ Signed in to `{target}`. Run `/model` to switch to it now.")
                 else:
-                    _cp(f"  ⚠ Login exited with code {proc.returncode}. Run `awsh auth add {target}` in a shell for full output.")
+                    _cp(f"  ✗ Login exited with code {proc.returncode}. Run `awsh auth add {target}` in a shell for full output.")
             except Exception as exc:
                 _cp(f"  ✗ Could not launch login for `{target}`: {exc}")
             return
 
-        if arg and arg not in ("aitherium", "adk"):
+        if arg and arg not in ("aitherium", "aither", "adk"):
             _cp(f"  ⚠ Unknown login target `{arg}`. Try `/login google`, `/login codex`, `/login claude`, or `/login aitherium`.")
             return
 
-        adk_bin = _shutil.which("adk")
+        adk_bin = None if no_browser else _shutil.which("adk")
         if adk_bin:
             _cp("  ◈ Launching Aitherium RFC 8628 device-flow login (`adk login`)…")
             _cp("    Tip: for AI subscriptions use `/login google`, `/login codex`, or `/login claude`.")
+            adk_ok = False
             try:
-                _sp.run([adk_bin, "login"], check=False)
-                return
+                proc = _sp.run([adk_bin, "login"], check=False)
+                if proc.returncode != 0:
+                    _cp(f"  ✗ `adk login` exited with code {proc.returncode}.")
+                    return
+                adk_ok = True
             except Exception as exc:
-                _cp(f"  ⚠ `adk login` failed ({exc}); falling back to Aither setup wizard.")
-        from aither_cli.aither_connect import run_aither_connect_wizard
-        run_aither_connect_wizard()
+                _cp(f"  ⚠ `adk login` failed ({exc}); running built-in Aitherium device-flow login…")
+            if adk_ok:
+                try:
+                    from aither_cli.aither_connect import read_aither_auth_json, sync_aitherium_settings
+                    tok = read_aither_auth_json().get("token", "")
+                    if tok:
+                        sync_aitherium_settings(tok)
+                    _cp("  ✓ Signed in to Aitherium and synced workspace settings.")
+                except Exception as exc:
+                    _cp(f"  ✓ Signed in to Aitherium (workspace settings sync warning: {exc}).")
+                return
+        from aither_cli.aither_connect import AitheriumAuthError, login_and_sync_aitherium
+        try:
+            _cp("  ◈ Launching Aitherium RFC 8628 device-flow login…")
+            info = login_and_sync_aitherium(no_browser=no_browser)
+            user = info.get("user") if isinstance(info.get("user"), dict) else {}
+            who = user.get("email") or user.get("username") or "Aitherium account"
+            _cp(f"  ✓ Signed in to Aitherium as {who} and synced workspace settings.")
+        except AitheriumAuthError as exc:
+            _cp(f"  ✗ Aitherium sign-in failed: {exc}")
+        except Exception as exc:
+            _cp(f"  ✗ Aitherium sign-in failed: {exc}")
 
     def _handle_tutorial_command(self, cmd_original: str = "") -> None:
         """Show the concise 5-step awsh-tui quickstart & provider setup tutorial."""

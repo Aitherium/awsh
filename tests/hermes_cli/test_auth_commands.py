@@ -340,7 +340,7 @@ def test_auth_list_shows_the_model_cooldowns_that_refuse_a_credential(tmp_path, 
     # Days-scale, not a fixed figure: the time shown is whatever the pool holds after loading, and
     # pending work bounds entitlement cooldowns (#119652 brings this one down to 2d on a sole credential).
     assert re.search(r"cooling down for gpt-5\.6-sol \(\d+d \d+h left\)", out), out
-    assert "`hermes auth reset openai-codex` clears them now" in out
+    assert "`awsh auth reset openai-codex` clears them now" in out
 
     pool = load_pool("openai-codex")
     assert [pool.select(model=model) for model in shown] == [None, None]
@@ -413,7 +413,7 @@ def test_auth_add_explicit_custom_provider_keeps_prefixed_pool_key(
 
 
 @pytest.mark.parametrize("ending, first_line", [
-    ("expired", "Could not sign in. Run `hermes auth add nous` to try again"),
+    ("expired", "Could not sign in. Run `awsh auth add nous` to try again"),
     ("refused", "The sign-in code was not accepted by the server."),
 ])
 def test_auth_add_nous_sign_in_that_ends_unapproved_exits_with_guidance_not_a_traceback(
@@ -1042,7 +1042,7 @@ def test_auth_refresh_alias_oauth_pool_names_the_provider_that_renews_it(tmp_pat
     with pytest.raises(SystemExit) as refused:
         auth_refresh_command(type("Args", (), {"provider": "codex", "target": "1"})())
     message = str(refused.value)
-    assert "(a1)" in message and "hermes auth add openai-codex --type oauth" in message
+    assert "(a1)" in message and "awsh auth add openai-codex --type oauth" in message
     assert "not a refreshable" not in message
 
 

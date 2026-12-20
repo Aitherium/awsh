@@ -130,6 +130,17 @@ def validate_options(args):
         raise GatewayClientError("--safe-mode / --ignore-user-config (or HERMES_SAFE_MODE / HERMES_IGNORE_USER_CONFIG) "
                                  "read no profile default: pass --model explicitly."
                                  f"\n  Example: {_SAFE_MODE_EXAMPLE}")
+    if (
+        getattr(args, "oneshot_exit", False)
+        and not (
+            getattr(args, "query", None)
+            or getattr(args, "q", None)
+            or getattr(args, "query_file", None)
+            or getattr(args, "prompt", None)
+            or getattr(args, "image", None)
+        )
+    ):
+        raise GatewayClientError("Unsupported: --oneshot requires -q/--query, --query-file, or a prompt.")
 
 
 def _caller_cwd(args) -> str:
@@ -382,6 +393,33 @@ def launch_from_args(args) -> int:
             # A catalog listing needs no session and no gateway (main printed it and exited).
             from aither_cli.gateway_chat_listing import print_tool_listing
             return print_tool_listing(args)
+        prompt_pos = getattr(args, "prompt", None)
+        if prompt_pos is not None:
+            if getattr(args, "query", None) or getattr(args, "q", None) or getattr(args, "query_file", None):
+                return failed("positional prompt cannot be combined with -q/--query or --query-file", 2)
+            args.query = prompt_pos
+        query_file = getattr(args, "query_file", None)
+        if query_file:
+            # Main's --query-file contract (the Bot Mode DM transport): undecodable bytes are
+            # replaced, and an unreadable or empty file is exit 2 with the file named.
+            try:
+                if query_file == "-":
+                    args.query = sys.stdin.read()
+                else:
+                    with open(query_file, encoding="utf-8-sig", errors="replace") as handle:
+                        args.query = handle.read()
+            except OSError as exc:
+                return failed(f"cannot read --query-file {query_file}: {exc}", 2)
+            if not args.query.strip():
+                return failed(f"--query-file {query_file} is empty", 2)
+            args.query_file = None
+        if getattr(args, "oneshot", None) is not None and not str(args.oneshot).strip():
+            return failed("-z/--oneshot requires a non-empty prompt", 2)
+        from aither_cli.oneshot_http import run_direct_http_oneshot, should_use_direct_http_oneshot
+        if should_use_direct_http_oneshot(args):
+            rc = run_direct_http_oneshot(args)
+            if rc is not None:
+                return rc
         _register_terminal_process()
         from aither_cli.gateway_chat_startup import ensure_launch_provider
         if emitter is None:
@@ -397,20 +435,6 @@ def launch_from_args(args) -> int:
                 configured = False
             if not configured:
                 return failed("credentials or agent init failed", 1)
-        query_file = getattr(args, "query_file", None)
-        if query_file:
-            # Main's --query-file contract (the Bot Mode DM transport): undecodable bytes are
-            # replaced, and an unreadable or empty file is exit 2 with the file named.
-            try:
-                if query_file == "-":
-                    args.query = sys.stdin.read()
-                else:
-                    with open(query_file, encoding="utf-8-sig", errors="replace") as handle:
-                        args.query = handle.read()
-            except OSError as exc:
-                return failed(f"cannot read --query-file {query_file}: {exc}", 2)
-            if not args.query.strip():
-                return failed(f"--query-file {query_file} is empty", 2)
         if not (getattr(args, "query", None) or getattr(args, "q", None) or getattr(args, "oneshot", None) or sys.stdin.isatty()):
             raise GatewayClientError("Noninteractive chat requires --query or --oneshot")
         return asyncio.run(run_gateway_chat(args, emitter=emitter))

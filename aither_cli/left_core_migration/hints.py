@@ -48,7 +48,7 @@ def platform_install_hint(platform: str, home: Optional[Path] = None) -> str:
     home = Path(home or get_hermes_home())
     # Before the installed-but-off branch: a tree an install still running placed is not yet enabled.
     if _install_in_flight() and not _installed_for_good(home, feature.plugin):
-        return (f". {feature.label} moved out of core into the '{feature.plugin}' plugin; another Hermes "
+        return (f". {feature.label} moved out of core into the '{feature.plugin}' plugin; another awsh "
                 "process is installing plugins right now: retry in a minute, once it finishes")
     if not plugin_present(feature.plugin, home):
         return f". {_install_sentence(feature, home)}"
@@ -182,10 +182,10 @@ def moved_command_hint(prog: str, value: str, action: str = "") -> str:
         present = plugin_present(moved.plugin, home)
         get = "" if present else f" Install it with: `{_install_command(moved.plugin, home)}`."
         return (f"{moved.label} moved out of core into the '{moved.plugin}' plugin: `{moved.old_command}` is now "
-                f"`hermes {moved.command}`.{get}")
-    if prog == "aither auth":
+                f"`awsh {moved.command}`.{get}")
+    if prog in ("aither auth", "awsh auth", "hermes auth"):
         feature = next((f for f in table.LEFT_CORE if f.cli and f.cli == value), None)
-    elif prog == "hermes":
+    elif prog in ("hermes", "awsh", "aither"):
         feature = next((f for f in table.LEFT_CORE if value and value in (f.cli, f.command, *f.old_cli)), None)
     else:
         feature = None
@@ -195,12 +195,12 @@ def moved_command_hint(prog: str, value: str, action: str = "") -> str:
     if not plugin_present(feature.plugin, home):
         get = f" Install it with: `{install}`."
     else:
-        get = f" Enable it with: `{install.replace(' install ', ' enable ')}`." if prog == "hermes" else ""
-    if prog == "aither auth":
-        old = " ".join(p for p in ("aither auth", action, value) if p)
+        get = f" Enable it with: `{install.replace(' install ', ' enable ')}`." if prog in ("hermes", "awsh", "aither") else ""
+    if prog in ("aither auth", "awsh auth", "hermes auth"):
+        old = " ".join(p for p in (prog, action, value) if p)
         return (f"{feature.label} moved out of core into the '{feature.plugin}' plugin: `{old}` is now "
-                f"`hermes {value} {action or 'login'}`.{get}")
-    label = f"`hermes {value}`" if value in feature.old_cli else feature.label
+                f"`awsh {value} {action or 'login'}`.{get}")
+    label = f"`awsh {value}`" if value in feature.old_cli else feature.label
     if plugin_present(feature.plugin, home) and _host_isolated(home):
         # The plugin loads in the plugin host, which registers no CLI commands: enabling changes nothing.
         return (f"{label} moved out of core into the '{feature.plugin}' plugin, whose commands are not available "

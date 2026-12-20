@@ -636,7 +636,7 @@ def login(
     paste_readable = manual_callback_reader is not None or (remote_or_headless and _stdin_supports_poll())
     allow_paste = bool(cfg.allow_manual_callback_paste and paste_readable)
 
-    print(f"\nOpen this URL to authorize Hermes with {display_name}:\n  {session.auth_url}\n")
+    print(f"\nOpen this URL to authorize awsh with {display_name}:\n  {session.auth_url}\n")
     print(f"Waiting for callback on {session.redirect_uri} (timeout {int(cfg.timeout_seconds)}s, Ctrl+C to cancel)...")
     _print_loopback_ssh_hint(session.redirect_uri)
     if allow_paste:
@@ -646,9 +646,28 @@ def login(
             webbrowser.open(session.auth_url)
         except Exception:
             print("Could not open the browser automatically; use the URL above.")
+    effective_reader = manual_callback_reader
+    if (
+        effective_reader is None
+        and remote_or_headless
+        and not _stdin_supports_poll()
+        and cfg.allow_manual_callback_paste
+        and sys.stdin is not None
+        and not getattr(sys.stdin, "closed", False)
+    ):
+        def _piped_stdin_reader() -> Optional[str]:
+            try:
+                if sys.stdin is None or getattr(sys.stdin, "closed", False):
+                    return None
+                line = sys.stdin.readline()
+            except (OSError, ValueError):
+                return None
+            return line if line else None
+
+        effective_reader = _piped_stdin_reader
     try:
         tokens = session.wait_for_callback(
-            manual_callback_reader=manual_callback_reader, allow_stdin_paste=allow_paste)
+            manual_callback_reader=effective_reader, allow_stdin_paste=allow_paste)
     except KeyboardInterrupt:
         session.close()
         print("\nLogin cancelled.")

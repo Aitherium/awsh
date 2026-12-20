@@ -137,6 +137,18 @@ def read_aither_auth_json(path: Path | None = None) -> dict[str, str]:
     return empty
 
 
+def read_aither_config_json(path: Path | None = None) -> dict[str, Any]:
+    """Read ``~/.aither/config.json`` safely (never logs or prints secrets)."""
+    cfg_path = path if path is not None else (Path.home() / ".aither" / "config.json")
+    if not cfg_path.is_file():
+        return {}
+    try:
+        data: Any = json.loads(cfg_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
 def check_aither_mcp_gateway(token: str = "", timeout: float = 4.0) -> dict[str, Any]:
     """Check ``https://mcp.aitherium.com/health`` and optional JSON-RPC ``initialize``."""
     info: dict[str, Any] = {"healthy": False, "url": AITHERIUM_MCP_URL, "backends": 0, "initialized": False}
@@ -1214,3 +1226,662 @@ def auto_connect_from_aither_auth(*, quiet: bool = False) -> bool:
         )
         sys.stderr.flush()
     return True
+
+
+AITHERIUM_IDENTITY_URL = "https://idp.aitherium.com"
+AITHERIUM_API_URL = "https://api.aitherium.com"
+AITHERIUM_APP_URL = "https://app.aitherium.com"
+_AWSH_HTTP_UA = "AitherOS-awsh/1.0"
+
+
+class AitheriumAuthError(RuntimeError):
+    """Raised when Aitherium RFC 8628 device-flow authentication fails."""
+
+
+def _build_aither_ssl_context(
+    url: str,
+    *,
+    ca_bundle: str | None = None,
+    insecure: bool = False,
+) -> ssl.SSLContext | None:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme.lower() != "https":
+        return None
+    if insecure:
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        return ctx
+    if ca_bundle:
+        return ssl.create_default_context(cafile=ca_bundle)
+    return _ssl_context_for_url(url)
+
+
+def _is_aitherium_host(url: str) -> bool:
+    host = (urllib.parse.urlparse(str(url or "").strip()).hostname or "").lower().rstrip(".")
+    return host == "aitherium.com" or host.endswith(".aitherium.com")
+
+
+def _resolve_aitherium_urls(
+    *,
+    identity_url: str | None = None,
+    portal_url: str | None = None,
+) -> tuple[str, str]:
+    cfg = read_aither_config_json()
+    clean_portal = (portal_url or "").strip().rstrip("/")
+    clean_idp = (identity_url or os.environ.get("AITHERIDENTITY_URL") or "").strip().rstrip("/")
+    if not clean_idp:
+        if clean_portal and not _is_aitherium_host(clean_portal):
+            clean_idp = clean_portal
+        else:
+            clean_idp = str(cfg.get("identity_url") or AITHERIUM_IDENTITY_URL).strip().rstrip("/")
+    effective_portal = (
+        clean_portal
+        or (os.environ.get("AITHER_PORTAL_URL") or "").strip().rstrip("/")
+        or str(cfg.get("gateway_api_url") or cfg.get("api_url") or "").strip().rstrip("/")
+        or (AITHERIUM_API_URL if _is_aitherium_host(clean_idp) else clean_idp)
+    )
+    return clean_idp, effective_portal
+
+
+def _post_json_aither(
+    url: str,
+    payload: dict[str, Any],
+    *,
+    timeout: float = 15.0,
+    ca_bundle: str | None = None,
+    insecure: bool = False,
+) -> tuple[int, dict[str, Any]]:
+    body = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=body,
+        headers={
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": _AWSH_HTTP_UA,
+        },
+        method="POST",
+    )
+    ctx = _build_aither_ssl_context(url, ca_bundle=ca_bundle, insecure=insecure)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+            data = json.loads(raw) if raw.strip() else {}
+            return resp.status, (data if isinstance(data, dict) else {})
+    except urllib.error.HTTPError as exc:
+        raw = ""
+        try:
+            raw = exc.read().decode("utf-8", errors="replace")
+        except OSError:
+            pass
+        try:
+            data = json.loads(raw) if raw.strip() else {}
+        except ValueError:
+            data = {"detail": raw.strip()}
+        return exc.code, (data if isinstance(data, dict) else {})
+
+
+def login_aitherium_device_flow(
+    identity_url: str | None = None,
+    *,
+    portal_url: str | None = None,
+    client_id: str | None = None,
+    scope: str | None = None,
+    no_browser: bool = False,
+    timeout: float = 15.0,
+    ca_bundle: str | None = None,
+    insecure: bool = False,
+    max_wait: float | None = None,
+) -> dict[str, Any]:
+    """Run RFC 8628 device-code authentication against AitherIdentity."""
+    import time
+    import webbrowser
+
+    eff_idp, eff_portal = _resolve_aitherium_urls(identity_url=identity_url, portal_url=portal_url)
+    eff_scopes = (scope or "whoami chat packs:read").strip()
+    eff_client = (client_id or "awsh").strip() or "awsh"
+    http_timeout = max(0.5, float(timeout or 15.0))
+
+    try:
+        status, code_data = _post_json_aither(
+            f"{eff_idp}/auth/device/code",
+            {"client_name": eff_client, "scopes": eff_scopes},
+            timeout=http_timeout,
+            ca_bundle=ca_bundle,
+            insecure=insecure,
+        )
+    except (urllib.error.URLError, OSError, TimeoutError, ValueError) as exc:
+        raise AitheriumAuthError(f"Cannot reach AitherIdentity at {eff_idp}: {exc}") from exc
+
+    if status < 200 or status >= 300:
+        detail = code_data.get("detail") or code_data.get("error_description") or code_data.get("error") or f"HTTP {status}"
+        raise AitheriumAuthError(f"Device authorization request failed ({detail}).")
+
+    device_code = str(code_data.get("device_code") or "").strip()
+    user_code = str(code_data.get("user_code") or "").strip()
+    verification_uri = str(
+        code_data.get("verification_uri_complete") or code_data.get("verification_uri") or ""
+    ).strip()
+    if not device_code or not user_code:
+        raise AitheriumAuthError("Device authorization response missing device_code or user_code.")
+
+    interval = max(0.02, float(code_data.get("interval") if code_data.get("interval") is not None else 2.0))
+    expires_in = max(0.5, float(code_data.get("expires_in") if code_data.get("expires_in") is not None else 300.0))
+    wait_budget = min(expires_in, float(max_wait)) if max_wait is not None else expires_in
+
+    print()
+    print(f"  Your code: {user_code}")
+    if verification_uri:
+        print(f"  Browser:   {verification_uri}")
+    if _is_aitherium_host(eff_idp):
+        print(f"  App link:  {AITHERIUM_APP_URL}/auth/device?code={user_code}")
+    print()
+
+    if not no_browser and verification_uri:
+        try:
+            from aither_cli.auth_device_flow import _can_open_graphical_browser
+            can_open = _can_open_graphical_browser()
+        except Exception:
+            can_open = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY") or sys.platform == "darwin")
+        if can_open:
+            try:
+                webbrowser.open(verification_uri)
+            except Exception:
+                pass
+
+    print("  Waiting for approval...", flush=True)
+    deadline = time.monotonic() + wait_budget
+    while time.monotonic() < deadline:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        time.sleep(min(interval, remaining))
+        try:
+            tok_status, tok_data = _post_json_aither(
+                f"{eff_idp}/auth/device/token",
+                {"device_code": device_code},
+                timeout=min(http_timeout, max(0.5, deadline - time.monotonic() + 0.5)),
+                ca_bundle=ca_bundle,
+                insecure=insecure,
+            )
+        except (urllib.error.URLError, OSError, TimeoutError, ValueError):
+            continue
+
+        if 200 <= tok_status < 300:
+            if tok_data.get("access_token"):
+                print("  Approved!", flush=True)
+                return {
+                    **tok_data,
+                    "identity_url": eff_idp,
+                    "portal_url": eff_portal,
+                }
+            err_code = str(tok_data.get("status") or tok_data.get("error") or "").strip()
+            if err_code in ("authorization_pending", "slow_down", ""):
+                if err_code == "slow_down":
+                    interval = min(interval + 1.0, 10.0)
+                continue
+            raise AitheriumAuthError(f"Aitherium sign-in failed: {err_code}.")
+
+        detail = str(tok_data.get("detail") or tok_data.get("error") or "").strip()
+        if detail in ("authorization_pending", "slow_down"):
+            if detail == "slow_down":
+                interval = min(interval + 1.0, 10.0)
+            continue
+        if detail == "expired_token":
+            raise AitheriumAuthError("Device code expired. Run `awsh login` again.")
+        if detail == "invalid_device_code":
+            raise AitheriumAuthError("Invalid device code. Run `awsh login` again.")
+        if detail == "access_denied":
+            raise AitheriumAuthError("Device sign-in was denied.")
+        if detail == "tenant_mismatch" or tok_status == 403:
+            raise AitheriumAuthError("Tenant mismatch or access forbidden during device sign-in.")
+        if tok_status >= 500:
+            raise AitheriumAuthError(f"AitherIdentity returned HTTP {tok_status}: {detail or 'server error'}.")
+        raise AitheriumAuthError(f"Aitherium sign-in failed ({detail or f'HTTP {tok_status}'}).")
+
+    raise AitheriumAuthError("Timed out waiting for Aitherium device approval. Run `awsh login` again.")
+
+
+def _ensure_adk_importable() -> bool:
+    """Discover a sibling ``uv tool`` ``awdk`` installation matching this Python minor version."""
+    if os.environ.get("AWSH_SKIP_ADK_DISCOVERY", "").strip() == "1":
+        return False
+    if "adk" in sys.modules or "adk.llm.google_ai_plan_auth" in sys.modules:
+        return False
+
+    import importlib.util
+    import site
+
+    try:
+        if importlib.util.find_spec("adk") is not None:
+            return True
+    except (ImportError, ValueError):
+        pass
+
+    py_tag = f"python{sys.version_info.major}.{sys.version_info.minor}"
+    candidates: list[Path] = []
+    adk_bin = shutil.which("adk")
+    if adk_bin:
+        try:
+            candidates.append(Path(adk_bin).resolve().parent.parent / "lib" / py_tag / "site-packages")
+        except OSError:
+            pass
+    candidates.append(Path.home() / ".local" / "share" / "uv" / "tools" / "awdk" / "lib" / py_tag / "site-packages")
+
+    seen: set[Path] = set()
+    for sp in candidates:
+        try:
+            resolved = sp.resolve()
+        except OSError:
+            continue
+        if resolved in seen or not resolved.is_dir():
+            continue
+        seen.add(resolved)
+        has_adk = (
+            (resolved / "adk").is_dir()
+            or any(resolved.glob("*awdk*.pth"))
+            or any(resolved.glob("*adk*.pth"))
+        )
+        if not has_adk:
+            continue
+        site.addsitedir(str(resolved))
+        try:
+            if importlib.util.find_spec("adk") is not None:
+                return True
+        except (ImportError, ValueError):
+            pass
+    return False
+
+
+def _run_awaitable_sync(value: Any) -> Any:
+    """Execute an awaitable synchronously from either sync or async-loop contexts."""
+    import asyncio
+    import inspect
+
+    if not inspect.isawaitable(value):
+        return value
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        try:
+            return asyncio.run(value)
+        except BaseException:
+            if hasattr(value, "close"):
+                try:
+                    value.close()
+                except Exception:
+                    pass
+            raise
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        try:
+            return pool.submit(asyncio.run, value).result()
+        except BaseException:
+            if hasattr(value, "close"):
+                try:
+                    value.close()
+                except Exception:
+                    pass
+            raise
+
+
+def persist_aitherium_login(
+    identity_url: str,
+    result: dict[str, Any],
+    *,
+    portal_url: str | None = None,
+    inference_url: str | None = None,
+    aither_dir: Path | None = None,
+) -> Path:
+    """Persist unified ``~/.aither/{auth,config}.json``, ``session-bearer``, and ``shell.yaml``."""
+    from datetime import UTC, datetime
+
+    token = str(result.get("access_token") or result.get("token") or "").strip()
+    if not token:
+        raise AitheriumAuthError("Aitherium login response did not include an access_token.")
+
+    base_dir = aither_dir if aither_dir is not None else (Path.home() / ".aither")
+    base_dir.mkdir(parents=True, exist_ok=True)
+
+    eff_idp = identity_url.strip().rstrip("/")
+    eff_portal = (portal_url or result.get("portal_url") or "").strip().rstrip("/")
+    if _is_aitherium_host(eff_idp):
+        api_url = eff_portal or AITHERIUM_API_URL
+        mcp_url = AITHERIUM_MCP_URL
+        gateway_inf_url = "https://mcp.aitherium.com/v1"
+    else:
+        api_url = eff_portal or eff_idp
+        mcp_url = f"{api_url}/mcp"
+        gateway_inf_url = f"{api_url}/v1"
+
+    user_obj = dict(result.get("user") or {}) if isinstance(result.get("user"), dict) else {}
+    tenant_id = str(user_obj.get("tenant_id") or user_obj.get("tenant_slug") or "default").strip() or "default"
+    tenant_slug = str(user_obj.get("tenant_slug") or tenant_id).strip() or tenant_id
+    host = (urllib.parse.urlparse(eff_idp).hostname or "idp.aitherium.com").strip()
+    prof_key = f"{host}::{tenant_id}"
+
+    # 1. ~/.aither/auth.json (0600)
+    auth_path = base_dir / "auth.json"
+    existing_auth: dict[str, Any] = {}
+    if auth_path.is_file():
+        try:
+            loaded = json.loads(auth_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                existing_auth = loaded
+        except (OSError, ValueError):
+            existing_auth = {}
+    profiles = existing_auth.get("profiles")
+    if not isinstance(profiles, dict):
+        profiles = {}
+    issued_at = datetime.now(UTC).isoformat()
+    profiles[prof_key] = {
+        "genesis_url": api_url,
+        "endpoint": eff_idp,
+        "issuer": eff_idp,
+        "token_type": str(result.get("token_type") or "session"),
+        "kind": "session",
+        "access_token": token,
+        "issued_at": issued_at,
+        "expires_at": str(result.get("expires_at") or ""),
+        "tenant_id": tenant_id,
+        "tenant_slug": tenant_slug,
+        "account_tier": str(result.get("account_tier") or ""),
+        "account_tier_label": str(result.get("account_tier_label") or ""),
+        "user": user_obj,
+        "scopes": result.get("scopes") if isinstance(result.get("scopes"), list) else [],
+    }
+    auth_payload = {
+        **existing_auth,
+        "version": 1,
+        "active_profile": prof_key,
+        "active_tenant_id": tenant_id,
+        "profiles": profiles,
+    }
+    from utils.files import atomic_write_text
+
+    atomic_write_text(auth_path, json.dumps(auth_payload, indent=2) + "\n", mode=0o600)
+
+    # 2. ~/.aither/session-bearer (0600)
+    bearer_path = base_dir / "session-bearer"
+    atomic_write_text(bearer_path, token + "\n", mode=0o600)
+
+    # 3. ~/.aither/config.json (preserve non-aitherium local inference_url)
+    cfg_path = base_dir / "config.json"
+    cfg_data = read_aither_config_json(cfg_path)
+    existing_inf = str(cfg_data.get("inference_url") or "").strip()
+    keep_local_inf = bool(existing_inf) and not _is_aitherium_host(existing_inf) and not inference_url
+    cfg_data.update({
+        "api_key": token,
+        "tenant_id": tenant_id,
+        "tenant_slug": tenant_slug,
+        "username": str(user_obj.get("username") or user_obj.get("display_name") or "").strip(),
+        "email": str(user_obj.get("email") or "").strip(),
+        "scopes": result.get("scopes") if isinstance(result.get("scopes"), list) else cfg_data.get("scopes", []),
+        "account_tier": str(result.get("account_tier") or cfg_data.get("account_tier") or ""),
+        "api_url": api_url,
+        "mcp_url": mcp_url,
+        "identity_url": eff_idp,
+        "gateway_inference_url": inference_url.strip().rstrip("/") if inference_url else gateway_inf_url,
+    })
+    if not keep_local_inf:
+        cfg_data["inference_url"] = cfg_data["gateway_inference_url"]
+    atomic_write_text(cfg_path, json.dumps(cfg_data, indent=2) + "\n", mode=0o600)
+
+    # 4. ~/.aither/shell.yaml
+    shell_path = base_dir / "shell.yaml"
+    shell_existing: dict[str, str] = {}
+    if shell_path.is_file():
+        try:
+            for line in shell_path.read_text(encoding="utf-8").splitlines():
+                stripped = line.strip()
+                if not stripped or stripped.startswith("#") or ":" not in line:
+                    continue
+                k, _, v = line.partition(":")
+                shell_existing[k.strip()] = v.strip()
+        except OSError:
+            pass
+    shell_existing.update({
+        "api_url": api_url,
+        "mcp_url": mcp_url,
+        "identity_url": eff_idp,
+    })
+    atomic_write_text(
+        shell_path,
+        "\n".join(f"{k}: {v}" for k, v in shell_existing.items()) + "\n",
+    )
+    return auth_path
+
+
+def sync_aitherium_settings(
+    token: str,
+    *,
+    portal_url: str | None = None,
+    timeout: float = 15.0,
+    ca_bundle: str | None = None,
+    insecure: bool = False,
+    aither_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Pull ``/api/settings/preferences`` and sync into ``~/.aither/tui/config.yaml`` + ``adk``."""
+    try:
+        try:
+            from adk.sync.settings import SettingsSyncClient
+        except ImportError:
+            if _ensure_adk_importable():
+                from adk.sync.settings import SettingsSyncClient
+            else:
+                raise
+        client = SettingsSyncClient(portal_url=portal_url, auth_token=token, timeout_seconds=timeout)
+        _run_awaitable_sync(client.pull_and_apply())
+    except Exception:
+        pass
+    try:
+        try:
+            from adk.sync.secrets import SecretsSync
+        except ImportError:
+            if _ensure_adk_importable():
+                from adk.sync.secrets import SecretsSync
+            else:
+                raise
+        try:
+            secrets_client = SecretsSync(
+                api_key=token,
+                **({"gateway_url": portal_url} if portal_url else {}),
+            )
+        except TypeError:
+            secrets_client = SecretsSync(api_key=token)
+        _run_awaitable_sync(secrets_client.sync())
+    except Exception:
+        pass
+
+    cfg_json = read_aither_config_json((aither_dir / "config.json") if aither_dir is not None else None)
+    eff_portal = (
+        (portal_url or "").strip().rstrip("/")
+        or str(cfg_json.get("gateway_api_url") or cfg_json.get("api_url") or "").strip().rstrip("/")
+        or AITHERIUM_API_URL
+    )
+    prefs: dict[str, Any] = {}
+    fetched = False
+    if token and eff_portal:
+        url = f"{eff_portal}/api/settings/preferences"
+        req = urllib.request.Request(
+            url,
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Accept": "application/json",
+                "User-Agent": _AWSH_HTTP_UA,
+            },
+            method="GET",
+        )
+        ctx = _build_aither_ssl_context(url, ca_bundle=ca_bundle, insecure=insecure)
+        try:
+            with urllib.request.urlopen(req, timeout=max(0.5, float(timeout or 15.0)), context=ctx) as resp:
+                if 200 <= resp.status < 300:
+                    body = json.loads(resp.read().decode("utf-8", errors="replace"))
+                    if isinstance(body, dict) and isinstance(body.get("preferences"), dict):
+                        prefs = body["preferences"]
+                        fetched = True
+        except Exception:
+            pass
+
+    adk_prefs = prefs.get("adk") if isinstance(prefs.get("adk"), dict) else {}
+    awsh_prefs = prefs.get("awsh") if isinstance(prefs.get("awsh"), dict) else {}
+
+    # Mirror adk preferences into ~/.aither/config.json if present
+    if adk_prefs:
+        cfg_path = (aither_dir / "config.json") if aither_dir is not None else (Path.home() / ".aither" / "config.json")
+        try:
+            cur_json = read_aither_config_json(cfg_path)
+            llm_block = adk_prefs.get("llm") if isinstance(adk_prefs.get("llm"), dict) else {}
+            if llm_block.get("provider"):
+                cur_json["llm_provider"] = llm_block["provider"]
+            if llm_block.get("model"):
+                cur_json["inference_model"] = llm_block["model"]
+            if isinstance(adk_prefs.get("packs"), list):
+                cur_json["required_packs"] = adk_prefs["packs"]
+            from utils.files import atomic_write_text
+
+            cfg_path.parent.mkdir(parents=True, exist_ok=True)
+            atomic_write_text(cfg_path, json.dumps(cur_json, indent=2) + "\n", mode=0o600)
+        except OSError:
+            pass
+
+    # Merge into ~/.aither/tui/config.yaml ($HERMES_HOME/config.yaml)
+    try:
+        from aither_cli.config import load_config, save_config
+        tui_cfg = load_config()
+        if not isinstance(tui_cfg, dict):
+            tui_cfg = {}
+
+        llm_block = adk_prefs.get("llm") if isinstance(adk_prefs.get("llm"), dict) else {}
+        synced_model = (
+            awsh_prefs.get("model")
+            if isinstance(awsh_prefs.get("model"), str)
+            else (
+                (awsh_prefs.get("model") or {}).get("default")
+                if isinstance(awsh_prefs.get("model"), dict)
+                else llm_block.get("model")
+            )
+        )
+        synced_model = str(synced_model or "").strip()
+        if synced_model:
+            cur_model = tui_cfg.get("model")
+            if isinstance(cur_model, dict):
+                cur_model["default"] = synced_model
+                if isinstance(awsh_prefs.get("model"), dict) and awsh_prefs["model"].get("base_url"):
+                    cur_model["base_url"] = awsh_prefs["model"]["base_url"]
+                if isinstance(awsh_prefs.get("model"), dict) and awsh_prefs["model"].get("provider"):
+                    cur_model["provider"] = awsh_prefs["model"]["provider"]
+            else:
+                gw_url = str(cfg_json.get("gateway_inference_url") or "https://mcp.aitherium.com/v1").strip()
+                tui_cfg["model"] = {
+                    "provider": "custom",
+                    "base_url": gw_url,
+                    "default": synced_model,
+                }
+
+        skills_cfg = tui_cfg.get("skills")
+        if not isinstance(skills_cfg, dict):
+            skills_cfg = tui_cfg["skills"] = {}
+        if isinstance(awsh_prefs.get("skills"), dict):
+            skills_cfg.update(awsh_prefs["skills"])
+        else:
+            skills_cfg.setdefault("index_mode", "lazy")
+
+        for section in ("display", "agent"):
+            if isinstance(awsh_prefs.get(section), dict):
+                sec = tui_cfg.get(section)
+                if not isinstance(sec, dict):
+                    sec = tui_cfg[section] = {}
+                for k, v in awsh_prefs[section].items():
+                    if not isinstance(v, (dict, list)) and "key" not in k.lower() and "token" not in k.lower():
+                        sec[k] = v
+
+        configure_aither_mcp_servers(tui_cfg, token=token)
+        save_config(tui_cfg)
+    except Exception:
+        pass
+
+    return {"ok": True, "fetched": fetched}
+
+
+def login_and_sync_aitherium(
+    *,
+    portal_url: str | None = None,
+    inference_url: str | None = None,
+    identity_url: str | None = None,
+    client_id: str | None = None,
+    scope: str | None = None,
+    no_browser: bool = False,
+    timeout: float = 15.0,
+    ca_bundle: str | None = None,
+    insecure: bool = False,
+    no_sync: bool = False,
+    aither_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Run RFC 8628 device flow, persist ``~/.aither/`` state, and sync settings."""
+    result = login_aitherium_device_flow(
+        identity_url=identity_url,
+        portal_url=portal_url,
+        client_id=client_id,
+        scope=scope,
+        no_browser=no_browser,
+        timeout=timeout,
+        ca_bundle=ca_bundle,
+        insecure=insecure,
+    )
+    eff_idp = str(result.get("identity_url") or AITHERIUM_IDENTITY_URL)
+    eff_portal = str(result.get("portal_url") or portal_url or "")
+    auth_path = persist_aitherium_login(
+        eff_idp,
+        result,
+        portal_url=eff_portal,
+        inference_url=inference_url,
+        aither_dir=aither_dir,
+    )
+    token = str(result.get("access_token") or result.get("token") or "").strip()
+    sync_info: dict[str, Any] = {"ok": True, "skipped": True}
+    if not no_sync and token:
+        sync_info = sync_aitherium_settings(
+            token,
+            portal_url=eff_portal or None,
+            timeout=timeout,
+            ca_bundle=ca_bundle,
+            insecure=insecure,
+            aither_dir=aither_dir,
+        )
+    return {
+        "auth_path": str(auth_path),
+        "identity_url": eff_idp,
+        "portal_url": eff_portal,
+        "user": result.get("user") or {},
+        "sync": sync_info,
+    }
+
+
+def logout_aitherium(aither_dir: Path | None = None) -> bool:
+    """Clear stored Aitherium platform session files under ``~/.aither/``."""
+    base_dir = aither_dir if aither_dir is not None else (Path.home() / ".aither")
+    changed = False
+    bearer_path = base_dir / "session-bearer"
+    if bearer_path.exists():
+        try:
+            bearer_path.unlink()
+            changed = True
+        except OSError:
+            pass
+    auth_path = base_dir / "auth.json"
+    if auth_path.is_file():
+        try:
+            data = json.loads(auth_path.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                active = data.pop("active_profile", None)
+                data.pop("active_tenant_id", None)
+                if active and isinstance(data.get("profiles"), dict):
+                    data["profiles"].pop(active, None)
+                from utils.files import atomic_write_text
+
+                atomic_write_text(auth_path, json.dumps(data, indent=2) + "\n", mode=0o600)
+                changed = True
+        except (OSError, ValueError):
+            pass
+    return changed

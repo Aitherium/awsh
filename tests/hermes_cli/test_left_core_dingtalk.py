@@ -119,7 +119,7 @@ def test_a_bare_dingtalk_in_plugins_disabled_is_kept_with_one_enable_notice(tmp_
 
     assert lcm.migrate_home(home, install=install, say=said.append) == ["dingtalk"]
     assert len(said) == 1 and said[0].count("plugins.disabled lists 'dingtalk'") == 1, said
-    assert "hermes plugins enable dingtalk" in said[0]
+    assert "awsh plugins enable dingtalk" in said[0]
 
 
 def test_a_saved_home_channel_does_not_stop_the_migration(tmp_path):
@@ -219,7 +219,7 @@ def test_a_home_from_v55_on_that_adds_dingtalk_is_told_the_install_command(tmp_p
     said = []
     assert lcm.migrate_home(home, install=lambda name: pytest.fail("Labs code is installed only when asked"),
                             say=said.append) == []
-    assert len(said) == 1 and "hermes plugins install dingtalk" in said[0]
+    assert len(said) == 1 and "awsh plugins install dingtalk" in said[0]
     assert (home / "config.yaml").read_bytes() == before
 
 
@@ -237,7 +237,7 @@ def test_a_home_that_cannot_prove_it_ran_core_dingtalk_is_told_the_install_comma
         (home / "cache" / "left-core.failed-dingtalk").unlink(missing_ok=True)
         assert lcm.migrate_home(home, install=lambda name: pytest.fail("Labs code is installed only when asked"),
                                 say=said.append) == []
-        assert len(said) == 1 and "hermes plugins install dingtalk" in said[0], said
+        assert len(said) == 1 and "awsh plugins install dingtalk" in said[0], said
         token = set_hermes_home_override(home)
         try:
             save_config({"display": {"compact": True}}, merge_existing=True)  # the home's first stamp
@@ -310,13 +310,13 @@ def test_cron_reports_the_dingtalk_target_it_missed_with_the_install_command(mon
     sent = _telegram_sends(monkeypatch)
     error = _deliver_result({"id": "j1", "name": "report", **job}, "hello")
     assert [chat for _, chat in sent] == ["123"]
-    assert error is not None and "dingtalk" in error and "hermes plugins install dingtalk" in error
+    assert error is not None and "dingtalk" in error and "awsh plugins install dingtalk" in error
 
 
 @pytest.mark.parametrize("plugins, says", [
-    ("", "hermes plugins enable dingtalk"),
-    ("plugins:\n  disabled: [dingtalk]\n", "hermes plugins enable dingtalk"),
-    ("plugins:\n  enabled: [dingtalk]\n", "hermes logs"),
+    ("", "awsh plugins enable dingtalk"),
+    ("plugins:\n  disabled: [dingtalk]\n", "awsh plugins enable dingtalk"),
+    ("plugins:\n  enabled: [dingtalk]\n", "awsh logs"),
 ], ids=["never-enabled", "disabled", "enabled-not-loaded"])
 def test_cron_names_the_enable_command_for_an_installed_dingtalk_that_is_off(monkeypatch, plugins, says):
     """The plugin is in the home but off (its install's enable prompt was declined, or plugins.disabled names

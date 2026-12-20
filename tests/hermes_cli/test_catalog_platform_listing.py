@@ -40,7 +40,7 @@ def test_only_supported_catalog_platforms_are_offered_not_labs_or_community(fixt
     # Hermes Labs, community and non-platform entries are not setup picks: the plugin browser has them.
     assert set(rows) == {"chatone", "chattwo"}
     assert rows["chatone"].badge == "official" and rows["chattwo"].badge == "verified"
-    assert rows["chatone"].install_command == "hermes plugins install chatone"
+    assert rows["chatone"].install_command == "awsh plugins install chatone"
     assert rows["chatone"].summary == "chatone platform." and rows["chatone"].blocked == ""
     assert "chatone" not in {row.name for row in available_catalog_platforms(provided={"chatone"})}
     for name in ("labschat", "commchat"):  # a hand-crafted request does not get past the list's rule
@@ -62,7 +62,7 @@ def test_setup_menu_lists_catalog_platforms_and_lazy_off_says_why(fixture_catalo
     from aither_cli.catalog_platform_listing import install_catalog_platform
     refused = install_catalog_platform("chatone")
     assert refused["ok"] is False and "allow_lazy_installs is off" in refused["error"]
-    assert refused["install_command"] == "hermes plugins install chatone"
+    assert refused["install_command"] == "awsh plugins install chatone"
 
 
 def test_platform_plugin_installed_after_import_is_labelled_and_masked():

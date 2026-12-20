@@ -36,8 +36,11 @@ def _isolated_config_env(monkeypatch, tmp_path):
         _args(query="hello"),
         _args(command=None, query=None, oneshot="hello"),
         _args(query="hello", quiet=True),
+        _args(query=None, oneshot_exit=True, prompt="hello"),
+        _args(query=None, query_file="prompt.txt"),
+        _args(query=None, prompt="hello"),
     ],
-    ids=["single-query", "oneshot", "quiet-query"],
+    ids=["single-query", "oneshot", "quiet-query", "chat-oneshot-positional", "query-file", "positional-prompt"],
 )
 def test_noninteractive_guard_rejects_malformed_yaml(args, tmp_path, caplog, capsys):
     from aither_cli import main as main_mod
@@ -178,3 +181,30 @@ def test_reused_args_can_retry_after_config_repair(tmp_path):
     main_mod._guard_noninteractive_user_config(args)
 
     assert args._noninteractive_config_validated is True
+
+
+def test_chat_oneshot_positional_subprocess_rejects_malformed_yaml(tmp_path):
+    from pathlib import Path
+    import subprocess
+
+    root = Path(__file__).resolve().parents[2]
+    tui_home = tmp_path / "tui"
+    tui_home.mkdir()
+    (tui_home / "config.yaml").write_text("model: [unterminated\n", encoding="utf-8")
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith(("HERMES_", "AITHER"))
+    }
+    env.update(HOME=str(tmp_path), HERMES_HOME=str(tui_home), AITHER_TUI_HOME=str(tui_home), PYTHONPATH=str(root))
+    proc = subprocess.run(
+        [sys.executable, "-m", "aither_cli.main", "chat", "--oneshot", "hello"],
+        env=env,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    assert proc.returncode == 2
+    assert proc.stderr.strip()

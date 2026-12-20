@@ -116,7 +116,7 @@ def test_a_feishu_disable_survives_the_automatic_install(tmp_path, monkeypatch):
     from aither_cli.config import read_user_config_raw
     plugins = read_user_config_raw(home / "config.yaml")["plugins"]
     assert plugins["disabled"] == ["feishu"] and "feishu" not in (plugins.get("enabled") or [])
-    assert "so it is installed but off: run `hermes plugins enable feishu` to turn it on" in said[0]
+    assert "so it is installed but off: run `awsh plugins enable feishu` to turn it on" in said[0]
 
 
 def test_a_platform_keeps_exactly_the_feishu_toolsets_it_selected(tmp_path):
@@ -205,7 +205,7 @@ def test_a_feishu_home_the_default_installer_reached_first_keeps_its_scope_and_i
     assert calls == []
     off = [line for line in said if "so it is off" in line]
     assert said == ([] if present else off) and len(off) == (0 if present else 1), said
-    assert present or "`hermes plugins install feishu`" in off[0]
+    assert present or "`awsh plugins install feishu`" in off[0]
     config = lcm_homes._read_config(home)
     assert config["known_plugin_toolsets"]["telegram"] == ["feishu_doc", "feishu_drive"]
 
@@ -282,7 +282,7 @@ def test_a_present_feishu_the_home_disables_is_said_off_once_and_stays_disabled(
     from aither_cli.config import read_user_config_raw
     assert read_user_config_raw(home / "config.yaml")["plugins"]["disabled"] == ["feishu"]
     off = [line for line in said if "plugins.disabled lists 'feishu'" in line]
-    assert len(off) == 1 and "so it is installed but off: run `hermes plugins enable feishu`" in off[0], said
+    assert len(off) == 1 and "so it is installed but off: run `awsh plugins enable feishu`" in off[0], said
 
 
 @pytest.mark.parametrize("recorded", ["_default_plugins_installed: [feishu]\n", ""], ids=["default-placed", "user-placed"])

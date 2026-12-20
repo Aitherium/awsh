@@ -99,7 +99,7 @@ def test_credentials_set_on_a_running_gateway_for_a_missing_plugin_say_how_it_ar
         lines = [line for line in done.stdout.splitlines() if line.strip()]
         assert lines[0].startswith("✓ Set HASS_TOKEN"), done.stdout
         said = "\n".join(lines[1:])
-        assert "installing the plugin" in said or "hermes plugins install homeassistant" in said, (done.stdout, tail(mux))
+        assert "installing the plugin" in said or "awsh plugins install homeassistant" in said, (done.stdout, tail(mux))
         assert _accepts(port) and proc.poll() is None, tail(mux)  # nothing else went down meanwhile
     finally:
         stop(proc, expect=None)

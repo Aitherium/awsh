@@ -1837,6 +1837,9 @@ def main(
     if query or image:
         _run_single_query_mode(cli, query, image, quiet, oneshot, stream_json=output_format == "stream-json")
         return
+    if oneshot:
+        print("Error: --oneshot requires -q/--query (or --image).", file=sys.stderr)
+        sys.exit(2)
     cli.run()
 
 

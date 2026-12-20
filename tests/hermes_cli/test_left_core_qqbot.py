@@ -108,7 +108,7 @@ def test_a_qqbot_disable_survives_the_automatic_install(tmp_path, monkeypatch):
     from aither_cli.config import read_user_config_raw
     plugins = read_user_config_raw(home / "config.yaml")["plugins"]
     assert plugins["disabled"] == ["qqbot"] and "qqbot" not in (plugins.get("enabled") or [])
-    assert "so it is installed but off: run `hermes plugins enable qqbot` to turn it on" in said[0]
+    assert "so it is installed but off: run `awsh plugins enable qqbot` to turn it on" in said[0]
 
 
 @pytest.mark.parametrize(("config", "sentence"), [
@@ -327,7 +327,7 @@ def test_a_qqbot_the_default_installer_placed_and_the_user_removed_stays_removed
     assert lcm.migrate_home(home, install=lambda name: calls.append(name) or {"ok": True}, say=said.append) == []
     assert calls == []
     off = [line for line in said if "so it is off" in line]
-    assert len(off) == 1 and "`hermes plugins install qqbot`" in off[0], said
+    assert len(off) == 1 and "`awsh plugins install qqbot`" in off[0], said
 
 
 def test_the_default_installer_skips_a_plugin_the_left_core_migration_placed(tmp_path):
@@ -365,7 +365,7 @@ def test_a_present_qqbot_the_home_disables_is_said_off_once_and_stays_disabled(t
     from aither_cli.config import read_user_config_raw
     assert read_user_config_raw(home / "config.yaml")["plugins"]["disabled"] == ["qqbot"]
     off = [line for line in said if "plugins.disabled lists 'qqbot'" in line]
-    assert len(off) == 1 and "so it is installed but off: run `hermes plugins enable qqbot`" in off[0], said
+    assert len(off) == 1 and "so it is installed but off: run `awsh plugins enable qqbot`" in off[0], said
 
 
 @pytest.mark.parametrize("recorded", ["_default_plugins_installed: [qqbot]\n", ""], ids=["default-placed", "user-placed"])

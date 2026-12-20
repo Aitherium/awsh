@@ -92,8 +92,8 @@ async def test_delivery_fails_closed_instead_of_crossing_profiles(profile_homes)
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("plugins, says", [
-    ("disabled", "hermes -p sec plugins enable dingtalk"),
-    ("enabled", "hermes -p sec logs"),
+    ("disabled", "awsh -p sec plugins enable dingtalk"),
+    ("enabled", "awsh -p sec logs"),
 ])
 async def test_a_moved_platform_hint_names_the_routed_profiles_command(profile_homes, tmp_path, plugins, says):
     """A ``/p/sec/`` deliver_only route to DingTalk, which left core, where ``sec`` has the plugin installed but
@@ -124,7 +124,7 @@ async def test_a_moved_platform_hint_never_waits_on_the_routed_profiles_secrets(
     res = await adapter._deliver_cross_platform(
         "dingtalk", "hi", {"deliver": "dingtalk", "deliver_extra": {"chat_id": "cid"}, "profile": "sec"})
 
-    assert not res.success and "hermes -p sec plugins install dingtalk" in res.error, res.error
+    assert not res.success and "awsh -p sec plugins install dingtalk" in res.error, res.error
 
 
 @pytest.mark.asyncio
@@ -274,7 +274,7 @@ async def test_home_lookup_for_a_moved_platform_names_the_install_and_stays_retr
     adapter = _webhook(_Runner({}, {}, profile_homes))
     with pytest.raises(AuthorityRefusal) as refused:
         snapshot_destination(adapter, {"deliver": feature.platform, "deliver_extra": {}})
-    assert f"hermes plugins install {feature.plugin}" in (refused.value.detail or "")
+    assert f"awsh plugins install {feature.plugin}" in (refused.value.detail or "")
 
     async def admit(_adapter, event):
         snapshot_destination(adapter, adapter._delivery_info[event.source.chat_id])
@@ -282,7 +282,7 @@ async def test_home_lookup_for_a_moved_platform_names_the_install_and_stays_retr
     outcome = await adapter._admit_agent_run({}, "prompt", "d1", 0.0, route_config={"deliver": feature.platform},
                                              route_name="r1", profile=None, event_type="push")
     assert outcome is None  # -> "Admission unavailable; retry this delivery", 503
-    assert f"hermes plugins install {feature.plugin}" in caplog.text
+    assert f"awsh plugins install {feature.plugin}" in caplog.text
 
 
 @pytest.mark.parametrize("feature", _MOVED_PLATFORMS, ids=[f.platform for f in _MOVED_PLATFORMS])
@@ -299,4 +299,4 @@ def test_moved_platform_refusal_keeps_the_whole_install_command_for_a_longest_pr
     adapter = _webhook(_Runner({}, {}, profile_homes))
     with pytest.raises(AuthorityRefusal) as refused:
         snapshot_destination(adapter, {"deliver": feature.platform, "deliver_extra": {}})
-    assert f"hermes -p {name} plugins install {feature.plugin}" in (refused.value.detail or "")
+    assert f"awsh -p {name} plugins install {feature.plugin}" in (refused.value.detail or "")

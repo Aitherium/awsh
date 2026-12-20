@@ -295,7 +295,7 @@ def test_awsh_login_and_auth_add_aitherium_persist_unified_files_and_sync(tmp_pa
         encoding="utf-8",
     )
     monkeypatch.setattr(Path, "home", lambda: user_home)
-    monkeypatch.setenv("AITHER_HOME", str(tui_home))
+    monkeypatch.delenv("AITHER_HOME", raising=False)
     monkeypatch.setenv("AITHER_TUI_HOME", str(tui_home))
 
     with _MockAitheriumServer(token_mode="ok") as srv:
@@ -500,7 +500,7 @@ def test_sync_aitherium_settings_awaits_settings_and_secrets_sync_without_warnin
     (user_home / ".aither").mkdir(parents=True)
     tui_home.mkdir()
     monkeypatch.setattr(Path, "home", lambda: user_home)
-    monkeypatch.setenv("AITHER_HOME", str(tui_home))
+    monkeypatch.delenv("AITHER_HOME", raising=False)
     monkeypatch.setenv("AITHER_TUI_HOME", str(tui_home))
 
     awaited: list[str] = []

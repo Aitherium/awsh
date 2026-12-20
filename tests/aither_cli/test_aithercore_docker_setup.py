@@ -5,9 +5,9 @@ from aither_cli import aithercore_docker_setup as ads
 
 
 def test_recommended_tier_index_and_clean_names() -> None:
-    assert ads.AITHERCORE_TIERS[ads.recommended_tier_index(12.0)]["name"] == "Aither Pro"
-    assert ads.AITHERCORE_TIERS[ads.recommended_tier_index(8.0)]["name"] == "Aither"
-    assert ads.AITHERCORE_TIERS[ads.recommended_tier_index(0.0)]["name"] == "Aither Mini"
+    assert ads.AITHERCORE_TIERS[ads.recommended_tier_index(12.0)]["name"] == "AitherCore-14B"
+    assert ads.AITHERCORE_TIERS[ads.recommended_tier_index(8.0)]["name"] == "AitherCore-8B"
+    assert ads.AITHERCORE_TIERS[ads.recommended_tier_index(0.0)]["name"] == "AitherCore-3B"
 
 
 def test_parse_model_selection_single_multi_all_and_default() -> None:

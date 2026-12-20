@@ -924,7 +924,7 @@ def _named_custom_provider_map(cfg) -> dict[str, dict[str, str]]:
 
 
 QUICK_PROVIDER_PICKER_ROWS: tuple[tuple[str, str], ...] = (
-    ("aithercore-local", "Aither Local ($0 — auto-sized or browse Aither Mini / Aither / Pro)"),
+    ("aithercore-local", "AitherCore Local ($0 — browse AitherCore-3B / 8B / 14B via Docker)"),
     ("aither-router", "Aither Router / Local GPU ($0 — auto-detected :8150 / :8126 / Spark)"),
     ("aitherium-account", "Aitherium Account (OAuth device flow)"),
     ("frontier-subs", "Frontier Subscriptions (Google AI Ultra Gemini / Claude / OpenAI Codex)"),

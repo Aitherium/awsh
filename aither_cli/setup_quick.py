@@ -189,6 +189,13 @@ def _setup_managed_local(config: dict) -> None:
     _reload_config_into(config)
 
 
+def _setup_aithercore_docker(config: dict) -> None:
+    """Pull & start AitherCore (3B/8B/14B) via Docker/Podman and wire awsh automatically."""
+    from aither_cli.aithercore_docker_setup import setup_aithercore_docker
+    setup_aithercore_docker(config)
+    _reload_config_into(config)
+
+
 def _setup_aither_fleet(config: dict) -> None:
     """Connect to Aitherium Cloud, AitherMesh, or a local runtime."""
     from aither_cli.aither_connect import setup_aither_connect
@@ -199,6 +206,7 @@ def _setup_aither_fleet(config: dict) -> None:
 _POWER_ROWS: tuple[tuple[str, str], ...] = (
     ("imported", "Keep my imported model ({label})"),
     ("local_detected", "Use {local_label} — already running on this computer, free"),
+    ("aithercore_docker", "Run AitherCore locally (3B / 8B / 14B via Docker — zero PyTorch, free)"),
     ("local_download", "Run free on this computer — download & start a local AI automatically"),
     ("aither", "Sign in with Aitherium — cloud models & your devices (opens browser)"),
     ("own", "Use another AI account or API key (Google, OpenAI, Anthropic, …)"),
@@ -206,6 +214,7 @@ _POWER_ROWS: tuple[tuple[str, str], ...] = (
 _POWER_FLOWS = {
     "imported": lambda config: None,
     "local_detected": _setup_detected_local,
+    "aithercore_docker": _setup_aithercore_docker,
     "local_download": _setup_managed_local,
     "aither": _setup_aither_fleet,
     "own": _own_provider,
@@ -222,9 +231,15 @@ def first_run_power_rows(config: dict, imported_from: str = "") -> list[tuple[st
         can_download_local = local_models_available()
     except (ImportError, OSError, ValueError):
         can_download_local = False
+    try:
+        from aither_cli.aithercore_docker_setup import aithercore_docker_available
+        can_aithercore_docker = aithercore_docker_available()
+    except (ImportError, OSError, ValueError):
+        can_aithercore_docker = False
     offered = {
         "imported": bool(imported),
         "local_detected": bool(local_label),
+        "aithercore_docker": can_aithercore_docker,
         "local_download": can_download_local,
     }
     return [

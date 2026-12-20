@@ -11,10 +11,10 @@ def build_setup_parser(subparsers, *, cmd_setup: Callable) -> None:
         "setup", help="Interactive Aither setup wizard",
         description="Configure Aither TUI with an interactive wizard. "
         "Run a specific section: "
-        "aither setup connect|mcp|model|tts|terminal|gateway|tools|agent")
+        "aither setup aithercore|connect|mcp|model|tts|terminal|gateway|tools|agent")
     setup_parser.add_argument(
         "section", nargs="?",
-        choices=["connect", "mcp", "model", "tts", "terminal", "gateway", "tools", "agent"],
+        choices=["aithercore", "connect", "mcp", "model", "tts", "terminal", "gateway", "tools", "agent"],
         default=None, help="Run a specific setup section instead of the full wizard")
     setup_parser.add_argument(
         "--non-interactive", action="store_true",

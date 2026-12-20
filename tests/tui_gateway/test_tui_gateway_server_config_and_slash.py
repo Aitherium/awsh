@@ -68,7 +68,7 @@ def test_setup_runtime_check_failure_names_the_configured_pin_not_the_chain_tail
 
 
 def test_setup_runtime_check_failure_names_startup_env_pin(monkeypatch):
-    """The startup env pin (HERMES_TUI_PROVIDER) outranks the config model pin."""
+    """The startup env pin (AITHER_TUI_PROVIDER) outranks the config model pin."""
     monkeypatch.setattr("aither_cli.main._has_any_provider_configured", lambda **_kw: True)
     monkeypatch.setattr(server, "_resolve_startup_runtime", lambda: ("glm-5.3", "zai"))
     monkeypatch.setattr(server, "_load_cfg", lambda: {"model": {"provider": "openai-api"}})
@@ -206,10 +206,10 @@ def test_setup_runtime_check_scopes_launch_profile_in_multiplex_backend(monkeypa
     from agent import secret_scope
     from tui_gateway import launch_profile_policy
 
-    launch_home = tmp_path / ".hermes"
+    launch_home = tmp_path / ".aither"
     launch_home.mkdir()
-    monkeypatch.setenv("HERMES_CODEX_BASE_URL", "https://codex.launch.test/v1")
-    monkeypatch.setattr(server, "_hermes_home", launch_home)
+    monkeypatch.setenv("AITHER_CODEX_BASE_URL", "https://codex.launch.test/v1")
+    monkeypatch.setattr(server, "_aither_home", launch_home)
     monkeypatch.setattr(launch_profile_policy, "_snapshot", None)
     monkeypatch.setattr("aither_cli.main._has_any_provider_configured", lambda **_kw: True)
     monkeypatch.setattr(server, "_resolve_startup_runtime", lambda: ("gpt-5.3-codex", None))
@@ -219,7 +219,7 @@ def test_setup_runtime_check_scopes_launch_profile_in_multiplex_backend(monkeypa
         return {
             "provider": "openai-codex",
             "api_key": "codex-oauth-token",
-            "base_url": secret_scope.get_secret("HERMES_CODEX_BASE_URL"),
+            "base_url": secret_scope.get_secret("AITHER_CODEX_BASE_URL"),
             "source": "credential-pool",
         }
 
@@ -247,7 +247,7 @@ def test_setup_readiness_scopes_to_requested_profile(monkeypatch, tmp_path):
     credentials must not make an unconfigured bot look ready, and the bot's
     own .env must be what the strict check sees."""
     from agent import secret_scope
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
     bot_home = tmp_path / "profiles" / "bot"
     bot_home.mkdir(parents=True)
@@ -257,7 +257,7 @@ def test_setup_readiness_scopes_to_requested_profile(monkeypatch, tmp_path):
     seen = {}
 
     def fake_resolve(requested=None, **kwargs):
-        seen["home"] = Path(str(get_hermes_home())).resolve()
+        seen["home"] = Path(str(get_aither_home())).resolve()
         seen["secret"] = secret_scope.get_secret("OPENROUTER_API_KEY")
         return {"provider": "openrouter", "api_key": seen["secret"] or "", "source": "env"}
 
@@ -284,7 +284,7 @@ def test_setup_readiness_scopes_to_requested_profile(monkeypatch, tmp_path):
     assert runtime["result"]["ok"] is True
     assert runtime["result"]["profile"] == "bot"
     assert seen == {"home": bot_home.resolve(), "secret": "sk-or-bot-profile-secret-00001"}
-    assert Path(str(get_hermes_home())).resolve() != bot_home.resolve()
+    assert Path(str(get_aither_home())).resolve() != bot_home.resolve()
 
 
 def test_setup_readiness_unknown_profile_never_answers_for_launch_profile(monkeypatch):
@@ -432,7 +432,7 @@ def test_complete_slash_leaves_argument_stages_alone(monkeypatch):
 def test_config_get_reasoning_renders_dict_form_custom_tier(tmp_path, monkeypatch):
     """`agent.reasoning_effort: {enabled: true, effort: thinking}` (a provider's bespoke tier)
     must read back as the tier name, not `str(dict)`."""
-    monkeypatch.setattr(server, "_hermes_home", tmp_path)
+    monkeypatch.setattr(server, "_aither_home", tmp_path)
     (tmp_path / "config.yaml").write_text(
         "agent:\n  reasoning_effort:\n    enabled: true\n    effort: thinking\n", encoding="utf-8"
     )
@@ -443,7 +443,7 @@ def test_config_get_reasoning_renders_dict_form_custom_tier(tmp_path, monkeypatc
 
 
 def test_config_set_reasoning_updates_live_session_and_agent(tmp_path, monkeypatch):
-    monkeypatch.setattr(server, "_hermes_home", tmp_path)
+    monkeypatch.setattr(server, "_aither_home", tmp_path)
     (tmp_path / "config.yaml").write_text("agent:\n  reasoning_effort: medium\n", encoding="utf-8")
     agent = types.SimpleNamespace(reasoning_config=None)
     server._sessions["sid"] = _session(agent=agent)
@@ -540,7 +540,7 @@ def test_config_set_reasoning_updates_live_session_and_agent(tmp_path, monkeypat
 
 
 def test_config_set_reasoning_global_scope_clears_session_override(tmp_path, monkeypatch):
-    monkeypatch.setattr(server, "_hermes_home", tmp_path)
+    monkeypatch.setattr(server, "_aither_home", tmp_path)
     (tmp_path / "config.yaml").write_text("agent:\n  reasoning_effort: medium\n", encoding="utf-8")
     agent = types.SimpleNamespace(reasoning_config=None)
     server._sessions["sid"] = _session(agent=agent)
@@ -570,7 +570,7 @@ def test_config_set_reasoning_global_scope_clears_session_override(tmp_path, mon
 
 
 def test_config_set_verbose_updates_session_mode_and_agent(tmp_path, monkeypatch):
-    monkeypatch.setattr(server, "_hermes_home", tmp_path)
+    monkeypatch.setattr(server, "_aither_home", tmp_path)
     agent = types.SimpleNamespace(verbose_logging=False)
     server._sessions["sid"] = _session(agent=agent)
 
@@ -811,7 +811,7 @@ def test_config_set_model_recovers_failed_profile_resume_after_build_completes(
     boundary. Provider resolution is the only model-switch leaf replaced.
     """
     from agent.secret_scope import current_secret_scope
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
     launch_url = "https://launch.example/v1"
     profile_url = "https://profile.example/v1"
@@ -845,9 +845,9 @@ def test_config_set_model_recovers_failed_profile_resume_after_build_completes(
     (profile_home / ".env").write_text(
         "PROFILE_API_KEY=profile-secret\n", encoding="utf-8"
     )
-    monkeypatch.setenv("HERMES_HOME", str(launch_home))
-    monkeypatch.delenv("HERMES_MODEL", raising=False)
-    monkeypatch.delenv("HERMES_INFERENCE_MODEL", raising=False)
+    monkeypatch.setenv("AITHER_HOME", str(launch_home))
+    monkeypatch.delenv("AITHER_MODEL", raising=False)
+    monkeypatch.delenv("AITHER_INFERENCE_MODEL", raising=False)
 
     class ControlledReady:
         def __init__(self):
@@ -891,7 +891,7 @@ def test_config_set_model_recovers_failed_profile_resume_after_build_completes(
         secrets = dict(current_secret_scope() or {})
         api_key = secrets[provider["key_env"]]
         seen["switch"] = {
-            "home": get_hermes_home(),
+            "home": get_aither_home(),
             "secrets": secrets,
             "base_url": provider["base_url"],
             "api_key": api_key,
@@ -942,7 +942,7 @@ def test_config_set_model_recovers_failed_profile_resume_after_build_completes(
             raise RuntimeError(failure_text)
         override = kwargs["model_override"]
         seen["build"] = {
-            "home": get_hermes_home(),
+            "home": get_aither_home(),
             "secrets": dict(current_secret_scope() or {}),
             "overrides": kwargs,
         }
@@ -1113,7 +1113,7 @@ def test_config_set_model_explicit_provider_surfaces_selected_provider_errors(mo
 def test_config_set_model_does_not_leak_inference_provider_env(monkeypatch):
     """A /model switch must NOT mutate process-global env vars. The desktop /
     dashboard tui_gateway backend hosts every same-profile session in one
-    process; writing HERMES_INFERENCE_PROVIDER on a switch leaked the new
+    process; writing AITHER_INFERENCE_PROVIDER on a switch leaked the new
     provider into every other live session's next agent rebuild. The switch
     must instead record a per-session override and leave shared env untouched.
 
@@ -1142,7 +1142,7 @@ def test_config_set_model_does_not_leak_inference_provider_env(monkeypatch):
 
     session = _session(agent=_Agent())
     server._sessions["sid"] = session
-    monkeypatch.setenv("HERMES_INFERENCE_PROVIDER", "openrouter")
+    monkeypatch.setenv("AITHER_INFERENCE_PROVIDER", "openrouter")
     monkeypatch.setattr(
         "aither_cli.model_switch.switch_model", lambda **_kwargs: result
     )
@@ -1163,7 +1163,7 @@ def test_config_set_model_does_not_leak_inference_provider_env(monkeypatch):
         )
 
         # Shared process env is UNCHANGED (the contamination vector is gone).
-        assert os.environ["HERMES_INFERENCE_PROVIDER"] == "openrouter"
+        assert os.environ["AITHER_INFERENCE_PROVIDER"] == "openrouter"
         # The switch was recorded as a per-session override instead.
         assert session["model_override"]["provider"] == "anthropic"
         assert session["model_override"]["model"] == "claude-sonnet-4.6"
@@ -1202,8 +1202,8 @@ def test_config_set_model_records_per_session_override_not_env(monkeypatch):
 
     session = _session(agent=_Agent())
     server._sessions["sid"] = session
-    monkeypatch.delenv("HERMES_TUI_PROVIDER", raising=False)
-    monkeypatch.delenv("HERMES_INFERENCE_PROVIDER", raising=False)
+    monkeypatch.delenv("AITHER_TUI_PROVIDER", raising=False)
+    monkeypatch.delenv("AITHER_INFERENCE_PROVIDER", raising=False)
     monkeypatch.setattr(
         "aither_cli.model_switch.switch_model", lambda **_kwargs: result
     )
@@ -1224,8 +1224,8 @@ def test_config_set_model_records_per_session_override_not_env(monkeypatch):
         )
 
         # No process-global env mutation.
-        assert "HERMES_TUI_PROVIDER" not in os.environ
-        assert "HERMES_INFERENCE_PROVIDER" not in os.environ
+        assert "AITHER_TUI_PROVIDER" not in os.environ
+        assert "AITHER_INFERENCE_PROVIDER" not in os.environ
         # The user's explicit provider + resolved endpoint live on the session,
         # carried into the next /new rebuild by _make_agent.
         override = session["model_override"]
@@ -1240,7 +1240,7 @@ def test_config_set_model_records_per_session_override_not_env(monkeypatch):
 
 def test_config_set_model_switches_agent_without_touching_env(monkeypatch):
     """A /model switch mutates the target session's agent in place and records
-    a per-session override; it does NOT write HERMES_MODEL / HERMES_TUI_PROVIDER
+    a per-session override; it does NOT write AITHER_MODEL / AITHER_TUI_PROVIDER
     etc. into the shared process environment.
 
     (Was test_config_set_model_syncs_tui_provider_env.)
@@ -1294,9 +1294,9 @@ def test_config_set_model_switches_agent_without_touching_env(monkeypatch):
         server, "_persistence_for", lambda store: contextlib.nullcontext(persistence if store is db else None))
     session = _session(agent=agent)
     server._sessions["sid"] = session
-    monkeypatch.setenv("HERMES_TUI_PROVIDER", "openai-codex")
-    monkeypatch.delenv("HERMES_MODEL", raising=False)
-    monkeypatch.delenv("HERMES_INFERENCE_MODEL", raising=False)
+    monkeypatch.setenv("AITHER_TUI_PROVIDER", "openai-codex")
+    monkeypatch.delenv("AITHER_MODEL", raising=False)
+    monkeypatch.delenv("AITHER_INFERENCE_MODEL", raising=False)
     monkeypatch.setattr(server, "_restart_slash_worker", lambda sid, session: None)
     monkeypatch.setattr(server, "_emit", lambda *args, **kwargs: None)
 
@@ -1352,9 +1352,9 @@ def test_config_set_model_switches_agent_without_touching_env(monkeypatch):
             "content": session["history"][-1]["content"],
         }
         # ...and the shared process env was NOT touched.
-        assert os.environ["HERMES_TUI_PROVIDER"] == "openai-codex"
-        assert "HERMES_MODEL" not in os.environ
-        assert "HERMES_INFERENCE_MODEL" not in os.environ
+        assert os.environ["AITHER_TUI_PROVIDER"] == "openai-codex"
+        assert "AITHER_MODEL" not in os.environ
+        assert "AITHER_INFERENCE_MODEL" not in os.environ
     finally:
         server._sessions.clear()
 
@@ -1387,8 +1387,8 @@ def test_config_set_model_once_keeps_env_and_records_restore(monkeypatch):
     agent = Agent()
     session = _session(agent=agent)
     server._sessions["sid"] = session
-    monkeypatch.setenv("HERMES_INFERENCE_PROVIDER", "openrouter")
-    monkeypatch.setenv("HERMES_MODEL", "old/model")
+    monkeypatch.setenv("AITHER_INFERENCE_PROVIDER", "openrouter")
+    monkeypatch.setenv("AITHER_MODEL", "old/model")
     monkeypatch.setattr(
         "aither_cli.model_switch.switch_model",
         lambda **kwargs: seen.update(kwargs) or result,
@@ -1413,8 +1413,8 @@ def test_config_set_model_once_keeps_env_and_records_restore(monkeypatch):
         assert seen["is_global"] is False
         assert agent.model == "claude-sonnet-4.6"
         assert session["one_turn_model_restore"]["model"] == "old/model"
-        assert os.environ["HERMES_INFERENCE_PROVIDER"] == "openrouter"
-        assert os.environ["HERMES_MODEL"] == "old/model"
+        assert os.environ["AITHER_INFERENCE_PROVIDER"] == "openrouter"
+        assert os.environ["AITHER_MODEL"] == "old/model"
     finally:
         server._sessions.clear()
 

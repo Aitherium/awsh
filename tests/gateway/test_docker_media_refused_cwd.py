@@ -1,6 +1,6 @@
 """Docker MEDIA delivery after the terminal refused to bind the launch cwd at ``/workspace``.
 
-With ``docker_mount_cwd_to_workspace`` on, a cwd that is or contains a home or a Hermes home is not
+With ``docker_mount_cwd_to_workspace`` on, a cwd that is or contains a home or a Aither home is not
 bound (``terminal_backends.docker_mount_guard``); the container's ``/workspace`` is then its own
 sandbox directory. Delivery has to look there, and must never treat the refused host directory as
 the host side of ``/workspace``: that would hand out host files the container never had.
@@ -20,7 +20,7 @@ from gateway.session_context import scoped_current_session_id, scoped_session_ke
 from gateway.session_policy import bind_turn_workspace, unbind_turn_workspace
 from gateway.stream_consumer import GatewayStreamConsumer
 from gateway.turn_context import TurnContext
-from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+from aither_constants import reset_aither_home_override, set_aither_home_override
 from terminal_backends.terminal_scope import bind_terminal_task, bound_terminal_task
 from tests.gateway.test_drain_generation_fence import _setup, _stub_turn
 from tools.connectors.gateway.files import FileInputError, _readable_file
@@ -31,33 +31,33 @@ from tools.terminal_tool import (
 
 @pytest.fixture
 def docker_media(tmp_path, monkeypatch):
-    """Persistent Docker with cwd mounting on, a fake user home holding the Hermes home, and the
+    """Persistent Docker with cwd mounting on, a fake user home holding the Aither home, and the
     profile sandbox's ``/workspace`` holding one container-made file. Marker files only."""
     home = tmp_path / "home"
-    hermes_home = home / ".hermes"
+    aither_home = home / ".aither"
     project = home / "projects" / "app"
     sandbox = tmp_path / "sandboxes"
-    for path in (hermes_home / "memories", project, home / "notes"):
+    for path in (aither_home / "memories", project, home / "notes"):
         path.mkdir(parents=True)
     (home / "notes" / "marker.txt").write_text("host-only marker\n")
-    (hermes_home / "memories" / "marker.txt").write_text("host-only marker\n")
+    (aither_home / "memories" / "marker.txt").write_text("host-only marker\n")
     (project / "report.txt").write_text("project file\n")
     workspace = sandbox / "docker" / "default" / "workspace"
     workspace.mkdir(parents=True)
     (workspace / "out.txt").write_text("made in the container\n")
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
-    monkeypatch.delenv("HERMES_REAL_HOME", raising=False)
+    monkeypatch.delenv("AITHER_REAL_HOME", raising=False)
     # The guard also protects the OS account's root, read from the password database, not HOME.
-    monkeypatch.setattr("hermes_constants._account_home", lambda: home)
-    monkeypatch.setenv("HERMES_HOME", str(hermes_home))
+    monkeypatch.setattr("aither_constants._account_home", lambda: home)
+    monkeypatch.setenv("AITHER_HOME", str(aither_home))
     monkeypatch.setenv("TERMINAL_ENV", "docker")
     monkeypatch.setenv("TERMINAL_CONTAINER_PERSISTENT", "true")
     monkeypatch.setenv("TERMINAL_DOCKER_MOUNT_CWD_TO_WORKSPACE", "true")
     monkeypatch.setenv("TERMINAL_SANDBOX_DIR", str(sandbox))
     monkeypatch.delenv("TERMINAL_DOCKER_VOLUMES", raising=False)
     monkeypatch.delenv("TERMINAL_DOCKER_SHARED_CONTAINER_KEY", raising=False)
-    return {"home": home, "hermes_home": hermes_home, "project": project, "sandbox": sandbox,
+    return {"home": home, "aither_home": aither_home, "project": project, "sandbox": sandbox,
             "workspace": workspace}
 
 
@@ -65,7 +65,7 @@ def _deliver(path):
     return BasePlatformAdapter.validate_media_delivery_path(path)
 
 
-@pytest.mark.parametrize("launch", ["home", "hermes_home"])
+@pytest.mark.parametrize("launch", ["home", "aither_home"])
 def test_a_refused_launch_dir_delivers_from_the_sandbox_workspace(docker_media, monkeypatch, launch):
     monkeypatch.setenv("TERMINAL_CWD", str(docker_media[launch]))
 
@@ -74,8 +74,8 @@ def test_a_refused_launch_dir_delivers_from_the_sandbox_workspace(docker_media, 
 
 @pytest.mark.parametrize("launch,named", [
     ("home", "/workspace/notes/marker.txt"),
-    ("home", "/workspace/.hermes/memories/marker.txt"),
-    ("hermes_home", "/workspace/memories/marker.txt"),
+    ("home", "/workspace/.aither/memories/marker.txt"),
+    ("aither_home", "/workspace/memories/marker.txt"),
 ])
 def test_a_refused_launch_dir_is_never_the_host_side_of_workspace(docker_media, monkeypatch, launch, named):
     """The container never had these host files; a /workspace path must not reach them."""
@@ -85,18 +85,18 @@ def test_a_refused_launch_dir_is_never_the_host_side_of_workspace(docker_media, 
 
 
 @pytest.mark.parametrize("launch", ["profiles/work", "logs", "../../srv/work-home"])
-def test_a_launch_dir_linked_out_of_the_hermes_home_is_never_the_host_side_of_workspace(
+def test_a_launch_dir_linked_out_of_the_aither_home_is_never_the_host_side_of_workspace(
         docker_media, monkeypatch, launch):
-    """A sibling profile or a state dir linked outside the Hermes home is refused like the terminal
+    """A sibling profile or a state dir linked outside the Aither home is refused like the terminal
     refuses it, by its link and by its real directory."""
     srv = docker_media["home"].parent / "srv"
     for name in ("work-home", "log-store"):
         (srv / name).mkdir(parents=True)
         (srv / name / "marker.txt").write_text("host-only marker\n")
-    (docker_media["hermes_home"] / "profiles").mkdir()
-    (docker_media["hermes_home"] / "profiles" / "work").symlink_to(srv / "work-home", target_is_directory=True)
-    (docker_media["hermes_home"] / "logs").symlink_to(srv / "log-store", target_is_directory=True)
-    monkeypatch.setenv("TERMINAL_CWD", str(docker_media["hermes_home"] / launch))
+    (docker_media["aither_home"] / "profiles").mkdir()
+    (docker_media["aither_home"] / "profiles" / "work").symlink_to(srv / "work-home", target_is_directory=True)
+    (docker_media["aither_home"] / "logs").symlink_to(srv / "log-store", target_is_directory=True)
+    monkeypatch.setenv("TERMINAL_CWD", str(docker_media["aither_home"] / launch))
 
     assert _deliver("/workspace/marker.txt") is None
 
@@ -122,7 +122,7 @@ def _session_sandbox(docker_media, key):
     return workspace
 
 
-@pytest.mark.parametrize("bound", ["home", "hermes_home"])
+@pytest.mark.parametrize("bound", ["home", "aither_home"])
 def test_session_lookup_for_a_refused_workspace_uses_its_sandbox_only(docker_media, monkeypatch, bound):
     """The session-keyed lookup (web file routes): the session's own sandbox, never the refused dir."""
     cwd = str(docker_media[bound])
@@ -148,13 +148,13 @@ def test_a_turn_that_bound_a_refused_workspace_delivers_from_its_own_container(d
     policy = SimpleNamespace(cwd=home, terminal_json=json.dumps(
         {"TERMINAL_ENV": "docker", "TERMINAL_DOCKER_MOUNT_CWD_TO_WORKSPACE": "true"}))
     session_id = "desktop-turn"
-    monkeypatch.setenv("HERMES_SESSION_ID", session_id)  # a process value is not a turn binding
+    monkeypatch.setenv("AITHER_SESSION_ID", session_id)  # a process value is not a turn binding
     if routed:
-        other = docker_media["hermes_home"] / "profiles" / "work"
+        other = docker_media["aither_home"] / "profiles" / "work"
         other.mkdir(parents=True)
         bind_turn_workspace(SimpleNamespace(cwd=str(docker_media["project"]), terminal_json=policy.terminal_json),
                             session_id)
-    token = set_hermes_home_override(other) if routed else None
+    token = set_aither_home_override(other) if routed else None
     try:
         profile = _session_sandbox(docker_media, "") if routed else docker_media["workspace"]
         own = _session_sandbox(docker_media, workspace_key_for(home))
@@ -165,7 +165,7 @@ def test_a_turn_that_bound_a_refused_workspace_delivers_from_its_own_container(d
     finally:
         unbind_turn_workspace(session_id)
         if token is not None:
-            reset_hermes_home_override(token)
+            reset_aither_home_override(token)
             unbind_turn_workspace(session_id)
 
 
@@ -270,10 +270,10 @@ async def test_spawned_gateway_stream_binds_the_turn_task(monkeypatch):
 
 def test_connector_cannot_select_another_tasks_workspace(docker_media, monkeypatch):
     home = str(docker_media["home"])
-    hermes_home = str(docker_media["hermes_home"])
+    aither_home = str(docker_media["aither_home"])
     monkeypatch.setenv("TERMINAL_CWD", home)
-    _session_sandbox(docker_media, workspace_key_for(hermes_home))
-    register_task_env_overrides("foreign", {"cwd": hermes_home, "cwd_source": "session"})
+    _session_sandbox(docker_media, workspace_key_for(aither_home))
+    register_task_env_overrides("foreign", {"cwd": aither_home, "cwd_source": "session"})
     try:
         with scoped_current_session_id("foreign"), scoped_session_key("current-route"):
             with bind_terminal_task("current"):

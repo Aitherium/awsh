@@ -13,7 +13,7 @@ import types
 
 import pytest
 
-from hermes_constants import get_hermes_home, reset_hermes_home_override, set_hermes_home_override
+from aither_constants import get_aither_home, reset_aither_home_override, set_aither_home_override
 from tests.waiting import wait_until
 from tui_gateway import server
 
@@ -30,7 +30,7 @@ class _Mic:
         self.transcripts, self.emitted = [], []
 
     def full_duplex_listen(self, should_stop, is_playing=None, on_trigger=None, multiplier=None, **_kw):
-        record = {"home": get_hermes_home(), "mult": multiplier, "stopped": False,
+        record = {"home": get_aither_home(), "mult": multiplier, "stopped": False,
                   "is_playing": is_playing() if is_playing is not None else None}
         with self.lock:
             self.listens.append(record)
@@ -50,7 +50,7 @@ class _Mic:
     def transcribe_recording(self, path, model=None):
         if self.transcribe_gate is not None:
             self.transcribe_gate.wait(5)
-        home = get_hermes_home()
+        home = get_aither_home()
         self.transcripts.append(home)
         return {"success": True, "transcript": self.text or f"said in {home.name}"}
 
@@ -61,7 +61,7 @@ def mic(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "speech.voice.mode", types.SimpleNamespace(
         full_duplex_listen=fake.full_duplex_listen, transcribe_recording=fake.transcribe_recording,
         is_audio_output_active=lambda: False, stop_playback=lambda: None))
-    monkeypatch.setenv("HERMES_VOICE", "1")
+    monkeypatch.setenv("AITHER_VOICE", "1")
     monkeypatch.setattr(server, "_fd_listener_active", False)
     monkeypatch.setattr(server, "_fd_owner", None, raising=False)
     monkeypatch.setattr(server, "_fd_closed", False, raising=False)
@@ -71,7 +71,7 @@ def mic(tmp_path, monkeypatch):
     monkeypatch.setattr(server, "_voice_emit", lambda event, payload=None: emitted.append((event, "<ptt>", payload)))
     yield fake
     fake.deaf.clear()  # a test that failed mid-block must not leave the listener deaf to voice-off
-    monkeypatch.setenv("HERMES_VOICE", "0")  # any live listener ends
+    monkeypatch.setenv("AITHER_VOICE", "0")  # any live listener ends
     wait_until(lambda: not server._fd_listener_active, what="the listener to end at teardown")
 
 
@@ -87,12 +87,12 @@ def _session(tmp_path, sid, profile):
 def _arm_as(turn):
     """Arm from *turn*'s worker the way ``_start_turn_voice`` runs: its record and home bound."""
     record_token = server._current_runtime_session_record.set(turn.record if turn else None)
-    home_token = set_hermes_home_override(str(turn.home)) if turn else None
+    home_token = set_aither_home_override(str(turn.home)) if turn else None
     try:
         server._arm_full_duplex_listener()
     finally:
         if home_token is not None:
-            reset_hermes_home_override(home_token)
+            reset_aither_home_override(home_token)
         server._current_runtime_session_record.reset(record_token)
 
 
@@ -158,7 +158,7 @@ def test_the_same_owner_rearming_keeps_one_listener(mic, tmp_path):
 
 def test_a_streaming_voice_turn_start_claims_the_mic_once(mic, tmp_path, monkeypatch):
     """A second claim per start lets an older turn take the mic back from a newer turn that started between them."""
-    monkeypatch.setenv("HERMES_VOICE_TTS", "1")
+    monkeypatch.setenv("AITHER_VOICE_TTS", "1")
     monkeypatch.setitem(sys.modules, "tools.tts_tool", types.SimpleNamespace(check_tts_requirements=lambda: True))
     monkeypatch.setitem(sys.modules, "speech.synthesis.speaker", types.SimpleNamespace(
         stream_tts_to_speaker=lambda _q, stop, done, **_kw: (stop.wait(10), done.set())))
@@ -277,7 +277,7 @@ def test_voice_off_cancels_a_pending_hand_off(mic, tmp_path, monkeypatch):
     mic.trip.set()
     wait_until(lambda: a.interrupted.is_set())
     _arm_as(b)
-    monkeypatch.setenv("HERMES_VOICE", "0")
+    monkeypatch.setenv("AITHER_VOICE", "0")
     mic.transcribe_gate.set()
     wait_until(lambda: not server._fd_listener_active)
     assert len(mic.listens) == 1 and server._fd_owner is None
@@ -478,4 +478,4 @@ def test_a_stop_phrase_mid_generation_ends_the_voice_chat(mic, tmp_path, monkeyp
     wait_until(lambda: any(e[0] == "voice.transcript" for e in mic.emitted))
     assert a.interrupted.is_set()
     assert ("voice.transcript", "sid-a", {"stop_phrase": True, "text": "stop"}) in mic.emitted
-    assert os.environ.get("HERMES_VOICE") == "0"
+    assert os.environ.get("AITHER_VOICE") == "0"

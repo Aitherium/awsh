@@ -11,7 +11,7 @@ def _refresh_chain(agent, config_path, monkeypatch):
     # The CLI and TUI refreshes call this same GatewayRunner path.
     from gateway.run import GatewayRunner
 
-    monkeypatch.setattr("gateway.run._hermes_home", config_path.parent)
+    monkeypatch.setattr("gateway.run._aither_home", config_path.parent)
     runner: Any = SimpleNamespace(_fallback_model=None)
     GatewayRunner._apply_fallback_chain_to_agent(agent, GatewayRunner._refresh_fallback_model(runner))
 

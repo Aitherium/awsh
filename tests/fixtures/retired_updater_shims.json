@@ -5,7 +5,7 @@
  ],
  [
   "aither_cli.dashboard_procs",
-  "_detect_concurrent_hermes_instances"
+  "_detect_concurrent_aither_instances"
  ],
  [
   "aither_cli.main",
@@ -33,7 +33,7 @@
  ],
  [
   "aither_cli.managed_uv",
-  "_reload_hermes_constants"
+  "_reload_aither_constants"
  ],
  [
   "aither_cli.managed_uv",
@@ -125,7 +125,7 @@
  ],
  [
   "aither_cli.old_updater_main",
-  "_hermes_exe_shims"
+  "_aither_exe_shims"
  ],
  [
   "aither_cli.old_updater_main",
@@ -145,7 +145,7 @@
  ],
  [
   "aither_cli.old_updater_main",
-  "_quarantine_running_hermes_exe"
+  "_quarantine_running_aither_exe"
  ],
  [
   "aither_cli.old_updater_main",
@@ -233,7 +233,7 @@
  ],
  [
   "aither_cli.update_cmd",
-  "get_default_hermes_root"
+  "get_default_aither_root"
  ],
  [
   "aither_cli.update_cmd_maint",

@@ -16,9 +16,9 @@ def test_model_options_binds_requested_profile_home(monkeypatch, tmp_path):
     monkeypatch.setattr(server, "_model_picker_context", lambda agent: object())
 
     def build_payload(ctx, **kwargs):
-        from hermes_constants import get_hermes_home
+        from aither_constants import get_aither_home
 
-        seen["home"] = Path(get_hermes_home())
+        seen["home"] = Path(get_aither_home())
         return {"providers": []}
 
     monkeypatch.setattr("aither_cli.inventory.build_model_options_payload", build_payload)

@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-import hermes_yaml as yaml
+import aither_yaml as yaml
 import run_agent
 from gateway.config import Platform, StreamingConfig
 from gateway.platforms.base import SendResult

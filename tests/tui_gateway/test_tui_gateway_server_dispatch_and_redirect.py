@@ -612,7 +612,7 @@ def test_file_attach_uses_in_workspace_file_without_copying(monkeypatch, tmp_pat
         assert resp["result"]["ref_text"] == "@file:data/exam.csv"
         # No copy: nothing staged under desktop-attachments or the home
         # attachments dir.
-        assert not (workspace / ".hermes" / "desktop-attachments").exists()
+        assert not (workspace / ".aither" / "desktop-attachments").exists()
         assert not (tmp_path / "home" / "attachments").exists()
     finally:
         server._sessions.pop("sid", None)
@@ -680,7 +680,7 @@ def test_file_attach_quotes_ref_with_spaces(monkeypatch, tmp_path):
 def test_file_attach_workspace_storage_follows_the_owning_profiles_config(monkeypatch, tmp_path):
     """``attachments.storage: workspace`` is read from the SESSION's profile config.
 
-    Opt-in profiles stage under ``<workspace>/.hermes/attachments`` (inside the
+    Opt-in profiles stage under ``<workspace>/.aither/attachments`` (inside the
     allowed ref root, #110662); a profile without the opt-in keeps the
     bind-mounted ``<profile home>/attachments`` — one serve process, two homes,
     each session follows its own profile's config.
@@ -716,17 +716,17 @@ def test_file_attach_workspace_storage_follows_the_owning_profiles_config(monkey
             },
         )
 
-        staged_a = workspace_a / ".hermes" / "attachments" / "report.txt"
+        staged_a = workspace_a / ".aither" / "attachments" / "report.txt"
         assert resp["result"]["attached"] is True
         assert resp["result"]["path"] == str(staged_a)
         assert staged_a.read_text(encoding="utf-8") == "hello"
         # Workspace staging lands inside the allowed ref root: the ref is
         # workspace-relative, not an absolute out-of-workspace path.
-        assert resp["result"]["ref_text"] == "@file:.hermes/attachments/report.txt"
+        assert resp["result"]["ref_text"] == "@file:.aither/attachments/report.txt"
         assert not (home_a / "attachments").exists()
 
         # Same serve process, second profile WITHOUT the opt-in: staging stays
-        # on that profile's hermes-home attachments dir.
+        # on that profile's aither-home attachments dir.
         workspace_b = tmp_path / "work-b"
         workspace_b.mkdir()
         home_b = tmp_path / "home-b"
@@ -744,7 +744,7 @@ def test_file_attach_workspace_storage_follows_the_owning_profiles_config(monkey
         staged_b = home_b / "attachments" / "report.txt"
         assert resp["result"]["path"] == str(staged_b)
         assert staged_b.read_text(encoding="utf-8") == "hello"
-        assert not (workspace_b / ".hermes").exists()
+        assert not (workspace_b / ".aither").exists()
     finally:
         server._sessions.pop("sid-a", None)
         server._sessions.pop("sid-b", None)
@@ -978,14 +978,14 @@ def test_commands_catalog_includes_plugin_commands(monkeypatch):
 
 def test_plugin_slash_command_runs_under_the_session_env(monkeypatch):
     # TUI/Desktop sibling of #108698: command.dispatch and slash.exec ran plugin handlers on the RPC
-    # thread with no HERMES_SESSION_* binding, so a handler reading get_session_env() saw "" (or the
+    # thread with no AITHER_SESSION_* binding, so a handler reading get_session_env() saw "" (or the
     # launch process's inherited values) instead of the session it was invoked from.
     from gateway.session_context import get_session_env
 
     seen = {}
 
     def handler(arg):
-        seen["key"] = get_session_env("HERMES_SESSION_KEY")
+        seen["key"] = get_session_env("AITHER_SESSION_KEY")
         return f"ok:{arg}"
 
     monkeypatch.setattr("aither_cli.plugins.get_plugin_command_handler",
@@ -997,7 +997,7 @@ def test_plugin_slash_command_runs_under_the_session_env(monkeypatch):
     assert res["result"] == {"type": "plugin", "output": "ok:x"}
     assert seen["key"] == "agent:tui:key-p"
     # Nothing leaks past the RPC.
-    assert get_session_env("HERMES_SESSION_KEY") in ("", None)
+    assert get_session_env("AITHER_SESSION_KEY") in ("", None)
 
 
 def test_session_status_reads_live_gateway_agent(monkeypatch):

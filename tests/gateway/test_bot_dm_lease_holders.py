@@ -1,4 +1,4 @@
-"""Which registry holders fence a Bot Chat DM, and what the refusal says (HERMES 37.12).
+"""Which registry holders fence a Bot Chat DM, and what the refusal says (AITHER 37.12).
 
 An idle, attached authority-era Desktop pane holds its lease on a still-legacy Bot Chat for as long
 as the window stays open; it re-checks the canonical ledger every turn and serializes on the durable
@@ -33,7 +33,7 @@ async def owner(tmp_path, monkeypatch):
     from tests.fixtures.storage_seed import seed_session
     from bots import dm_delivery as bot_mode_dm, live_delivery as bot_live_delivery
 
-    monkeypatch.setenv('HERMES_HOME', str(tmp_path))
+    monkeypatch.setenv('AITHER_HOME', str(tmp_path))
     monkeypatch.setattr(run, '_load_gateway_config', lambda: {'platform_toolsets': {'cli': []}})
     store = SessionStore(tmp_path / 'sessions', GatewayConfig())
     db = store.persistence
@@ -84,7 +84,7 @@ async def owner(tmp_path, monkeypatch):
 
 async def _send(owner, text):
     from bots import dm_delivery as bot_mode_dm
-    raw = await asyncio.to_thread(bot_mode_dm._start_delivery, ['hermes', '-p', 'default'], text, '@default',
+    raw = await asyncio.to_thread(bot_mode_dm._start_delivery, ['aither', '-p', 'default'], text, '@default',
                                   stdin_file=False, task_id=None, agent=None, profile_home=owner.home)
     return json.loads(raw)
 
@@ -166,7 +166,7 @@ async def test_a_dm_during_that_panes_turn_is_a_definite_no_send_then_adopts(own
 @pytest.mark.asyncio
 async def test_a_live_classic_cli_lease_refuses_and_is_named(owner):
     from aither_cli.active_sessions import try_acquire_active_session
-    # cli.py HermesCLI._claim_active_session: untracked, no authority marker.
+    # cli.py AitherCLI._claim_active_session: untracked, no authority marker.
     lease, refusal = try_acquire_active_session(session_id=CHAT, surface='cli', config={},
         registry_home=owner.home, metadata={'live_session_id': CHAT})
     assert lease is not None, refusal

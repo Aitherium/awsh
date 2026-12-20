@@ -173,7 +173,7 @@ def test_a_mac_receipt_with_an_intel_or_a_termux_row_is_refused():
                                "commit": commit, "identity": "test.application",
                                "version": "1.2.4-1",
                                "artifact": {"sha256": "2" * 64,
-                                            "url": f"{BASE}/releases/tag/rc.2-v1.2.4/hermes.deb"}})
+                                            "url": f"{BASE}/releases/tag/rc.2-v1.2.4/aither.deb"}})
     with pytest.raises(ValueError, match="eceipt"):
             validate_receipt(termux, "darwin-arm64", manifest["tag"], commit, BASE,
                              manifest["releaseEpoch"], archive="rc.2-v1.2.4")
@@ -389,10 +389,10 @@ def test_manifest_origin_checks_with_real_https(https_origin):
 
 # Stable runs from the default branch. GITHUB_SHA is main's tip, never the claim commit.
 CONTROLLER_ENV = {
-    "GITHUB_REPOSITORY": "example/hermes-agent",
+    "GITHUB_REPOSITORY": "example/aither-agent",
     "GITHUB_EVENT_NAME": "workflow_dispatch",
     "GITHUB_REF": "refs/heads/main",
-    "GITHUB_WORKFLOW_REF": "example/hermes-agent/.github/workflows/stable-release.yml@refs/heads/main",
+    "GITHUB_WORKFLOW_REF": "example/aither-agent/.github/workflows/stable-release.yml@refs/heads/main",
     "GITHUB_SHA": "e" * 40,
 }
 
@@ -421,8 +421,8 @@ def test_claim_must_run_from_the_default_branch_controller():
         {"GITHUB_REF": "refs/tags/rc.1-v1.2.3"},
         {"GITHUB_REF": "refs/heads/feature"},
         {"GITHUB_EVENT_NAME": "workflow_run"},
-        {"GITHUB_WORKFLOW_REF": "example/hermes-agent/.github/workflows/other.yml@refs/heads/main"},
-        {"GITHUB_WORKFLOW_REF": "example/hermes-agent/.github/workflows/stable-release.yml@refs/tags/rc.1-v1.2.3"},
+        {"GITHUB_WORKFLOW_REF": "example/aither-agent/.github/workflows/other.yml@refs/heads/main"},
+        {"GITHUB_WORKFLOW_REF": "example/aither-agent/.github/workflows/stable-release.yml@refs/tags/rc.1-v1.2.3"},
     ):
         with pytest.raises(ValueError, match="default-branch controller"):
             check_claim({**base, **wrong}, lambda argv: pytest.fail("no git before the controller check"))
@@ -1067,7 +1067,7 @@ def _fake_stable_context(*, lanes=lane_set.NAMES):
 def _stage_darwin_handoff(built, arch):
     from scripts.releases import handoff
 
-    package = f"HermesBundled-1.2.3-mac-{arch}.zip"
+    package = f"AitherBundled-1.2.3-mac-{arch}.zip"
     (built / package).write_bytes(f"signed mac zip: {arch}".encode())
     metadata = built / f"metadata-macos-{arch}.json"
     metadata.write_text(json.dumps({
@@ -1081,7 +1081,7 @@ def _stage_darwin_handoff(built, arch):
 def _stage_windows_handoff(built, arch, *, with_metadata=True):
     from scripts.releases import handoff
 
-    package = f"HermesBundled-1.2.3-win-{arch}.msix"
+    package = f"AitherBundled-1.2.3-win-{arch}.msix"
     (built / package).write_bytes(f"signed msix: {arch}".encode())
     includes = [package]
     if with_metadata:
@@ -1189,7 +1189,7 @@ def _stage_termux_handoff(built):
     metadata = built / "metadata-termux-aarch64.json"
     metadata.write_text(json.dumps({
         "platform": "termux", "arch": "aarch64", "tag": "v1.2.3", "commit": RECEIPT_COMMIT,
-        "baseVersion": "1.2.3", "identity": "hermes-desktop", "version": "1.2.3-1",
+        "baseVersion": "1.2.3", "identity": "aither-desktop", "version": "1.2.3-1",
         "filename": "deb/product.deb",
     }), encoding="utf-8")
     handoff.stage(ATTEMPT, RECEIPT_COMMIT, "termux", built, ["deb/*", metadata.name])

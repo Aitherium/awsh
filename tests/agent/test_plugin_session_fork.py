@@ -1,6 +1,6 @@
 """Plugin session forks (``ctx.fork_session``, ``agent/plugin_session_fork.py``).
 
-Plugins load through real discovery from a temp ``HERMES_HOME``. The lease, gating and
+Plugins load through real discovery from a temp ``AITHER_HOME``. The lease, gating and
 lifecycle rules run against a scripted stand-in fork (``build_cache_parity_fork`` patched);
 the end-to-end tests run a real turn whose plugin forks the real session agent from
 ``post_llm_call`` and lets the fork call the plugin's own tool.
@@ -16,7 +16,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-import hermes_yaml as yaml
+import aither_yaml as yaml
 import pytest
 
 import aither_cli.plugins as plugins_mod
@@ -29,7 +29,7 @@ PLUGIN = "wisdom"
 
 
 def _install_plugin(name: str, *, declares: bool, body: str = "def register(ctx):\n    pass\n") -> None:
-    plugin_dir = Path(os.environ["HERMES_HOME"]) / "plugins" / name
+    plugin_dir = Path(os.environ["AITHER_HOME"]) / "plugins" / name
     plugin_dir.mkdir(parents=True)
     manifest = {"name": name, **({"capabilities": [CAP]} if declares else {})}
     (plugin_dir / "plugin.yaml").write_text(yaml.safe_dump(manifest), encoding="utf-8")
@@ -38,7 +38,7 @@ def _install_plugin(name: str, *, declares: bool, body: str = "def register(ctx)
 
 def _load(enabled: list[str], granted: list[str]) -> plugins_mod.PluginManager:
     entries = {name: {"granted_capabilities": [CAP]} for name in granted}
-    (Path(os.environ["HERMES_HOME"]) / "config.yaml").write_text(
+    (Path(os.environ["AITHER_HOME"]) / "config.yaml").write_text(
         yaml.safe_dump({"plugins": {"enabled": enabled, "entries": entries}}), encoding="utf-8")
     plugins_mod._plugin_manager = plugins_mod.PluginManager()
     plugins_mod.discover_plugins(force=True)
@@ -339,7 +339,7 @@ def test_own_task_inheriting_background_review_routes_the_fork_only_with_the_gra
         "                                inherit_from='background_review')\n"))
     manager = _load([PLUGIN], granted=[PLUGIN])
     assert manager._aux_tasks["wisdom_suggest"]["inherit_from"] == "background_review"
-    cfg_path = Path(os.environ["HERMES_HOME"]) / "config.yaml"
+    cfg_path = Path(os.environ["AITHER_HOME"]) / "config.yaml"
     cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
     cfg["auxiliary"] = {"background_review": {"provider": "openrouter", "model": "vendor/review"}}
     if granted:

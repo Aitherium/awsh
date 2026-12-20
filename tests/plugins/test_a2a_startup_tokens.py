@@ -12,7 +12,7 @@ from plugins.platforms.a2a import security
 
 
 def test_token_in_the_profile_env_only_turns_auth_on(tmp_path, monkeypatch):
-    import hermes_constants
+    import aither_constants
     from gateway.platforms import _shared
 
     monkeypatch.delenv("A2A_PEER_TOKENS", raising=False)
@@ -21,7 +21,7 @@ def test_token_in_the_profile_env_only_turns_auth_on(tmp_path, monkeypatch):
     home = tmp_path / "gateway-home"
     home.mkdir()
     (home / ".env").write_text("A2A_PEER_TOKENS=alice:tok-a\n")
-    token = hermes_constants.set_hermes_home_override(str(home))
+    token = aither_constants.set_aither_home_override(str(home))
     try:
         ctx = security.A2ASecurityContext.capture()
         assert ctx.localhost_only() is False
@@ -29,7 +29,7 @@ def test_token_in_the_profile_env_only_turns_auth_on(tmp_path, monkeypatch):
         assert ctx.authenticate("Bearer wrong", "10.0.0.8") is None
         assert ctx.authenticate(None, "10.0.0.8") is None
     finally:
-        hermes_constants.reset_hermes_home_override(token)
+        aither_constants.reset_aither_home_override(token)
 
 
 def test_peer_tokens_without_a_name_fail_closed(monkeypatch):

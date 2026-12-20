@@ -16,7 +16,7 @@ from aither_cli.config import get_config_path
     ("security: [\n", False),
 ])
 def test_real_policy_is_boolean_and_fails_closed(monkeypatch, capsys, content, expected):
-    monkeypatch.delenv("HERMES_DISABLE_LAZY_INSTALLS", raising=False)
+    monkeypatch.delenv("AITHER_DISABLE_LAZY_INSTALLS", raising=False)
     config = get_config_path()
     config.write_text(content, encoding="utf-8")
 
@@ -27,7 +27,7 @@ def test_real_policy_is_boolean_and_fails_closed(monkeypatch, capsys, content, e
 
 def test_internal_disable_overrides_enabled_config(monkeypatch):
     get_config_path().write_text("security:\n  allow_lazy_installs: true\n", encoding="utf-8")
-    monkeypatch.setenv("HERMES_DISABLE_LAZY_INSTALLS", "1")
+    monkeypatch.setenv("AITHER_DISABLE_LAZY_INSTALLS", "1")
 
     assert not pm.lazy_installs_allowed()
 
@@ -46,7 +46,7 @@ class _Missing:
 @pytest.mark.parametrize("missing,allowed", [("aither_cli", True), ("aither_cli.config", True), ("yaml", False)])
 def test_policy_without_the_config_package_allows_only_when_it_is_absent(missing, allowed, monkeypatch):
     """A bootstrap without aither_cli may install; a aither_cli.config that fails on a dependency may not."""
-    monkeypatch.delenv("HERMES_DISABLE_LAZY_INSTALLS", raising=False)
+    monkeypatch.delenv("AITHER_DISABLE_LAZY_INSTALLS", raising=False)
     monkeypatch.delitem(sys.modules, "aither_cli.config", raising=False)
     monkeypatch.setattr(sys, "meta_path", [_Missing("aither_cli.config", missing), *sys.meta_path])
     assert pm.install.lazy_installs_allowed() is allowed

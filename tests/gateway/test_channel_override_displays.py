@@ -1,7 +1,7 @@
 """/model and /footer report the chat's channel_overrides model, the one its next turn runs."""
 
 import pytest
-import hermes_yaml as yaml
+import aither_yaml as yaml
 
 from gateway.config import ChannelOverride, GatewayConfig, Platform, PlatformConfig
 from gateway.platforms.event import MessageEvent, MessageType
@@ -27,14 +27,14 @@ def _event(text, thread_id):
 
 @pytest.fixture()
 def home(tmp_path, monkeypatch):
-    hermes_home = tmp_path / ".hermes"
-    hermes_home.mkdir()
-    (hermes_home / "config.yaml").write_text(
+    aither_home = tmp_path / ".aither"
+    aither_home.mkdir()
+    (aither_home / "config.yaml").write_text(
         yaml.safe_dump({"model": {"default": "global/default-model", "provider": "openrouter"}}), encoding="utf-8")
     import gateway.run as gateway_run
-    monkeypatch.setattr(gateway_run, "_hermes_home", hermes_home)
-    monkeypatch.setenv("HERMES_HOME", str(hermes_home))
-    return hermes_home
+    monkeypatch.setattr(gateway_run, "_aither_home", aither_home)
+    monkeypatch.setenv("AITHER_HOME", str(aither_home))
+    return aither_home
 
 
 @pytest.mark.asyncio

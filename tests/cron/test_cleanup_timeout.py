@@ -100,9 +100,9 @@ def test_run_job_survives_title_timeout_disabling_finalization(tmp_path):
 
     try:
         with _owner_execution(fake_db, job), \
-             patch("cron.scheduler._hermes_home", tmp_path), \
+             patch("cron.scheduler._aither_home", tmp_path), \
              patch("cron.scheduler_delivery._resolve_origin", return_value=None), \
-             patch("aither_cli.env_loader.load_hermes_dotenv"), \
+             patch("aither_cli.env_loader.load_aither_dotenv"), \
              patch("aither_cli.env_loader.reset_secret_source_cache"), \
              patch("persistence_assembly.open_persistence", return_value=fake_db), \
              patch("aither_cli.runtime_provider.resolve_runtime_provider", return_value=_RUNTIME), \
@@ -128,9 +128,9 @@ def test_run_job_bounds_sessiondb_finalization(tmp_path):
 
     try:
         with _owner_execution(fake_db, job), \
-             patch("cron.scheduler._hermes_home", tmp_path), \
+             patch("cron.scheduler._aither_home", tmp_path), \
              patch("cron.scheduler_delivery._resolve_origin", return_value=None), \
-             patch("aither_cli.env_loader.load_hermes_dotenv"), \
+             patch("aither_cli.env_loader.load_aither_dotenv"), \
              patch("aither_cli.env_loader.reset_secret_source_cache"), \
              patch("persistence_assembly.open_persistence", return_value=fake_db), \
              patch("aither_cli.runtime_provider.resolve_runtime_provider", return_value=_RUNTIME), \
@@ -167,8 +167,8 @@ def test_monitor_suppressed_tick_ends_owner_session_row(tmp_path):
     outcome = SimpleNamespace(ok=True, changed=False, first_run=False, context_block=None, error=None)
 
     with _owner_execution(fake_db, job), \
-         patch("cron.scheduler._hermes_home", tmp_path), \
-         patch("aither_cli.env_loader.load_hermes_dotenv"), \
+         patch("cron.scheduler._aither_home", tmp_path), \
+         patch("aither_cli.env_loader.load_aither_dotenv"), \
          patch("persistence_assembly.open_persistence", return_value=fake_db), \
          patch("cron.monitor.check_monitor", return_value=outcome):
         success, _output, final_response, error = run_job(job)
@@ -246,9 +246,9 @@ def test_dispatch_guard_releases_after_sessiondb_finalization_hang(tmp_path):
         with jobs.use_cron_store(tmp_path), \
              patch("cron.scheduler_authority.run_canonical_job", side_effect=admitted), \
              patch("cron.scheduler_authority.reconcile_pending"), \
-             patch("cron.scheduler._hermes_home", tmp_path), \
+             patch("cron.scheduler._aither_home", tmp_path), \
              patch("cron.scheduler_delivery._resolve_origin", return_value=None), \
-             patch("aither_cli.env_loader.load_hermes_dotenv"), \
+             patch("aither_cli.env_loader.load_aither_dotenv"), \
              patch("aither_cli.env_loader.reset_secret_source_cache"), \
              patch("persistence_assembly.open_persistence", return_value=fake_db), \
              patch("aither_cli.runtime_provider.resolve_runtime_provider", return_value=_RUNTIME), \

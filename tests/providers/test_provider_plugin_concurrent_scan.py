@@ -37,13 +37,13 @@ def _reset_providers():
     providers._HOME_LAYERS.clear()
     providers._PROVIDER_LIST_CACHE = None
     providers._discovered = False
-    for mod in [m for m in sys.modules if m.startswith("_hermes_user_provider")]:
+    for mod in [m for m in sys.modules if m.startswith("_aither_user_provider")]:
         del sys.modules[mod]
 
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path))
     _reset_providers()
     plugin = tmp_path / "plugins" / "demo-slow"
     plugin.mkdir(parents=True)
@@ -60,7 +60,7 @@ def test_concurrent_first_scans_of_one_home_keep_its_provider_plugin(home, monke
     # Process-wide discovery first, then forget the home's layer: the threads below race only on the home scan.
     providers.list_providers()
     providers._HOME_LAYERS.clear()
-    for mod in [m for m in sys.modules if m.startswith("_hermes_user_provider")]:
+    for mod in [m for m in sys.modules if m.startswith("_aither_user_provider")]:
         del sys.modules[mod]
 
     threads = 8
@@ -123,7 +123,7 @@ def test_a_plugin_import_waiting_on_a_scanning_threads_module_import_does_not_de
     from providers import get_provider_profile, plugin_reload
 
     home = tmp_path / "home"
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     monkeypatch.setattr(plugin_reload, "_IMPORT_WAIT_SECONDS", 0.5)
     _reset_providers()
     tag = tmp_path.name.replace("-", "_")
@@ -180,10 +180,10 @@ def test_a_provider_installed_after_overlapping_scans_reaches_the_auth_registry(
     scan skipped the auth mirror as if still mid-discovery."""
     import providers
     from aither_cli import auth as auth_mod
-    from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+    from aither_constants import reset_aither_home_override, set_aither_home_override
 
     home_a, home_b = tmp_path / "a", tmp_path / "b"
-    monkeypatch.setenv("HERMES_HOME", str(home_a))
+    monkeypatch.setenv("AITHER_HOME", str(home_a))
     _reset_providers()
     providers.list_providers()  # process-wide discovery first: only the home scans below overlap
     providers._HOME_LAYERS.clear()
@@ -196,11 +196,11 @@ def test_a_provider_installed_after_overlapping_scans_reaches_the_auth_registry(
         name="demo-overlap-b", step="gate.b_scanning.set(); gate.a_done.wait(5)"))
 
     def scan(home):
-        token = set_hermes_home_override(home)
+        token = set_aither_home_override(home)
         try:
             providers.get_provider_profile(f"demo-overlap-{home.name}")
         finally:
-            reset_hermes_home_override(token)
+            reset_aither_home_override(token)
 
     first, second = threading.Thread(target=scan, args=(home_a,)), threading.Thread(target=scan, args=(home_b,))
     try:

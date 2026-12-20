@@ -1,7 +1,7 @@
 """Profile-declared provider key holders never reach a child or the snapshot (#147329).
 
-A custom endpoint's API key lives under a name that no registry can enumerate: Hermes mints it
-itself (``custom_endpoint_key_env`` -> ``HERMES_CUSTOM_<SLUG>_API_KEY``), or the operator picks it
+A custom endpoint's API key lives under a name that no registry can enumerate: Aither mints it
+itself (``custom_endpoint_key_env`` -> ``AITHER_CUSTOM_<SLUG>_API_KEY``), or the operator picks it
 in ``providers:`` / ``model:`` / ``fallback_providers:`` via ``key_env``. Both reached every terminal
 child and were written in plaintext into the persisted session snapshot, while built-in provider keys
 such as COHERE_API_KEY stayed out. Expectations here come from independent config declarations and
@@ -31,16 +31,16 @@ def isolated_home(_isolated_child_env):  # health: allow F811 -- pytest fixture 
 
 SECRET = "sk-profi...14729"
 
-# Names Hermes mints per endpoint: two endpoints on one host get separate slots.
+# Names Aither mints per endpoint: two endpoints on one host get separate slots.
 MINTED = [custom_endpoint_key_env("my endpoint"), custom_endpoint_key_env("127.0.0.1:1234")]
 # Names an operator chose themselves — the half the minted-name shape cannot cover.
 DECLARED = ["THETA_PROXY_KEY", "CORP_LLM_TOKEN", "CAMEL_GW_KEY", "REF_GW_KEY"]
-# Operator vars that only resemble either form: not Hermes credentials, so they must pass.
-OPERATOR_VARS = ["HERMES_CUSTOM_BANNER", "MY_CUSTOM_API_KEY", "THETA_PROXY_URL", "CORP_TEAM_ID"]
+# Operator vars that only resemble either form: not Aither credentials, so they must pass.
+OPERATOR_VARS = ["AITHER_CUSTOM_BANNER", "MY_CUSTOM_API_KEY", "THETA_PROXY_URL", "CORP_TEAM_ID"]
 
 
 def _write_profile_config(home: Path, monkeypatch) -> None:
-    """Point HERMES_HOME at a profile whose config declares DECLARED as credential holders."""
+    """Point AITHER_HOME at a profile whose config declares DECLARED as credential holders."""
     home.mkdir(parents=True, exist_ok=True)
     (home / "config.yaml").write_text(
         "model:\n"
@@ -63,7 +63,7 @@ def _write_profile_config(home: Path, monkeypatch) -> None:
         f"  - name: ref\n"
         f"    api_key: ${{{DECLARED[3]}}}\n",
         encoding="utf-8")
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
 
 
 BLOCKED = MINTED + DECLARED
@@ -71,7 +71,7 @@ BLOCKED = MINTED + DECLARED
 
 @pytest.mark.parametrize("builder", ["foreground", "background", "nonterminal"])
 def test_declared_and_minted_keys_never_reach_children(isolated_home, monkeypatch, builder):
-    _write_profile_config(isolated_home / "hermes", monkeypatch)
+    _write_profile_config(isolated_home / "aither", monkeypatch)
     for name in [*BLOCKED, *OPERATOR_VARS]:
         monkeypatch.setenv(name, SECRET)
     before = dict(os.environ)
@@ -86,7 +86,7 @@ def test_declared_and_minted_keys_never_reach_children(isolated_home, monkeypatc
 
 
 def test_snapshot_holds_no_plaintext_key(isolated_home, monkeypatch):
-    _write_profile_config(isolated_home / "hermes", monkeypatch)
+    _write_profile_config(isolated_home / "aither", monkeypatch)
     for name in BLOCKED:
         monkeypatch.setenv(name, SECRET)
     env = None
@@ -105,22 +105,22 @@ def test_snapshot_holds_no_plaintext_key(isolated_home, monkeypatch):
 
 def test_inheriting_child_keeps_the_key(isolated_home, monkeypatch):
     """Declared names are provider tier: a credentialed child that drives the endpoint keeps them.
-    Minted names are internal-tier on main (``_is_hermes_internal_secret``) and stay stripped."""
-    _write_profile_config(isolated_home / "hermes", monkeypatch)
+    Minted names are internal-tier on main (``_is_aither_internal_secret``) and stay stripped."""
+    _write_profile_config(isolated_home / "aither", monkeypatch)
     for name in BLOCKED:
         monkeypatch.setenv(name, SECRET)
-    inherited = local.hermes_subprocess_env(inherit_credentials=True)
+    inherited = local.aither_subprocess_env(inherit_credentials=True)
     assert observe_child(inherited, BLOCKED) == {**{k: SECRET for k in DECLARED}, **dict.fromkeys(MINTED)}
 
 
 def test_declared_name_is_case_folded_and_follows_config_edits(isolated_home, monkeypatch):
     """The config's spelling does not decide: env names fold on Windows, so a lowercase
     ``key_env`` denies the canonical name. Dropping the declaration releases it on the next spawn."""
-    home = isolated_home / "hermes"
+    home = isolated_home / "aither"
     home.mkdir(parents=True, exist_ok=True)
     config = home / "config.yaml"
     config.write_text("providers:\n  theta:\n    key_env: theta_proxy_key\n", encoding="utf-8")
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     monkeypatch.setenv(DECLARED[0], SECRET)
     assert DECLARED[0] not in local._sanitize_subprocess_env(dict(os.environ))
     config.write_text("providers:\n  theta:\n    base_url: https://example.invalid/v1\n", encoding="utf-8")
@@ -130,7 +130,7 @@ def test_declared_name_is_case_folded_and_follows_config_edits(isolated_home, mo
 
 def test_passthrough_cannot_re_allow_a_provider_key(isolated_home, monkeypatch):
     from terminal_backends.env_passthrough import register_env_passthrough
-    _write_profile_config(isolated_home / "hermes", monkeypatch)
+    _write_profile_config(isolated_home / "aither", monkeypatch)
     for name in BLOCKED:
         monkeypatch.setenv(name, SECRET)
     register_env_passthrough(BLOCKED)
@@ -140,10 +140,10 @@ def test_passthrough_cannot_re_allow_a_provider_key(isolated_home, monkeypatch):
 
 def test_unparsable_config_keeps_the_denial(isolated_home, monkeypatch):
     """A config that stops parsing must not reopen the leak it had already closed."""
-    _write_profile_config(isolated_home / "hermes", monkeypatch)
+    _write_profile_config(isolated_home / "aither", monkeypatch)
     monkeypatch.setenv(DECLARED[0], SECRET)
     assert DECLARED[0] not in local._sanitize_subprocess_env(dict(os.environ))
-    config = isolated_home / "hermes" / "config.yaml"
+    config = isolated_home / "aither" / "config.yaml"
     config.write_text("providers: [unclosed\n", encoding="utf-8")
     os.utime(config, ns=(1, 1))
     assert DECLARED[0] not in local._sanitize_subprocess_env(dict(os.environ))
@@ -151,7 +151,7 @@ def test_unparsable_config_keeps_the_denial(isolated_home, monkeypatch):
 
 def test_look_alikes_are_not_denied(isolated_home, monkeypatch):
     """Only declared names count: operator vars that resemble them still pass."""
-    _write_profile_config(isolated_home / "hermes", monkeypatch)
+    _write_profile_config(isolated_home / "aither", monkeypatch)
     assert all(_is_provider_env_blocklisted(n) for n in DECLARED)
     assert not any(_is_provider_env_blocklisted(n) for n in OPERATOR_VARS)
 
@@ -177,11 +177,11 @@ def test_numbered_look_alikes_are_not_denied(isolated_home):
 
 def test_declaring_a_key_mid_session_drops_it_from_the_live_snapshot(isolated_home, monkeypatch):
     """A terminal session whose snapshot captured the key before the declaration stops exporting it."""
-    home = isolated_home / "hermes"
+    home = isolated_home / "aither"
     home.mkdir(parents=True, exist_ok=True)
     config = home / "config.yaml"
     config.write_text("model:\n  provider: theta\n", encoding="utf-8")
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     monkeypatch.setenv(DECLARED[0], SECRET)
     env = local.LocalEnvironment(cwd=str(isolated_home), timeout=30)
     try:
@@ -200,10 +200,10 @@ def test_declaring_a_key_mid_session_drops_it_from_the_live_snapshot(isolated_ho
 
 def test_expanded_key_env_pointer_is_denied(isolated_home, monkeypatch):
     """``key_env: "${KEY_SLOT}"`` is read after expansion: the key sits under KEY_SLOT's value."""
-    home = isolated_home / "hermes"
+    home = isolated_home / "aither"
     home.mkdir(parents=True, exist_ok=True)
     (home / "config.yaml").write_text("model:\n  provider: theta\n  key_env: \"${KEY_SLOT}\"\n", encoding="utf-8")
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     monkeypatch.setenv("KEY_SLOT", DECLARED[1])
     monkeypatch.setenv(DECLARED[1], SECRET)
     assert DECLARED[1] not in local._sanitize_subprocess_env(dict(os.environ))

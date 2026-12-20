@@ -15,7 +15,7 @@ def test_stamp_uses_built_commit_even_with_dispatch_sha_and_refuses_mismatch(tmp
     repo.mkdir()
     for relative in ('scripts/write_install_stamp.py',
                      'aither_cli/__init__.py', 'aither_cli/update_channel.py', 'aither_cli/release_channels.py',
-                     'pm/paths.py', 'pm/environments.py', 'aither_cli/steward.py', 'hermes_constants.py'):
+                     'pm/paths.py', 'pm/environments.py', 'aither_cli/steward.py', 'aither_constants.py'):
         dest = repo / relative
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / relative, dest)
@@ -40,10 +40,10 @@ def test_stamp_uses_built_commit_even_with_dispatch_sha_and_refuses_mismatch(tmp
     git('commit', '-qm', 'feature')
     feature = git('rev-parse', 'HEAD')
     out = tmp_path / 'stamp.json'
-    env = {k: v for k, v in os.environ.items() if not k.startswith(('GITHUB_', 'HERMES_BUILD_', 'HERMES_PAYLOAD_'))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(('GITHUB_', 'AITHER_BUILD_', 'AITHER_PAYLOAD_'))}
     env.update({'GITHUB_SHA': main, 'GITHUB_REF_NAME': 'main',
-                'HERMES_BUILD_COMMIT': feature, 'HERMES_DESKTOP_VARIANT': 'bundled',
-                'HERMES_HOME': str(tmp_path / 'home')})
+                'AITHER_BUILD_COMMIT': feature, 'AITHER_DESKTOP_VARIANT': 'bundled',
+                'AITHER_HOME': str(tmp_path / 'home')})
     command = [sys.executable, '-I', '-S', str(repo / 'scripts/write_install_stamp.py'),
                '--output', str(out), '--base-version', '0.28.0', '--distance', '0',
                '--update-mechanism', 'app-installer']
@@ -67,21 +67,21 @@ def test_stamp_uses_built_commit_even_with_dispatch_sha_and_refuses_mismatch(tmp
         assert result.returncode != 0 and 'checkout' in result.stderr.lower()
         assert out.read_bytes() == before
     git('checkout', '-q', 'feature')
-    for extra in ({'HERMES_BUILD_COMMIT': feature[:8]}, {'HERMES_PAYLOAD_TAG': 'v1.2.3'},
-                  {'HERMES_BUILD_COMMIT': ' ' + feature}):
+    for extra in ({'AITHER_BUILD_COMMIT': feature[:8]}, {'AITHER_PAYLOAD_TAG': 'v1.2.3'},
+                  {'AITHER_BUILD_COMMIT': ' ' + feature}):
         assert run(override=extra).returncode != 0
         assert out.read_bytes() == before
     # A commit build on the release pipeline carries its own claim tag and stays a commit build.
     claim = 'commit.20261026T180000Z-v0.28.0'
-    result = run('--commit', feature, override={'HERMES_PAYLOAD_TAG': claim})
+    result = run('--commit', feature, override={'AITHER_PAYLOAD_TAG': claim})
     assert result.returncode == 0, result.stderr
     claimed = json.loads(out.read_text(encoding='utf-8'))
     assert claimed['tag'] == claim and claimed['source'] == 'commit-build'
     assert claimed['updateMechanism'] == 'external' and claimed['branch'] is None
-    # Without HERMES_BUILD_COMMIT, a commit claim is refused rather than stamped as a release.
+    # Without AITHER_BUILD_COMMIT, a commit claim is refused rather than stamped as a release.
     kept = out.read_bytes()
-    assert run('--commit', feature, override={'HERMES_BUILD_COMMIT': '', 'HERMES_PAYLOAD_TAG': claim}).returncode != 0
+    assert run('--commit', feature, override={'AITHER_BUILD_COMMIT': '', 'AITHER_PAYLOAD_TAG': claim}).returncode != 0
     assert out.read_bytes() == kept
-    result = run('--commit', feature, override={'HERMES_BUILD_COMMIT': '', 'HERMES_PAYLOAD_TAG': 'v1.2.3'})
+    result = run('--commit', feature, override={'AITHER_BUILD_COMMIT': '', 'AITHER_PAYLOAD_TAG': 'v1.2.3'})
     assert result.returncode == 0, result.stderr
     assert json.loads(out.read_text(encoding='utf-8'))['tag'] == 'v1.2.3'

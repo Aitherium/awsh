@@ -2,7 +2,7 @@
 
 Main's TUI owned its own sidecar and never depended on an external daemon, so an open TUI must come
 back on its own after ANY end of the shared gateway: a crash, its idle exit, or a planned
-`hermes gateway stop` while the TUI is open. The bounded recovery slot (`@hermes/shared/gateway-client`
+`aither gateway stop` while the TUI is open. The bounded recovery slot (`@aither/shared/gateway-client`
 OWNER_RECOVERY_LIMIT) is what keeps a crash-looping owner from being respawned forever."""
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from types import SimpleNamespace
 import pytest
 
 from aither_cli import gateway_runtime
-import hermes_constants
+import aither_constants
 
 
 _SCRIPT = Path(__file__).resolve().parents[2] / "ui-tui" / "scripts" / "gateway_bootstrap.py"
@@ -31,7 +31,7 @@ def _load_bootstrap():
 
 @pytest.mark.parametrize("record", [
     {"gateway_state": "running", "pid": 999999},  # SIGKILL / OOM: dead process still claims live
-    {"gateway_state": "stopped", "pid": 999999},  # `hermes gateway stop` while the TUI is open
+    {"gateway_state": "stopped", "pid": 999999},  # `aither gateway stop` while the TUI is open
     {"gateway_state": "running", "desired_state": "stopped"},  # durable operator stop intent
     {"gateway_state": "stopped", "exit_reason": "auto-started gateway idle for 600s "
      "(gateway.unmanaged_idle_exit_seconds)"},
@@ -45,7 +45,7 @@ def test_recover_reensures_an_owner_that_is_gone(monkeypatch, tmp_path, record):
     home.mkdir()
     if record is not None:
         (home / "gateway_state.json").write_text(json.dumps(record))
-    monkeypatch.setattr(hermes_constants, "get_hermes_home", lambda: home)
+    monkeypatch.setattr(aither_constants, "get_aither_home", lambda: home)
     monkeypatch.setattr(gateway_runtime, "discover_gateway_endpoint",
                         lambda h, timeout=5: SimpleNamespace(state="absent", endpoint=None, reason_code=None, detail=None))
     calls = []
@@ -76,7 +76,7 @@ def test_recover_reensures_any_unready_owner(monkeypatch, tmp_path, observed):
     module = _load_bootstrap()
     home = (tmp_path / "home").resolve()
     home.mkdir()
-    monkeypatch.setattr(hermes_constants, "get_hermes_home", lambda: home)
+    monkeypatch.setattr(aither_constants, "get_aither_home", lambda: home)
     monkeypatch.setattr(gateway_runtime, "discover_gateway_endpoint", lambda h, timeout=5: observed)
     calls = []
     monkeypatch.setattr(gateway_runtime, "ensure_gateway_runtime", lambda h, timeout=30, idle_exit=False: (
@@ -91,30 +91,30 @@ def test_failure_names_the_reason_and_its_remedy(monkeypatch, tmp_path):
     module = _load_bootstrap()
     home = (tmp_path / "home").resolve()
     home.mkdir()
-    monkeypatch.setattr(hermes_constants, "get_hermes_home", lambda: home)
+    monkeypatch.setattr(aither_constants, "get_aither_home", lambda: home)
     monkeypatch.setattr(gateway_runtime, "ensure_gateway_runtime", lambda h, timeout=30, idle_exit=False:
                         SimpleNamespace(state="incompatible", endpoint=None, reason_code="runtime_protocol",
-                                        detail="the gateway belongs to another Hermes install; stop it there"))
+                                        detail="the gateway belongs to another Aither install; stop it there"))
     with pytest.raises(RuntimeError) as err:
         module.bootstrap(True)
     assert str(err.value).splitlines() == [
         "gateway incompatible: runtime_protocol",
-        "gateway incompatible: the gateway belongs to another Hermes install; stop it there"]
+        "gateway incompatible: the gateway belongs to another Aither install; stop it there"]
 
 
 def test_started_daemon_does_not_inherit_the_launch_time_kanban_board(monkeypatch, tmp_path):
-    """`hermes --tui` pins HERMES_KANBAN_BOARD for its own launch; the shared daemon this bootstrap
+    """`aither --tui` pins AITHER_KANBAN_BOARD for its own launch; the shared daemon this bootstrap
     starts (spawn_unmanaged_gateway copies os.environ) must keep the profile's current board."""
     module = _load_bootstrap()
     home = (tmp_path / "home").resolve()
     home.mkdir()
-    monkeypatch.setattr(hermes_constants, "get_hermes_home", lambda: home)
-    monkeypatch.setenv("HERMES_KANBAN_BOARD", "launch-board")
+    monkeypatch.setattr(aither_constants, "get_aither_home", lambda: home)
+    monkeypatch.setenv("AITHER_KANBAN_BOARD", "launch-board")
     seen = []
 
     def ensure(h, timeout=30, idle_exit=False):
         import os
-        seen.append(os.environ.get("HERMES_KANBAN_BOARD"))
+        seen.append(os.environ.get("AITHER_KANBAN_BOARD"))
         return SimpleNamespace(state="starting", endpoint=None, reason_code="deadline", detail=None)
 
     monkeypatch.setattr(gateway_runtime, "ensure_gateway_runtime", ensure)
@@ -135,7 +135,7 @@ def test_restart_wait_owner_is_attachable_on_start_and_recover(monkeypatch, tmp_
     endpoint = SimpleNamespace(profile_id=str(home), instance_id="draining-owner", api_origin="http://127.0.0.1:1",
                                runtime_protocol=1, control_home=str(home))
     receipt = SimpleNamespace(state="draining", endpoint=endpoint, reason_code="restart_wait", detail=None)
-    monkeypatch.setattr(hermes_constants, "get_hermes_home", lambda: home)
+    monkeypatch.setattr(aither_constants, "get_aither_home", lambda: home)
     monkeypatch.setattr(gateway_runtime, "discover_gateway_endpoint", lambda h, timeout=5: receipt)
     ensured = []
     monkeypatch.setattr(gateway_runtime, "ensure_gateway_runtime",
@@ -177,13 +177,13 @@ def test_restart_wait_owner_is_attachable_on_start_and_recover(monkeypatch, tmp_
 def test_recover_starts_no_gateway_for_a_marked_profile_whose_directory_is_a_link(monkeypatch, tmp_path):
     """An open TUI runs this script again whenever its gateway is gone, and no command line refusal
     runs before it. A profile a plugin has taken over since is refused here, also when its directory is
-    a link that leads out of the Hermes root: the home is asked about as the environment names it."""
+    a link that leads out of the Aither root: the home is asked about as the environment names it."""
     import os
 
     from aither_cli import profiles_run_elsewhere as pre
 
     module = _load_bootstrap()
-    root = tmp_path / ".hermes"
+    root = tmp_path / ".aither"
     outside = tmp_path / "other-disk" / "ops"
     outside.mkdir(parents=True)
     link = root / "profiles" / "ops"
@@ -197,7 +197,7 @@ def test_recover_starts_no_gateway_for_a_marked_profile_whose_directory_is_a_lin
 
         _winapi.CreateJunction(str(outside), str(link))
     pre.mark_profile_run_elsewhere("ops", "sandbox-plugin", root=root)
-    monkeypatch.setattr(hermes_constants, "get_hermes_home", lambda: link)
+    monkeypatch.setattr(aither_constants, "get_aither_home", lambda: link)
     monkeypatch.setattr(gateway_runtime, "discover_gateway_endpoint", lambda *a, **k: pytest.fail("discovered"))
     monkeypatch.setattr(gateway_runtime, "ensure_gateway_runtime", lambda *a, **k: pytest.fail("ensured"))
 

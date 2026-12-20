@@ -62,7 +62,7 @@ def test_a_stale_bundled_env_module_reads_as_unavailable_and_warns_once(tmp_path
         folder.mkdir(parents=True)
         for file, text in {"__init__.py": "", "plugin.yaml": f"name: {name}\n", "gateway_env.py": body}.items():
             (folder / file).write_text(text, encoding="utf-8")
-    monkeypatch.setenv("HERMES_BUNDLED_PLUGINS", str(tmp_path))
+    monkeypatch.setenv("AITHER_BUNDLED_PLUGINS", str(tmp_path))
     bundled_sibling.cache_clear()
     try:
         assert bundled_env_rows("staleplat") is None and bundled_authz("staleplat") == {}

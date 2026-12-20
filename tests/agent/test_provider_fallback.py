@@ -333,7 +333,7 @@ class TestFallbackChainAdvancement:
         import json
         home = tmp_path / "home"
         home.mkdir()
-        monkeypatch.setenv("HERMES_HOME", str(home))
+        monkeypatch.setenv("AITHER_HOME", str(home))
         if shadow:
             cfg = {"providers": {shadow: {"base_url": "https://relay.example/v1", "api_key": "k"}}}
             (home / "config.yaml").write_text(json.dumps(cfg), encoding="utf-8")
@@ -551,10 +551,10 @@ class TestFallbackExtraBodyReResolution:
 
 
 def _write_moa_home(tmp_path, monkeypatch):
-    """Real config.yaml with a MoA preset under a temp HERMES_HOME (genuine preset resolution)."""
-    import hermes_yaml as yaml
+    """Real config.yaml with a MoA preset under a temp AITHER_HOME (genuine preset resolution)."""
+    import aither_yaml as yaml
 
-    home = tmp_path / ".hermes"
+    home = tmp_path / ".aither"
     home.mkdir(exist_ok=True)
     (home / "config.yaml").write_text(yaml.safe_dump({
         "moa": {"default_preset": "default", "presets": {"default": {
@@ -563,7 +563,7 @@ def _write_moa_home(tmp_path, monkeypatch):
             "aggregator": {"provider": "xai", "model": "grok-4.6"},
         }}},
     }))
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     return home
 
 

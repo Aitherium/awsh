@@ -10,7 +10,7 @@ import os
 import tempfile
 
 import pytest
-import hermes_yaml as yaml
+import aither_yaml as yaml
 
 from scripts.releases import darwin, r2
 from tests.scripts.test_release_r2 import r2_server
@@ -30,7 +30,7 @@ def _inputs(version="0.28.0", light=False):
     bytes_by_key = {}
     legs = {}
     for i, arch in enumerate(darwin.ARCHES):
-        name = f"{'HermesLight' if light else 'HermesBundled'}-{file_version}-mac-{arch}.zip"
+        name = f"{'AitherLight' if light else 'AitherBundled'}-{file_version}-mac-{arch}.zip"
         data = f"test artifact {arch}".encode()
         bytes_by_key[f"releases/tag/v{version}/{name}"] = data
         file_entry = {
@@ -100,7 +100,7 @@ def test_merges_native_legs_and_preserves_release_metadata():
     assert light_feed["version"] == "0.29.0+canary.20260906T000000Z"
     assert light_feed["files"][0]["url"] == (
         "/releases/tag/canary.20260906T000000Z-v0.29.0/"
-        "HermesLight-0.29.0_canary.20260906T000000Z-mac-arm64.zip"
+        "AitherLight-0.29.0_canary.20260906T000000Z-mac-arm64.zip"
     )
     assert "+" not in light_feed["files"][0]["url"]
 
@@ -113,12 +113,12 @@ def test_canary_mac_feed_rejects_plus_in_filename_while_reading_legacy_live_feed
         merge_mac_feeds({"arm64-canary-mac.yml": legacy_leg}, tag)
     # Already-published live feeds carrying legacy '+' filenames still parse for prune protection.
     live_legacy_feed = legacy_leg.replace(
-        "HermesBundled-0.29.0+canary.20260906T000000Z-mac-arm64.zip",
-        f"/releases/tag/{tag}/HermesBundled-0.29.0+canary.20260906T000000Z-mac-arm64.zip",
+        "AitherBundled-0.29.0+canary.20260906T000000Z-mac-arm64.zip",
+        f"/releases/tag/{tag}/AitherBundled-0.29.0+canary.20260906T000000Z-mac-arm64.zip",
     )
     assert mac_feed_references(live_legacy_feed) == [
-        f"releases/tag/{tag}/HermesBundled-0.29.0+canary.20260906T000000Z-mac-arm64.zip",
-        f"releases/tag/{tag}/HermesBundled-0.29.0+canary.20260906T000000Z-mac-arm64.zip.blockmap",
+        f"releases/tag/{tag}/AitherBundled-0.29.0+canary.20260906T000000Z-mac-arm64.zip",
+        f"releases/tag/{tag}/AitherBundled-0.29.0+canary.20260906T000000Z-mac-arm64.zip.blockmap",
     ]
 
 
@@ -135,7 +135,7 @@ def test_rejects_broken_legs_instead_of_publishing(kind):
         if kind == "version":
             feed["version"] = "0.27.0"
         if kind == "variant":
-            feed["files"][0]["url"] = feed["files"][0]["url"].replace("HermesBundled", "HermesLight")
+            feed["files"][0]["url"] = feed["files"][0]["url"].replace("AitherBundled", "AitherLight")
         if kind == "hash":
             feed["files"][0]["sha512"] = "invalid"
         if kind == "legacy":

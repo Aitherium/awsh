@@ -29,9 +29,9 @@ def deny_config(monkeypatch):
 @pytest.fixture
 def clean_env(monkeypatch):
     """Non-interactive, non-gateway, non-cron, non-yolo baseline."""
-    for var in ("HERMES_YOLO_MODE", "HERMES_GATEWAY_SESSION",
-                "HERMES_CRON_SESSION", "HERMES_INTERACTIVE",
-                "HERMES_EXEC_ASK"):
+    for var in ("AITHER_YOLO_MODE", "AITHER_GATEWAY_SESSION",
+                "AITHER_CRON_SESSION", "AITHER_INTERACTIVE",
+                "AITHER_EXEC_ASK"):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setattr(mod, "_YOLO_MODE_FROZEN", False)
 
@@ -342,7 +342,7 @@ class TestDenyOrdering:
         deny_config(["*chmod*"], mode="off")
         monkeypatch.setattr(mod, "_YOLO_MODE_FROZEN", True)
 
-        result = guard("chmod 600 /tmp/hermes-approval-deny-test", env_type)
+        result = guard("chmod 600 /tmp/aither-approval-deny-test", env_type)
 
         assert result["approved"] is False
         assert result.get("user_deny") is True
@@ -372,7 +372,7 @@ class TestDenyOrdering:
 class TestDenyRulesSurviveUnreadableConfig:
     """#165098: a config.yaml the loader cannot read or parse, with no last-known-good to fall back
     to, made the loader serve defaults, so every ``approvals.deny`` rule silently read as absent.
-    Drives the real loader against a real file in a temp HERMES_HOME, under yolo."""
+    Drives the real loader against a real file in a temp AITHER_HOME, under yolo."""
 
     DENY = 'approvals:\n  deny:\n    - "./scripts/deploy.sh*"\n'
     TYPO = "model: [unclosed\n"
@@ -380,9 +380,9 @@ class TestDenyRulesSurviveUnreadableConfig:
     @pytest.fixture
     def config_file(self, tmp_path, monkeypatch, clean_env):
         import aither_cli.config as hc
-        home = tmp_path / "hermes"
+        home = tmp_path / "aither"
         home.mkdir()
-        monkeypatch.setenv("HERMES_HOME", str(home))
+        monkeypatch.setenv("AITHER_HOME", str(home))
         monkeypatch.setattr(mod, "_YOLO_MODE_FROZEN", True)
         hc._LOAD_CONFIG_CACHE.clear()
         hc._LAST_EXPANDED_CONFIG_BY_PATH.clear()

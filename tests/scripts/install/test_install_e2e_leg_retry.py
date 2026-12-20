@@ -5,7 +5,7 @@ Any other failure is not retried: a retry of a deterministic red only doubles th
 Drives tests/install/e2e-assets/leg_retry.py as the workflows do, with a fake phase
 driver standing in for windows-e2e.ps1 / macos-desktop-e2e.sh / installer-script-e2e.sh.
 The fake's update phase is called "upgrade": the live-system guard refuses any child argv
-that pairs a hermes path with an ``update`` word.
+that pairs a aither path with an ``update`` word.
 """
 from __future__ import annotations
 
@@ -225,7 +225,7 @@ def test_a_retried_leg_keeps_the_running_recorders_state_so_the_recording_still_
 
 
 # A first failing pass leaves a gateway that detached into its own session (out of the phase's
-# process group), listening and recorded in HERMES_HOME/gateway.pid as gateway.status writes it.
+# process group), listening and recorded in AITHER_HOME/gateway.pid as gateway.status writes it.
 # A retry that finds it still listening has reused the first pass's runtime.
 GATEWAY_DRIVER = r'''
 import json, os, socket, subprocess, sys
@@ -248,7 +248,7 @@ if phase == "stage" and port_file.exists():
     except OSError:
         pass
 (logs / f"{phase}-{seen[phase]}.log").write_text("ran")
-home = work / "home" / ".hermes"
+home = work / "home" / ".aither"
 home.mkdir(parents=True, exist_ok=True)
 if phase == "install" and seen[phase] == 1:
     gateway = subprocess.Popen([sys.executable, "-c", (
@@ -277,10 +277,10 @@ def test_a_retry_stops_the_first_pass_gateway_by_its_recorded_identity_and_start
         env = {**os.environ, "FAKE_ROOT": str(ROOT), "FAKE_PORT": str(root / "port"), "FAKE_START_SKEW": str(skew)}
         work = root / "work"
         result, paths = _leg(root, {}, driver_source=GATEWAY_DRIVER, env=env,
-                             extra=("--gateway-home", str(work / "home" / ".hermes"),
+                             extra=("--gateway-home", str(work / "home" / ".aither"),
                                     "--archive", f"{work}={root / 'work-attempt-1'}"))
-        record = root / "work-attempt-1" / "home" / ".hermes" / "gateway.pid"
-        pid = json.loads((record if record.exists() else work / "home" / ".hermes" / "gateway.pid").read_text(encoding="utf-8-sig"))["pid"]
+        record = root / "work-attempt-1" / "home" / ".aither" / "gateway.pid"
+        pid = json.loads((record if record.exists() else work / "home" / ".aither" / "gateway.pid").read_text(encoding="utf-8-sig"))["pid"]
         return result, paths, root, pid
 
     pids, roots = [], []
@@ -291,8 +291,8 @@ def test_a_retry_stops_the_first_pass_gateway_by_its_recorded_identity_and_start
         assert result.returncode == 0, result.stdout + result.stderr
         assert not _alive(pid), "the first pass's gateway survived into the retry"
         # The retry ran in a fresh workroot; the first pass's whole workroot is kept aside.
-        assert (root / "work-attempt-1" / "home" / ".hermes" / "gateway.pid").exists()
-        assert not (paths["work"] / "home" / ".hermes" / "gateway.pid").exists()
+        assert (root / "work-attempt-1" / "home" / ".aither" / "gateway.pid").exists()
+        assert not (paths["work"] / "home" / ".aither" / "gateway.pid").exists()
 
         # A live process whose start time is not the recorded one is never killed, and the leg is
         # not retried with it still running.

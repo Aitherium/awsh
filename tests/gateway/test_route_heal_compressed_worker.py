@@ -102,10 +102,10 @@ def test_a_named_profiles_worker_tip_is_checked_in_that_profiles_store(tmp_path,
     """The tip is not in the route index yet, so only the route key names the store that holds it."""
     from aither_cli.profiles import get_profile_dir
 
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
-    monkeypatch.setenv("HERMES_BASE_HOME", str(tmp_path))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path))
+    monkeypatch.setenv("AITHER_BASE_HOME", str(tmp_path))
     import gateway.run as gw
-    monkeypatch.setattr(gw, "_hermes_home", tmp_path)
+    monkeypatch.setattr(gw, "_aither_home", tmp_path)
     home = get_profile_dir("alpha")
     home.mkdir(parents=True)
     (home / "config.yaml").write_text("{}\n")

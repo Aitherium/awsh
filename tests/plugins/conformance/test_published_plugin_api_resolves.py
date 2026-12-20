@@ -1,6 +1,6 @@
 """Every entry on the published plugin API (``aither_cli/data/plugin_api.json``) exists on this tree.
 
-``hermes plugins validate`` and ``scripts/boundary_lint.py`` tell plugin authors these are the core
+``aither plugins validate`` and ``scripts/boundary_lint.py`` tell plugin authors these are the core
 imports they may use, and ``public-api.md`` is generated from the same file. Both checks are static:
 a listed module that was moved, or a ``module:Name`` whose name was renamed away, still passes them
 while every plugin following the list fails to load. This imports each entry for real.

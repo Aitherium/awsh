@@ -70,10 +70,10 @@ class TestResolutionOrder:
         with patch("aither_cli.profiles.get_active_profile_name", return_value="active"):
             with patch("aither_cli.profiles.get_profile_dir") as mock_get_dir:
                 with patch("aither_cli.profiles.profile_exists", return_value=True):
-                    mock_get_dir.return_value = Path("/hermes/profiles/from-source")
+                    mock_get_dir.return_value = Path("/aither/profiles/from-source")
                     result = mock_runner._resolve_profile_home_for_source(discord_source)
                     
-                    assert result == Path("/hermes/profiles/from-source")
+                    assert result == Path("/aither/profiles/from-source")
                     mock_get_dir.assert_called_once_with("from-source")
     
     
@@ -90,14 +90,14 @@ class TestMissingProfileWarning:
         
         with patch("aither_cli.profiles.get_active_profile_name", return_value="active"):
             with patch("aither_cli.profiles.get_profile_dir") as mock_get_dir:
-                mock_get_dir.return_value = Path("/hermes/profiles/nonexistent")
+                mock_get_dir.return_value = Path("/aither/profiles/nonexistent")
                 with patch("aither_cli.profiles.profile_exists", return_value=False):
-                    with patch("hermes_constants.get_hermes_home", return_value=Path("/hermes")):
+                    with patch("aither_constants.get_aither_home", return_value=Path("/aither")):
                         with caplog.at_level(logging.WARNING):
                             result = mock_runner._resolve_profile_home_for_source(discord_source)
 
-                            # Should fall back to global HERMES_HOME
-                            assert result == Path("/hermes")
+                            # Should fall back to global AITHER_HOME
+                            assert result == Path("/aither")
 
                             # Should have logged a warning
                             assert len(caplog.records) == 1
@@ -120,12 +120,12 @@ class TestExceptionHandling:
         
         with patch("aither_cli.profiles.get_active_profile_name", return_value="active"):
             with patch("aither_cli.profiles.get_profile_dir", side_effect=ValueError("Invalid profile name")):
-                with patch("hermes_constants.get_hermes_home", return_value=Path("/hermes")):
+                with patch("aither_constants.get_aither_home", return_value=Path("/aither")):
                     with caplog.at_level(logging.WARNING):
                         result = mock_runner._resolve_profile_home_for_source(discord_source)
                         
-                        # Should fall back to global HERMES_HOME
-                        assert result == Path("/hermes")
+                        # Should fall back to global AITHER_HOME
+                        assert result == Path("/aither")
                         
                         # Should have logged a warning with exception info
                         assert len(caplog.records) == 1

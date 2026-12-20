@@ -37,9 +37,9 @@ def _fake_completion(text):
 
 @pytest.fixture
 def db_agent(tmp_path, monkeypatch):
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path / ".hermes"))
-    (tmp_path / ".hermes").mkdir()
-    db = storage_handle(tmp_path / ".hermes")
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path / ".aither"))
+    (tmp_path / ".aither").mkdir()
+    db = storage_handle(tmp_path / ".aither")
     with (
         patch("tools.schemas.get_tool_definitions", return_value=[]),
         patch("tools.schemas.check_toolset_requirements", return_value={}),

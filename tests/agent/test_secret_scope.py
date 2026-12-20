@@ -2,7 +2,7 @@
 import pytest
 
 from agent import secret_scope as ss
-from hermes_constants import hermes_home_key
+from aither_constants import aither_home_key
 from aither_cli import profile_env
 
 
@@ -101,10 +101,10 @@ class TestRoutedForeignHomeScope:
     the .env-overlay fallthrough is only safe when the scope's home IS ours."""
 
     def test_scoped_miss_under_foreign_home_returns_default(self, monkeypatch, tmp_path):
-        from hermes_constants import set_hermes_home_override, reset_hermes_home_override
+        from aither_constants import set_aither_home_override, reset_aither_home_override
 
         monkeypatch.setenv("OPENAI_API_KEY", "sk-launch-profile")
-        home_token = set_hermes_home_override(str(tmp_path / "other-profile"))
+        home_token = set_aither_home_override(str(tmp_path / "other-profile"))
         token = ss.set_secret_scope({})
         try:
             assert ss.serves_routed_profile() is True
@@ -112,38 +112,38 @@ class TestRoutedForeignHomeScope:
             assert ss.get_secret("OPENAI_API_KEY", "d") == "d"
         finally:
             ss.reset_secret_scope(token)
-            reset_hermes_home_override(home_token)
+            reset_aither_home_override(home_token)
 
     def test_scoped_miss_under_own_home_keeps_env_overlay(self, monkeypatch, tmp_path):
         """The deliberate single-profile overlay: a scope bound for the process's
         own home still falls through to os.environ (systemd / op run credentials)."""
-        from hermes_constants import get_process_hermes_home, set_hermes_home_override, reset_hermes_home_override
+        from aither_constants import get_process_aither_home, set_aither_home_override, reset_aither_home_override
 
         monkeypatch.setenv("OPENAI_API_KEY", "sk-own-env")
-        home_token = set_hermes_home_override(str(get_process_hermes_home()))
+        home_token = set_aither_home_override(str(get_process_aither_home()))
         token = ss.set_secret_scope({})
         try:
             assert ss.serves_routed_profile() is False
             assert ss.get_secret("OPENAI_API_KEY") == "sk-own-env"
         finally:
             ss.reset_secret_scope(token)
-            reset_hermes_home_override(home_token)
+            reset_aither_home_override(home_token)
 
     def test_scope_hit_under_foreign_home_still_wins(self, monkeypatch, tmp_path):
         """A scoped hit is unaffected: only the miss branch changes."""
-        from hermes_constants import set_hermes_home_override, reset_hermes_home_override
+        from aither_constants import set_aither_home_override, reset_aither_home_override
 
         monkeypatch.setenv("OPENAI_API_KEY", "sk-launch-profile")
-        home_token = set_hermes_home_override(str(tmp_path / "other-profile"))
+        home_token = set_aither_home_override(str(tmp_path / "other-profile"))
         token = ss.set_secret_scope({"OPENAI_API_KEY": "sk-served-profile"})
         try:
             assert ss.get_secret("OPENAI_API_KEY") == "sk-served-profile"
         finally:
             ss.reset_secret_scope(token)
-            reset_hermes_home_override(home_token)
+            reset_aither_home_override(home_token)
 
     def test_stamped_foreign_scope_miss_fails_closed_without_override(self, monkeypatch, tmp_path):
-        """The kanban/MCP shape: a foreign-home scope bound WITHOUT the HERMES_HOME
+        """The kanban/MCP shape: a foreign-home scope bound WITHOUT the AITHER_HOME
         override (deliberate — those paths need the dispatcher's policy reads).
         The profile_home stamp makes serves_routed_profile see it anyway."""
         monkeypatch.setenv("OPENAI_API_KEY", "sk-launch-profile")
@@ -158,10 +158,10 @@ class TestRoutedForeignHomeScope:
     def test_stamped_own_home_scope_keeps_env_overlay(self, monkeypatch):
         """A scope stamped with the process's own home is not routed: env
         fallthrough stays, matching launch_secret_scope's documented precedence."""
-        from hermes_constants import get_process_hermes_home
+        from aither_constants import get_process_aither_home
 
         monkeypatch.setenv("OPENAI_API_KEY", "sk-own-env")
-        token = ss.set_secret_scope({}, profile_home=str(get_process_hermes_home()))
+        token = ss.set_secret_scope({}, profile_home=str(get_process_aither_home()))
         try:
             assert ss.serves_routed_profile() is False
             assert ss.get_secret("OPENAI_API_KEY") == "sk-own-env"
@@ -206,12 +206,12 @@ class TestRoutedForeignHomeScope:
 
 class TestScopeSetupRecovery:
     """A raise mid-scope-setup must release whatever was already bound — a leaked
-    HERMES_HOME override or secret scope silently re-homes every later read in
+    AITHER_HOME override or secret scope silently re-homes every later read in
     the caller's context."""
 
     def test_profile_runtime_scope_setup_failure_restores_override(self, monkeypatch, tmp_path):
         from gateway.run import _profile_runtime_scope
-        from hermes_constants import get_hermes_home_override
+        from aither_constants import get_aither_home_override
 
         foreign = tmp_path / "profiles" / "b"
         foreign.mkdir(parents=True)
@@ -223,12 +223,12 @@ class TestScopeSetupRecovery:
         with pytest.raises(RuntimeError):
             with _profile_runtime_scope(foreign, hydrate_secrets=False):
                 pass
-        assert get_hermes_home_override() is None
+        assert get_aither_home_override() is None
         assert ss.current_secret_scope() is None
 
     def test_worker_profile_scope_setup_failure_restores_override(self, monkeypatch, tmp_path):
         from aither_cli.kanban_db_dispatch import _worker_profile_scope
-        from hermes_constants import get_hermes_home_override
+        from aither_constants import get_aither_home_override
 
         foreign = tmp_path / "profiles" / "assignee"
         foreign.mkdir(parents=True)
@@ -240,7 +240,7 @@ class TestScopeSetupRecovery:
         with pytest.raises(RuntimeError):
             with _worker_profile_scope(str(foreign)):
                 pass
-        assert get_hermes_home_override() is None
+        assert get_aither_home_override() is None
         assert ss.current_secret_scope() is None
 
     def test_model_switch_bind_releases_partial_scopes_on_raise(self, monkeypatch, tmp_path):
@@ -248,7 +248,7 @@ class TestScopeSetupRecovery:
         bound (home override + secret scope). Driven through ``server`` — the split module's
         functions run rebound on server.py's globals (``bind_module``)."""
         from tui_gateway import server
-        from hermes_constants import get_hermes_home_override
+        from aither_constants import get_aither_home_override
 
         home = tmp_path / "profiles" / "b"
         home.mkdir(parents=True)
@@ -259,7 +259,7 @@ class TestScopeSetupRecovery:
         monkeypatch.setattr("terminal_backends.terminal_scope.prepare_profile_terminal_scope", boom)
         with pytest.raises(RuntimeError):
             server._profile_runtime_scope_tokens(home, hydrate_secrets=False)
-        assert get_hermes_home_override() is None
+        assert get_aither_home_override() is None
         assert ss.current_secret_scope() is None
 
 
@@ -394,7 +394,7 @@ class TestEnvFileParsing:
         (tmp_path / ".env").write_text("XIAOMI_API_KEY=placeholder\n")
         from aither_cli import env_loader
 
-        home_key = hermes_home_key(tmp_path)
+        home_key = aither_home_key(tmp_path)
         monkeypatch.setitem(
             env_loader._SECRET_SOURCE_VALUES_BY_HOME,
             home_key,
@@ -416,7 +416,7 @@ class TestEnvFileParsing:
 
         monkeypatch.setitem(
             env_loader._SECRET_SOURCE_VALUES_BY_HOME,
-            hermes_home_key(other),
+            aither_home_key(other),
             {"XIAOMI_API_KEY": "sk-other-profile"},
         )
 
@@ -432,15 +432,15 @@ class TestEnvFileParsing:
         profile = tmp_path / "profile"
         profile.mkdir()
         (profile / ".env").write_text(
-            "HERMES_MANAGED_DIR=/nonexistent/user-choice\n"
+            "AITHER_MANAGED_DIR=/nonexistent/user-choice\n"
             "SLACK_ALLOWED_USERS=legit-profile-value\n",
             encoding="utf-8",
         )
-        monkeypatch.setenv("HERMES_MANAGED_DIR", "/launch/admin-dir")
+        monkeypatch.setenv("AITHER_MANAGED_DIR", "/launch/admin-dir")
 
         scope = ss.build_profile_secret_scope(profile)
 
-        assert "HERMES_MANAGED_DIR" not in scope
+        assert "AITHER_MANAGED_DIR" not in scope
         assert scope["SLACK_ALLOWED_USERS"] == "legit-profile-value"  # control: others survive
 
         # The direct-reader threat: an installed scope must answer `.get` miss for the
@@ -448,7 +448,7 @@ class TestEnvFileParsing:
         ss.set_multiplex_active(True)
         token = ss.set_secret_scope(dict(scope))
         try:
-            assert ss.current_secret_scope().get("HERMES_MANAGED_DIR") is None
+            assert ss.current_secret_scope().get("AITHER_MANAGED_DIR") is None
         finally:
             ss.reset_secret_scope(token)
 
@@ -457,7 +457,7 @@ class TestEnvFileParsing:
         profile = tmp_path / "profile"
         profile.mkdir()
         (profile / ".env").write_text(
-            "hermes_managed_dir=/user/choice\nHermes_Home=/x\nOTHER=1\n", encoding="utf-8")
+            "aither_managed_dir=/user/choice\nAither_Home=/x\nOTHER=1\n", encoding="utf-8")
         assert ss.build_profile_secret_scope(profile) == {"OTHER": "1"}
 
 

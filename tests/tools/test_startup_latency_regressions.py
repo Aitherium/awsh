@@ -41,7 +41,7 @@ class TestAuxProbeMode:
         )
         result = subprocess.run(
             [sys.executable, "-c", probe], capture_output=True, text=True, timeout=120,
-            cwd=Path(__file__).resolve().parents[2], env={**os.environ, "HERMES_HOME": str(tmp_path)}, check=False,
+            cwd=Path(__file__).resolve().parents[2], env={**os.environ, "AITHER_HOME": str(tmp_path)}, check=False,
         )
         assert result.returncode == 0, result.stderr[-2000:]
 

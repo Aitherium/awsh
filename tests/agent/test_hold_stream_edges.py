@@ -32,7 +32,7 @@ def _write_plugin(home: Path, body: str) -> None:
 def test_reload_during_a_held_turn_cannot_skip_the_final_rewrite(monkeypatch):
     from aither_cli import plugins
 
-    home = Path(os.environ["HERMES_HOME"])
+    home = Path(os.environ["AITHER_HOME"])
     gate = types.ModuleType("hold_reload_gate")
     gate.reload, gate.entered, gate.release = threading.Event(), threading.Event(), threading.Event()
     monkeypatch.setitem(sys.modules, gate.__name__, gate)
@@ -77,7 +77,7 @@ def test_reload_during_a_held_turn_cannot_skip_the_final_rewrite(monkeypatch):
 def test_held_transform_that_raises_withholds_the_reply():
     from aither_cli import plugins
 
-    home = Path(os.environ["HERMES_HOME"])
+    home = Path(os.environ["AITHER_HOME"])
     with FakeLLMServer([Text(RAW)]) as server:
         redactor_home(home, server.base_url, hold=True)
         _write_plugin(home, (
@@ -107,7 +107,7 @@ def test_held_commentary_stays_out_of_history_but_in_the_model_context():
     from aither_cli import plugins
     from persistence_assembly import open_persistence, profile_scope
 
-    home = Path(os.environ["HERMES_HOME"])
+    home = Path(os.environ["AITHER_HOME"])
     with FakeLLMServer(redactor_turn() + [Text("ok")]) as server:
         redactor_home(home, server.base_url, hold=True)
         plugins._reset_plugin_managers_for_tests()
@@ -143,7 +143,7 @@ def test_codex_reply_that_failed_after_its_text_is_still_rewritten(monkeypatch):
     from aither_cli import plugins
     from tests.agent.test_codex_app_server_integration import _make_codex_agent
 
-    home = Path(os.environ["HERMES_HOME"])
+    home = Path(os.environ["AITHER_HOME"])
     redactor_home(home, "http://127.0.0.1:9/v1", hold=True)
     plugins._reset_plugin_managers_for_tests()
 
@@ -177,17 +177,17 @@ def test_a_failed_turn_after_a_lapsed_primary_login_is_rewritten_whole():
 
     from agent.primary_auth_fallback import PrimaryAuthFailure, attach_primary_auth_failure
 
-    home = Path(os.environ["HERMES_HOME"])
+    home = Path(os.environ["AITHER_HOME"])
     with FakeLLMServer([Error(status=401, message="invalid api key")] * 4) as server:
         redactor_home(home, server.base_url, hold=True)
         plugins._reset_plugin_managers_for_tests()
         try:
             agent = _agent(server, max_iterations=2)
             attach_primary_auth_failure(agent, PrimaryAuthFailure(
-                provider="nous", error="Portal refused token SECRET-999", relogin="hermes portal", backup="custom"))
+                provider="nous", error="Portal refused token SECRET-999", relogin="aither portal", backup="custom"))
             result = agent.run_conversation("show config")
         finally:
             plugins._reset_plugin_managers_for_tests()
     assert result["failed"] is True
-    assert "hermes portal" in result["final_response"]
+    assert "aither portal" in result["final_response"]
     assert "SECRET-999" not in result["final_response"]

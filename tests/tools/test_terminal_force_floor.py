@@ -20,8 +20,8 @@ BIND_MOUNTED_DOCKER = {"env_type": "docker", "docker_volumes": ["/home/u/project
 
 @pytest.fixture(autouse=True)
 def _no_approval_surface(monkeypatch):
-    for var in ("HERMES_YOLO_MODE", "HERMES_GATEWAY_SESSION", "HERMES_INTERACTIVE",
-                "HERMES_EXEC_ASK", "HERMES_CRON_SESSION", "SUDO_PASSWORD"):
+    for var in ("AITHER_YOLO_MODE", "AITHER_GATEWAY_SESSION", "AITHER_INTERACTIVE",
+                "AITHER_EXEC_ASK", "AITHER_CRON_SESSION", "SUDO_PASSWORD"):
         monkeypatch.delenv(var, raising=False)
 
 
@@ -63,7 +63,7 @@ def test_force_runs_a_confirmed_command_the_floor_allows(command, config):
 
 def test_force_skips_the_approval_layers(monkeypatch):
     """Only the floor binds a forced command, not an approval layer that refuses it unforced (cron's default deny)."""
-    monkeypatch.setenv("HERMES_CRON_SESSION", "1")
+    monkeypatch.setenv("AITHER_CRON_SESSION", "1")
     with pytest.raises(terminal_tool._Rejected):
         terminal_tool._run_approval_guards("rm -rf build/", "local", LOCAL, force=False)
     assert terminal_tool._run_approval_guards("rm -rf build/", "local", LOCAL, force=True).approved_run is True

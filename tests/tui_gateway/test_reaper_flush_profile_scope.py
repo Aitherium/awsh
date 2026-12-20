@@ -16,7 +16,7 @@ import time
 
 import pytest
 
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 from tui_gateway import server as tui_server
 
 class _Agent:
@@ -25,14 +25,14 @@ class _Agent:
         self._seen = seen
 
     def _persist_session(self, _messages):
-        self._seen.append(str(get_hermes_home()))
+        self._seen.append(str(get_aither_home()))
 
 @pytest.fixture
 def homes(tmp_path, monkeypatch):
     launch, served = tmp_path / "launch", tmp_path / "served"
     for home in (launch, served):
         home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(launch))
+    monkeypatch.setenv("AITHER_HOME", str(launch))
     return launch, served
 
 def _install_session(monkeypatch, session):

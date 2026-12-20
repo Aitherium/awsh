@@ -113,23 +113,23 @@ def _make_execute_only_env(forward_env=None):
     env._docker_exe = "/usr/bin/docker"
     # Base class attributes needed by unified execute()
     env._session_id = "test123"
-    env._snapshot_path = "/tmp/hermes-snap-test123.sh"
-    env._cwd_file = "/tmp/hermes-cwd-test123.txt"
-    env._cwd_marker = "__HERMES_CWD_test123__"
+    env._snapshot_path = "/tmp/aither-snap-test123.sh"
+    env._cwd_file = "/tmp/aither-cwd-test123.txt"
+    env._cwd_marker = "__AITHER_CWD_test123__"
     env._snapshot_ready = True
     env._last_sync_time = None
     env._init_env_args = []
     return env
 
 
-def test_init_env_args_uses_hermes_dotenv_for_allowlisted_env(monkeypatch):
+def test_init_env_args_uses_aither_dotenv_for_allowlisted_env(monkeypatch):
     """_build_init_env_args picks up forwarded env vars from .env file at init time."""
-    # Use a var that is NOT in _HERMES_PROVIDER_ENV_BLOCKLIST (GITHUB_TOKEN
+    # Use a var that is NOT in _AITHER_PROVIDER_ENV_BLOCKLIST (GITHUB_TOKEN
     # is in the copilot provider's api_key_env_vars and gets stripped).
     env = _make_execute_only_env(["DATABASE_URL"])
 
     monkeypatch.delenv("DATABASE_URL", raising=False)
-    monkeypatch.setattr(docker_env, "load_hermes_env_vars", lambda: {"DATABASE_URL": "value_from_dotenv"})
+    monkeypatch.setattr(docker_env, "load_aither_env_vars", lambda: {"DATABASE_URL": "value_from_dotenv"})
 
     args = env._build_init_env_args()
 
@@ -140,12 +140,12 @@ def test_init_env_args_uses_hermes_dotenv_for_allowlisted_env(monkeypatch):
     assert env._init_env_values["DATABASE_URL"] == "value_from_dotenv"
 
 
-def test_init_env_args_prefers_shell_env_over_hermes_dotenv(monkeypatch):
+def test_init_env_args_prefers_shell_env_over_aither_dotenv(monkeypatch):
     """Shell env vars take priority over .env file values in init env args."""
     env = _make_execute_only_env(["DATABASE_URL"])
 
     monkeypatch.setenv("DATABASE_URL", "value_from_shell")
-    monkeypatch.setattr(docker_env, "load_hermes_env_vars", lambda: {"DATABASE_URL": "value_from_dotenv"})
+    monkeypatch.setattr(docker_env, "load_aither_env_vars", lambda: {"DATABASE_URL": "value_from_dotenv"})
 
     args = env._build_init_env_args()
 
@@ -154,17 +154,17 @@ def test_init_env_args_prefers_shell_env_over_hermes_dotenv(monkeypatch):
     assert not any("value_from_dotenv" in a for a in args)
 
 
-def test_init_env_args_uses_hermes_dotenv_for_empty_shell_env(monkeypatch):
+def test_init_env_args_uses_aither_dotenv_for_empty_shell_env(monkeypatch):
     """A transient empty-string in the live env must fall back to .env, not win.
 
     Regression: the disk fallback used to fire only on `value is None`, so a
     present-but-empty `MY_SECRET=""` skipped it and was forwarded as `-e
-    MY_SECRET=`, clobbering the correct value sitting in ~/.hermes/.env.
+    MY_SECRET=`, clobbering the correct value sitting in ~/.aither/.env.
     """
     env = _make_execute_only_env(["MY_SECRET"])
 
     monkeypatch.setenv("MY_SECRET", "")
-    monkeypatch.setattr(docker_env, "load_hermes_env_vars", lambda: {"MY_SECRET": "value_from_dotenv"})
+    monkeypatch.setattr(docker_env, "load_aither_env_vars", lambda: {"MY_SECRET": "value_from_dotenv"})
 
     args = env._build_init_env_args()
 
@@ -180,7 +180,7 @@ def test_init_env_args_uses_active_profile_for_forwarded_env(monkeypatch):
 
     env = _make_execute_only_env(forward_env=["SERVICE_TOKEN"])
     monkeypatch.setenv("SERVICE_TOKEN", "token-for-default")
-    monkeypatch.setattr(docker_env, "load_hermes_env_vars", dict)
+    monkeypatch.setattr(docker_env, "load_aither_env_vars", dict)
     ss.set_multiplex_active(True)
     token = ss.set_secret_scope({"SERVICE_TOKEN": "token-for-routed-profile"})
     try:
@@ -200,7 +200,7 @@ def test_init_env_args_omits_missing_scoped_forwarded_env(monkeypatch):
 
     env = _make_execute_only_env(forward_env=["SERVICE_TOKEN"])
     monkeypatch.setenv("SERVICE_TOKEN", "token-for-default")
-    monkeypatch.setattr(docker_env, "load_hermes_env_vars", dict)
+    monkeypatch.setattr(docker_env, "load_aither_env_vars", dict)
     ss.set_multiplex_active(True)
     token = ss.set_secret_scope({})
     try:
@@ -237,7 +237,7 @@ def test_runtime_exec_tracks_scope_and_clears_missing_value(monkeypatch):
 
     env = _make_execute_only_env(forward_env=["SERVICE_TOKEN"])
     monkeypatch.setenv("SERVICE_TOKEN", "token-for-default")
-    monkeypatch.setattr(docker_env, "load_hermes_env_vars", dict)
+    monkeypatch.setattr(docker_env, "load_aither_env_vars", dict)
     calls = []
     monkeypatch.setattr(
         docker_env,
@@ -286,7 +286,7 @@ def test_wrapped_exec_scopes_explicit_forward_env_across_profiles(monkeypatch, t
         encoding="utf-8",
     )
     monkeypatch.setenv("EXPLICIT_TOKEN", "token-for-default")
-    monkeypatch.setattr(docker_env, "load_hermes_env_vars", dict)
+    monkeypatch.setattr(docker_env, "load_aither_env_vars", dict)
 
     def _run_fake_docker_exec(cmd, stdin_data=None, **kwargs):
         """Execute the generated docker exec command in a real local bash."""
@@ -378,7 +378,7 @@ def test_egress_node_options_overrides_conflicting_ca_flag(monkeypatch):
     monkeypatch.setattr(docker_env, "find_docker", lambda: "/usr/bin/docker")
     monkeypatch.setattr(
         docker_env, "_egress_proxy_args_for_docker",
-        lambda: ([], {"_HERMES_EGRESS_NODE_OPTIONS_APPEND": "--use-openssl-ca"}, []),
+        lambda: ([], {"_AITHER_EGRESS_NODE_OPTIONS_APPEND": "--use-openssl-ca"}, []),
     )
     calls = _mock_subprocess_run(monkeypatch)
 
@@ -397,7 +397,7 @@ def test_forward_env_overrides_docker_env_in_init_args(monkeypatch):
     env._env = {"MY_KEY": "static_value"}
 
     monkeypatch.setenv("MY_KEY", "dynamic_value")
-    monkeypatch.setattr(docker_env, "load_hermes_env_vars", dict)
+    monkeypatch.setattr(docker_env, "load_aither_env_vars", dict)
 
     args = env._build_init_env_args()
 
@@ -421,7 +421,7 @@ def test_normalize_env_dict_filters_invalid_keys():
 def test_security_args_include_setuid_setgid_for_privdrop(monkeypatch):
     """The default (run_as_host_user=False) invocation must include SETUID and
     SETGID caps so the image's init can drop from root to a non-root user
-    (e.g. via ``s6-setuidgid`` in the bundled Hermes image, or ``gosu``/``su``
+    (e.g. via ``s6-setuidgid`` in the bundled Aither image, or ``gosu``/``su``
     in user-provided images).
 
     Without these caps the privilege-drop helper fails with
@@ -466,7 +466,7 @@ def test_snap_compat_drops_only_init_and_no_new_privileges(monkeypatch):
     assert "--init" not in compat and "no-new-privileges" not in compat
 
     def strip(argv):  # everything except the two flags and the random container name
-        return [a for a in argv if a not in ("--init", "--security-opt", "no-new-privileges") and not a.startswith("hermes-")]
+        return [a for a in argv if a not in ("--init", "--security-opt", "no-new-privileges") and not a.startswith("aither-")]
 
     assert strip(default) == strip(compat)
 
@@ -548,10 +548,10 @@ def _labels_in_run_args(run_args):
     }
 
 
-def test_run_command_tags_hermes_agent_label(monkeypatch):
-    """Every container hermes-agent starts must carry the hermes-agent=1 label
+def test_run_command_tags_aither_agent_label(monkeypatch):
+    """Every container aither-agent starts must carry the aither-agent=1 label
     so the orphan reaper (and external operators) can identify them with a
-    single ``docker ps --filter label=hermes-agent=1`` call. Regression test
+    single ``docker ps --filter label=aither-agent=1`` call. Regression test
     for issue #20561 — without the label there is no global sweep target."""
     monkeypatch.setattr(docker_env, "find_docker", lambda: "/usr/bin/docker")
     calls = _mock_subprocess_run(monkeypatch)
@@ -559,8 +559,8 @@ def test_run_command_tags_hermes_agent_label(monkeypatch):
     _make_dummy_env(task_id="my-task")
 
     labels = _labels_in_run_args(_run_args_from_calls(calls))
-    assert "hermes-agent=1" in labels, (
-        f"hermes-agent=1 label missing; got labels: {sorted(labels)}"
+    assert "aither-agent=1" in labels, (
+        f"aither-agent=1 label missing; got labels: {sorted(labels)}"
     )
 
 
@@ -581,33 +581,33 @@ def test_label_sanitizer_rejects_invalid_characters():
 
 
 def test_reuse_environment_fingerprint_tracks_immutable_configuration():
-    """Containers with different images, mounts, or Hermes homes must not
+    """Containers with different images, mounts, or Aither homes must not
     share the label used for cross-process reuse."""
     base = docker_env._reuse_environment_fingerprint(
         image="python:3.11",
         mount_args=["-v", "volume-a:/workspace"],
-        hermes_home="/profiles/alpha",
+        aither_home="/profiles/alpha",
     )
 
     assert base == docker_env._reuse_environment_fingerprint(
         image="python:3.11",
         mount_args=["-v", "volume-a:/workspace"],
-        hermes_home="/profiles/alpha",
+        aither_home="/profiles/alpha",
     )
     assert base != docker_env._reuse_environment_fingerprint(
         image="python:3.12",
         mount_args=["-v", "volume-a:/workspace"],
-        hermes_home="/profiles/alpha",
+        aither_home="/profiles/alpha",
     )
     assert base != docker_env._reuse_environment_fingerprint(
         image="python:3.11",
         mount_args=["-v", "volume-b:/workspace"],
-        hermes_home="/profiles/alpha",
+        aither_home="/profiles/alpha",
     )
     assert base != docker_env._reuse_environment_fingerprint(
         image="python:3.11",
         mount_args=["-v", "volume-a:/workspace"],
-        hermes_home="/profiles/beta",
+        aither_home="/profiles/beta",
     )
 
 
@@ -622,23 +622,23 @@ def test_reuse_environment_fingerprint_ignores_volatile_temp_mounts(tmp_path, mo
     stable_source = str(tmp_path / "data")
     process_a = docker_env._reuse_environment_fingerprint(
         image="python:3.11",
-        mount_args=["-v", f"{temp_root}/hermes-skills-safe-a1b2c3:/root/.hermes/skills:ro",
+        mount_args=["-v", f"{temp_root}/aither-skills-safe-a1b2c3:/root/.aither/skills:ro",
                     "-v", f"{stable_source}:/data:ro"],
-        hermes_home="/profiles/alpha",
+        aither_home="/profiles/alpha",
     )
     process_b = docker_env._reuse_environment_fingerprint(
         image="python:3.11",
-        mount_args=["-v", f"{temp_root}/hermes-skills-safe-d4e5f6:/root/.hermes/skills:ro",
+        mount_args=["-v", f"{temp_root}/aither-skills-safe-d4e5f6:/root/.aither/skills:ro",
                     "-v", f"{stable_source}:/data:ro"],
-        hermes_home="/profiles/alpha",
+        aither_home="/profiles/alpha",
     )
     assert process_a == process_b
     # A real mount change still forces a fresh container.
     assert process_a != docker_env._reuse_environment_fingerprint(
         image="python:3.11",
-        mount_args=["-v", f"{temp_root}/hermes-skills-safe-a1b2c3:/root/.hermes/skills:ro",
+        mount_args=["-v", f"{temp_root}/aither-skills-safe-a1b2c3:/root/.aither/skills:ro",
                     "-v", f"{tmp_path}/other-data:/data:ro"],
-        hermes_home="/profiles/alpha",
+        aither_home="/profiles/alpha",
     )
 
 
@@ -654,7 +654,7 @@ def test_run_command_sanitizes_unsafe_task_id(monkeypatch):
 
     labels = _labels_in_run_args(_run_args_from_calls(calls))
     # Each non-OK character becomes an underscore; the safe chars survive.
-    assert "hermes-task-id=task_with_weird_chars" in labels, (
+    assert "aither-task-id=task_with_weird_chars" in labels, (
         f"sanitized task-id label missing; got: {sorted(labels)}"
     )
 
@@ -771,30 +771,30 @@ def test_symlinked_skills_tree_reuses_container_across_processes(monkeypatch, tm
     installed packages / filesystem state of their long-lived sandbox."""
     monkeypatch.setattr(docker_env, "find_docker", lambda: "/usr/bin/docker")
     monkeypatch.setattr(docker_env, "_get_active_profile_name", lambda: "default")
-    hermes_home = tmp_path / "alpha"
-    skills_dir = hermes_home / "skills"
+    aither_home = tmp_path / "alpha"
+    skills_dir = aither_home / "skills"
     (skills_dir / "some-skill").mkdir(parents=True)
     (skills_dir / "some-skill" / "SKILL.md").write_text("# skill")
     (skills_dir / "link").symlink_to(tmp_path / "outside")  # forces the safe-copy path
-    monkeypatch.setenv("HERMES_HOME", str(hermes_home))
+    monkeypatch.setenv("AITHER_HOME", str(aither_home))
     _mock_subprocess_run(monkeypatch)
 
     config = {"image": "python:3.11", "volumes": ["volume-a:/workspace"]}
     first = _make_dummy_env(**config)
     second = _make_dummy_env(**config)
-    assert first._labels["hermes-environment"] == second._labels["hermes-environment"]
+    assert first._labels["aither-environment"] == second._labels["aither-environment"]
     # The safe copy really is per-construction volatile: proof the stability above
     # comes from canonicalization, not from the mount happening to be stable.
     mounts = []
     for entry in docker_env._readonly_skill_mount_args():
-        if entry not in ("-v",) and ":/root/.hermes/skills" in entry:
+        if entry not in ("-v",) and ":/root/.aither/skills" in entry:
             mounts.append(entry)
     assert mounts, "expected a skills mount from the symlink-safe copy"
 
     # A real (non-tempdir) mount change must still start a fresh container.
     changed = dict(config, volumes=["volume-b:/workspace"])
     third = _make_dummy_env(**changed)
-    assert third._labels["hermes-environment"] != first._labels["hermes-environment"]
+    assert third._labels["aither-environment"] != first._labels["aither-environment"]
 
 
 def test_labels_attribute_populated_after_init(monkeypatch):
@@ -808,22 +808,22 @@ def test_labels_attribute_populated_after_init(monkeypatch):
     env = _make_dummy_env(task_id="abc")
 
     labels = dict(env._labels)
-    environment_label = labels.pop("hermes-environment")
+    environment_label = labels.pop("aither-environment")
     assert labels == {
-        "hermes-agent": "1",
-        "hermes-task-id": "abc",
-        "hermes-profile": "default",
-        "hermes-egress": "off",
+        "aither-agent": "1",
+        "aither-task-id": "abc",
+        "aither-profile": "default",
+        "aither-egress": "off",
     }
     assert re.fullmatch(r"[0-9a-f]{24}", environment_label)
 
 
-@pytest.mark.parametrize("changed_setting", ["image", "volumes", "hermes_home"])
+@pytest.mark.parametrize("changed_setting", ["image", "volumes", "aither_home"])
 def test_reuse_probe_filters_on_environment_fingerprint(monkeypatch, tmp_path, changed_setting):
     """Reuse and recovery must select the requested configuration, not stale mounts."""
     monkeypatch.setattr(docker_env, "find_docker", lambda: "/usr/bin/docker")
     monkeypatch.setattr(docker_env, "_get_active_profile_name", lambda: "default")
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path / "alpha"))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path / "alpha"))
     # Keep the auto-mounted skills directory present from the first startup.
     for name in ("alpha", "beta"):
         (tmp_path / name / "skills").mkdir(parents=True)
@@ -843,15 +843,15 @@ def test_reuse_probe_filters_on_environment_fingerprint(monkeypatch, tmp_path, c
     _make_dummy_env(**config)
     assert reuse_filters() == original_filters
 
-    if changed_setting == "hermes_home":
-        monkeypatch.setenv("HERMES_HOME", str(tmp_path / "beta"))
+    if changed_setting == "aither_home":
+        monkeypatch.setenv("AITHER_HOME", str(tmp_path / "beta"))
     else:
         config[changed_setting] = {"image": "python:3.12", "volumes": ["volume-b:/workspace"]}[changed_setting]
     calls.clear()
     env = _make_dummy_env(**config)
     changed_filters = reuse_filters()
     assert changed_filters != original_filters
-    assert f"label=hermes-environment={env._labels['hermes-environment']}" in changed_filters
+    assert f"label=aither-environment={env._labels['aither-environment']}" in changed_filters
     assert set(f.removeprefix("label=") for f in changed_filters) <= _labels_in_run_args(_run_args_from_calls(calls))
 
     calls.clear()
@@ -865,10 +865,10 @@ def test_shared_container_key_replaces_profile_identity(monkeypatch, tmp_path):
     monkeypatch.setattr(docker_env, "_get_active_profile_name", lambda: "research")
     _mock_subprocess_run(monkeypatch)
 
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path / "research"))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path / "research"))
     a = _make_dummy_env(task_id="abc", shared_container_key="team/workspace")
     monkeypatch.setattr(docker_env, "_get_active_profile_name", lambda: "coding")
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path / "coding"))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path / "coding"))
     b = _make_dummy_env(
         task_id="abc", shared_container_key="team/workspace",
         image="python:3.12", volumes=["team-volume:/workspace"],
@@ -876,9 +876,9 @@ def test_shared_container_key_replaces_profile_identity(monkeypatch, tmp_path):
 
     # Deterministic across processes/profiles, not the profile label, and
     # digest-suffixed (label sanitization alone is lossy).
-    assert a._labels["hermes-profile"] == b._labels["hermes-profile"]
-    assert a._labels["hermes-profile"] != "research"
-    assert a._labels["hermes-profile"].startswith("team_workspace-")
+    assert a._labels["aither-profile"] == b._labels["aither-profile"]
+    assert a._labels["aither-profile"] != "research"
+    assert a._labels["aither-profile"].startswith("team_workspace-")
     # Explicit sharing retains the first creator's immutable settings.
     assert a._labels == b._labels
 
@@ -894,17 +894,17 @@ def test_distinct_shared_keys_never_collide(monkeypatch):
     # Sanitize-collision pair: both stems clean to "team_workspace".
     a = _make_dummy_env(task_id="abc", shared_container_key="team/workspace")
     b = _make_dummy_env(task_id="abc", shared_container_key="team_workspace")
-    assert a._labels["hermes-profile"] != b._labels["hermes-profile"]
+    assert a._labels["aither-profile"] != b._labels["aither-profile"]
 
     # Truncation pair: identical first 63 chars, differ after.
     long_a = "x" * 70 + "A"
     long_b = "x" * 70 + "B"
     c = _make_dummy_env(task_id="abc", shared_container_key=long_a)
     d = _make_dummy_env(task_id="abc", shared_container_key=long_b)
-    assert c._labels["hermes-profile"] != d._labels["hermes-profile"]
+    assert c._labels["aither-profile"] != d._labels["aither-profile"]
     # Both stay within Docker's 63-char label-value bound.
-    assert len(c._labels["hermes-profile"]) <= 63
-    assert len(d._labels["hermes-profile"]) <= 63
+    assert len(c._labels["aither-profile"]) <= 63
+    assert len(d._labels["aither-profile"]) <= 63
 
 
 def test_empty_shared_container_key_preserves_profile_isolation(monkeypatch):
@@ -914,7 +914,7 @@ def test_empty_shared_container_key_preserves_profile_isolation(monkeypatch):
 
     env = _make_dummy_env(task_id="abc", shared_container_key="")
 
-    assert env._labels["hermes-profile"] == "research"
+    assert env._labels["aither-profile"] == "research"
 
 
 # ── Cross-process container reuse (issue #20561) ──────────────────
@@ -971,7 +971,7 @@ def _mock_subprocess_run_with_reuse(monkeypatch, ps_state: str | None,
 def test_reuse_attaches_to_running_container_without_docker_run(monkeypatch):
     """When a labeled container is already ``running``, the reuse probe
     must pick it up and skip ``docker run`` entirely. Regression for the
-    issue #20561 root cause: every Hermes process spawning a new container
+    issue #20561 root cause: every Aither process spawning a new container
     despite docs claiming "ONE long-lived container shared across sessions"."""
     monkeypatch.setattr(docker_env, "find_docker", lambda: "/usr/bin/docker")
     monkeypatch.setattr(docker_env, "_get_active_profile_name", lambda: "default")
@@ -1005,7 +1005,7 @@ def test_egress_enabled_does_not_reuse_pre_egress_container(monkeypatch):
         docker_env,
         "_egress_proxy_args_for_docker",
         lambda: (
-            ["-v", "/tmp/ca:/etc/ssl/certs/hermes-egress-ca.crt:ro"],
+            ["-v", "/tmp/ca:/etc/ssl/certs/aither-egress-ca.crt:ro"],
             {"HTTPS_PROXY": "http://host.docker.internal:9090"},
             ["--add-host", "host.docker.internal:host-gateway"],
         ),
@@ -1021,7 +1021,7 @@ def test_egress_enabled_does_not_reuse_pre_egress_container(monkeypatch):
             if sub == "ps":
                 # Simulate an old pre-egress container: without the egress label
                 # filter it would match; with the filter Docker returns no match.
-                assert any(str(part).startswith("label=hermes-egress=") for part in cmd)
+                assert any(str(part).startswith("label=aither-egress=") for part in cmd)
                 return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
             if sub == "run":
                 return subprocess.CompletedProcess(cmd, 0, stdout="fresh-cid\n", stderr="")
@@ -1067,7 +1067,7 @@ def test_reuse_probe_format_is_podman_compatible(monkeypatch):
                             stderr="Error: can't evaluate field Label in type struct",
                         )
                     assert any(
-                        str(part) == "label=hermes-egress=off" for part in cmd
+                        str(part) == "label=aither-egress=off" for part in cmd
                     ), "egress=off posture must be expressed as a label filter"
                     return subprocess.CompletedProcess(
                         cmd, 0, stdout="podman-cid\trunning\n", stderr="",
@@ -1094,7 +1094,7 @@ def test_reuse_probe_format_is_podman_compatible(monkeypatch):
 
 
 def test_extra_args_proxy_override_refuses_under_egress(monkeypatch):
-    """docker_extra_args are appended after Hermes args, so egress enforcement
+    """docker_extra_args are appended after Aither args, so egress enforcement
     must reject critical overrides before Docker sees them."""
 
     monkeypatch.setattr(docker_env, "find_docker", lambda: "/usr/bin/docker")
@@ -1188,7 +1188,7 @@ def test_extra_args_joined_shorthand_refuses_under_egress(monkeypatch):
 
 def test_reuse_starts_stopped_container_before_attaching(monkeypatch):
     """A labeled container in ``exited`` state must be restarted via
-    ``docker start`` before the new Hermes process uses it. Without this
+    ``docker start`` before the new Aither process uses it. Without this
     step, ``docker exec`` against a stopped container errors out and the
     first agent command fails opaquely."""
     monkeypatch.setattr(docker_env, "find_docker", lambda: "/usr/bin/docker")
@@ -1244,7 +1244,7 @@ def test_failed_docker_run_cleans_up_orphaned_container(monkeypatch):
     assert len(cleanup_calls) == 1, "docker rm should be called once for the orphaned container"
     rm_cmd = cleanup_calls[0]
     assert rm_cmd[1] == "rm" and rm_cmd[2] == "-f"
-    assert rm_cmd[-1].startswith("hermes-"), "should remove the container by its generated name"
+    assert rm_cmd[-1].startswith("aither-"), "should remove the container by its generated name"
 
 
 def test_docker_run_timeout_cleans_up_orphaned_container(monkeypatch):
@@ -1279,7 +1279,7 @@ def test_docker_run_timeout_cleans_up_orphaned_container(monkeypatch):
     assert len(cleanup_calls) == 1, "docker rm should be called once for the orphaned container"
     rm_cmd = cleanup_calls[0]
     assert rm_cmd[1] == "rm" and rm_cmd[2] == "-f"
-    assert rm_cmd[-1].startswith("hermes-"), "should remove the container by its generated name"
+    assert rm_cmd[-1].startswith("aither-"), "should remove the container by its generated name"
 
 
 
@@ -1322,7 +1322,7 @@ def test_cleanup_with_persist_is_noop_for_container(monkeypatch):
     processes inside the container (npm watchers, pytest watchers, etc.).
 
     Resource reclamation in this mode happens via the orphan reaper on next
-    Hermes startup, not on graceful exit. Issue #20561 — the first iteration
+    Aither startup, not on graceful exit. Issue #20561 — the first iteration
     of this PR did docker stop here, which Ben caught as contradicting the
     "ONE long-lived container" semantics."""
     monkeypatch.setattr(docker_env, "find_docker", lambda: "/usr/bin/docker")
@@ -1621,7 +1621,7 @@ def test_credential_mount_skipped_when_source_is_directory(monkeypatch, tmp_path
 
     # Mock get_credential_file_mounts to return the corrupted entry
     fake_mounts = [
-        {"host_path": str(corrupted_dir), "container_path": "/root/.hermes/google_token.json"},
+        {"host_path": str(corrupted_dir), "container_path": "/root/.aither/google_token.json"},
     ]
     monkeypatch.setattr(
         "terminal_backends.credential_files.get_credential_file_mounts",
@@ -1655,7 +1655,7 @@ def test_credential_mount_skipped_when_source_missing(monkeypatch, tmp_path, cap
     calls = _mock_subprocess_run(monkeypatch)
 
     fake_mounts = [
-        {"host_path": str(missing_path), "container_path": "/root/.hermes/deleted_token.json"},
+        {"host_path": str(missing_path), "container_path": "/root/.aither/deleted_token.json"},
     ]
     monkeypatch.setattr(
         "terminal_backends.credential_files.get_credential_file_mounts",
@@ -1709,7 +1709,7 @@ def test_s6_image_skips_docker_init_and_mounts_run_exec(monkeypatch):
     monkeypatch.setattr(docker_env, "find_docker", lambda: "/usr/bin/docker")
     calls = _mock_subprocess_run_with_entrypoint(monkeypatch, '["/init"]')
 
-    _make_dummy_env(image="hermes-agent:latest")
+    _make_dummy_env(image="aither-agent:latest")
 
     run_calls = [c for c in calls if isinstance(c[0], list) and len(c[0]) >= 2 and c[0][1] == "run"]
     assert run_calls, "docker run should have been called"
@@ -1868,7 +1868,7 @@ def test_forwarded_secret_values_never_in_argv(monkeypatch):
     secret = "s3cr3t-gitlab-token-value"
     env = _make_execute_only_env(["GITLAB_TOKEN"])
     monkeypatch.setenv("GITLAB_TOKEN", secret)
-    monkeypatch.setattr(docker_env, "load_hermes_env_vars", dict)
+    monkeypatch.setattr(docker_env, "load_aither_env_vars", dict)
 
     # init path
     init_args = env._build_init_env_args()
@@ -1925,7 +1925,7 @@ def test_docker_env_warnings_never_echo_values(caplog):
 @pytest.mark.parametrize("base", ["default", "profile:research-assistant-for-the-quarterly-ops"])
 def test_workspace_container_labels_identify_it_to_the_orphan_reaper(monkeypatch, base):
     """The orphan reaper must recognise an idle-STOPPED workspace container from the labels the
-    create path actually stamps. ``hermes-task-id`` is truncated to 63 chars, so a profile name of
+    create path actually stamps. ``aither-task-id`` is truncated to 63 chars, so a profile name of
     36+ chars cut the ``_ws_<digest>`` suffix and the next sweep ``docker rm``-ed the container,
     losing everything installed outside the mounts."""
     monkeypatch.setattr(docker_env, "find_docker", lambda: "/usr/bin/docker")

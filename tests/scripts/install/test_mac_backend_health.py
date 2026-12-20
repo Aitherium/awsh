@@ -15,7 +15,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 HELPER = ROOT / "tests" / "install" / "e2e-assets" / "mac-backend-health.sh"
-PAYLOAD = "/Users/runner/apps/Hermes Agent.app/Contents/Resources/agent-payload"
+PAYLOAD = "/Users/runner/apps/Aither.app/Contents/Resources/agent-payload"
 GATEWAY = f"{PAYLOAD}/tools/python-3.14/bin/python3 -m aither_cli.main --profile default gateway run --quiet"
 
 # ps, lsof and curl read a process table: one "pid|etime|args|port|first poll it listens on|healthy" per line.
@@ -68,7 +68,7 @@ def _run(tmp_path: Path, rows: list[tuple], *, ref: int, timeout: int = 20):
 @pytest.mark.platforms("posix")
 def test_waits_for_a_backend_outside_the_app_process_tree(tmp_path):
     rows = [
-        (3884, "00:06", "/Users/runner/apps/Hermes Agent.app/Contents/MacOS/Hermes Agent", "", "", "no"),
+        (3884, "00:06", "/Users/runner/apps/Aither.app/Contents/MacOS/Aither", "", "", "no"),
         (3968, "00:04", f"/usr/bin/osascript -l JavaScript -e exec {GATEWAY}", "", "", "no"),
         (3971, "00:04", GATEWAY, 49512, 3, "yes"),
         (1186, "05:12", "/opt/homebrew/bin/node feed-server.mjs", 49385, 1, "yes"),
@@ -82,7 +82,7 @@ def test_waits_for_a_backend_outside_the_app_process_tree(tmp_path):
 @pytest.mark.platforms("posix")
 def test_a_payload_process_older_than_the_relaunch_does_not_count(tmp_path):
     rows = [
-        (3884, "00:06", "/Users/runner/apps/Hermes Agent.app/Contents/MacOS/Hermes Agent", "", "", "no"),
+        (3884, "00:06", "/Users/runner/apps/Aither.app/Contents/MacOS/Aither", "", "", "no"),
         (1750, "01:40", f"{PAYLOAD}/tools/python-3.14/bin/python3 -m aither_cli.main serve", 49394, 1, "yes"),
     ]
     result, out = _run(tmp_path, rows, ref=3884, timeout=3)

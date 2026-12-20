@@ -25,9 +25,9 @@ from persistence_assembly import profile_scope
 
 @pytest.fixture(autouse=True)
 def _fresh_db(tmp_path, monkeypatch):
-    """Isolated state.db per test (autouse HERMES_HOME isolation already
-    redirects get_hermes_home; make the redirect explicit and per-test)."""
-    home = tmp_path / ".hermes"
+    """Isolated state.db per test (autouse AITHER_HOME isolation already
+    redirects get_aither_home; make the redirect explicit and per-test)."""
+    home = tmp_path / ".aither"
     home.mkdir()
     monkeypatch.setattr(dl, "_scope", lambda: profile_scope(home=home))
     yield

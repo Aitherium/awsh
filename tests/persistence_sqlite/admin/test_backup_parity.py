@@ -38,7 +38,7 @@ def _store_seed(path: Path, *, sessions: int = 2, epochs: int = 0) -> Path:
     """Sessions with three messages each and ``epochs`` runtime epochs, written through the backend's store."""
     path.parent.mkdir(parents=True, exist_ok=True)
     scope = ProfileScope(profile_dir=path.parent, name="default")
-    backend = SQLiteBackend({scope.hermes_home_key: path})
+    backend = SQLiteBackend({scope.aither_home_key: path})
     try:
         store = backend.open(scope)
         for number in range(sessions):
@@ -468,7 +468,7 @@ def test_restore_from_refuses_an_unreadable_destination_epoch(tmp_path, caplog):
     assert results == {"legacy": False, "admin": False}
     assert logs["admin"] == logs["legacy"]
     assert logs["admin"] == [
-        "Cannot read the canonical runtime epoch at <dst>; refusing in-place restore. Use `hermes sessions recover "
+        "Cannot read the canonical runtime epoch at <dst>; refusing in-place restore. Use `aither sessions recover "
         "--source <snapshot> --output <separate-path>` to salvage transcripts into a separate output."
     ]
 

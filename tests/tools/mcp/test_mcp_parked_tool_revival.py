@@ -219,17 +219,17 @@ def test_parked_tool_scope_matches_custom_toolset_enable_and_disable_rules(monke
         )
         monkeypatch.setitem(
             ts_mod.TOOLSETS,
-            "hermes-custom-nested",
+            "aither-custom-nested",
             {"description": "test", "tools": [], "includes": ["custom_mcp_bundle"]},
         )
         monkeypatch.setitem(
             ts_mod.TOOLSETS,
-            "hermes-custom-direct",
+            "aither-custom-direct",
             {"description": "test", "tools": [], "includes": ["mcp-custom_ts"]},
         )
         monkeypatch.setitem(
             ts_mod.TOOLSETS,
-            "hermes-custom-wildcard",
+            "aither-custom-wildcard",
             {"description": "test", "tools": [], "includes": ["all"]},
         )
 
@@ -284,7 +284,7 @@ def test_parked_tool_scope_matches_custom_toolset_enable_and_disable_rules(monke
                 "tool_call",
                 {"calls": [{"name": "mcp__custom_ts__read_item", "arguments": {"item_id": "denied-1lvl"}}]},
                 enabled_toolsets=["mcp-custom_ts"],
-                disabled_toolsets=["hermes-custom-direct"],
+                disabled_toolsets=["aither-custom-direct"],
             )
         )
         assert "not available in this session" in denied_direct_bundle["error"]
@@ -295,7 +295,7 @@ def test_parked_tool_scope_matches_custom_toolset_enable_and_disable_rules(monke
                 "tool_call",
                 {"calls": [{"name": "mcp__custom_ts__read_item", "arguments": {"item_id": "allowed-2lvl"}}]},
                 enabled_toolsets=["mcp-custom_ts"],
-                disabled_toolsets=["hermes-custom-nested"],
+                disabled_toolsets=["aither-custom-nested"],
             )
         )
         assert json.loads(allowed_nested_bundle["result"])["item_id"] == "allowed-2lvl"
@@ -308,7 +308,7 @@ def test_parked_tool_scope_matches_custom_toolset_enable_and_disable_rules(monke
                 "tool_call",
                 {"calls": [{"name": "mcp__custom_ts__read_item", "arguments": {"item_id": "allowed-wild"}}]},
                 enabled_toolsets=["mcp-custom_ts"],
-                disabled_toolsets=["hermes-custom-wildcard"],
+                disabled_toolsets=["aither-custom-wildcard"],
             )
         )
         assert json.loads(allowed_wildcard_bundle["result"])["item_id"] == "allowed-wild"

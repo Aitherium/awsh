@@ -8,7 +8,7 @@ Covers:
    and unlocked fresh-token read fast paths.
 4. Resumed-session native core toolset (`terminal`, `file`) preservation across
    policy, refresh, tool_snapshot pin restore, and CLI `/resume`.
-5. Smart 5-choice Aither-first provider picker + stray Hermes/Nous Portal scrub.
+5. Smart 5-choice Aither-first provider picker + stray Aither/Nous Portal scrub.
 """
 
 from __future__ import annotations
@@ -374,8 +374,8 @@ class TestAuthLockHardening:
     def test_fresh_token_reads_bypass_exclusive_auth_lock(self, tmp_path, monkeypatch):
         from aither_cli import auth, auth_codex, auth_minimax, auth_xai
 
-        monkeypatch.setenv("HERMES_HOME", str(tmp_path))
-        monkeypatch.setenv("HERMES_SHARED_AUTH_DIR", str(tmp_path / "shared"))
+        monkeypatch.setenv("AITHER_HOME", str(tmp_path))
+        monkeypatch.setenv("AITHER_SHARED_AUTH_DIR", str(tmp_path / "shared"))
         future_iso = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
         # Construct an unexpired fake JWT for Codex & xAI
         import base64
@@ -500,7 +500,7 @@ class TestResumedSessionToolsetPreservation:
         from agent import tool_snapshot
         from tools.registry import registry
 
-        monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+        monkeypatch.setenv("AITHER_HOME", str(tmp_path))
 
         def _def(name: str) -> dict:
             return {"type": "function", "function": {"name": name, "description": name, "parameters": {"type": "object", "properties": {}}}}
@@ -568,22 +568,22 @@ class TestStreamlinedAitherFirstProviderPicker:
         monkeypatch.setattr(main_mod, "_prompt_provider_choice", lambda choices, **kw: next(picks2))
         assert main_mod._pick_provider({}, "", {}, {}) == "bedrock"
 
-    def test_stray_hermes_and_nous_portal_strings_scrubbed_and_version_430(self):
+    def test_stray_aither_and_nous_portal_strings_scrubbed_and_version_430(self):
         from aither_cli import auth, setup_summary
 
         err = auth.AuthError("Token expired.", code="expired", relogin_required=True)
         formatted = auth.format_auth_error(err)
-        assert "aither " in formatted and "hermes " not in formatted
+        assert "aither " in formatted and "aither " not in formatted
 
-        assert all(cmd != "hermes" for cmd, _ in setup_summary._READY_ROWS)
+        assert all(cmd != "aither" for cmd, _ in setup_summary._READY_ROWS)
         assert any(cmd == "aither" for cmd, _ in setup_summary._READY_ROWS)
 
         auth_src = (ROOT / "aither_cli/auth.py").read_text(encoding="utf-8")
-        assert "Hermes is not connected to any AI provider yet" not in auth_src
+        assert "Aither is not connected to any AI provider yet" not in auth_src
         assert "Aither Router / Local GPU" in auth_src
 
         mps_src = (ROOT / "aither_cli/main_provider_setup.py").read_text(encoding="utf-8")
-        assert "Hermes only falls back to a lightweight backend" not in mps_src
+        assert "Aither only falls back to a lightweight backend" not in mps_src
 
         meta = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         assert tuple(int(x) for x in meta["project"]["version"].split(".")[:3]) >= (4, 3, 0)

@@ -20,7 +20,7 @@ from bots.desktop import placement, runtime
 def _browser_config(monkeypatch, home: Path, **browser_cfg) -> None:
     """This profile's real config.yaml with a ``browser:`` section."""
     home.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     (home / "config.yaml").write_text(json.dumps({"browser": browser_cfg}), encoding="utf-8")
 
 
@@ -71,13 +71,13 @@ def test_user_pinned_profile_wins(tmp_path, monkeypatch):
     assert browser.profile_dir() == tmp_path / "mine"
 
 
-def test_pinned_profile_honours_tilde_and_resolves_relative_paths_against_hermes_home(tmp_path, monkeypatch):
+def test_pinned_profile_honours_tilde_and_resolves_relative_paths_against_aither_home(tmp_path, monkeypatch):
     """Regression for #110029: the docs say pinning a user-data-dir pins your own, but only an absolute value
     was honoured — `~/pin` and `pin` silently fell back to the default and the human's dock browser and the
     agent's browser could end up on different jars. A relative path is anchored where the rest of this
-    profile's screen state lives (its HERMES_HOME), so two profiles never share one 'pin'."""
-    home = tmp_path / "hermes-home"
-    monkeypatch.setattr(runtime, "get_hermes_home", lambda: home)
+    profile's screen state lives (its AITHER_HOME), so two profiles never share one 'pin'."""
+    home = tmp_path / "aither-home"
+    monkeypatch.setattr(runtime, "get_aither_home", lambda: home)
     monkeypatch.setattr(Path, "home", lambda: tmp_path / "user")
     monkeypatch.setenv("HOME", str(tmp_path / "user"))
 
@@ -151,7 +151,7 @@ def test_running_instance_port_requires_live_pid_and_open_port(tmp_path):
 
 def test_agent_attaches_to_human_started_browser(tmp_path, monkeypatch):
     """With a live dock instance on the shared profile the agent's launch ATTACHES to it (never owned, so
-    never killed by Hermes); without one it launches its own Chromium on that profile."""
+    never killed by Aither); without one it launches its own Chromium on that profile."""
     from browser import launcher
 
     monkeypatch.setattr(launcher, "_browsers", {})
@@ -274,14 +274,14 @@ def test_status_reports_the_headed_browser_or_its_absence(monkeypatch):
 
 def test_dock_exec_line_survives_spaces_in_the_executable_and_profile_paths():
     """The launcher used to split the shell line on the first space to find the executable, so a
-    Chromium under '/opt/Google Chrome/' or a profile under a spaced HERMES_HOME broke the dock icon.
+    Chromium under '/opt/Google Chrome/' or a profile under a spaced AITHER_HOME broke the dock icon.
     Exec= follows the Desktop Entry spec: each argument double-quoted, with the reserved characters
     backslash-escaped inside the quotes."""
     exe = "/opt/Google Chrome/chrome"
-    profile = '/home/a b/.hermes/browser "x"/profile'
+    profile = '/home/a b/.aither/browser "x"/profile'
     line = browser.dock_exec_line(exe, profile)
     assert line.startswith('Exec="/opt/Google Chrome/chrome" ')
-    assert r'"--user-data-dir=/home/a b/.hermes/browser \\"x\\"/profile"' in line  # spec: \" quoted, then \ string-escaped
+    assert r'"--user-data-dir=/home/a b/.aither/browser \\"x\\"/profile"' in line  # spec: \" quoted, then \ string-escaped
     assert "--remote-debugging-port=0" in line
 
 

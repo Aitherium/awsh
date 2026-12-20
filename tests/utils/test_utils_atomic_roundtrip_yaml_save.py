@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-import hermes_yaml as yaml
+import aither_yaml as yaml
 
 
 class TestAtomicRoundtripYamlSave:
@@ -272,13 +272,13 @@ class TestAtomicRoundtripYamlSave:
     def test_refuses_a_write_that_would_not_read_back(self, config_path, monkeypatch):
         """The last line of defence: whatever the emitter gets wrong, config.yaml is only replaced
         by text that reloads as the data being saved. Re-create the stock ruamel ``{}`` defect
-        that hermes_yaml patches and check the save refuses, leaving the file untouched."""
+        that aither_yaml patches and check the save refuses, leaving the file untouched."""
         from ruamel.yaml.emitter import RoundTripEmitter
-        import hermes_yaml
+        import aither_yaml
 
         original = "a:   # note\n  - {}\n  - false\n  - 1\nmodel: old\n"
         config_path.write_text(original, encoding="utf-8")
-        monkeypatch.setattr(hermes_yaml._RoundTripEmitter, "expect_first_flow_mapping_key",
+        monkeypatch.setattr(aither_yaml._RoundTripEmitter, "expect_first_flow_mapping_key",
                             RoundTripEmitter.expect_first_flow_mapping_key)
 
         from utils import atomic_roundtrip_yaml_save

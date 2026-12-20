@@ -1,14 +1,14 @@
 """The desktop Connectors page, the CLI and the agent tool, and the guest identity behind hosted connectors.
 
 Contracts, for a user with no Nous identity (the fake account service in
-``tests.aither_cli.anon_portal``, Hermes' real RPC handlers and CLI):
+``tests.aither_cli.anon_portal``, Aither' real RPC handlers and CLI):
 - opening the page (list, catalog, accounts) creates no identity; the catalog comes from the Portal's
   public route, asked once and without a bearer, and rules are refused rather than invented
-- ``hermes connectors list`` and the agent's ``manage_connections`` status each create exactly one
+- ``aither connectors list`` and the agent's ``manage_connections`` status each create exactly one
   identity and make the gateway list call, as before
 - the first connect creates one identity, arms the connector sign-in offer, and the page then reads
   the signed-in routes; a connect by link that a later status read sees connected arms it too, and
-  so does a page list that shows a guest's app connected on an older Hermes
+  so does a page list that shows a guest's app connected on an older Aither
 """
 
 from __future__ import annotations
@@ -151,8 +151,8 @@ def test_a_connect_by_link_seen_by_a_status_read_arms_the_connector_offer(portal
     assert portal.creates() == 1
 
 
-def test_the_page_list_arms_the_offer_for_apps_a_guest_connected_on_an_older_hermes(portal, gateway, monkeypatch):
-    """The guest exists without the connected-app flag (an older Hermes connected its apps); the
+def test_the_page_list_arms_the_offer_for_apps_a_guest_connected_on_an_older_aither(portal, gateway, monkeypatch):
+    """The guest exists without the connected-app flag (an older Aither connected its apps); the
     first page read that lists one connected must still arm the connector offer."""
     from tools.connectors import ensure_guest_identity
 

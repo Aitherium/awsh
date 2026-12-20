@@ -1,4 +1,4 @@
-"""Tests for file write safety and HERMES_WRITE_SAFE_ROOT sandboxing.
+"""Tests for file write safety and AITHER_WRITE_SAFE_ROOT sandboxing.
 
 Based on PR #1085 by ismoilh (salvaged).
 """
@@ -83,36 +83,36 @@ class TestShellRcApprovalGate:
 
 
 class TestSafeWriteRoot:
-    """HERMES_WRITE_SAFE_ROOT should sandbox writes to a specific subtree."""
+    """AITHER_WRITE_SAFE_ROOT should sandbox writes to a specific subtree."""
 
     def test_writes_inside_safe_root_are_allowed(self, tmp_path: Path, monkeypatch):
         safe_root = tmp_path / "workspace"
         child = safe_root / "subdir" / "file.txt"
         os.makedirs(child.parent, exist_ok=True)
 
-        monkeypatch.setenv("HERMES_WRITE_SAFE_ROOT", str(safe_root))
+        monkeypatch.setenv("AITHER_WRITE_SAFE_ROOT", str(safe_root))
         assert _is_write_denied(str(child)) is False
 
 
     def test_safe_root_with_tilde_expansion(self, tmp_path: Path, monkeypatch):
-        """~ in HERMES_WRITE_SAFE_ROOT should be expanded."""
+        """~ in AITHER_WRITE_SAFE_ROOT should be expanded."""
         # Use a real subdirectory of tmp_path so we can test tilde-style paths
         safe_root = tmp_path / "workspace"
         inside = safe_root / "file.txt"
         os.makedirs(safe_root, exist_ok=True)
 
-        monkeypatch.setenv("HERMES_WRITE_SAFE_ROOT", str(safe_root))
+        monkeypatch.setenv("AITHER_WRITE_SAFE_ROOT", str(safe_root))
         assert _is_write_denied(str(inside)) is False
 
     def test_safe_root_does_not_override_static_deny(self, tmp_path: Path, monkeypatch):
         """Even if a static-denied path is inside the safe root, it's still denied."""
         # Point safe root at home to include ~/.ssh
-        monkeypatch.setenv("HERMES_WRITE_SAFE_ROOT", os.path.expanduser("~"))
+        monkeypatch.setenv("AITHER_WRITE_SAFE_ROOT", os.path.expanduser("~"))
         assert _is_write_denied(os.path.expanduser("~/.ssh/id_rsa")) is True
 
 
 class TestMultipleSafeWriteRoots:
-    """HERMES_WRITE_SAFE_ROOT with multiple colon-separated directories."""
+    """AITHER_WRITE_SAFE_ROOT with multiple colon-separated directories."""
 
     def test_write_inside_first_root_allowed(self, tmp_path: Path, monkeypatch):
         root_a = tmp_path / "workspace_a"
@@ -121,7 +121,7 @@ class TestMultipleSafeWriteRoots:
         os.makedirs(child.parent, exist_ok=True)
         os.makedirs(root_b, exist_ok=True)
 
-        monkeypatch.setenv("HERMES_WRITE_SAFE_ROOT", f"{root_a}{os.pathsep}{root_b}")
+        monkeypatch.setenv("AITHER_WRITE_SAFE_ROOT", f"{root_a}{os.pathsep}{root_b}")
         assert _is_write_denied(str(child)) is False
 
 
@@ -130,7 +130,7 @@ class TestMultipleSafeWriteRoots:
         inside = root / "file.txt"
         os.makedirs(root, exist_ok=True)
 
-        monkeypatch.setenv("HERMES_WRITE_SAFE_ROOT", f"{root}{os.pathsep}")
+        monkeypatch.setenv("AITHER_WRITE_SAFE_ROOT", f"{root}{os.pathsep}")
         assert _is_write_denied(str(inside)) is False
 
 
@@ -140,7 +140,7 @@ class TestMultipleSafeWriteRoots:
         os.makedirs(root, exist_ok=True)
 
         monkeypatch.setenv(
-            "HERMES_WRITE_SAFE_ROOT",
+            "AITHER_WRITE_SAFE_ROOT",
             f"{root}{os.pathsep}{os.path.expanduser('~')}",
         )
         assert _is_write_denied(os.path.expanduser("~/.ssh/id_rsa")) is True
@@ -151,7 +151,7 @@ class TestMultipleSafeWriteRoots:
         os.makedirs(root, exist_ok=True)
 
         monkeypatch.setenv(
-            "HERMES_WRITE_SAFE_ROOT",
+            "AITHER_WRITE_SAFE_ROOT",
             f"{root}{os.pathsep}{root}",
         )
         assert _is_write_denied(str(inside)) is False
@@ -166,7 +166,7 @@ class TestGetWriteDeniedError:
         err = get_write_denied_error(os.path.expanduser("~/.ssh/id_rsa"))
         assert err is not None
         assert "protected system/credential file" in err
-        assert "HERMES_WRITE_SAFE_ROOT" not in err
+        assert "AITHER_WRITE_SAFE_ROOT" not in err
 
     def test_safe_root_message(self, tmp_path: Path, monkeypatch):
         from agent.file_safety import get_write_denied_error
@@ -175,10 +175,10 @@ class TestGetWriteDeniedError:
         outside = tmp_path / "outside.txt"
         os.makedirs(safe_root, exist_ok=True)
 
-        monkeypatch.setenv("HERMES_WRITE_SAFE_ROOT", str(safe_root))
+        monkeypatch.setenv("AITHER_WRITE_SAFE_ROOT", str(safe_root))
         err = get_write_denied_error(str(outside))
         assert err is not None
-        assert "outside HERMES_WRITE_SAFE_ROOT" in err
+        assert "outside AITHER_WRITE_SAFE_ROOT" in err
         assert str(safe_root) in err
         assert "protected system/credential file" not in err
 
@@ -191,7 +191,7 @@ class TestGetWriteDeniedError:
 
 class TestSafeRootDenialMessageIntegration:
     """Regression tests verifying that file-tools surface the correct denial
-    message when HERMES_WRITE_SAFE_ROOT blocks a path.
+    message when AITHER_WRITE_SAFE_ROOT blocks a path.
 
     Prior to this fix, ALL write denials returned the same "protected
     system/credential file" message regardless of root cause.  These tests
@@ -213,11 +213,11 @@ class TestSafeRootDenialMessageIntegration:
         safe_root.mkdir()
         outside = tmp_path / "other" / "file.txt"
         outside.parent.mkdir()
-        monkeypatch.setenv("HERMES_WRITE_SAFE_ROOT", str(safe_root))
+        monkeypatch.setenv("AITHER_WRITE_SAFE_ROOT", str(safe_root))
 
         res = ops.write_file(str(outside), "content")
         assert res.error is not None
-        assert "outside HERMES_WRITE_SAFE_ROOT" in res.error
+        assert "outside AITHER_WRITE_SAFE_ROOT" in res.error
         assert str(safe_root) in res.error
         assert "credential" not in res.error
         assert not outside.exists()
@@ -237,7 +237,7 @@ class TestSafeRootDenialMessageIntegration:
         safe_root = tmp_path / "workspace"
         safe_root.mkdir()
         inside = safe_root / "file.txt"
-        monkeypatch.setenv("HERMES_WRITE_SAFE_ROOT", str(safe_root))
+        monkeypatch.setenv("AITHER_WRITE_SAFE_ROOT", str(safe_root))
 
         res = ops.write_file(str(inside), "content")
         assert res.error is None
@@ -308,7 +308,7 @@ class TestAtomicWrite:
     def test_no_temp_file_leaked_on_success(self, ops, tmp_path: Path):
         target = tmp_path / "f.txt"
         ops.write_file(str(target), "hello\n")
-        assert [p for p in os.listdir(tmp_path) if ".hermes-tmp" in p] == []
+        assert [p for p in os.listdir(tmp_path) if ".aither-tmp" in p] == []
 
 
     @pytest.mark.platforms("linux")
@@ -392,7 +392,7 @@ class TestBomHandling:
         target = tmp_path / "prompt.sh"
         original = (b'set_title() { printf "\x1b]0;%s\x07" "$1"; }\n'
                     b'beep() { printf "\x07"; }\n'
-                    b'SENTINEL = "__HERMES_FENCE_a9f7b3__\x07"  # marker text is file content too\n'
+                    b'SENTINEL = "__AITHER_FENCE_a9f7b3__\x07"  # marker text is file content too\n'
                     b'VERSION=1\n')
         target.write_bytes(original)
         patch = (
@@ -447,7 +447,7 @@ class TestBomHandling:
         # lands at the head of the file. Remote backends announce things on connect, so the local
         # native fast path is off here and the base64 transport is what runs.
         from tools.file_operations import ShellFileOperations
-        monkeypatch.setenv("HERMES_NATIVE_FILE_READ", "0")
+        monkeypatch.setenv("AITHER_NATIVE_FILE_READ", "0")
 
         target = tmp_path / "conf.txt"
         original = b"HEADER\nVERSION=1\n"
@@ -464,7 +464,7 @@ class TestBomHandling:
         # file is editable at all and what a refusal reports about it. The sample must be the file's
         # own leading bytes, not the backend's banner decoded into them.
         from tools.file_operations import ShellFileOperations
-        monkeypatch.setenv("HERMES_NATIVE_FILE_READ", "0")
+        monkeypatch.setenv("AITHER_NATIVE_FILE_READ", "0")
 
         target = tmp_path / "head.bin"
         original = b"\x00\x01\x02binary payload\n"
@@ -492,7 +492,7 @@ class TestBomHandling:
         # base64 is not on every backend. The sample path already degrades when it is missing
         # (_detect_binary), so the byte-exact read must too, and byte-exactly.
         from tools.file_operations import ShellFileOperations
-        monkeypatch.setenv("HERMES_NATIVE_FILE_READ", "0")
+        monkeypatch.setenv("AITHER_NATIVE_FILE_READ", "0")
         target = tmp_path / "conf.txt"
         original = b"HEADER\nVERSION=1\n"
         target.write_bytes(original)
@@ -508,7 +508,7 @@ class TestBomHandling:
         # transport at all makes that read FAIL, which must not read as "the path is free" —
         # that writes the Add payload over the file the check exists to protect.
         from tools.file_operations import ShellFileOperations
-        monkeypatch.setenv("HERMES_NATIVE_FILE_READ", "0")
+        monkeypatch.setenv("AITHER_NATIVE_FILE_READ", "0")
         target = tmp_path / "KEEP.txt"
         precious = b"KEEP ME\n"
         target.write_bytes(precious)
@@ -525,7 +525,7 @@ class TestBomHandling:
         # Validation must keep "the read failed" apart from "the path is absent" for a Move
         # destination too, and the apply must re-check it before `mv` replaces whatever is there.
         from tools.file_operations import ShellFileOperations
-        monkeypatch.setenv("HERMES_NATIVE_FILE_READ", "0")
+        monkeypatch.setenv("AITHER_NATIVE_FILE_READ", "0")
         dst = tmp_path / "dst.txt"
         dst.write_bytes(b"PRECIOUS DESTINATION\n")
         ops = ShellFileOperations(self._env_without("base64", "od")(cwd=str(tmp_path)), cwd=str(tmp_path))
@@ -546,7 +546,7 @@ class TestBomHandling:
         # hook firing for the transport command alone puts text inside the payload that still
         # decodes ("TERM" is b"LDL"; "4c 44" is hex). Such a read must fail, and no edit may write.
         from tools.file_operations import ShellFileOperations
-        monkeypatch.setenv("HERMES_NATIVE_FILE_READ", "0")
+        monkeypatch.setenv("AITHER_NATIVE_FILE_READ", "0")
         hook = tmp_path / "hook.sh"
         hook.write_text(f"trap '[[ $BASH_COMMAND == {transport}* ]] && echo \"{noise}\"' DEBUG\n")
         target = tmp_path / "conf.txt"
@@ -612,7 +612,7 @@ class TestBomHandling:
         from terminal_backends.local import LocalEnvironment
         if not shutil.which("bash"):
             pytest.skip("bash not installed")
-        monkeypatch.setenv("HERMES_NATIVE_FILE_READ", "0")
+        monkeypatch.setenv("AITHER_NATIVE_FILE_READ", "0")
         hook = tmp_path / "xtrace.sh"
         hook.write_text("set -x\n")
         target = tmp_path / "conf.txt"
@@ -629,7 +629,7 @@ class TestBomHandling:
 class TestProtectedInstructionFiles:
     """Writes to agent-instruction files ALWAYS require approval.
 
-    AGENTS.md / CLAUDE.md / SOUL.md / .cursorrules / project-local .hermes
+    AGENTS.md / CLAUDE.md / SOUL.md / .cursorrules / project-local .aither
     config steer future agent behavior, so a prompt-injected agent writing
     them is a persistence vector. The gate must ask the human every time —
     even under yolo/auto-approve — and fail closed when no human channel
@@ -804,48 +804,48 @@ class TestProtectedInstructionFiles:
         res = self._write(deep / "CLAUDE.md")
         assert res.get("error") and "BLOCKED" in res["error"]
 
-    def test_project_local_hermes_dir_is_gated(self, tmp_path, approvals):
-        proj = tmp_path / "proj" / ".hermes"
+    def test_project_local_aither_dir_is_gated(self, tmp_path, approvals):
+        proj = tmp_path / "proj" / ".aither"
         proj.mkdir(parents=True)
         approvals["answer"] = "deny"
         res = self._write(proj / "config.yaml")
         assert res.get("error") and "BLOCKED" in res["error"]
 
-    def test_checkout_nested_under_hermes_dir_not_gated(self, tmp_path, approvals):
-        """A repo living UNDER a .hermes dir (e.g. ~/.hermes/hermes-agent)
+    def test_checkout_nested_under_aither_dir_not_gated(self, tmp_path, approvals):
+        """A repo living UNDER a .aither dir (e.g. ~/.aither/aither-agent)
         must not have every write gated — only files directly inside a
-        .hermes dir count as project config."""
-        repo = tmp_path / ".hermes" / "some-repo" / "src"
+        .aither dir count as project config."""
+        repo = tmp_path / ".aither" / "some-repo" / "src"
         repo.mkdir(parents=True)
         res = self._write(repo / "module.py", "x = 1\n")
         assert not res.get("error"), res
         assert approvals["calls"] == []
 
-    def test_real_hermes_home_not_gated_by_this_check(
+    def test_real_aither_home_not_gated_by_this_check(
         self, tmp_path, approvals, monkeypatch
     ):
-        """~/.hermes itself is governed by existing guards, not this gate."""
+        """~/.aither itself is governed by existing guards, not this gate."""
         import tools.file_tools_write_guards as ft
-        fake_home = tmp_path / ".hermes"
+        fake_home = tmp_path / ".aither"
         (fake_home / "notes").mkdir(parents=True)
         monkeypatch.setattr(
-            ft, "_get_real_hermes_home", lambda: str(fake_home.resolve())
+            ft, "_get_real_aither_home", lambda: str(fake_home.resolve())
         )
         res = self._write(fake_home / "notes" / "scratch.txt", "ok")
         assert not res.get("error"), res
         assert approvals["calls"] == []
 
-    def test_instruction_files_in_real_hermes_home_are_gated(
+    def test_instruction_files_in_real_aither_home_are_gated(
         self, tmp_path, approvals, monkeypatch
     ):
         """#92146: the home exemption must not skip the basename / extra-pattern
         match. The LIVE SOUL.md / AGENTS.md and operator-listed cron scripts in the
         home steer the agent; denied writes stay unwritten."""
         import tools.file_tools_write_guards as ft
-        fake_home = tmp_path / ".hermes"
+        fake_home = tmp_path / ".aither"
         (fake_home / "scripts").mkdir(parents=True)
         monkeypatch.setattr(
-            ft, "_get_real_hermes_home", lambda: str(fake_home.resolve())
+            ft, "_get_real_aither_home", lambda: str(fake_home.resolve())
         )
         monkeypatch.setattr(
             ft, "_protected_instruction_config", lambda: (True, ["*.py"])
@@ -980,13 +980,13 @@ class TestProtectedInstructionFiles:
         assert rendered["choices"] == ["once", "deny"]
 
 
-class TestProfileHomeExemptsHermesRoot:
-    """issue #60: under ``hermes -p <name>`` (``HERMES_HOME=<root>/profiles/<name>``)
+class TestProfileHomeExemptsAitherRoot:
+    """issue #60: under ``aither -p <name>`` (``AITHER_HOME=<root>/profiles/<name>``)
     the exemption used to cover ONLY the profile dir, so the ROOT's direct files
-    (LEDGER.md / MEMORY.md / SOUL.md ...) fell through to the ``.hermes`` component
-    rule, were read as project-local ``.hermes`` config, and — having no approval
+    (LEDGER.md / MEMORY.md / SOUL.md ...) fell through to the ``.aither`` component
+    rule, were read as project-local ``.aither`` config, and — having no approval
     channel headless — failed closed. That blocked #54 (LEDGER.md edit). The gate
-    must exempt the whole Hermes tree, exactly like the default profile does.
+    must exempt the whole Aither tree, exactly like the default profile does.
     """
 
     @pytest.fixture(autouse=True)
@@ -1016,7 +1016,7 @@ class TestProfileHomeExemptsHermesRoot:
         return json.loads(write_file_tool(str(path), content))
 
     def _profile_layout(self, tmp_path: Path):
-        """A real-shaped Hermes root: ``<tmp>/home/profiles/worker`` + root markers."""
+        """A real-shaped Aither root: ``<tmp>/home/profiles/worker`` + root markers."""
         root = tmp_path / "home"
         profile = root / "profiles" / "worker"
         (profile / "workspace").mkdir(parents=True)
@@ -1025,15 +1025,15 @@ class TestProfileHomeExemptsHermesRoot:
 
     def test_named_profile_scope_exempts_root_direct_files(self, tmp_path, monkeypatch, approvals):
         """Under a named profile bound by the per-turn scope (multiplex path), the ROOT's own store is
-        not project-local ``.hermes`` config: the write lands with no approval prompt."""
+        not project-local ``.aither`` config: the write lands with no approval prompt."""
         import tools.file_tools_write_guards as ft
-        from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+        from aither_constants import reset_aither_home_override, set_aither_home_override
 
         root, profile = self._profile_layout(tmp_path)
-        monkeypatch.delenv("HERMES_HOME", raising=False)
-        token = set_hermes_home_override(str(profile))
+        monkeypatch.delenv("AITHER_HOME", raising=False)
+        token = set_aither_home_override(str(profile))
         try:
-            assert os.path.realpath(str(root)) in ft._hermes_exempt_homes()
+            assert os.path.realpath(str(root)) in ft._aither_exempt_homes()
             for name in ("LEDGER.md", "MEMORY.md", "USER.md"):
                 assert ft._protected_instruction_reason(str(root / name)) is None, name
             # The root's own instruction files stay gated (#92146).
@@ -1041,45 +1041,45 @@ class TestProfileHomeExemptsHermesRoot:
                 assert ft._protected_instruction_reason(str(root / name)) == name
             res = self._write(root / "LEDGER.md", "caliber fixed")
         finally:
-            reset_hermes_home_override(token)
+            reset_aither_home_override(token)
         assert not res.get("error"), res
         assert (root / "LEDGER.md").read_text(encoding="utf-8") == "caliber fixed"
         assert approvals["calls"] == []
 
-    def test_only_a_real_hermes_root_is_exempt(self, tmp_path, monkeypatch, approvals):
-        """Negatives hold with a named profile active: a checkout's ``.hermes/config.yaml`` and
+    def test_only_a_real_aither_root_is_exempt(self, tmp_path, monkeypatch, approvals):
+        """Negatives hold with a named profile active: a checkout's ``.aither/config.yaml`` and
         protected basenames stay gated (fail-closed, unwritten), and a coincidental
-        ``.../profiles/<name>`` tree that is NOT a Hermes root never exempts its parent."""
+        ``.../profiles/<name>`` tree that is NOT a Aither root never exempts its parent."""
         import tools.file_tools_write_guards as ft
-        from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+        from aither_constants import reset_aither_home_override, set_aither_home_override
 
         _root, profile = self._profile_layout(tmp_path)
         repo = tmp_path / "repo"
-        (repo / ".hermes").mkdir(parents=True)
-        monkeypatch.delenv("HERMES_HOME", raising=False)
-        token = set_hermes_home_override(str(profile))
+        (repo / ".aither").mkdir(parents=True)
+        monkeypatch.delenv("AITHER_HOME", raising=False)
+        token = set_aither_home_override(str(profile))
         try:
-            assert ft._protected_instruction_reason(str(repo / ".hermes" / "config.yaml"))
+            assert ft._protected_instruction_reason(str(repo / ".aither" / "config.yaml"))
             assert ft._protected_instruction_reason(str(repo / "AGENTS.md")) == "AGENTS.md"
-            target = repo / ".hermes" / "config.yaml"
+            target = repo / ".aither" / "config.yaml"
             res = self._write(target, "gate: off\n")
         finally:
-            reset_hermes_home_override(token)
+            reset_aither_home_override(token)
         assert res.get("error") and "BLOCKED" in res["error"]
         assert not target.exists()
         assert len(approvals["calls"]) == 1
 
-        fake_profile = tmp_path / "not-a-hermes-root" / "profiles" / "worker"
+        fake_profile = tmp_path / "not-a-aither-root" / "profiles" / "worker"
         fake_profile.mkdir(parents=True)
-        token = set_hermes_home_override(str(fake_profile))
+        token = set_aither_home_override(str(fake_profile))
         try:
-            assert ft._hermes_exempt_homes() == (os.path.realpath(str(fake_profile)),)
+            assert ft._aither_exempt_homes() == (os.path.realpath(str(fake_profile)),)
         finally:
-            reset_hermes_home_override(token)
+            reset_aither_home_override(token)
 
 
 class TestMultiplexProfileWriteGuardsAreProfileScoped:
-    """#107327: a multiplexed gateway scopes ``HERMES_HOME`` per turn via a
+    """#107327: a multiplexed gateway scopes ``AITHER_HOME`` per turn via a
     contextvar. The home/config path getters must resolve per call, or whichever
     profile ran first in the process freezes both the protected-instruction gate
     and the ``config.yaml`` hard-block for every later profile — up to letting a
@@ -1097,55 +1097,55 @@ class TestMultiplexProfileWriteGuardsAreProfileScoped:
 
     def test_home_getter_tracks_active_profile_after_a_prior_scope(self, tmp_path):
         import tools.file_tools_write_guards as ft
-        from hermes_constants import (
-            reset_hermes_home_override,
-            set_hermes_home_override,
+        from aither_constants import (
+            reset_aither_home_override,
+            set_aither_home_override,
         )
 
         a, b = self._profiles(tmp_path)
         # A normal alpha turn resolves (and, on the buggy path, would freeze) home.
-        tok = set_hermes_home_override(str(a))
+        tok = set_aither_home_override(str(a))
         try:
-            assert ft._get_real_hermes_home() == os.path.realpath(str(a))
+            assert ft._get_real_aither_home() == os.path.realpath(str(a))
         finally:
-            reset_hermes_home_override(tok)
+            reset_aither_home_override(tok)
         # The next turn is beta — the getter must now return beta's home, not alpha's.
-        tok = set_hermes_home_override(str(b))
+        tok = set_aither_home_override(str(b))
         try:
-            assert ft._get_real_hermes_home() == os.path.realpath(str(b))
+            assert ft._get_real_aither_home() == os.path.realpath(str(b))
         finally:
-            reset_hermes_home_override(tok)
+            reset_aither_home_override(tok)
 
     def test_config_hard_block_refuses_beta_config_even_after_alpha_turn(self, tmp_path):
         """End-to-end: the ``config.yaml`` hard-block must fire for beta's own
         config under beta's scope, regardless of alpha having run first."""
         import tools.file_tools_write_guards as ft
-        from hermes_constants import (
-            reset_hermes_home_override,
-            set_hermes_home_override,
+        from aither_constants import (
+            reset_aither_home_override,
+            set_aither_home_override,
         )
 
         a, b = self._profiles(tmp_path)
-        tok = set_hermes_home_override(str(a))
+        tok = set_aither_home_override(str(a))
         try:
-            ft._get_hermes_config_resolved()  # warm the (formerly poisoning) alpha lookup
+            ft._get_aither_config_resolved()  # warm the (formerly poisoning) alpha lookup
         finally:
-            reset_hermes_home_override(tok)
+            reset_aither_home_override(tok)
 
-        tok = set_hermes_home_override(str(b))
+        tok = set_aither_home_override(str(b))
         try:
             err = ft._check_sensitive_path(str(b / "config.yaml"), "default")
         finally:
-            reset_hermes_home_override(tok)
+            reset_aither_home_override(tok)
         assert err is not None
-        assert "Refusing to write to Hermes config file" in err
+        assert "Refusing to write to Aither config file" in err
 
 
 def test_config_hard_block_follows_file_identity_not_spelling(tmp_path):
     """A second name for config.yaml (a differently-cased spelling on a case-insensitive
     filesystem, or here a hard link) is still the config file (#117815)."""
     import tools.file_tools_write_guards as ft
-    from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+    from aither_constants import reset_aither_home_override, set_aither_home_override
 
     home = tmp_path / "home"
     home.mkdir()
@@ -1153,13 +1153,13 @@ def test_config_hard_block_follows_file_identity_not_spelling(tmp_path):
     alias = tmp_path / "alias.yaml"
     os.link(home / "config.yaml", alias)
     (tmp_path / "other.yaml").write_text("x: 1\n", encoding="utf-8")
-    tok = set_hermes_home_override(str(home))
+    tok = set_aither_home_override(str(home))
     try:
         err = ft._check_sensitive_path(str(alias), "default")
         other = ft._check_sensitive_path(str(tmp_path / "other.yaml"), "default")
     finally:
-        reset_hermes_home_override(tok)
-    assert err is not None and "Refusing to write to Hermes config file" in err
+        reset_aither_home_override(tok)
+    assert err is not None and "Refusing to write to Aither config file" in err
     assert other is None
 
 
@@ -1221,7 +1221,7 @@ class TestPseudoFilesystemWriteGuard:
     def test_dev_shm_stays_writable(self):
         from tools.file_tools_write_guards import _check_sensitive_path
 
-        path = "/dev/shm/hermes-scratch.txt"
+        path = "/dev/shm/aither-scratch.txt"
         assert _check_sensitive_path(path) is None
         assert not _is_write_denied(path)
 
@@ -1286,21 +1286,21 @@ class TestPseudoFilesystemWriteGuard:
 
 
 def test_config_refusal_names_the_cli_not_a_path_to_edit(tmp_path):
-    """The refusal sends the agent to `hermes config set`, not to editing the file it was just
-    refused, and names no ~/.hermes path, which is not where the profile is on Windows (#150443)."""
+    """The refusal sends the agent to `aither config set`, not to editing the file it was just
+    refused, and names no ~/.aither path, which is not where the profile is on Windows (#150443)."""
     import tools.file_tools_write_guards as ft
-    from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+    from aither_constants import reset_aither_home_override, set_aither_home_override
 
     home = tmp_path / "home"
     home.mkdir()
     (home / "config.yaml").write_text("approvals:\n  mode: manual\n", encoding="utf-8")
-    tok = set_hermes_home_override(str(home))
+    tok = set_aither_home_override(str(home))
     try:
         err = ft._check_sensitive_path(str(home / "config.yaml"), "default")
     finally:
-        reset_hermes_home_override(tok)
-    assert err is not None and "Refusing to write to Hermes config file" in err
-    assert "hermes config set <key> <value>" in err
-    assert "hermes config path" in err
-    assert "~/.hermes" not in err
+        reset_aither_home_override(tok)
+    assert err is not None and "Refusing to write to Aither config file" in err
+    assert "aither config set <key> <value>" in err
+    assert "aither config path" in err
+    assert "~/.aither" not in err
     assert "directly" not in err

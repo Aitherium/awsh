@@ -26,7 +26,7 @@ async def test_context_breakdown_without_a_resident_agent_estimates_the_stored_f
     sid = (await owner.call('session.create', request_id='idle', source='tui', cwd=str(owner.workdir)))['session_id']
     db = owner.authority.persistence
     stored = _stored_id(owner.authority, SimpleNamespace(session_id=sid))
-    prompt = 'You are Hermes. ' * 50 + '\n<available_skills>\n  - plan: write plans\n</available_skills>'
+    prompt = 'You are Aither. ' * 50 + '\n<available_skills>\n  - plan: write plans\n</available_skills>'
     tools = [{'type': 'function', 'function': {'name': 'terminal', 'parameters': {'type': 'object'}}},
              {'type': 'function', 'function': {'name': 'mcp_docs_search', 'description': 'search ' * 20}}]
     db.sessions.update_system_prompt(stored, prompt)
@@ -55,7 +55,7 @@ async def test_agentless_breakdown_refreshes_when_the_stored_prompt_or_tools_cha
     stored = _stored_id(owner.authority, SimpleNamespace(session_id=sid))
     seed_messages(db, stored, {'role': 'user', 'content': 'hello'})
     before = await owner.call('session.context_breakdown', session_id=sid)
-    db.sessions.update_system_prompt(stored, 'You are Hermes. ' * 50)
+    db.sessions.update_system_prompt(stored, 'You are Aither. ' * 50)
     prompted = await owner.call('session.context_breakdown', session_id=sid)
     assert prompted['estimated_total'] > before['estimated_total'], prompted
     db.sessions.update_tool_pin(stored, {'version': 'v', 'tools': [
@@ -70,7 +70,7 @@ async def _agentless_session(owner, request_id, pin, **create):
     sid = (await owner.call('session.create', request_id=request_id, source='tui', cwd=str(owner.workdir),
                             **create))['session_id']
     stored = _stored_id(owner.authority, SimpleNamespace(session_id=sid))
-    owner.authority.persistence.sessions.update_system_prompt(stored, 'You are Hermes. ' * 50)
+    owner.authority.persistence.sessions.update_system_prompt(stored, 'You are Aither. ' * 50)
     owner.authority.persistence.sessions.update_tool_pin(stored, pin)
     seed_messages(owner.authority.persistence, stored, {'role': 'user', 'content': 'hello'})
     return sid, stored
@@ -229,7 +229,7 @@ def test_the_idle_window_is_the_resolver_offline_for_every_route(tmp_path, monke
     from gateway.session_mutation_compress import _configured_context_length
     from gateway.session_tui_reads import _idle_lookup, _idle_route
     from aither_cli.config import get_compatible_custom_providers, load_config_readonly
-    from hermes_constants import OPENROUTER_BASE_URL
+    from aither_constants import OPENROUTER_BASE_URL
 
     attempts = []
 
@@ -260,7 +260,7 @@ def test_the_idle_window_is_the_resolver_offline_for_every_route(tmp_path, monke
             continue  # a named endpoint exists only where config declares it
         home = tmp_path / f'home{index}'
         (home / 'cache').mkdir(parents=True)
-        monkeypatch.setenv('HERMES_HOME', str(home))
+        monkeypatch.setenv('AITHER_HOME', str(home))
         (home / 'config.yaml').write_text(json.dumps({'model': {
             'default': model, 'provider': provider, **({'base_url': loop} if provider == 'custom' else {})}, **extra}))
         (home / 'models_dev_cache.json').write_text(catalog)
@@ -309,7 +309,7 @@ def test_an_idle_read_reaches_no_credential_or_cloud_api_and_keeps_a_measured_re
     arn = 'arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/abc123'
     (tmp_path / 'config.yaml').write_text(_json.dumps({'moa': {'presets': {'team': {'aggregator': {
         'provider': 'openai-codex', 'model': 'gpt-5.5'}}}}}))
-    monkeypatch.setenv('HERMES_HOME', str(tmp_path))
+    monkeypatch.setenv('AITHER_HOME', str(tmp_path))
     routes = [({'model': {'default': 'team', 'provider': 'moa'}}, 'team'),
               ({'model': {'default': arn, 'provider': 'bedrock',
                           'base_url': 'https://bedrock-runtime.us-east-1.amazonaws.com'}}, arn)]
@@ -362,7 +362,7 @@ def test_an_idle_custom_endpoint_shows_its_last_resolved_window_not_the_built_in
     from persistence.workers.vocabulary import CONTEXT_ROUTE_MODEL_CONFIG_KEY
     from gateway.session_tui_reads import _idle_lookup
 
-    monkeypatch.setenv('HERMES_HOME', str(tmp_path))
+    monkeypatch.setenv('AITHER_HOME', str(tmp_path))
     url, model = 'https://gateway.example/v1', 'gpt-6-sol'
     assert model_metadata.DEFAULT_CONTEXT_LENGTHS[model] == 1_050_000
     config = {'model': {'default': model, 'provider': 'custom', 'base_url': url}}
@@ -415,7 +415,7 @@ def test_a_custom_endpoint_listing_the_model_without_a_window_saves_no_built_in_
     from persistence.workers.vocabulary import CONTEXT_ROUTE_MODEL_CONFIG_KEY
     from gateway.session_tui_reads import _idle_lookup
 
-    monkeypatch.setenv('HERMES_HOME', str(tmp_path))
+    monkeypatch.setenv('AITHER_HOME', str(tmp_path))
     url, model = 'https://gateway.example/v1', 'gpt-6-sol'
     config = {'model': {'default': model, 'provider': 'custom', 'base_url': url}}
     monkeypatch.setattr(model_metadata, 'fetch_endpoint_model_metadata', lambda *a, **k: {model: {'id': model}})
@@ -446,7 +446,7 @@ def test_a_switch_to_an_endpoint_that_only_matches_the_catalog_saves_no_window(t
     from agent.usage_anchor import persist_usage_anchor
     from persistence.workers.vocabulary import CONTEXT_ROUTE_MODEL_CONFIG_KEY
 
-    monkeypatch.setenv('HERMES_HOME', str(tmp_path))
+    monkeypatch.setenv('AITHER_HOME', str(tmp_path))
     model, confirmed, guessing = 'gpt-6-sol', 'https://gateway.example/v1', 'https://other.example/v1'
     listings = {confirmed: {model: {'context_length': 500_000}}, guessing: {model: {'id': model}}}
     monkeypatch.setattr(model_metadata, 'fetch_endpoint_model_metadata',
@@ -488,7 +488,7 @@ def test_an_idle_named_provider_compares_its_saved_window_with_the_entry_url(tmp
     from persistence.workers.vocabulary import CONTEXT_ROUTE_MODEL_CONFIG_KEY
     from gateway.session_tui_reads import _configured_url, _saved_window
 
-    monkeypatch.setenv('HERMES_HOME', str(tmp_path))
+    monkeypatch.setenv('AITHER_HOME', str(tmp_path))
     model, old, new = 'gpt-6-sol', 'https://gateway.example/v1', 'https://moved.example/v1'
     row = SimpleNamespace(model_config={CONTEXT_ROUTE_MODEL_CONFIG_KEY: {
         'model': model, 'provider': 'mygw', 'base_url': old, 'context_length': 500_000}})
@@ -516,7 +516,7 @@ def test_a_pinned_lookup_never_confirms_another_sessions_catalog_guess(tmp_path,
     from persistence.workers.vocabulary import CONTEXT_ROUTE_MODEL_CONFIG_KEY
     from gateway.session_tui_reads import _idle_lookup
 
-    monkeypatch.setenv('HERMES_HOME', str(tmp_path))
+    monkeypatch.setenv('AITHER_HOME', str(tmp_path))
     url, model = 'https://gateway.example/v1', 'gpt-6-sol'
     config = {'model': {'default': model, 'provider': 'custom', 'base_url': url}}
     monkeypatch.setattr(model_metadata, 'fetch_endpoint_model_metadata', lambda *a, **k: {model: {'id': model}})
@@ -547,7 +547,7 @@ def test_an_idle_named_provider_launched_on_its_own_url_keeps_that_endpoints_win
     from gateway import session_policy, session_tui_reads
     from gateway.session_worker_construct import route_runtime
 
-    monkeypatch.setenv('HERMES_HOME', str(tmp_path))
+    monkeypatch.setenv('AITHER_HOME', str(tmp_path))
     model, launch, entry = 'gpt-6-sol', 'https://launch.example/v1', 'https://entry.example/v1'
     config = {'model': {'default': model, 'provider': 'mygw', 'base_url': launch},
               'providers': {'mygw': {'name': 'mygw', 'base_url': entry, 'api_key': 'none'}}}

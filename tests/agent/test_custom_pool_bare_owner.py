@@ -13,9 +13,9 @@ SECOND_KEY = "second-key-BBBB2222"
 
 
 def _home(tmp_path, monkeypatch, config):
-    home = tmp_path / ".hermes"
+    home = tmp_path / ".aither"
     home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     for var in ("OPENAI_API_KEY", "OPENROUTER_API_KEY", "OPENAI_BASE_URL", "CUSTOM_BASE_URL", "OPENROUTER_BASE_URL"):
         monkeypatch.delenv(var, raising=False)
     (home / "config.yaml").write_text(json.dumps(config), encoding="utf-8")

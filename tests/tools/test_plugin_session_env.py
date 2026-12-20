@@ -18,9 +18,9 @@ def resolve(session_id):
 def register(ctx):
     ctx.register_session_env(['PANE', 'WINDOW', 'OPENAI_API_KEY', 'ACME_SANDBOX_TOKEN'], resolve)
     try:
-        ctx.register_session_env('HERMES_SESSION_ID', resolve)
+        ctx.register_session_env('AITHER_SESSION_ID', resolve)
     except ValueError:
-        REFUSED.append('HERMES_SESSION_ID')
+        REFUSED.append('AITHER_SESSION_ID')
 """
 
 
@@ -35,7 +35,7 @@ def plugin(tmp_path, monkeypatch):
                        (plugin_dir / "__init__.py", _PLUGIN),
                        (home / "config.yaml", "plugins:\n  enabled: [session_env_probe]\n")):
         path.write_text(text, encoding="utf-8")
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     monkeypatch.setenv("PANE", "gateway")
     monkeypatch.setenv("WINDOW", "gateway-win")
     manager = PluginManager()
@@ -80,15 +80,15 @@ def test_a_plugin_cannot_set_core_or_credential_names(plugin, monkeypatch):
     plugin.PANES["a"] = {"PANE": "pane-a", "OPENAI_API_KEY": "sk-from-plugin", "ACME_SANDBOX_TOKEN": "tok"}
     child = _as_session("a", build_subprocess_env)
 
-    assert plugin.REFUSED == ["HERMES_SESSION_ID"]
-    assert (child["PANE"], child["HERMES_SESSION_ID"]) == ("pane-a", "a")
+    assert plugin.REFUSED == ["AITHER_SESSION_ID"]
+    assert (child["PANE"], child["AITHER_SESSION_ID"]) == ("pane-a", "a")
     assert not {"OPENAI_API_KEY", "ACME_SANDBOX_TOKEN"} & child.keys()
 
 
 @pytest.mark.platforms("windows")
 def test_a_lowercase_name_replaces_or_unsets_the_inherited_windows_variable(monkeypatch):
     """Windows names are case-insensitive: ``pane`` acts on the inherited ``PANE``, with no second alias."""
-    from hermes_constants import hermes_home_key
+    from aither_constants import aither_home_key
     from terminal_backends.local import build_subprocess_env
 
     monkeypatch.setattr(plugins_session_env, "_REGISTRATIONS", {})
@@ -96,7 +96,7 @@ def test_a_lowercase_name_replaces_or_unsets_the_inherited_windows_variable(monk
     monkeypatch.setenv("PANE", "gateway")
     monkeypatch.setenv("WINDOW", "gateway-win")
     values = {"a": {"pane": "pane-a", "window": None}}
-    plugins_session_env.register_session_env(hermes_home_key(), ["pane", "window"], values.get)
+    plugins_session_env.register_session_env(aither_home_key(), ["pane", "window"], values.get)
     child = _as_session("a", build_subprocess_env)
     assert [k for k in child if k.upper() in {"PANE", "WINDOW"}] == ["PANE"] and child["PANE"] == "pane-a"
 
@@ -104,11 +104,11 @@ def test_a_lowercase_name_replaces_or_unsets_the_inherited_windows_variable(monk
 def test_an_unloaded_plugins_names_stay_out_of_the_shell_snapshot(monkeypatch):
     """A snapshot taken while a value was injected may hold it: after the plugin unloads, its names
     stay excluded, so no later command restores another session's value."""
-    from hermes_constants import hermes_home_key
+    from aither_constants import aither_home_key
 
     monkeypatch.setattr(plugins_session_env, "_REGISTRATIONS", {})
     monkeypatch.setattr(plugins_session_env, "_DECLARED", {})
-    release = plugins_session_env.register_session_env(hermes_home_key(), ["PANE"], lambda sid: {"PANE": sid})
+    release = plugins_session_env.register_session_env(aither_home_key(), ["PANE"], lambda sid: {"PANE": sid})
     release()
     assert "PANE" in plugins_session_env.session_env_names()
 
@@ -144,7 +144,7 @@ def test_a_second_plugin_cannot_take_a_declared_name(tmp_path, monkeypatch, isol
     monkeypatch.setattr(plugins_session_env, "_DECLARED", {})
     monkeypatch.setattr(plugins_mod, "get_bundled_plugins_dir", lambda: tmp_path / "no-bundled")
     monkeypatch.setenv("HOME", str(tmp_path / "os-home"))
-    monkeypatch.setenv("HERMES_HOME", str(_home(tmp_path / "home", {"aaa_holder": _HOLDER, "zzz_taker": _TAKER},
+    monkeypatch.setenv("AITHER_HOME", str(_home(tmp_path / "home", {"aaa_holder": _HOLDER, "zzz_taker": _TAKER},
                                                   isolation)))
     plugins_mod._reset_plugin_managers_for_tests()
     manager = plugins_mod.get_plugin_manager()
@@ -184,7 +184,7 @@ def test_one_plugin_declaring_a_name_twice_keeps_the_later_value(tmp_path, monke
     monkeypatch.setattr(plugins_session_env, "_DECLARED", {})
     monkeypatch.setattr(plugins_mod, "get_bundled_plugins_dir", lambda: tmp_path / "no-bundled")
     monkeypatch.setenv("HOME", str(tmp_path / "os-home"))
-    monkeypatch.setenv("HERMES_HOME", str(_home(tmp_path / "home", {"twice": _TWICE}, isolation)))
+    monkeypatch.setenv("AITHER_HOME", str(_home(tmp_path / "home", {"twice": _TWICE}, isolation)))
     plugins_mod._reset_plugin_managers_for_tests()
     manager = plugins_mod.get_plugin_manager()
     try:
@@ -203,7 +203,7 @@ def test_one_plugin_declaring_a_name_twice_keeps_the_later_value(tmp_path, monke
 def test_a_profiles_names_never_reach_another_profiles_shells(tmp_path, monkeypatch):
     """A multiplexed gateway serves two homes: A's plugin declaring PANE leaves B's own PANE export alone
     (it still carries to B's next command), and B may declare the same name for its own sessions."""
-    from hermes_constants import hermes_home_key, reset_hermes_home_override, set_hermes_home_override
+    from aither_constants import aither_home_key, reset_aither_home_override, set_aither_home_override
     from terminal_backends.local import LocalEnvironment
 
     monkeypatch.setattr(plugins_session_env, "_REGISTRATIONS", {})
@@ -212,14 +212,14 @@ def test_a_profiles_names_never_reach_another_profiles_shells(tmp_path, monkeypa
     home_a, home_b = tmp_path / "a", tmp_path / "b"
     home_a.mkdir()
     home_b.mkdir()
-    plugins_session_env.register_session_env(hermes_home_key(home_a), ["PANE"], lambda sid: {"PANE": "a-" + sid})
+    plugins_session_env.register_session_env(aither_home_key(home_a), ["PANE"], lambda sid: {"PANE": "a-" + sid})
 
     def as_profile(home, fn):
-        token = set_hermes_home_override(home)
+        token = set_aither_home_override(home)
         try:
             return fn()
         finally:
-            reset_hermes_home_override(token)
+            reset_aither_home_override(token)
 
     assert as_profile(home_a, plugins_session_env.session_env_names) == {"PANE"}
     assert as_profile(home_b, plugins_session_env.session_env_names) == frozenset()
@@ -232,7 +232,7 @@ def test_a_profiles_names_never_reach_another_profiles_shells(tmp_path, monkeypa
         shell.cleanup()
 
     # A different plugin from A's: only the scope check lets B declare PANE too.
-    plugins_session_env.register_session_env(hermes_home_key(home_b), ["PANE"], lambda sid: {"PANE": "b-" + sid},
+    plugins_session_env.register_session_env(aither_home_key(home_b), ["PANE"], lambda sid: {"PANE": "b-" + sid},
                                              owner="b_plugin")
     assert as_profile(home_a, lambda: plugins_session_env.resolve_session_env("s")) == {"PANE": "a-s"}
     assert as_profile(home_b, lambda: plugins_session_env.resolve_session_env("s")) == {"PANE": "b-s"}

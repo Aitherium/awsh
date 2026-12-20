@@ -1,7 +1,7 @@
-"""Hermes credential hints and the Anthropic token-endpoint error shape (#113023).
+"""Aither credential hints and the Anthropic token-endpoint error shape (#113023).
 
-A dead Hermes login must be repaired with ``hermes auth add <provider>``; hints that send the user to
-an external CLI's login command do not touch Hermes' own credentials. The token endpoint's
+A dead Aither login must be repaired with ``aither auth add <provider>``; hints that send the user to
+an external CLI's login command do not touch Aither' own credentials. The token endpoint's
 ``invalid_grant`` body is surfaced as a structured, classifiable error so the pool can quarantine
 instead of benching the dead grant as transient.
 """

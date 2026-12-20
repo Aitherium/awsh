@@ -139,9 +139,9 @@ def test_live_worker_defers_end_until_stopped(admitted, monkeypatch):
 @pytest.mark.parametrize("gate", ["config", "empty_payload", "injection", "empty_prompt"])
 def test_real_preparation_refusals_keep_result_and_end_once(admitted, monkeypatch, gate):
     db, job = admitted
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
     if gate == "config":
-        (get_hermes_home() / "config.yaml").write_text("broken: [")
+        (get_aither_home() / "config.yaml").write_text("broken: [")
     elif gate == "empty_payload":
         job["prompt"] = ""
     elif gate == "injection":

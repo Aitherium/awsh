@@ -54,9 +54,9 @@ def _run_job_with_real_db(job, db, tmp_path):
 
 
 def _run_job_in_owner(job, db, tmp_path):
-    with patch("cron.scheduler._hermes_home", tmp_path), \
+    with patch("cron.scheduler._aither_home", tmp_path), \
          patch("cron.scheduler_delivery._resolve_origin", return_value=None), \
-         patch("aither_cli.env_loader.load_hermes_dotenv"), \
+         patch("aither_cli.env_loader.load_aither_dotenv"), \
          patch("aither_cli.env_loader.reset_secret_source_cache"), \
          patch("aither_cli.runtime_provider.resolve_runtime_provider", return_value=_RUNTIME), \
          patch("run_agent.AIAgent", _FakeCronAgent):

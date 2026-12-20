@@ -113,10 +113,10 @@ def test_setup_enabling_e2ee_prepares_the_e2ee_extra(tmp_path, monkeypatch):
 
 
 def _locked_closure(extras) -> set[str]:
-    """Package names uv.lock resolves for these hermes-agent extras (markers ignored: a superset)."""
+    """Package names uv.lock resolves for these aither-agent extras (markers ignored: a superset)."""
     lock = tomllib.loads((Path(__file__).resolve().parents[2] / "uv.lock").read_text(encoding="utf-8-sig"))
     packages = {package["name"]: package for package in lock["package"]}
-    todo = [dep for extra in extras for dep in packages["hermes-agent"]["optional-dependencies"][extra]]
+    todo = [dep for extra in extras for dep in packages["aither-agent"]["optional-dependencies"][extra]]
     seen: set[tuple[str, tuple[str, ...]]] = set()
     while todo:
         dep = todo.pop()

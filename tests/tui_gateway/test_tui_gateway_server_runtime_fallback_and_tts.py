@@ -214,9 +214,9 @@ class TestResolveRuntimeWithFallback:
             captured.update(kwargs)
             return types.SimpleNamespace(model=kwargs.get("model"))
 
-        monkeypatch.delenv("HERMES_MODEL", raising=False)
-        monkeypatch.delenv("HERMES_INFERENCE_MODEL", raising=False)
-        monkeypatch.delenv("HERMES_TUI_PROVIDER", raising=False)
+        monkeypatch.delenv("AITHER_MODEL", raising=False)
+        monkeypatch.delenv("AITHER_INFERENCE_MODEL", raising=False)
+        monkeypatch.delenv("AITHER_TUI_PROVIDER", raising=False)
         monkeypatch.setattr(
             server,
             "_load_cfg",
@@ -357,20 +357,20 @@ def _fake_tts_modules(monkeypatch, *, requirements=True, playback_stops=None, li
 
 
 def test_tts_stream_begin_requires_voice_tts(monkeypatch):
-    monkeypatch.setenv("HERMES_VOICE_TTS", "0")
+    monkeypatch.setenv("AITHER_VOICE_TTS", "0")
     assert server._tts_stream_begin() is None
 
 
 def test_tts_stream_begin_requires_working_provider(monkeypatch):
-    monkeypatch.setenv("HERMES_VOICE_TTS", "1")
+    monkeypatch.setenv("AITHER_VOICE_TTS", "1")
     _fake_tts_modules(monkeypatch, requirements=False)
     assert server._tts_stream_begin() is None
 
 
 def test_tts_stream_begin_and_stop_lifecycle(monkeypatch):
     """begin() spawns the consumer; stop() cuts it and clears the slot."""
-    monkeypatch.setenv("HERMES_VOICE_TTS", "1")
-    monkeypatch.setenv("HERMES_VOICE", "0")  # no barge-in monitor (no mic)
+    monkeypatch.setenv("AITHER_VOICE_TTS", "1")
+    monkeypatch.setenv("AITHER_VOICE", "0")  # no barge-in monitor (no mic)
     playback_stops: list = []
     started = _fake_tts_modules(monkeypatch, playback_stops=playback_stops)
 
@@ -391,8 +391,8 @@ def test_tts_stream_begin_and_stop_lifecycle(monkeypatch):
 
 def test_tts_stream_begin_barges_in_on_previous_pipeline(monkeypatch):
     """A new turn's pipeline stops the previous turn's speech (one speaker)."""
-    monkeypatch.setenv("HERMES_VOICE_TTS", "1")
-    monkeypatch.setenv("HERMES_VOICE", "0")
+    monkeypatch.setenv("AITHER_VOICE_TTS", "1")
+    monkeypatch.setenv("AITHER_VOICE", "0")
     _fake_tts_modules(monkeypatch)
 
     server._tts_stream_begin()
@@ -409,8 +409,8 @@ def test_tts_stream_stop_latches_interruption_for_next_turn(monkeypatch):
     import speech.synthesis.streaming as ts
 
     ts._interrupted_at = None
-    monkeypatch.setenv("HERMES_VOICE_TTS", "1")
-    monkeypatch.setenv("HERMES_VOICE", "0")
+    monkeypatch.setenv("AITHER_VOICE_TTS", "1")
+    monkeypatch.setenv("AITHER_VOICE", "0")
     _fake_tts_modules(monkeypatch)
 
     server._tts_stream_begin()
@@ -427,8 +427,8 @@ def test_tts_stream_stop_after_natural_finish_does_not_latch(monkeypatch):
     import speech.synthesis.streaming as ts
 
     ts._interrupted_at = None
-    monkeypatch.setenv("HERMES_VOICE_TTS", "1")
-    monkeypatch.setenv("HERMES_VOICE", "0")
+    monkeypatch.setenv("AITHER_VOICE_TTS", "1")
+    monkeypatch.setenv("AITHER_VOICE", "0")
     _fake_tts_modules(monkeypatch)
 
     server._tts_stream_begin()
@@ -447,8 +447,8 @@ def test_tts_stream_vad_barge_in_cuts_pipeline_and_submits_capture(monkeypatch, 
     import speech.synthesis.streaming as ts
 
     ts._interrupted_at = None
-    monkeypatch.setenv("HERMES_VOICE_TTS", "1")
-    monkeypatch.setenv("HERMES_VOICE", "1")
+    monkeypatch.setenv("AITHER_VOICE_TTS", "1")
+    monkeypatch.setenv("AITHER_VOICE", "1")
     monkeypatch.setattr(server, "_load_cfg", lambda: {"voice": {"barge_in": True}})
     events: list = []
     monkeypatch.setattr(
@@ -488,8 +488,8 @@ def test_speak_text_with_barge_arms_monitor_and_cuts_playback(monkeypatch, tmp_p
     import speech.synthesis.streaming as ts
 
     ts._interrupted_at = None
-    monkeypatch.setenv("HERMES_VOICE", "1")
-    monkeypatch.setenv("HERMES_VOICE_TTS", "1")
+    monkeypatch.setenv("AITHER_VOICE", "1")
+    monkeypatch.setenv("AITHER_VOICE_TTS", "1")
     monkeypatch.setattr(
         server,
         "_load_cfg",
@@ -549,8 +549,8 @@ def test_speak_text_with_barge_arms_monitor_and_cuts_playback(monkeypatch, tmp_p
 
 def test_speak_text_with_barge_no_monitor_when_voice_mode_off(monkeypatch):
     """Auto-speak with voice mode off (no mic loop) must not open the mic."""
-    monkeypatch.setenv("HERMES_VOICE", "0")
-    monkeypatch.setenv("HERMES_VOICE_TTS", "1")
+    monkeypatch.setenv("AITHER_VOICE", "0")
+    monkeypatch.setenv("AITHER_VOICE_TTS", "1")
     monkeypatch.setattr(server, "_load_cfg", lambda: {"voice": {"barge_in": True}})
 
     listened = threading.Event()
@@ -661,7 +661,7 @@ def test_build_persist_message_quotes_paths_containing_spaces(tmp_path):
     with a space parses as a truncated ref with the tail left as loose text.
     Desktop composer images live in the app's userData dir, which on macOS is
     ``~/Library/Application Support/...`` — a space every time."""
-    img_dir = tmp_path / "Application Support" / "Hermes" / "composer-images"
+    img_dir = tmp_path / "Application Support" / "Aither" / "composer-images"
     img_dir.mkdir(parents=True)
     img = img_dir / "cat.png"
     img.write_bytes(b"png")
@@ -984,7 +984,7 @@ def test_save_cfg_preserves_user_comments(tmp_path, monkeypatch):
         "  skin: default  # trailing skin note\n",
         encoding="utf-8",
     )
-    monkeypatch.setattr(server, "_hermes_home", tmp_path)
+    monkeypatch.setattr(server, "_aither_home", tmp_path)
 
     server._save_cfg(
         {
@@ -998,7 +998,7 @@ def test_save_cfg_preserves_user_comments(tmp_path, monkeypatch):
     assert "# provider rationale" in text
     assert "# trailing skin note" in text
 
-    import hermes_yaml as _yaml
+    import aither_yaml as _yaml
 
     parsed = _yaml.safe_load(text)
     assert parsed["display"]["skin"] == "mono"
@@ -1012,14 +1012,14 @@ def test_save_cfg_preserves_top_level_key_order(tmp_path, monkeypatch):
         "model:\n"
         "  default: claude-opus-4-7\n"
         "toolsets:\n"
-        "  - hermes-cli\n"
+        "  - aither-cli\n"
         "agent:\n"
         "  max_turns: 90\n"
         "display:\n"
         "  skin: default\n",
         encoding="utf-8",
     )
-    monkeypatch.setattr(server, "_hermes_home", tmp_path)
+    monkeypatch.setattr(server, "_aither_home", tmp_path)
 
     # Caller's dict iteration order is intentionally alphabetical to confirm
     # the helper consults disk order, not caller order.
@@ -1028,7 +1028,7 @@ def test_save_cfg_preserves_top_level_key_order(tmp_path, monkeypatch):
             "agent": {"max_turns": 90},
             "display": {"skin": "mono"},
             "model": {"default": "claude-opus-4-7"},
-            "toolsets": ["hermes-cli"],
+            "toolsets": ["aither-cli"],
         }
     )
 
@@ -1054,7 +1054,7 @@ def test_save_cfg_keeps_unicode_personalities_readable(tmp_path, monkeypatch):
         "  skin: default\n",
         encoding="utf-8",
     )
-    monkeypatch.setattr(server, "_hermes_home", tmp_path)
+    monkeypatch.setattr(server, "_aither_home", tmp_path)
 
     # Simulate an unrelated /skin write — must not corrupt the catgirl
     # personality string sitting in agent.personalities.

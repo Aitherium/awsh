@@ -40,7 +40,7 @@ Scheduler, COM, ShellExecute through explorer). A Windows phase starts suspended
 resumes once it is in its job, so not even its first child can be born outside it.
 
 The fixture's gateway is one such escapee: the desktop detaches it, and it keeps the first
-pass's mock-provider URL. ``--gateway-home HOME`` names a HERMES_HOME the leg's gateway runs
+pass's mock-provider URL. ``--gateway-home HOME`` names a AITHER_HOME the leg's gateway runs
 from; before the retry, the gateway its ``gateway.pid`` records is stopped, but only once the
 live process's start-time fingerprint agrees with the recorded one (gateway.status's PID-reuse
 guard: /proc on Linux, psutil elsewhere). A live gateway whose identity cannot be proven is
@@ -84,7 +84,7 @@ def _parse(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--user-env", action="append", default=[],
                         help="Windows user-scope variable restored before the retry")
     parser.add_argument("--gateway-home", action="append", default=[], type=Path,
-                        help="HERMES_HOME whose recorded gateway is stopped before the retry")
+                        help="AITHER_HOME whose recorded gateway is stopped before the retry")
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
     if args.command[:1] == ["--"]:

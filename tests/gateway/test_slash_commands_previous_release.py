@@ -30,5 +30,5 @@ def test_gateway_slash_commands_spawn_update_survives_v0236_subprocess_compat(tm
 
     from gateway import slash_commands
 
-    slash_commands._spawn_detached_update(["hermes"], tmp_path / "out.log", tmp_path / "rc.txt")
+    slash_commands._spawn_detached_update(["aither"], tmp_path / "out.log", tmp_path / "rc.txt")
     assert len(spawned) == 1

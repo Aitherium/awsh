@@ -127,30 +127,30 @@ def test_storage_failure_copy_splits_a_full_disk_from_a_read_only_file():
 
 
 _UNSAVED = "Sessions will not be saved until this is fixed."
-_FIX = "Run `hermes doctor --fix` to diagnose and repair."
+_FIX = "Run `aither doctor --fix` to diagnose and repair."
 _LONG_CAUSE = "RuntimeError: something else\nsecond line " + "y" * 400
 
 
 # Each text is the unavailable notice for "P" after the last open failure is set to ``cause``.
 @pytest.mark.parametrize(("cause", "details", "text"), [
-    (None, False, f"P. {_UNSAVED} Run `hermes doctor` to check the storage location."),
-    (None, True, f"P. {_UNSAVED} Run `hermes doctor` to check the storage location."),
+    (None, False, f"P. {_UNSAVED} Run `aither doctor` to check the storage location."),
+    (None, True, f"P. {_UNSAVED} Run `aither doctor` to check the storage location."),
     ("OperationalError: database is locked", False,
-     f"P: the session database is locked by another Hermes process. {_UNSAVED} Wait a moment and try again; if it persists, "
-     "stop the other Hermes process (`hermes gateway stop`)."),
+     f"P: the session database is locked by another Aither process. {_UNSAVED} Wait a moment and try again; if it persists, "
+     "stop the other Aither process (`aither gateway stop`)."),
     ("OperationalError: database is locked", True,
-     f"P: the session database is locked by another Hermes process. {_UNSAVED} Wait a moment and try again; if it persists, "
-     "stop the other Hermes process (`hermes gateway stop`).\nDetails: OperationalError: database is locked"),
+     f"P: the session database is locked by another Aither process. {_UNSAVED} Wait a moment and try again; if it persists, "
+     "stop the other Aither process (`aither gateway stop`).\nDetails: OperationalError: database is locked"),
     ("sqlite3.OperationalError: locking protocol", True,
      f"P: the session database could not be opened; it may be on a network or unsupported drive. {_UNSAVED} Move it to a "
-     "local disk (`hermes doctor` shows where it is), then start Hermes again.\nDetails: sqlite3.OperationalError: locking protocol"),
+     "local disk (`aither doctor` shows where it is), then start Aither again.\nDetails: sqlite3.OperationalError: locking protocol"),
     ("OperationalError: disk I/O error", False,
      f"P: the session database file is read-only or not writable. {_UNSAVED} {_FIX} If the database lives on a network drive, "
      "move it to a local disk."),
     ("OperationalError: attempt to write a readonly database", False,
      f"P: the session database file is read-only or not writable. {_UNSAVED} {_FIX}"),
     ("DatabaseError: database disk image is malformed", False,
-     f"P: the session database file is damaged. {_UNSAVED} {_FIX} Recovery: `hermes sessions recover --source <state.db> --inspect-only`."),
+     f"P: the session database file is damaged. {_UNSAVED} {_FIX} Recovery: `aither sessions recover --source <state.db> --inspect-only`."),
     ("OperationalError: database or disk is full", False, f"P: the disk is full. {_UNSAVED} Free some disk space, then try again."),
     ("OSError: [Errno 28] No space left on device", True,
      f"P: the disk is full. {_UNSAVED} Free some disk space, then try again.\nDetails: OSError: [Errno 28] No space left on device"),
@@ -219,7 +219,7 @@ OPERAND_TAKING_OPTIONS = [
 def test_an_operand_taking_option_is_read_past_to_the_program(options):
     from gateway.status_inline_source import inline_source_flag_index
 
-    inline = ["python", *options, "-c", "import os", "14980", "hermes", "gateway", "run"]
+    inline = ["python", *options, "-c", "import os", "14980", "aither", "gateway", "run"]
     assert inline_source_flag_index(inline) == len(options) + 1
     assert inline_source_flag_index(["python", *options, "-m", "aither_cli.main", "gateway", "run"]) is None
 

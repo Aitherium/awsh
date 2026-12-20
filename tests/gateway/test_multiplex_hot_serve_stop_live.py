@@ -67,7 +67,7 @@ def test_standalone_secondary_stops_without_stopping_host(mux):
     child = None
     try:
         assert _base.served_homes(desc) == {root.resolve()}
-        standalone = {**mux, 'root': boot, 'env': {**mux['env'], 'HERMES_HOME': str(boot)},
+        standalone = {**mux, 'root': boot, 'env': {**mux['env'], 'AITHER_HOME': str(boot)},
                       'log': mux['log'].with_name('standalone.log')}
         child, _ = _base.start_daemon(standalone)
         stopped = subprocess.run(

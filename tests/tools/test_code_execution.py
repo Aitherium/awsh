@@ -5,7 +5,7 @@ Tests for the code execution sandbox (programmatic tool calling).
 
 These tests monkeypatch handle_function_call so they don't require API keys
 or a running terminal backend. They verify the core sandbox mechanics:
-UDS socket lifecycle, hermes_tools generation, timeout enforcement,
+UDS socket lifecycle, aither_tools generation, timeout enforcement,
 output capping, tool call counting, and error propagation.
 
 Run with:  python -m pytest tests/test_code_execution.py -v
@@ -52,7 +52,7 @@ from unittest.mock import patch, MagicMock
 from tools.code_execution_tool import (
     SANDBOX_ALLOWED_TOOLS,
     execute_code,
-    generate_hermes_tools_module,
+    generate_aither_tools_module,
     check_sandbox_requirements,
     build_execute_code_schema,
     _TOOL_DOC_LINES,
@@ -109,16 +109,16 @@ class TestInterruptedOutput(unittest.TestCase):
 
 
 
-class TestHermesToolsGeneration(unittest.TestCase):
+class TestAitherToolsGeneration(unittest.TestCase):
     def test_generates_all_allowed_tools(self):
-        src = generate_hermes_tools_module(list(SANDBOX_ALLOWED_TOOLS))
+        src = generate_aither_tools_module(list(SANDBOX_ALLOWED_TOOLS))
         for tool in SANDBOX_ALLOWED_TOOLS:
             self.assertIn(f"def {tool}(", src)
 
     def test_patch_stub_keeps_its_positional_order(self):
         """Scripts written against the stub call it positionally; the order is a public contract."""
         ns = {}
-        exec(generate_hermes_tools_module(["patch"], transport="file"), ns)
+        exec(generate_aither_tools_module(["patch"], transport="file"), ns)
         ns["_call"] = lambda name, args: args
         self.assertEqual(ns["patch"]("f.py", "old", "new", False, "replace"),
                          {"path": "f.py", "old_string": "old", "new_string": "new", "replace_all": False,
@@ -169,23 +169,23 @@ class TestExecuteCodeRemoteTempDir(unittest.TestCase):
         # (no PID from nohup), so search for the per-call sandbox commands
         # rather than pinning positions.
         mkdir_cmd = next(cmd for cmd, _, _ in env.commands
-                         if "mkdir -p" in cmd and "hermes_exec_" in cmd)
+                         if "mkdir -p" in cmd and "aither_exec_" in cmd)
         run_cmd = next(cmd for cmd, _, _ in env.commands if "python3 script.py" in cmd)
         cleanup_cmd = next(cmd for cmd, _, _ in env.commands
-                           if "rm -rf" in cmd and "hermes_exec_" in cmd)
-        self.assertIn("mkdir -p /data/data/com.termux/files/usr/tmp/hermes_exec_", mkdir_cmd)
-        self.assertIn("rm -rf /data/data/com.termux/files/usr/tmp/hermes_exec_", cleanup_cmd)
-        self.assertNotIn("mkdir -p /tmp/hermes_exec_", mkdir_cmd)
+                           if "rm -rf" in cmd and "aither_exec_" in cmd)
+        self.assertIn("mkdir -p /data/data/com.termux/files/usr/tmp/aither_exec_", mkdir_cmd)
+        self.assertIn("rm -rf /data/data/com.termux/files/usr/tmp/aither_exec_", cleanup_cmd)
+        self.assertNotIn("mkdir -p /tmp/aither_exec_", mkdir_cmd)
         # Env vars travel in the shipped sandbox.env (sourced by the remote
         # shell), not on the command line.
         self.assertIn(". ./sandbox.env", run_cmd)
         env_ship = next(c for c in ship_mock.call_args_list
                         if c.args[1].endswith("sandbox.env"))
-        self.assertIn("HERMES_RPC_DIR=/data/data/com.termux/files/usr/tmp/hermes_exec_",
+        self.assertIn("AITHER_RPC_DIR=/data/data/com.termux/files/usr/tmp/aither_exec_",
                       env_ship.args[2])
 
     def test_timezone_shell_quoted_in_remote_execution(self):
-        """HERMES_TIMEZONE must be shell-quoted in the sourced sandbox.env file
+        """AITHER_TIMEZONE must be shell-quoted in the sourced sandbox.env file
         to prevent injection at source time."""
         class FakeEnv:
             def __init__(self):
@@ -215,7 +215,7 @@ class TestExecuteCodeRemoteTempDir(unittest.TestCase):
              patch("tools.code_kernel_remote._remote_write"), \
              patch("tools.code_execution_tool.threading.Thread",
                    return_value=fake_thread), \
-             patch.dict(os.environ, {"HERMES_TIMEZONE": malicious_tz}):
+             patch.dict(os.environ, {"AITHER_TIMEZONE": malicious_tz}):
             result = json.loads(_execute_remote("print('hello')", "task-1", ["terminal"]))
 
         self.assertEqual(result["status"], "success")
@@ -277,14 +277,14 @@ class TestRemoteSharedHostLockdown(unittest.TestCase):
                              if c.args[1].endswith(env_name)), None)
             self.assertIsNotNone(env_ship, f"{env_name} was not shipped")
             token_line = next(l for l in env_ship.args[2].splitlines()
-                              if l.startswith("HERMES_RPC_TOKEN="))
+                              if l.startswith("AITHER_RPC_TOKEN="))
             token = token_line.split("=", 1)[1].strip("'\"")
             self.assertTrue(token)
             self.assertFalse(any(token in c for c in commands),
                              f"{env_name} token appeared in a remote command line")
             ships[env_name], tokens[env_name] = env_ship, token
         run_cmd = next(c for c in commands if "python3 script.py" in c)
-        self.assertNotIn("HERMES_RPC_TOKEN=", run_cmd)
+        self.assertNotIn("AITHER_RPC_TOKEN=", run_cmd)
         if sys.platform == "win32":
             return
         # Behaviour, not command text: replay the recorded setup + launch
@@ -293,7 +293,7 @@ class TestRemoteSharedHostLockdown(unittest.TestCase):
         import subprocess
         import tempfile
         mkdir_cmd = next(c for c in commands
-                         if "mkdir -p" in c and "hermes_exec_" in c)
+                         if "mkdir -p" in c and "aither_exec_" in c)
         env_ship, token = ships["sandbox.env"], tokens["sandbox.env"]
         sandbox = env_ship.args[1].rsplit("/", 1)[0]
         root = tempfile.mkdtemp()
@@ -307,11 +307,11 @@ class TestRemoteSharedHostLockdown(unittest.TestCase):
         with open(f"{local}/sandbox.env", "w") as fh:
             fh.write(env_ship.args[2])
         with open(f"{local}/script.py", "w") as fh:
-            fh.write("import os, sys\nprint(os.environ['HERMES_RPC_TOKEN'])\nsys.exit(7)\n")
+            fh.write("import os, sys\nprint(os.environ['AITHER_RPC_TOKEN'])\nsys.exit(7)\n")
         # The env reaches the child, its exit code is the command's, and the
         # token never leaks into the outer shell (the backend's session
         # snapshot dump; issue #71296 class).
-        run = sh(run_cmd + ' ; echo "[${HERMES_RPC_TOKEN:-}]"')
+        run = sh(run_cmd + ' ; echo "[${AITHER_RPC_TOKEN:-}]"')
         self.assertEqual(run.stdout.splitlines(), [token, "[]"], run.stderr)
         self.assertEqual(sh(run_cmd).returncode, 7)
 
@@ -349,14 +349,14 @@ class TestExecuteCode(unittest.TestCase):
 
     def test_repo_root_modules_are_importable(self):
         """Sandboxed scripts can import modules that live at the repo root."""
-        result = self._run('import hermes_constants; print(hermes_constants.__file__)')
+        result = self._run('import aither_constants; print(aither_constants.__file__)')
         self.assertEqual(result["status"], "success")
-        self.assertIn("hermes_constants.py", result["output"])
+        self.assertIn("aither_constants.py", result["output"])
 
     def test_single_tool_call(self):
         """Script calls terminal and prints the result."""
         code = """
-from hermes_tools import terminal
+from aither_tools import terminal
 result = terminal("echo hello")
 print(result.get("output", ""))
 """
@@ -383,7 +383,7 @@ print(result.get("output", ""))
         code = '''
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from hermes_tools import terminal
+from aither_tools import terminal
 
 N = 10
 
@@ -441,7 +441,7 @@ raise RuntimeError("deliberate crash")
     def test_shell_quote_helper(self):
         """shell_quote properly escapes dangerous characters."""
         code = """
-from hermes_tools import shell_quote
+from aither_tools import shell_quote
 # String with backticks, quotes, and special chars
 dangerous = '`rm -rf /` && $(whoami) "hello"'
 escaped = shell_quote(dangerous)
@@ -457,7 +457,7 @@ assert escaped.startswith("'")
     def test_json_parse_helper_bom(self):
         """json_parse strips a leading UTF-8 BOM and tolerates control chars (#57870)."""
         code = """
-from hermes_tools import json_parse
+from aither_tools import json_parse
 # A leading UTF-8 BOM (e.g. from Windows CLI output) must also parse (#57870)
 bom_text = "\\ufeff" + '{"body": "bom-ok"}'
 bom_result = json_parse(bom_text)
@@ -472,7 +472,7 @@ print("bom:" + bom_result["body"])
     def test_retry_helper_all_fail(self):
         """retry raises the last error when all attempts fail."""
         code = """
-from hermes_tools import retry
+from aither_tools import retry
 def always_fail():
     raise ValueError("nope")
 try:
@@ -537,16 +537,16 @@ class TestStubSchemaDrift(unittest.TestCase):
 
 
     def test_generated_module_accepts_all_params(self):
-        """Executing the generated hermes_tools module: every stub accepts all of
+        """Executing the generated aither_tools module: every stub accepts all of
         its parameters as keyword arguments and forwards each one, by name and
         value, to the RPC call (a dropped or renamed kwarg is a TypeError or a
         silently ignored argument in the sandbox)."""
         import inspect
 
         for transport in ("uds", "file"):
-            src = generate_hermes_tools_module(list(SANDBOX_ALLOWED_TOOLS), transport=transport)
-            namespace = {"__name__": "hermes_tools"}
-            exec(compile(src, "hermes_tools.py", "exec"), namespace)
+            src = generate_aither_tools_module(list(SANDBOX_ALLOWED_TOOLS), transport=transport)
+            namespace = {"__name__": "aither_tools"}
+            exec(compile(src, "aither_tools.py", "exec"), namespace)
             calls = []
             namespace["_call"] = lambda name, args: calls.append((name, args)) or "ok"
 
@@ -665,7 +665,7 @@ class TestEnvVarFiltering(unittest.TestCase):
     def test_timezone_injected_when_set(self):
         env_backup = os.environ.copy()
         try:
-            os.environ["HERMES_TIMEZONE"] = "America/New_York"
+            os.environ["AITHER_TIMEZONE"] = "America/New_York"
             child_env = self._get_child_env()
             if sys.platform == "win32":
                 # The MSVC runtime only parses POSIX-form TZ; an IANA name yields a wrong
@@ -739,10 +739,10 @@ class TestExecuteCodeEdgeCases(unittest.TestCase):
     @unittest.skipIf(sys.platform == "win32", "UDS not available on Windows")
     def test_empty_enabled_tools_denies_all(self):
         """``enabled_tools=[]`` is an explicit deny-all: no sandbox tool stubs
-        are generated, so ``from hermes_tools import terminal`` raises
+        are generated, so ``from aither_tools import terminal`` raises
         ImportError. Previously ``[]`` was conflated with ``None`` and
         broadened to every sandbox tool (#84271)."""
-        code = "from hermes_tools import terminal\nprint('should not reach')\n"
+        code = "from aither_tools import terminal\nprint('should not reach')\n"
         with patch("tools.calls.handle_function_call",
                    side_effect=_mock_handle_function_call):
             result = json.loads(execute_code(
@@ -761,7 +761,7 @@ class TestExecuteCodeEdgeCases(unittest.TestCase):
         """A non-empty ``enabled_tools`` with no sandbox overlap must not fall
         back to every sandbox tool — the exact authenticated manifest is used,
         and an empty intersection denies all (#84271)."""
-        code = "from hermes_tools import terminal\nprint('fallback')\n"
+        code = "from aither_tools import terminal\nprint('fallback')\n"
         with patch("tools.calls.handle_function_call",
                    side_effect=_mock_handle_function_call):
             result = json.loads(execute_code(
@@ -781,7 +781,7 @@ class TestExecuteCodeEdgeCases(unittest.TestCase):
         sandbox tool) — the mode is explicit (``is None``), not derived from
         truthiness, so the empty-list deny-all does not shadow it (#84271)."""
         code = (
-            "from hermes_tools import terminal\n"
+            "from aither_tools import terminal\n"
             "r = terminal('echo hi')\n"
             "print(r.get('output', ''))\n"
         )
@@ -818,7 +818,7 @@ class TestResolveSandboxTools(unittest.TestCase):
 
 
 class TestSandboxFailureHints(unittest.TestCase):
-    _IMPORT_ERROR = "ImportError: cannot import name 'terminal' from 'hermes_tools'"
+    _IMPORT_ERROR = "ImportError: cannot import name 'terminal' from 'aither_tools'"
 
     def test_empty_grant_does_not_advertise_sandbox_tools(self):
         hint = _sandbox_failure_hint(self._IMPORT_ERROR, enabled_tools=[])
@@ -1002,11 +1002,11 @@ class TestHeadTailTruncation(unittest.TestCase):
     @pytest.mark.platforms("posix")
     def test_spill_keeps_group_bits_of_existing_cache_dir(self):
         """Tightening an existing cache/exec drops world bits only: a shared-group home
-        (HERMES_HOME_MODE=2770) keeps group access; the spill file itself is 0600."""
+        (AITHER_HOME_MODE=2770) keeps group access; the spill file itself is 0600."""
         import stat as stat_mod
-        from hermes_constants import get_hermes_dir
+        from aither_constants import get_aither_dir
         from tools.code_execution_tool import _spill_full_stdout
-        cache_dir = get_hermes_dir("cache/exec", "exec_spill")
+        cache_dir = get_aither_dir("cache/exec", "exec_spill")
         cache_dir.mkdir(parents=True, exist_ok=True)
         # macOS gives a new dir its parent's group and drops setgid on chmod when the
         # caller isn't in that group; own the group first, as a shared-group home does.
@@ -1022,7 +1022,7 @@ class TestRpcTokenAuthorization(unittest.TestCase):
     """The per-session RPC token must gate socket dispatch (fail-closed).
 
     Regression coverage for the execute_code tool-socket hardening: a
-    request without the matching HERMES_RPC_TOKEN must be rejected before
+    request without the matching AITHER_RPC_TOKEN must be rejected before
     the tool is dispatched, while a request carrying the correct token
     round-trips normally.
     """

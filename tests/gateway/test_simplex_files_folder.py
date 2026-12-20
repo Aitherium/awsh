@@ -107,7 +107,7 @@ def homes(tmp_path, monkeypatch):
     launch = tmp_path / "launch"
     secondary = launch / "profiles" / "b2"
     secondary.mkdir(parents=True)
-    monkeypatch.setenv("HERMES_HOME", str(launch))
+    monkeypatch.setenv("AITHER_HOME", str(launch))
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr("pathlib.Path.home", lambda: tmp_path)
     yield launch, secondary

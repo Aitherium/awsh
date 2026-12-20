@@ -9,8 +9,8 @@ import pytest
 
 import session_retention
 from agent.runtime_scope import bind_state, scope_for_profile
-from hermes_constants import get_hermes_home
-from hermes_scope import current_scope
+from aither_constants import get_aither_home
+from aither_scope import current_scope
 from persistence.sqlite._backend import _home_bound
 
 
@@ -34,20 +34,20 @@ def test_a_store_opening_under_its_own_home_keeps_the_callers_scope(caller_scope
     store_home.mkdir()
     (store_home / "config.yaml").write_text("database:\n  cache_size: -2222\n")
     with _home_bound(store_home):
-        assert _same(get_hermes_home(), store_home)
+        assert _same(get_aither_home(), store_home)
         assert current_scope() == scope
-    assert _same(get_hermes_home(), caller_home)
+    assert _same(get_aither_home(), caller_home)
     assert current_scope() == scope
 
 
 def test_the_delete_hook_runs_under_the_stores_whole_profile_and_restores_the_callers_scope(caller_scope, monkeypatch):
     caller_home, scope = caller_scope
-    store_home = Path(os.environ["HERMES_HOME"]) / "profiles" / "coder"
+    store_home = Path(os.environ["AITHER_HOME"]) / "profiles" / "coder"
     store_home.mkdir(parents=True, exist_ok=True)
     seen: list = []
 
     def _invoke(name, **payload):
-        seen.append((name, payload["profile"], str(get_hermes_home()), current_scope()))
+        seen.append((name, payload["profile"], str(get_aither_home()), current_scope()))
 
     monkeypatch.setattr("aither_cli.lifecycle.invoke_hook", _invoke)
     session_retention.emit_session_deleted(store_home, ["s1"], reason="delete")
@@ -57,4 +57,4 @@ def test_the_delete_hook_runs_under_the_stores_whole_profile_and_restores_the_ca
     assert _same(home, store_home)
     assert during != scope and _same(during.agent, store_home)
     assert current_scope() == scope
-    assert _same(get_hermes_home(), caller_home)
+    assert _same(get_aither_home(), caller_home)

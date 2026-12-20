@@ -156,10 +156,10 @@ async def test_hello_and_client_capabilities_answer_and_apply_the_same_declarati
 
     conn, connection, peer = await _hello_connection(tmp_path, monkeypatch)
     try:
-        declaration = {"server_requests": True, "client": {"name": "hermes-webapp", "kind": "webapp"}}
+        declaration = {"server_requests": True, "client": {"name": "aither-webapp", "kind": "webapp"}}
         hello = await _request(connection, peer, 1, "client.hello", {"capabilities": declaration})
         assert "result" in hello, hello
-        assert peer.client_identity == {"name": "hermes-webapp", "kind": "webapp"}
+        assert peer.client_identity == {"name": "aither-webapp", "kind": "webapp"}
         assert peer in server_requests._answering_clients
         capabilities = await _request(connection, peer, 2, "client.capabilities", declaration)
         assert "result" in capabilities, capabilities
@@ -173,18 +173,18 @@ async def test_hello_and_client_capabilities_answer_and_apply_the_same_declarati
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("bad", [{"name": "Hermes"}, {"name": "x", "version": "v 1"}])
+@pytest.mark.parametrize("bad", [{"name": "Aither"}, {"name": "x", "version": "v 1"}])
 async def test_a_malformed_client_in_the_hello_is_refused_before_anything_applies(tmp_path, monkeypatch, bad):
     from tests.tui_gateway.test_client_identity_hello import _hello_connection
     from tui_gateway import server_requests
 
     conn, connection, peer = await _hello_connection(tmp_path, monkeypatch)
     try:
-        await _request(connection, peer, 1, "client.capabilities", {"client": {"name": "hermes-desktop"}})
+        await _request(connection, peer, 1, "client.capabilities", {"client": {"name": "aither-desktop"}})
         refused = await _request(connection, peer, 2, "client.hello",
                                  {"capabilities": {"server_requests": True, "client": bad}})
         assert refused["error"]["code"] == 4001, refused
-        assert peer.client_identity == {"name": "hermes-desktop"}
+        assert peer.client_identity == {"name": "aither-desktop"}
         assert peer not in server_requests._answering_clients
     finally:
         server_requests.forget(peer)
@@ -244,7 +244,7 @@ def test_the_ready_frame_advertises_the_fold_and_the_skin_etag_per_connection(mo
 
     expected = skin_etag({"name": "slate", "colors": {"a": "#fff"}})
     assert expected
-    owned, owned_transport = _ready_payload(monkeypatch, {"hermes.session_authority": object()})
+    owned, owned_transport = _ready_payload(monkeypatch, {"aither.session_authority": object()})
     assert (owned["resumed_handshake"], owned["skin_etag"]) == (True, expected)
     assert (owned_transport.has_session_authority, owned_transport.skin_etag) == (True, expected)
     plain, plain_transport = _ready_payload(monkeypatch, {})
@@ -265,7 +265,7 @@ def test_the_skin_is_resolved_once_per_skin_state_and_its_etag_follows_the_conte
     from tui_gateway import server
 
     (tmp_path / "config.yaml").write_text("display: {skin: slate}\n")
-    monkeypatch.setattr(server, "_hermes_home", str(tmp_path))
+    monkeypatch.setattr(server, "_aither_home", str(tmp_path))
     monkeypatch.setattr(server, "_cfg_cache", None)
     calls = []
     palette = {"a": "#fff"}
@@ -301,7 +301,7 @@ def test_malformed_display_or_skin_config_falls_back_to_default_skin_for_ready_a
     from tui_gateway import server, ws as ws_mod
 
     (tmp_path / "config.yaml").write_text(config_yaml, encoding="utf-8")
-    monkeypatch.setattr(server, "_hermes_home", str(tmp_path))
+    monkeypatch.setattr(server, "_aither_home", str(tmp_path))
     monkeypatch.setattr(server, "_cfg_cache", None)
     monkeypatch.setattr(server, "_skin_resolution", {})
     monkeypatch.setattr(server, "_WS_ORPHAN_REAP_GRACE_S", 0)
@@ -342,7 +342,7 @@ def test_concurrent_skin_resolution_runs_the_resolver_once(tmp_path, monkeypatch
     from tui_gateway import server
 
     (tmp_path / "config.yaml").write_text("display: {skin: slate}\n", encoding="utf-8")
-    monkeypatch.setattr(server, "_hermes_home", str(tmp_path))
+    monkeypatch.setattr(server, "_aither_home", str(tmp_path))
     monkeypatch.setattr(server, "_cfg_cache", None)
     monkeypatch.setattr(server, "_skin_resolution", {})
 
@@ -448,7 +448,7 @@ async def test_client_hello_routes_sibling_profile_watermarks_without_leaking_la
                 raise AuthorityRefusal("not_found")
             return window
 
-    # Patch async_owner_scope to record entering the sibling authority without touching real ~/.hermes.
+    # Patch async_owner_scope to record entering the sibling authority without touching real ~/.aither.
     entered = []
     from contextlib import asynccontextmanager
 

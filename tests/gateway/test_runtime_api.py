@@ -16,7 +16,7 @@ async def test_http_lifespan_does_not_start_or_stop_runtime_services(monkeypatch
     from tui_gateway import methods_groups
 
     calls = []
-    monkeypatch.setenv("HERMES_DESKTOP", "1")
+    monkeypatch.setenv("AITHER_DESKTOP", "1")
     for name in ("_warm_gateway_module", "_eager_reconcile_own_session_db",
                  "_start_desktop_cron_ticker", "_terminate_desktop_managed_gateway"):
         monkeypatch.setattr(web, name, lambda *a, _name=name, **k: calls.append(_name))

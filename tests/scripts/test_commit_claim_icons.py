@@ -36,7 +36,7 @@ def test_commit_claim_renders_the_same_icons_as_its_tagless_commit(tmp_path):
     claimed = tmp_path / "claimed"
     result = render(claimed, env)
     assert result.returncode == 0, result.stdout + result.stderr
-    env.pop("HERMES_PAYLOAD_TAG")
+    env.pop("AITHER_PAYLOAD_TAG")
     tagless = tmp_path / "tagless"
     result = render(tagless, env)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -52,7 +52,7 @@ def test_commit_claim_renders_the_same_icons_as_its_tagless_commit(tmp_path):
 ])
 def test_commit_icons_reject_incompatible_payload_tags_before_writing(tmp_path, tag):
     env = icon_environment()
-    env["HERMES_PAYLOAD_TAG"] = tag
+    env["AITHER_PAYLOAD_TAG"] = tag
     result = render(tmp_path / "icons", env)
     assert result.returncode != 0
     assert "Commit builds cannot also select" in result.stderr

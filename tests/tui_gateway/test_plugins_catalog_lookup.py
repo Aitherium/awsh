@@ -1,4 +1,4 @@
-"""``plugins.catalog.lookup``: the deep link's catalog lookup, resolved by the backend (hermes-agent 136483)."""
+"""``plugins.catalog.lookup``: the deep link's catalog lookup, resolved by the backend (aither-agent 136483)."""
 
 import pytest
 

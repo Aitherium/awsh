@@ -8,12 +8,12 @@ fine while that chat got nothing.
 
 import pytest
 
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 
 
 @pytest.fixture()
 def unloaded_home():
-    (get_hermes_home() / "config.yaml").write_text(
+    (get_aither_home() / "config.yaml").write_text(
         "platforms:\n"
         "  yuanbao:\n"
         "    enabled: true\n"

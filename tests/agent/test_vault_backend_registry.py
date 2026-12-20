@@ -88,7 +88,7 @@ def test_lease_reload_and_unload_do_not_cross_profiles(tmp_path):
 
 def test_real_plugin_discovery_reload_and_disable(tmp_path, monkeypatch):
     from aither_cli.plugins import PluginManager
-    from hermes_constants import set_hermes_home_override, reset_hermes_home_override
+    from aither_constants import set_aither_home_override, reset_aither_home_override
     home = tmp_path / "home"
     plugin = home / "plugins" / "login_example"
     plugin.mkdir(parents=True)
@@ -109,8 +109,8 @@ def test_real_plugin_discovery_reload_and_disable(tmp_path, monkeypatch):
     _record_verified_install(home, "login_example")
     config = home / "config.yaml"
     config.write_text("plugins:\n  enabled: [login_example]\nvault:\n  example:\n    enabled: true\n", encoding="utf-8")
-    monkeypatch.setenv("HERMES_HOME", str(home))
-    token = set_hermes_home_override(home)
+    monkeypatch.setenv("AITHER_HOME", str(home))
+    token = set_aither_home_override(home)
     manager = PluginManager(scope_key=str(home))
     try:
         manager.discover_and_load()
@@ -123,7 +123,7 @@ def test_real_plugin_discovery_reload_and_disable(tmp_path, monkeypatch):
         assert backend_for_handle("example:one") is None
     finally:
         manager.unload()
-        reset_hermes_home_override(token)
+        reset_aither_home_override(token)
 
 
 def test_host_plugin_refuses_server_local_fill_context():

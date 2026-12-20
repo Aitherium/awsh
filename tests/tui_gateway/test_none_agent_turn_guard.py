@@ -154,7 +154,7 @@ def test_build_failing_with_nous_auth_error_surfaces_oauth_auth_on_turn(monkeypa
     monkeypatch.setattr(server, "write_json", _capture_frame)
 
     def _raise_nous_signed_out(_sid, _key, **_kwargs):
-        raise AuthError("Hermes is not logged into Nous Portal.", provider="nous",
+        raise AuthError("Aither is not logged into Nous Portal.", provider="nous",
                         code="nous_auth_missing", relogin_required=True)
 
     monkeypatch.setattr(server, "_make_agent", _raise_nous_signed_out)
@@ -191,7 +191,7 @@ def test_agent_error_surface_clears_on_rebuild_and_non_auth_failure(monkeypatch,
     monkeypatch.setattr(entry, "ensure_mcp_discovery_started", lambda: None)
 
     failures = iter([
-        AuthError("Hermes is not logged into Nous Portal.", provider="nous",
+        AuthError("Aither is not logged into Nous Portal.", provider="nous",
                   code="nous_auth_missing", relogin_required=True),
         RuntimeError("unexpected startup boom"),
     ])

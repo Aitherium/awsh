@@ -23,7 +23,7 @@ async def test_worker_register_requires_the_owners_launched_worker(tmp_path, mon
     from gateway.session_worker import worker_request
     from persistence.core.errors import AuthorityRefusal
 
-    monkeypatch.setenv('HERMES_HOME', str(tmp_path))
+    monkeypatch.setenv('AITHER_HOME', str(tmp_path))
     db = storage_handle(tmp_path)
     seed_session(db, 'owned', 'telegram')
     runner = SimpleNamespace(_draining=False, config=SimpleNamespace(multiplex_profiles=False),

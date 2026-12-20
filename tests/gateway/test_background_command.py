@@ -149,8 +149,8 @@ class TestRunBackgroundTask:
              patch("gateway.run._load_gateway_config", return_value=checkpoint_config), \
              patch("run_agent.AIAgent") as MockAgent:
             mp.setattr(aither_cli.config, "load_config_readonly", dict)
-            mp.delenv("HERMES_SESSION_SOURCE", raising=False)
-            mp.delenv("HERMES_SINGLE_QUERY_SESSION", raising=False)
+            mp.delenv("AITHER_SESSION_SOURCE", raising=False)
+            mp.delenv("AITHER_SINGLE_QUERY_SESSION", raising=False)
             mock_agent_instance = MagicMock()
             mock_agent_instance.shutdown_memory_provider = MagicMock()
             mock_agent_instance.close = MagicMock()

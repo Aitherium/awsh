@@ -34,7 +34,7 @@ def multi_profile_watcher(tmp_path, monkeypatch):
         home.mkdir(parents=True)
         (home / "config.yaml").write_text("display: {}\n", encoding="utf-8")
 
-    monkeypatch.setattr(server, "_hermes_home", str(default_home))
+    monkeypatch.setattr(server, "_aither_home", str(default_home))
     monkeypatch.setattr(server, "_served_profile_homes", {coder_home, ops_home})
     monkeypatch.setattr(server, "_cfg_cache", None)
     monkeypatch.setattr(server, "_change_sigs", {})

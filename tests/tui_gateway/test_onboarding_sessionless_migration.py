@@ -21,11 +21,11 @@ from tui_gateway import server, server_requests
 
 @pytest.fixture
 def db(tmp_path, monkeypatch):
-    home = tmp_path / ".hermes"
+    home = tmp_path / ".aither"
     home.mkdir()
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    monkeypatch.setenv("HERMES_HOME", str(home))
-    monkeypatch.setattr(server, "_hermes_home", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
+    monkeypatch.setattr(server, "_aither_home", str(home))
     monkeypatch.setattr(server, "_db", None)
     # Each test is a fresh backend process: the migration latch starts open.
     monkeypatch.setattr(server, "_sessionless_setup_migrated", False)
@@ -51,7 +51,7 @@ def _history(db, session_ids) -> dict:
 def test_state_retires_legacy_records_without_rewriting_compressed_history(db, monkeypatch):
     events = []
     monkeypatch.setattr(server, "_broadcast_global_event", lambda kind, payload: events.append((kind, payload)))
-    config = Path(server._hermes_home) / "config.yaml"
+    config = Path(server._aither_home) / "config.yaml"
     config_before = config.read_bytes()
     db.messages.append("onb", NewMessage(role="user", content="Keep my conversation"))
     db.sessions.patch_model_config("onb", {"codex_thread_id": "segment-only"})
@@ -90,7 +90,7 @@ def test_state_retires_legacy_records_without_rewriting_compressed_history(db, m
 def test_retirement_marks_already_ended_records_without_reannouncing_or_closing_guide(db, monkeypatch):
     onboarding_record.advance(db, "onb", End("skipped"), persistence=db)
     set_run(True, sessionless=True, step="model", restart=True)
-    config = Path(server._hermes_home) / "config.yaml"
+    config = Path(server._aither_home) / "config.yaml"
     config_before = config.read_bytes()
     events = []
     monkeypatch.setattr(server, "_broadcast_global_event", lambda kind, payload: events.append((kind, payload)))

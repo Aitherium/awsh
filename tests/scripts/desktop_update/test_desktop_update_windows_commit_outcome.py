@@ -1,7 +1,7 @@
 """Post-commit outcomes (contract C3) on the real Windows hand-off script.
 
-A real ``windows.ps1`` drives a real published launcher whose ``hermes``
-application is a scripted stand-in: once ``hermes update`` exits 0 the install
+A real ``windows.ps1`` drives a real published launcher whose ``aither``
+application is a scripted stand-in: once ``aither update`` exits 0 the install
 is on the new version, so nothing afterwards may report "still on the previous
 version", and the hand-off's own supervision (watchdog, probes, marker
 release) must not turn healthy work into a failure.
@@ -52,7 +52,7 @@ def main():
         k32.GetProcessTimes(handle, *[ctypes.byref(t) for t in times])
         k32.CloseHandle(handle)
         ct = times[0].value / 1e7 - 11644473600
-        marker = Path(os.environ['HERMES_HOME']) / '.hermes-update-in-progress'
+        marker = Path(os.environ['AITHER_HOME']) / '.aither-update-in-progress'
         head = marker.read_bytes().decode().split('\\n')[:3]
         marker.write_bytes(('\\n'.join(head) + '\\ndelegate:%d ct:%.3f\\n' % (child.pid, ct)).encode())
     if os.environ.get('HANDOFF_HANG'):
@@ -61,9 +61,9 @@ def main():
     receipt = os.environ.get('HANDOFF_RECEIPT')   # this run's finalized receipt: outcome[,correlation]
     if receipt:
         outcome, correlation = (receipt.split(',') + [''])[:2]
-        receipt_dir = Path(os.environ['HERMES_HOME']) / 'logs' / 'update_receipts'
+        receipt_dir = Path(os.environ['AITHER_HOME']) / 'logs' / 'update_receipts'
         receipt_dir.mkdir(parents=True, exist_ok=True)
-        record = json.dumps({'correlation_id': correlation or os.environ.get('HERMES_UPDATE_CORRELATION_ID'),
+        record = json.dumps({'correlation_id': correlation or os.environ.get('AITHER_UPDATE_CORRELATION_ID'),
                              'outcome': outcome, 'finished_at': '2026-10-05T12:00:00+00:00'}, indent=2)
         if os.environ.get('HANDOFF_PM_OVERWRITES_LATEST'):
             (receipt_dir / 'latest-update.json').write_text(record, encoding='utf-8')
@@ -98,7 +98,7 @@ def _handoff(tmp_path: Path, *args: str, verify: str = 'pass\n', timeout: int = 
         ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(SCRIPT),
          '-InstallRoot', str(install), '-NoUi', *args],
         cwd=tmp_path, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-        env={**os.environ, 'HERMES_HOME': str(home), 'HERMES_RUNTIME_DIR': str(tmp_path / 'empty-store'),
+        env={**os.environ, 'AITHER_HOME': str(home), 'AITHER_RUNTIME_DIR': str(tmp_path / 'empty-store'),
              'HANDOFF_CALLS': str(calls), 'PYTHONIOENCODING': 'utf-8', **env},
     )
     try:
@@ -108,7 +108,7 @@ def _handoff(tmp_path: Path, *args: str, verify: str = 'pass\n', timeout: int = 
         out, _ = proc.communicate()
         pytest.fail(f'hand-off did not finish within {timeout}s: {out}')
     argv = [json.loads(line) for line in calls.read_text(encoding='utf-8-sig').splitlines()] if calls.exists() else []
-    result_path = home / '.hermes-update-result.json'
+    result_path = home / '.aither-update-result.json'
     result = json.loads(result_path.read_text(encoding='utf-8-sig')) if result_path.is_file() else None
     return proc.returncode, out, argv, result, home
 
@@ -119,7 +119,7 @@ def test_verify_failure_after_a_committed_update_is_ok_with_warnings(tmp_path: P
     assert code == 0, out
     assert (result['ok'], result['exit_code'], result['manual']) == (True, 0, True), result
     assert [w.split(':')[0] for w in result['warnings']] == ['verify'], result
-    assert result['message'].startswith('Hermes was updated, but'), result
+    assert result['message'].startswith('Aither was updated, but'), result
     assert 'previous version' not in result['message']
     # The fleet the Desktop stopped is still brought back.
     assert argv[-1] == ['gateway', 'start', '--all'], argv
@@ -128,10 +128,10 @@ def test_verify_failure_after_a_committed_update_is_ok_with_warnings(tmp_path: P
 @pytest.mark.platforms('windows')
 def test_result_is_atomic_json_carrying_started_at_and_warnings(tmp_path: Path) -> None:
     started = int(time.time()) - 5
-    code, out, _, result, home = _handoff(tmp_path, HERMES_UPDATE_STARTED_AT=str(started))
+    code, out, _, result, home = _handoff(tmp_path, AITHER_UPDATE_STARTED_AT=str(started))
     assert code == 0, out
     assert (result['ok'], result['started_at'], result['warnings']) == (True, started, []), result
-    assert not list(home.glob('.hermes-update-result.json.*.tmp'))
+    assert not list(home.glob('.aither-update-result.json.*.tmp'))
 
 
 @pytest.mark.platforms('windows')
@@ -139,24 +139,24 @@ def test_a_result_that_cannot_be_published_leaves_no_tmp_file(tmp_path: Path) ->
     # Write-Result's Move/Replace fail (the result path is a directory): its <result>.<pid>.tmp
     # must not be left beside it, one per hand-off, forever.
     code, out, _, result, home = _handoff(
-        tmp_path, '-NoGateway', prepare=lambda home, _install: (home / '.hermes-update-result.json').mkdir())
+        tmp_path, '-NoGateway', prepare=lambda home, _install: (home / '.aither-update-result.json').mkdir())
     assert code == 0, out
     assert result is None
-    assert not list(home.glob('.hermes-update-result.json.*.tmp')), list(home.iterdir())
+    assert not list(home.glob('.aither-update-result.json.*.tmp')), list(home.iterdir())
 
 
 @pytest.mark.platforms('windows')
 @pytest.mark.parametrize(('receipt', 'ok'), [('interrupted', True), ('partial', True), ('interrupted,another-run', False),
                                              ('failed', False)])
 def test_nonzero_exit_after_the_commit_point_is_installed_with_a_followup(tmp_path: Path, receipt: str, ok: bool) -> None:
-    # Contract C3: `hermes update` exits 130 / 1 AFTER its commit point (Ctrl-C after the code
+    # Contract C3: `aither update` exits 130 / 1 AFTER its commit point (Ctrl-C after the code
     # moved, a parked autostash). Its own receipt (matched by the correlation id) says so: the
     # result must report the update installed with an owed follow-up, never "update failed".
     code, out, argv, result, _ = _handoff(tmp_path, HANDOFF_RECEIPT=receipt, HANDOFF_EXIT='130')
     if ok:
         assert code == 0, out
         assert (result['ok'], result['exit_code'], result['manual']) == (True, 0, True), result
-        assert result['message'].startswith('Hermes was updated, but'), result
+        assert result['message'].startswith('Aither was updated, but'), result
         assert [w.split(':')[0] for w in result['warnings']] == ['update'], result
         assert argv[-1] == ['gateway', 'start', '--all'], argv   # the post-commit steps still run
     else:
@@ -173,7 +173,7 @@ def test_committed_receipt_survives_intervening_pm_sync_in_latest_json(tmp_path:
     )
     assert code == 0, out
     assert (result['ok'], result['exit_code'], result['manual']) == (True, 0, True), result
-    assert result['message'].startswith('Hermes was updated, but'), result
+    assert result['message'].startswith('Aither was updated, but'), result
     assert argv[-1] == ['gateway', 'start', '--all'], argv
 
 
@@ -187,7 +187,7 @@ def test_run_left_open_in_latest_update_but_closed_by_pre_pmf01_parent_is_commit
     )
     assert code == 0, out
     assert (result['ok'], result['exit_code'], result['manual']) == (True, 0, True), result
-    assert result['message'].startswith('Hermes was updated, but'), result
+    assert result['message'].startswith('Aither was updated, but'), result
     assert argv[-1] == ['gateway', 'start', '--all'], argv
 
 
@@ -208,7 +208,7 @@ def test_result_finished_at_is_stamped_after_the_r6_release_wait(tmp_path: Path)
 
     def hold_checkout(_home: Path, install: Path) -> None:
         holders.append((subprocess.Popen([sys.executable, '-c', _TIMED_CHECKOUT_HOLDER,
-                                          str(install / '.hermes-update.lock'), '25']), time.time() + 25))
+                                          str(install / '.aither-update.lock'), '25']), time.time() + 25))
     try:
         code, out, _, result, home = _handoff(tmp_path, '-NoGateway', prepare=hold_checkout)
     finally:
@@ -228,7 +228,7 @@ def test_marker_with_a_live_delegate_is_handed_to_it_at_finish(tmp_path: Path) -
     try:
         code, out, _, _result, home = _handoff(tmp_path, HANDOFF_DELEGATE=str(pid_file))
         assert code == 0, out
-        marker = (home / '.hermes-update-in-progress').read_bytes().decode().split('\n')
+        marker = (home / '.aither-update-in-progress').read_bytes().decode().split('\n')
         assert marker[0] == pid_file.read_text(encoding='utf-8-sig'), marker
         assert marker[2].startswith('ct:') and marker[3:] == [''], marker
     finally:
@@ -240,7 +240,7 @@ def test_marker_with_a_live_delegate_is_handed_to_it_at_finish(tmp_path: Path) -
 def test_watchdog_remap_after_banner_reports_interrupted_followups(tmp_path: Path) -> None:
     code, out, _argv, result, _ = _handoff(
         tmp_path, '-NoGateway', HANDOFF_HANG='Update complete! (v1.0.0)',
-        HERMES_UPDATE_STEP_IDLE_SECONDS='3',
+        AITHER_UPDATE_STEP_IDLE_SECONDS='3',
     )
     assert code == 0, out
     assert (result['ok'], result['manual']) == (True, True), result
@@ -250,7 +250,7 @@ def test_watchdog_remap_after_banner_reports_interrupted_followups(tmp_path: Pat
 @pytest.mark.platforms('windows')
 def test_cpu_busy_pipe_silent_update_is_not_killed_by_the_idle_watchdog(tmp_path: Path) -> None:
     code, out, _argv, result, _ = _handoff(
-        tmp_path, '-NoGateway', HANDOFF_BUSY_SECONDS='15', HERMES_UPDATE_STEP_IDLE_SECONDS='4',
+        tmp_path, '-NoGateway', HANDOFF_BUSY_SECONDS='15', AITHER_UPDATE_STEP_IDLE_SECONDS='4',
     )
     assert code == 0, out
     assert (result['ok'], result['warnings']) == (True, []), result

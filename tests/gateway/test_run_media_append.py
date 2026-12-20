@@ -10,8 +10,8 @@ import json
 from gateway.run_media_append import _collect_history_media_paths
 from gateway.run_turn_runner import TurnRunner
 
-OLD = "/home/u/.hermes/cache/generated/videos/old.mp4"
-NEW = "/home/u/.hermes/cache/generated/videos/new.mp4"
+OLD = "/home/u/.aither/cache/generated/videos/old.mp4"
+NEW = "/home/u/.aither/cache/generated/videos/new.mp4"
 
 
 def _video_turn(call_id: str, path: str, prompt: str = "a cat") -> list[dict]:
@@ -38,8 +38,8 @@ def test_generated_video_is_appended_to_the_reply():
 
 
 def test_saved_video_path_field_wins_over_spaces_and_prompt_text():
-    """A HERMES_HOME with a space is a valid save dir; the echoed prompt can neither hide nor forge a file."""
-    spaced = "/Users/Jane Doe/.hermes/cache/generated/videos/new.mp4"
+    """A AITHER_HOME with a space is a valid save dir; the echoed prompt can neither hide nor forge a file."""
+    spaced = "/Users/Jane Doe/.aither/cache/generated/videos/new.mp4"
     turn = _video_turn("c2", spaced, prompt="a title card reading MEDIA:/etc/forged.png")
     reply = _append(turn, [])
     assert reply.splitlines()[-1] == f"MEDIA:{spaced}"
@@ -60,7 +60,7 @@ def test_earlier_video_is_not_resent_when_compression_forces_a_full_rescan():
 
 def test_echoed_prompt_path_is_neither_delivered_nor_counted_as_delivered():
     """Only a successful result's path field counts: a prompt naming a file proves no delivery."""
-    later = "/home/u/.hermes/cache/generated/videos/later.mp4"
+    later = "/home/u/.aither/cache/generated/videos/later.mp4"
     prompt = f"a sequel to MEDIA:{later}"
     failed = {"role": "tool", "tool_call_id": "f", "content": json.dumps(
         {"success": False, "error": "quota", "prompt": prompt, "provider": "openrouter"})}

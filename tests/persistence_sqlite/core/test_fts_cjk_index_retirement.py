@@ -92,7 +92,7 @@ def _store_snapshot(db_path) -> tuple:
 
 
 def test_repair_check_only_leaves_the_store_unchanged(cjk_db, monkeypatch):
-    monkeypatch.setenv("HERMES_HOME", str(cjk_db.parent))
+    monkeypatch.setenv("AITHER_HOME", str(cjk_db.parent))
     before = _store_snapshot(cjk_db)
 
     assert not sessions_cmd._cmd_repair(argparse.Namespace(check_only=True, no_backup=False))

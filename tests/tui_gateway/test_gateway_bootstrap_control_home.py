@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 from aither_cli import gateway_runtime
-import hermes_constants
+import aither_constants
 
 
 _SCRIPT = Path(__file__).resolve().parents[2] / "ui-tui" / "scripts" / "gateway_bootstrap.py"
@@ -39,7 +39,7 @@ def test_served_secondary_uses_multiplexer_control_home(monkeypatch, tmp_path):
     )
     receipt = SimpleNamespace(state="ready", endpoint=endpoint, reason_code=None)
 
-    monkeypatch.setattr(hermes_constants, "get_hermes_home", lambda: secondary)
+    monkeypatch.setattr(aither_constants, "get_aither_home", lambda: secondary)
     monkeypatch.setattr(gateway_runtime, "discover_gateway_endpoint", lambda home, timeout=5: receipt)
 
     seen = {}
@@ -113,7 +113,7 @@ def _bootstrap_failure(monkeypatch, root, error):
     def connect_private(home, timeout):
         raise error
 
-    monkeypatch.setattr(hermes_constants, "get_hermes_home", lambda: root)
+    monkeypatch.setattr(aither_constants, "get_aither_home", lambda: root)
     monkeypatch.setattr(gateway_runtime, "discover_gateway_endpoint",
                         lambda home, timeout=5: SimpleNamespace(state="ready", endpoint=endpoint, reason_code=None))
     monkeypatch.setattr(discovery, "connect_private", connect_private)
@@ -124,7 +124,7 @@ def _bootstrap_failure(monkeypatch, root, error):
 
 @pytest.mark.platforms("posix")  # the mint dials connect_private; Windows uses the named pipe
 def test_a_refused_mint_prints_its_repair_command(monkeypatch, tmp_path):
-    """The control home's refusal reaches the TUI as the verdict `hermes gateway attach` prints: each
+    """The control home's refusal reaches the TUI as the verdict `aither gateway attach` prints: each
     line a `gateway inaccessible:` verdict Ink echoes inline, the last ending in the repair command."""
     from aither_cli.gateway_runtime_discovery import _open_mode
 

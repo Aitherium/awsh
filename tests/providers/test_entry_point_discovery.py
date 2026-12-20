@@ -25,7 +25,7 @@ def _clear_provider_caches():
     providers._discovered = False
     for mod in list(sys.modules.keys()):
         if mod.startswith("plugins.model_providers") or mod.startswith(
-            "_hermes_user_provider"
+            "_aither_user_provider"
         ):
             del sys.modules[mod]
 

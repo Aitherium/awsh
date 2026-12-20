@@ -14,7 +14,7 @@ import pytest
 from cron.scheduler import _deliver_result
 from cron.scheduler_delivery_media import _send_media_via_adapter
 from gateway.config import Platform, PlatformConfig
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 
 
 class _Result:
@@ -57,7 +57,7 @@ def loop():
 
 
 def _media(name: str) -> str:
-    folder = get_hermes_home() / "cache" / "images"
+    folder = get_aither_home() / "cache" / "images"
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / name
     path.write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 64)

@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
-import hermes_yaml as yaml
+import aither_yaml as yaml
 
 from aither_cli.config import DEFAULT_CONFIG
 
@@ -23,12 +23,12 @@ def _load_script_module():
     return module
 
 
-def _run_migration(hermes_home: Path, **env_overrides: str) -> subprocess.CompletedProcess[str]:
+def _run_migration(aither_home: Path, **env_overrides: str) -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
     env.update(
         {
-            "HERMES_HOME": str(hermes_home),
-            "HERMES_SKIP_CHMOD": "1",
+            "AITHER_HOME": str(aither_home),
+            "AITHER_SKIP_CHMOD": "1",
             "PYTHONPATH": str(REPO_ROOT),
         }
     )
@@ -137,7 +137,7 @@ def test_docker_config_migrate_skip_env_leaves_config_unchanged(tmp_path: Path) 
     original = yaml.safe_dump({"_config_version": 11})
     config_path.write_text(original, encoding="utf-8")
 
-    proc = _run_migration(tmp_path, HERMES_SKIP_CONFIG_MIGRATION="1")
+    proc = _run_migration(tmp_path, AITHER_SKIP_CONFIG_MIGRATION="1")
 
     assert proc.returncode == 0, proc.stderr
     assert "skipping config migration" in proc.stdout
@@ -150,7 +150,7 @@ def test_docker_config_migrate_leaves_an_ignored_config_for_a_normal_boot(tmp_pa
     original = yaml.safe_dump({"_config_version": int(DEFAULT_CONFIG["_config_version"]) - 1})
     config_path.write_text(original, encoding="utf-8")
 
-    proc = _run_migration(tmp_path, HERMES_IGNORE_USER_CONFIG="1")
+    proc = _run_migration(tmp_path, AITHER_IGNORE_USER_CONFIG="1")
 
     assert proc.returncode == 0, proc.stderr
     assert config_path.read_text(encoding="utf-8") == original
@@ -228,7 +228,7 @@ def test_docker_config_migrate_leaves_file_untouched_on_unreadable_config(
     import aither_cli.config as cfg
     from aither_cli.config_read_errors import FailedConfigRead
 
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path))
     module = _load_script_module()
     config_path = tmp_path / "config.yaml"
     original = yaml.safe_dump({"_config_version": 40, "custom_setting": "preserved"})
@@ -242,7 +242,7 @@ def test_docker_config_migrate_leaves_file_untouched_on_unreadable_config(
 def test_docker_config_migrate_second_boot_preserves_env_byte_for_byte(tmp_path: Path) -> None:
     """Regression for #51579: booting ``gateway run`` twice (i.e. a host
     reboot under ``--restart unless-stopped``) must not strip or rewrite
-    ``$HERMES_HOME/.env``. The first boot migrates the stale config and bumps
+    ``$AITHER_HOME/.env``. The first boot migrates the stale config and bumps
     ``_config_version``; the second boot must be a no-op that leaves ``.env``
     byte-identical to what the user supplied.
 

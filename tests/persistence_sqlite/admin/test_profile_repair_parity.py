@@ -45,7 +45,7 @@ def _store_seed(path: Path) -> Path:
     """One store holding every crossing the profile-repair finders name, the rows the fixers settle and a ledgered session."""
     path.parent.mkdir(parents=True, exist_ok=True)
     scope = ProfileScope(profile_dir=path.parent, name="default")
-    backend = SQLiteBackend({scope.hermes_home_key: path})
+    backend = SQLiteBackend({scope.aither_home_key: path})
     try:
         store = backend.open(scope)
         _store_session(store, "ok-root", ROOT_KEY, profile="default")

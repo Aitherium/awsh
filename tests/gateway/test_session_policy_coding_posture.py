@@ -102,7 +102,7 @@ async def test_session_create_selects_the_posture_for_its_named_folder(project, 
     from gateway.session_authority import initialize_session_authority
     from gateway.session_contract import SessionActor
     from gateway.session_local import create_local_session
-    monkeypatch.setenv('HERMES_HOME', str(tmp_path))
+    monkeypatch.setenv('AITHER_HOME', str(tmp_path))
     monkeypatch.setattr(run, '_load_gateway_config', lambda: {**FOCUS, 'model': {'default': 'm'}})
     store = SessionStore(tmp_path / 'sessions', GatewayConfig())
     runner = SimpleNamespace(session_store=store, _session_db=store.persistence, adapters={}, _draining=False)
@@ -120,7 +120,7 @@ def test_a_following_session_takes_a_profile_coding_context_change(project, tmp_
     """Replay through the real follow merge (``policy.config(authority)``), not a hand-built dict."""
     home = tmp_path / 'home'
     home.mkdir()
-    monkeypatch.setenv('HERMES_HOME', str(home))
+    monkeypatch.setenv('AITHER_HOME', str(home))
     config = {**FOCUS, 'model': {'default': 'm'}}
     (home / 'config.yaml').write_text(json.dumps(config))
     policy = create({'source': 'cli', 'cwd': str(project), 'follow_profile_config': True}, config)

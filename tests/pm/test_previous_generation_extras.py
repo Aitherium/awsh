@@ -23,7 +23,7 @@ legacy_tree = pytest.fixture(_legacy.legacy_tree.__wrapped__)
 
 # Real-shaped extras: an SDK extra names its package; ``vision`` is the empty alias it is upstream.
 PYPROJECT = (
-    '[project]\nname="hermes-agent"\nversion="1"\ndependencies=["Pillow==12.0.0"]\n'
+    '[project]\nname="aither-agent"\nversion="1"\ndependencies=["Pillow==12.0.0"]\n'
     '[project.optional-dependencies]\nall=[]\ntelegram=["python-telegram-bot==22.8"]\n'
     'discord=["discord.py==2.6.4"]\nfal=["fal-client==0.14.1"]\nslack=["slack-sdk==3.45.0"]\nvision=[]\n')
 

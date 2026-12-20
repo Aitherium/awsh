@@ -27,10 +27,10 @@ def _connection(authority, user, *, native):
 async def test_api_created_sessions_are_local_and_the_connection_mode_marks_remote(monkeypatch):
     from gateway import run
     from gateway.config import Platform
-    from hermes_constants import get_hermes_home
-    home = get_hermes_home()
+    from aither_constants import get_aither_home
+    home = get_aither_home()
     home.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setattr(run, '_hermes_home', home)
+    monkeypatch.setattr(run, '_aither_home', home)
     (home / 'config.yaml').write_text(json.dumps({'model': {'provider': 'custom', 'default': 'm',
                                                             'base_url': 'http://127.0.0.1:1/v1'}}))
     store, _runner, authority, owner = _owner(home)

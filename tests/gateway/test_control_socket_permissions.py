@@ -107,7 +107,7 @@ def test_unprivate_direct_socket_does_not_bypass_pointer_checks(short_root, untr
     home = short_root / "home"
     home.mkdir(mode=0o700)
     pointer_home = short_root / "other" if untrusted == "profile" else home
-    directory = short_root / f"hermes-gw-{_home_hash(pointer_home)}"
+    directory = short_root / f"aither-gw-{_home_hash(pointer_home)}"
     directory.mkdir(mode=0o700)
     target = directory / "control.sock"
     pointer = home / "gateway.sock.path"

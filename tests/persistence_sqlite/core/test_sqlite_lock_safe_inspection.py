@@ -1,4 +1,4 @@
-"""POSIX advisory locks must survive Hermes' own database inspection.
+"""POSIX advisory locks must survive Aither' own database inspection.
 
 close() on ANY file descriptor for a SQLite database cancels every POSIX
 advisory lock the process holds on that file -- including a running VACUUM's
@@ -6,14 +6,14 @@ EXCLUSIVE lock and an in-flight BEGIN IMMEDIATE's RESERVED lock:
 
     https://sqlite.org/howtocorrupt.html#_posix_advisory_locks_canceled_by_a_separate_thread_doing_close_
 
-Hermes used to byte-probe live databases in several places (kanban's
+Aither used to byte-probe live databases in several places (kanban's
 post-commit page-count check, the zeroed-state.db detector run on every
-store open, backup header verification). Under `hermes sessions
+store open, backup header verification). Under `aither sessions
 optimize` this let an external process write into a database while VACUUM was
 rewriting it, producing "database disk image is malformed".
 
 These tests pin the behavioural contract: an external process must stay locked
-out across Hermes' inspection calls.
+out across Aither' inspection calls.
 """
 
 from __future__ import annotations
@@ -179,7 +179,7 @@ def test_failed_close_keeps_connection_tracked(tmp_path, clean_registry):
 
     class ControllableConnection(sqlite3.Connection):
         def close(self):
-            if getattr(self, "_hermes_fail_close", False):
+            if getattr(self, "_aither_fail_close", False):
                 raise sqlite3.ProgrammingError(
                     "SQLite objects created in a thread can only be used in "
                     "that same thread"
@@ -193,14 +193,14 @@ def test_failed_close_keeps_connection_tracked(tmp_path, clean_registry):
     assert has_live_connection(db)
     assert read_header_bytes_preopen(db, length=16) is None
 
-    conn._hermes_fail_close = True
+    conn._aither_fail_close = True
     with pytest.raises(sqlite3.ProgrammingError):
         conn.close()
 
     assert has_live_connection(db), "failed close must leave the registry entry"
     assert read_header_bytes_preopen(db, length=16) is None
 
-    conn._hermes_fail_close = False
+    conn._aither_fail_close = False
     conn.close()
     assert not has_live_connection(db)
     assert read_header_bytes_preopen(db, length=16) is not None
@@ -274,7 +274,7 @@ def test_probe_and_connect_do_not_race(tmp_path, clean_registry, monkeypatch):
 
 def test_read_only_holder_is_tracked(tmp_path, clean_registry, monkeypatch):
     """End-to-end: a real read-only store holder blocks byte-probes."""
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path))
     db_path = tmp_path / "state.db"
     seed = StoreHolder(db_path)
     create_session(seed, "s1", "cli")
@@ -303,7 +303,7 @@ def test_repair_connections_are_tracked_for_byte_probe_safety(tmp_path, clean_re
     (``howtocorrupt`` §2.2), letting an external writer commit into the database
     the repair still believed it owned.
     """
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path))
     from persistence.sqlite._state.repair import _connect_repair_durable, _repair_conn
 
     db_path = tmp_path / "state.db"
@@ -329,7 +329,7 @@ def test_repair_connections_are_tracked_for_byte_probe_safety(tmp_path, clean_re
 
 
 def test_byte_probe_never_cancels_the_repair_exclusion(tmp_path, clean_registry):
-    """A live repair's EXCLUSIVE lock must survive Hermes' own inspection (#63386).
+    """A live repair's EXCLUSIVE lock must survive Aither' own inspection (#63386).
 
     With the connection tracked the probe is refused, so nothing closes an fd and
     the exclusion keeps holding; if the probe were allowed through, its ``close()``

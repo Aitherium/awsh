@@ -167,7 +167,7 @@ def test_cli_and_cron_share_plugin_target_normalization(plugin_platform, monkeyp
         quiet=False,
     )
 
-    monkeypatch.setattr("aither_cli.send_cmd._load_hermes_env", lambda: None)
+    monkeypatch.setattr("aither_cli.send_cmd._load_aither_env", lambda: None)
     with patch("gateway.config.load_gateway_config", return_value=config), \
          patch("tools.context.is_interrupted", return_value=False), \
          patch("gateway.mirror.mirror_to_session", return_value=True), \
@@ -249,8 +249,8 @@ print(json.dumps({"host_send": host_send, "cron": cron,
 '''
     env = dict(os.environ)
     env.update({
-        "HERMES_HOME": str(home),
-        "HERMES_KANBAN_TASK": "fixture",
+        "AITHER_HOME": str(home),
+        "AITHER_KANBAN_TASK": "fixture",
         "PYTHONPATH": os.getcwd(),
     })
     completed = subprocess.run(

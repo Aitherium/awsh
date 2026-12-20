@@ -132,13 +132,13 @@ def test_selection_refuses_config_edits_during_preparation(client, tmp_path, mon
     assert not (install_state_dir(repo) / "publication.json").exists()
 
 
-@pytest.mark.parametrize("invalid", ["name: [", "manifest_version: 999", "requires_hermes: '>=999'", "name: other"])
+@pytest.mark.parametrize("invalid", ["name: [", "manifest_version: 999", "requires_aither: '>=999'", "name: other"])
 def test_worker_rejects_unloadable_staged_plugin_without_app_dependencies(client, tmp_path, monkeypatch, invalid):
     from pm.store import tree_digest
     repo = _current_environment(tmp_path, monkeypatch, [])
     # The install stamp is the running version identity; without a release
-    # base (a tagless checkout) the requires_hermes gate is permissive.
-    monkeypatch.delenv("HERMES_INSTALL_ROOT", raising=False)
+    # base (a tagless checkout) the requires_aither gate is permissive.
+    monkeypatch.delenv("AITHER_INSTALL_ROOT", raising=False)
     (repo / "install-stamp.json").write_text(json.dumps({
         "commit": "1" * 40, "updateMechanism": "self", "baseVersion": "1.0.0", "source": "local",
     }), encoding="utf-8")
@@ -370,7 +370,7 @@ def test_published_plugin_takes_the_plugins_dir_permissions_not_the_staging_fold
     private, protected DACL on Windows (SYSTEM, Administrators, OWNER RIGHTS), and os.replace keeps it.
     The published plugin then lacks every entry of plugins/: the user's own, the sandbox groups'. A
     gateway run as a Windows service is elevated, so the __pycache__ it writes there is owned by
-    Administrators and the same user's non-elevated hermes can neither read nor delete it."""
+    Administrators and the same user's non-elevated aither can neither read nor delete it."""
     import tempfile
 
     from pm.store import tree_digest
@@ -425,14 +425,14 @@ def test_inactive_portable_publication_does_not_inspect_unrelated_dependency_man
 
 
 def test_selection_preserves_yaml11_values_and_quotes_plugin_names(client, tmp_path, monkeypatch):
-    import hermes_yaml
+    import aither_yaml
     _current_environment(tmp_path, monkeypatch, [])
     home = tmp_path / "home"
     config = home / "config.yaml"
     config.write_text('feature: yes\nother: no\nlabel: "on"\nplugins: {enabled: []}\n')
-    before = hermes_yaml.safe_load(config.read_bytes())
+    before = aither_yaml.safe_load(config.read_bytes())
     client.sync_venv(explicit=True, plugins=Selection({"home": str(home), "enabled": ["on", "yes", "no"], "disabled": []}))
-    after = hermes_yaml.safe_load(config.read_bytes())
+    after = aither_yaml.safe_load(config.read_bytes())
     assert {key: after[key] for key in ("feature", "other", "label")} == {key: before[key] for key in ("feature", "other", "label")}
     assert set(after["plugins"]["enabled"]) == {"on", "yes", "no"}
     assert 'label: "on"' in config.read_text()
@@ -447,7 +447,7 @@ def test_explicit_publication_keeps_its_intent_through_tool_acquisition(client, 
     (project / "pyproject.toml").write_text('[project]\nname="explicit-proof"\nversion="1"\nrequires-python=">=3.11"\n[tool.uv]\npackage=false\n')
     worker_toolchain(client, monkeypatch, isolated_python)
     client.lock_project(project, offline=True, explicit=True)
-    monkeypatch.setenv("HERMES_DISABLE_LAZY_INSTALLS", "1")
+    monkeypatch.setenv("AITHER_DISABLE_LAZY_INSTALLS", "1")
     worker_toolchain(client, monkeypatch, isolated_python,
         "from pm.package import InstallError\ntools = pm._uv._toolchain\n"
         "def acquire(*, explicit=False, **kwargs):\n"
@@ -483,7 +483,7 @@ def test_enablement_waits_out_another_process_installer_pass(tmp_path, monkeypat
     an enable while it holds the installer lock: a user's enable waits that pass out before reading, so it
     lands on that selection instead of being refused as stale."""
     from aither_cli import plugins_cmd as pc
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
     from pm.environments import dependency_home_root
     from utils import fast_safe_load
     _current_environment(tmp_path, monkeypatch, [])
@@ -502,7 +502,7 @@ def test_enablement_waits_out_another_process_installer_pass(tmp_path, monkeypat
         "        time.sleep(0.02)\n"
         f"    Path({str(config)!r}).write_text('plugins: {{enabled: [first], disabled: []}}\\n')\n"
     )], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-        env={**os.environ, "HERMES_HOME": str(get_hermes_home())})
+        env={**os.environ, "AITHER_HOME": str(get_aither_home())})
     try:
         assert installer.stdout.readline().strip() == str(dependency_home_root()), installer.stderr.read()
         from pm import plugins_state

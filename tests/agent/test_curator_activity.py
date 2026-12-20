@@ -18,9 +18,9 @@ def _write_skill(skills_dir: Path, name: str) -> None:
 
 @pytest.fixture
 def curator_modules(tmp_path, monkeypatch):
-    home = tmp_path / ".hermes"
+    home = tmp_path / ".aither"
     (home / "skills").mkdir(parents=True)
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
 
     from tools import skill_usage

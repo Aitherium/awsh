@@ -13,7 +13,7 @@ import json
 import pytest
 
 from agent import terminal_env_registry as reg
-from hermes_scope import Principal, Scope
+from aither_scope import Principal, Scope
 from terminal_backends import conformance
 from terminal_backends.hosted_scope import (
     CrossAgentHandleRefused, HostedSandboxRequired, SandboxIdentity, ScopedEnvironment, sandbox_identity,
@@ -45,7 +45,7 @@ def provider(monkeypatch):
 
 @pytest.fixture
 def host_dir(tmp_path):
-    """A workspace-looking host directory, apart from the test's HERMES_HOME (Hermes reading its
+    """A workspace-looking host directory, apart from the test's AITHER_HOME (Aither reading its
     own state is not a tool touching the host)."""
     path = tmp_path / "host-workspace"
     path.mkdir()
@@ -62,7 +62,7 @@ def test_conformance(name, provider, host_dir):
 
 
 def test_identity_is_tenant_and_agent_only():
-    turn = A.for_turn("session-1", "turn-1", fence=__import__("hermes_scope").Fence(1, 1))
+    turn = A.for_turn("session-1", "turn-1", fence=__import__("aither_scope").Fence(1, 1))
     assert sandbox_identity(turn) == sandbox_identity(A) == SandboxIdentity("acme", "agent-a")
     assert sandbox_identity(OTHER_TENANT_A).key != sandbox_identity(A).key
     # Percent-quoting keeps the key injective across tenant/agent boundaries.
@@ -154,9 +154,9 @@ def test_another_agents_process_never_makes_a_prefix_ambiguous(provider):
 
 
 @pytest.mark.platforms("posix")
-def test_local_long_lived_process_dies_with_hermes_until_stopped(tmp_path, monkeypatch):
+def test_local_long_lived_process_dies_with_aither_until_stopped(tmp_path, monkeypatch):
     """A long-lived local process is owned (its group is covered by the owner-death supervisor, so a
-    SIGKILLed Hermes takes it down) from start until ``stop_process`` releases it."""
+    SIGKILLed Aither takes it down) from start until ``stop_process`` releases it."""
     from aither_cli import process_identity
     from terminal_backends.local import LocalEnvironment
 

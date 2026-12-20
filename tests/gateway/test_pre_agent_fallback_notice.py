@@ -100,7 +100,7 @@ def test_model_override_fast_path_clears_stale_notice():
     """The /model-override fast path returns before the pop; a notice stashed by an earlier resolution
     (hygiene, inbound, another session) must not survive to attach to this session's turn."""
     runner = _runner_with_real_runtime_resolution()
-    set_pending_fallback("⚠️ Provider fallback: stale", {"provider": "nous", "model": "hermes-5"})
+    set_pending_fallback("⚠️ Provider fallback: stale", {"provider": "nous", "model": "aither-5"})
     override = {"model": "claude-sonnet-5", "provider": "anthropic", "api_key": "k", "base_url": "u"}
     runner._peek_session_state.return_value = SimpleNamespace(conversation=SimpleNamespace(model_override=override))
     with patch("gateway.run._resolve_gateway_model", return_value="gpt-5.6-sol"), \

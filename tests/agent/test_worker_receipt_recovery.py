@@ -43,7 +43,7 @@ def stalling_owner(monkeypatch):
                 continue
             ws.send(json.dumps({'jsonrpc': '2.0', 'id': request['id'], 'result': state.receipts[sequence]}))
 
-    with serve(handler, '127.0.0.1', 0, subprotocols=['hermes-gateway-v1']) as server:
+    with serve(handler, '127.0.0.1', 0, subprotocols=['aither-gateway-v1']) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         endpoint = SimpleNamespace(api_origin=f'http://127.0.0.1:{server.socket.getsockname()[1]}', control_home=None)
         monkeypatch.setattr(gateway_runtime, 'discover_gateway_endpoint',

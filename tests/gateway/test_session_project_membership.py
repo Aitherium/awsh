@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from aither_cli import projects_db
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 from persistence.core.errors import AuthorityRefusal
 from tests.fixtures.storage_seed import seed_messages, seed_session
 
@@ -365,7 +365,7 @@ class TestHttpSessionProjectMembership:
     and enforce active-project validation with HTTP 422."""
 
     @pytest.fixture(autouse=True)
-    def _setup_client(self, _isolate_hermes_home):
+    def _setup_client(self, _isolate_aither_home):
         try:
             from starlette.testclient import TestClient
         except ImportError:
@@ -373,7 +373,7 @@ class TestHttpSessionProjectMembership:
 
         from aither_cli.web_server import _SESSION_HEADER_NAME, _SESSION_TOKEN, app
 
-        self.home = get_hermes_home()
+        self.home = get_aither_home()
         self.auth_client = TestClient(app)
         self.auth_client.headers[_SESSION_HEADER_NAME] = _SESSION_TOKEN
 

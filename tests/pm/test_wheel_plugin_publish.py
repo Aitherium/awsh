@@ -57,14 +57,14 @@ def test_is_wheel_package_distinguishes_wheel_from_checkout(tmp_path):
 
 def test_wheel_staged_plugin_publishes_without_root_uv_lock(tmp_path, monkeypatch):
     site = _make_wheel_site(tmp_path)
-    home = tmp_path / "hermes_home"
+    home = tmp_path / "aither_home"
     (home / "plugins").mkdir(parents=True)
     (home / "config.yaml").write_text("plugins:\n  enabled: [google]\n", encoding="utf-8")
 
     staged = _make_staged_plugin(tmp_path, "google")
     target = home / "plugins" / "google"
 
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     monkeypatch.setattr(paths, "repo_root", lambda: site)
 
     pm_install.sync_venv(
@@ -86,13 +86,13 @@ def test_wheel_staged_plugin_publishes_without_root_uv_lock(tmp_path, monkeypatc
 
 def test_wheel_plugin_selection_enables_zero_dep_plugin(tmp_path, monkeypatch):
     site = _make_wheel_site(tmp_path)
-    home = tmp_path / "hermes_home"
+    home = tmp_path / "aither_home"
     plugin_dir = home / "plugins" / "google"
     plugin_dir.mkdir(parents=True)
     (plugin_dir / "plugin.yaml").write_text("name: google\nversion: 1.0.0\n", encoding="utf-8")
     (home / "config.yaml").write_text("plugins:\n  enabled: []\n", encoding="utf-8")
 
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     monkeypatch.setattr(paths, "repo_root", lambda: site)
 
     pm_install.sync_venv(
@@ -110,7 +110,7 @@ def test_wheel_plugin_selection_enables_zero_dep_plugin(tmp_path, monkeypatch):
 
 def test_wheel_plugin_with_unmet_dep_invokes_wheel_installer(tmp_path, monkeypatch):
     site = _make_wheel_site(tmp_path)
-    home = tmp_path / "hermes_home"
+    home = tmp_path / "aither_home"
     (home / "plugins").mkdir(parents=True)
     (home / "config.yaml").write_text("plugins:\n  enabled: [needs_pkg]\n", encoding="utf-8")
 
@@ -122,7 +122,7 @@ def test_wheel_plugin_with_unmet_dep_invokes_wheel_installer(tmp_path, monkeypat
     def _fake_install(target_site: Path, specs: list[str]) -> None:
         installed_calls.append((target_site, list(specs)))
 
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     monkeypatch.setattr(paths, "repo_root", lambda: site)
     monkeypatch.setattr(pm_install, "_install_wheel_plugin_deps", _fake_install)
 
@@ -143,10 +143,10 @@ def test_wheel_plugin_with_unmet_dep_invokes_wheel_installer(tmp_path, monkeypat
 
 def test_wheel_repair_returns_clear_error_not_enoent(tmp_path, monkeypatch):
     site = _make_wheel_site(tmp_path)
-    home = tmp_path / "hermes_home"
+    home = tmp_path / "aither_home"
     home.mkdir(parents=True)
 
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     monkeypatch.setattr(paths, "repo_root", lambda: site)
 
     with pytest.raises(InstallError) as exc:

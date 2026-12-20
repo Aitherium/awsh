@@ -30,7 +30,7 @@ def _authority_with_a_lost_worker(tmp_path, monkeypatch):
     from gateway.session_contract import Submission
     from gateway.session_policy import build_policy
 
-    monkeypatch.setenv('HERMES_HOME', str(tmp_path))
+    monkeypatch.setenv('AITHER_HOME', str(tmp_path))
     db = storage_handle(tmp_path)
     seed_session(db, 's', 'test')
     runner = SimpleNamespace(_draining=False, _cached_agent_for=lambda route: None,

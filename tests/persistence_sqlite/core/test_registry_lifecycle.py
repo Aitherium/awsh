@@ -35,7 +35,7 @@ def _clean_registry():
 
 @pytest.fixture
 def home():
-    return Path(os.environ["HERMES_HOME"])
+    return Path(os.environ["AITHER_HOME"])
 
 
 def _census(live, retired, refcounts):

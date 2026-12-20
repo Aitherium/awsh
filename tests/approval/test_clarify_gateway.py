@@ -231,7 +231,7 @@ class TestClarifyTimeoutResolution:
         import cli
         from approval import clarify_gateway as cm
 
-        monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+        monkeypatch.setenv("AITHER_HOME", str(tmp_path))
         defaults = cli.load_cli_config()
         assert (defaults.get("clarify") or {}).get("timeout") is None
         assert cm.resolve_clarify_timeout(defaults) == 90

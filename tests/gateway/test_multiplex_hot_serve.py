@@ -40,9 +40,9 @@ class _Adapter:
 
 
 def _runner(tmp_path, monkeypatch):
-    home = tmp_path / ".hermes"
+    home = tmp_path / ".aither"
     (home / "profiles").mkdir(parents=True)
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     runner = object.__new__(GatewayRunner)
     runner.config = GatewayConfig(multiplex_profiles=True)
@@ -333,7 +333,7 @@ async def test_deleted_profile_is_torn_down_and_unrouted_others_untouched(tmp_pa
         reconnect = asyncio.get_running_loop().create_task(asyncio.sleep(3600))
         runner._profile_failed_platforms = {"gamma": {Platform.TELEGRAM: reconnect}}
 
-        from hermes_constants import mark_named_profile_deleted
+        from aither_constants import mark_named_profile_deleted
         mark_named_profile_deleted(gamma_dir)  # what ``delete_profile`` does before rmtree
         result = await runner.reconcile_served_profiles()
 
@@ -360,12 +360,12 @@ async def test_unserve_releases_gateway_held_log_and_mcp_handles(tmp_path, monke
     ``logs/.__agent.lock`` / ``logs/.__errors.lock`` / ``mcp-stderr.log`` (WinError 32)."""
     import logging as _logging
 
-    import hermes_logging
-    from hermes_constants import (
-        hermes_home_key,
+    import aither_logging
+    from aither_constants import (
+        aither_home_key,
         mark_named_profile_deleted,
-        reset_hermes_home_override,
-        set_hermes_home_override,
+        reset_aither_home_override,
+        set_aither_home_override,
     )
 
     runner, home = _runner(tmp_path, monkeypatch)
@@ -388,23 +388,23 @@ async def test_unserve_releases_gateway_held_log_and_mcp_handles(tmp_path, monke
         "tools.mcp.runtime.shutdown_mcp_servers",
         lambda **kw: shutdowns.append(kw.get("scope")),
     )
-    hermes_logging._reset_queued_handlers()  # a prior test's routers would route to stale homes
+    aither_logging._reset_queued_handlers()  # a prior test's routers would route to stale homes
     try:
-        hermes_logging.setup_logging(hermes_home=home)
-        assert hermes_logging.enable_profile_log_routing([home, alpha_dir, gamma_dir]) is True
+        aither_logging.setup_logging(aither_home=home)
+        assert aither_logging.enable_profile_log_routing([home, alpha_dir, gamma_dir]) is True
         logger = _logging.getLogger("agent.unserve-handle-release")
         for profile_home in (alpha_dir, gamma_dir):
-            token = set_hermes_home_override(profile_home)
+            token = set_aither_home_override(profile_home)
             try:
                 logger.warning("open routed handles for %s", profile_home.name)
             finally:
-                reset_hermes_home_override(token)
-        hermes_logging.flush_log_queue()
+                reset_aither_home_override(token)
+        aither_logging.flush_log_queue()
         routers = [
-            handler for handler in hermes_logging._queued_file_handlers
-            if isinstance(handler, hermes_logging._ProfileRoutingFileHandler)
+            handler for handler in aither_logging._queued_file_handlers
+            if isinstance(handler, aither_logging._ProfileRoutingFileHandler)
         ]
-        assert len(routers) == 2  # agent.log and errors.log, as in test_hermes_logging
+        assert len(routers) == 2  # agent.log and errors.log, as in test_aither_logging
         assert all(gamma_dir.resolve() in handler._profile_handlers for handler in routers)
         gamma_handlers = [handler._profile_handlers[gamma_dir.resolve()] for handler in routers]
         alpha_handlers = [handler._profile_handlers[alpha_dir.resolve()] for handler in routers]
@@ -420,7 +420,7 @@ async def test_unserve_releases_gateway_held_log_and_mcp_handles(tmp_path, monke
         assert result["removed"] == ["gamma"]
         # The gateway-side scoped MCP servers (whose children write mcp-stderr.log) are stopped
         # for exactly the deleted profile's scope, never a sibling's.
-        assert shutdowns == [hermes_home_key(gamma_dir)]
+        assert shutdowns == [aither_home_key(gamma_dir)]
         # This process's routed log files for the deleted home are closed and forgotten while a
         # still-served sibling keeps its handles.
         assert all(gamma_dir.resolve() not in handler._profile_handlers for handler in routers)
@@ -432,8 +432,8 @@ async def test_unserve_releases_gateway_held_log_and_mcp_handles(tmp_path, monke
         assert all(_holds_open_log_file(handler) for handler in alpha_handlers)
         assert "open routed handles for alpha" in (alpha_dir / "logs" / "agent.log").read_text()
     finally:
-        hermes_logging._reset_queued_handlers()
-        hermes_logging._logging_initialized = False
+        aither_logging._reset_queued_handlers()
+        aither_logging._logging_initialized = False
 
 
 @pytest.mark.asyncio

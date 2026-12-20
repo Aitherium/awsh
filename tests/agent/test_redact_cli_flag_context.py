@@ -11,7 +11,7 @@ from agent.redact import (
 
 @pytest.fixture(autouse=True)
 def _ensure_redaction_enabled(monkeypatch):
-    monkeypatch.delenv("HERMES_REDACT_SECRETS", raising=False)
+    monkeypatch.delenv("AITHER_REDACT_SECRETS", raising=False)
 
 
 @pytest.mark.parametrize(

@@ -34,7 +34,7 @@ _LAUNCH_VOLUMES = '["/host/secret:/data:rw"]'
 def _polluted_launch_env(monkeypatch, tmp_path):
     """Launch profile A bridged a docker backend with sensitive policy into
     the process env; every test proves a routed profile observes none of it."""
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path / ".hermes"))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path / ".aither"))
     monkeypatch.setenv("TERMINAL_ENV", "docker")
     monkeypatch.setenv("TERMINAL_CWD", _LAUNCH_CWD)
     monkeypatch.setenv("TERMINAL_DOCKER_VOLUMES", _LAUNCH_VOLUMES)
@@ -283,12 +283,12 @@ def test_launch_turn_binds_terminal_scope_once_multiplexing_is_active(
         reset_terminal_scope,
     )
 
-    launch_home = tmp_path / ".hermes"
+    launch_home = tmp_path / ".aither"
     launch_home.mkdir()
     (launch_home / "config.yaml").write_text(
         "terminal:\n  backend: local\n", encoding="utf-8"
     )
-    monkeypatch.setenv("HERMES_HOME", str(launch_home))
+    monkeypatch.setenv("AITHER_HOME", str(launch_home))
     # Poison ambient the way the pre-fix latch did — launch scope must win.
     monkeypatch.setenv("TERMINAL_ENV", "docker")
     monkeypatch.setenv("TERMINAL_DOCKER_IMAGE", "bee/img:1")

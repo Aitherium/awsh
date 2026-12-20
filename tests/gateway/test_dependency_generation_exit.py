@@ -54,7 +54,7 @@ asyncio.run(main())
 def test_s6_gateway_restarts_off_a_superseded_generation_only_after_the_turn(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
     repo.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path / "home"))
     environments = make_generations(repo, "first", "second")
     select(repo, "first")
     gateway = spawn_reader(repo, GATEWAY, home=tmp_path)
@@ -79,9 +79,9 @@ def test_s6_gateway_restarts_off_a_superseded_generation_only_after_the_turn(tmp
 def test_only_an_s6_slot_arms_the_watcher(monkeypatch):
     spawned = []
     runner = SimpleNamespace(_spawn_supervised=lambda factory, name: spawned.append(name))
-    monkeypatch.delenv("HERMES_S6_SUPERVISED_CHILD", raising=False)
+    monkeypatch.delenv("AITHER_S6_SUPERVISED_CHILD", raising=False)
     assert dge.arm_dependency_generation_watcher(runner) is False  # foreground, systemd, launchd, Desktop
-    monkeypatch.setenv("HERMES_S6_SUPERVISED_CHILD", "1")
+    monkeypatch.setenv("AITHER_S6_SUPERVISED_CHILD", "1")
     assert dge.arm_dependency_generation_watcher(runner) is True
     assert spawned == ["dependency_generation_watcher"]
 

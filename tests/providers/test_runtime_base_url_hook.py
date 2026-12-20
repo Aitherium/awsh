@@ -56,7 +56,7 @@ def test_zai_status_does_not_probe(monkeypatch):
 
 def test_zai_success_is_persisted_and_reused(monkeypatch):
     from aither_cli import auth, auth_zai_kimi
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
     monkeypatch.setenv("GLM_API_KEY", "glm-cache-test")
     monkeypatch.delenv("GLM_BASE_URL", raising=False)
@@ -69,7 +69,7 @@ def test_zai_success_is_persisted_and_reused(monkeypatch):
 
     monkeypatch.setattr(auth, "detect_zai_endpoint", detect)
     assert resolve_api_key_provider_credentials("zai")["base_url"] == detected["base_url"]
-    stored = json.loads((get_hermes_home() / "auth.json").read_text())
+    stored = json.loads((get_aither_home() / "auth.json").read_text())
     assert stored["providers"]["zai"]["detected_endpoint"] == {
         "base_url": detected["base_url"], "endpoint_id": "cn", "model": "glm-test", "label": "China",
         "key_hash": hashlib.sha256(b"glm-cache-test").hexdigest()[:16], "probe_order": auth_zai_kimi._ZAI_PROBE_ORDER,
@@ -251,7 +251,7 @@ def test_zai_waiter_in_another_profile_probes_for_its_own_profile(monkeypatch, t
     default = "https://api.z.ai/api/paas/v4"
     results, past_guard = [], threading.Event()
     other = threading.Thread(target=lambda: results.append(auth_zai_kimi.detect_cached_zai_base_url("glm-a", default)))
-    real_home = auth_zai_kimi.get_hermes_home
+    real_home = auth_zai_kimi.get_aither_home
 
     def home():  # the second caller resolves under another profile
         return tmp_path / "other-profile" if threading.current_thread() is other else real_home()
@@ -269,7 +269,7 @@ def test_zai_waiter_in_another_profile_probes_for_its_own_profile(monkeypatch, t
                 past_guard.set()
 
     monkeypatch.setattr("aither_cli.auth.detect_zai_endpoint", detect)
-    monkeypatch.setattr(auth_zai_kimi, "get_hermes_home", home)
+    monkeypatch.setattr(auth_zai_kimi, "get_aither_home", home)
     monkeypatch.setattr(auth_zai_kimi, "_zai_probe_locks_guard", Guard())
     first = threading.Thread(target=lambda: results.append(auth_zai_kimi.detect_cached_zai_base_url("glm-a", default)))
     first.start()
@@ -297,8 +297,8 @@ def test_discovered_hookless_kimi_reregistration_keeps_bundled_routing(tmp_path)
         "register_provider(ProviderProfile(name='kimi-coding', display_name='User override'))\n"
     )
     env = os.environ.copy()
-    env.update(HERMES_HOME=str(home), KIMI_API_KEY="sk-kimi-test", HERMES_DISABLE_LAZY_INSTALLS="1")
-    for key in ("KIMI_CODING_API_KEY", "KIMI_BASE_URL", "HERMES_PROFILE"):
+    env.update(AITHER_HOME=str(home), KIMI_API_KEY="sk-kimi-test", AITHER_DISABLE_LAZY_INSTALLS="1")
+    for key in ("KIMI_CODING_API_KEY", "KIMI_BASE_URL", "AITHER_PROFILE"):
         env.pop(key, None)
     root = Path(__file__).resolve().parents[2]
     env["PYTHONPATH"] = str(root)
@@ -357,7 +357,7 @@ def test_seed_and_refresh_ignore_active_hook(monkeypatch, tmp_path, path):
     from agent.credential_pool import _seed_from_env
     from agent.client_lifecycle import ClientLifecycleMixin
 
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("KIMI_API_KEY", "sk-kimi-test")
     monkeypatch.delenv("KIMI_CODING_API_KEY", raising=False)
     monkeypatch.delenv("KIMI_BASE_URL", raising=False)

@@ -34,7 +34,7 @@ non_root = pytest.mark.skipif(getattr(os, "geteuid", lambda: 1)() == 0, reason="
 def install(tmp_path, monkeypatch):
     project = tmp_path / "project"
     project.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path / "home"))
     return project, install_state_dir(project)
 
 

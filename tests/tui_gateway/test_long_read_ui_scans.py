@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+from aither_constants import reset_aither_home_override, set_aither_home_override
 from persistence_assembly import open_persistence, profile_scope
 from tests.fixtures.storage_holder import count_reader_opens, long_reads_held, while_writer_mutex_held
 from tests.fixtures.storage_seed import seed_messages, seed_session
@@ -16,11 +16,11 @@ from tui_gateway.session_registry import _load_resume_transcript
 
 @pytest.fixture
 def store(tmp_path, monkeypatch):
-    home = tmp_path / "hermes-home"
+    home = tmp_path / "aither-home"
     home.mkdir()
-    token = set_hermes_home_override(home)
+    token = set_aither_home_override(home)
     db = open_persistence(profile_scope(home=home), eager=True)
-    monkeypatch.setattr(server, "_hermes_home", home)
+    monkeypatch.setattr(server, "_aither_home", home)
     monkeypatch.setattr(server, "_db", db)
     monkeypatch.setattr(server, "_db_error", None)
     try:
@@ -29,7 +29,7 @@ def store(tmp_path, monkeypatch):
         yield db
     finally:
         db.close()
-        reset_hermes_home_override(token)
+        reset_aither_home_override(token)
 
 
 @pytest.fixture

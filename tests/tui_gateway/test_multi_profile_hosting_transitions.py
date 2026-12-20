@@ -8,7 +8,7 @@ Three edges of the fail-closed multi-profile host (review of #111620):
   its own credential after a concurrent first secondary flips ``get_secret`` to fail closed
   (``_MULTIPLEX_ACTIVE`` is consulted on every read; the scope decision is made once at entry);
 * releasing a runtime scope is per-reset best-effort: a failing terminal reset must not leave the
-  previous profile's secrets / HERMES_HOME installed for the next body in that context.
+  previous profile's secrets / AITHER_HOME installed for the next body in that context.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from hermes_constants import hermes_home_key
+from aither_constants import aither_home_key
 from tui_gateway import server
 from tui_gateway import launch_profile_policy as lpp
 
@@ -29,15 +29,15 @@ ENV_VAL = "systemd-injected-0003"
 
 @pytest.fixture
 def two_homes(tmp_path, monkeypatch):
-    root = tmp_path / "hermes_home"
+    root = tmp_path / "aither_home"
     b = root / "profiles" / "b"
     b.mkdir(parents=True)
     (root / ".env").write_text(f"A_ONLY_TOKEN={A_VAL}\n", encoding="utf-8")
     (b / ".env").write_text(f"B_ONLY_TOKEN={B_VAL}\nSHARED_TOKEN=b-dotenv-stale\n", encoding="utf-8")
-    monkeypatch.setenv("HERMES_HOME", str(root))
+    monkeypatch.setenv("AITHER_HOME", str(root))
     monkeypatch.setenv("A_ONLY_TOKEN", A_VAL)
     monkeypatch.setenv("INJECTED_TOKEN", ENV_VAL)  # systemd / op run credential injection, no file
-    monkeypatch.setattr(server, "_hermes_home", root)
+    monkeypatch.setattr(server, "_aither_home", root)
     monkeypatch.setattr(server, "_served_profile_homes", set())
     monkeypatch.setattr(lpp, "_snapshot", None)
     monkeypatch.setattr("agent.secret_scope._MULTIPLEX_ACTIVE", False)
@@ -46,19 +46,19 @@ def two_homes(tmp_path, monkeypatch):
 
 def test_send_keeps_external_source_value_over_raw_dotenv(two_homes, monkeypatch):
     """B's ``.env`` and B's secret manager both define SHARED_TOKEN; the installed scope (manager
-    wins) survives ``_load_hermes_env`` for the routed ``send``."""
+    wins) survives ``_load_aither_env`` for the routed ``send``."""
     from aither_cli import env_loader
-    from aither_cli.send_cmd import _load_hermes_env
+    from aither_cli.send_cmd import _load_aither_env
 
     _root, b = two_homes
     # B's secret manager already hydrated for this process (a hydrated home is not re-pulled).
     monkeypatch.setattr(env_loader, "_SECRET_SOURCE_VALUES_BY_HOME",
-                        {hermes_home_key(b): {"SHARED_TOKEN": "b-manager-fresh"}})
-    monkeypatch.setattr(env_loader, "_APPLIED_HOMES", {hermes_home_key(b)})
+                        {aither_home_key(b): {"SHARED_TOKEN": "b-manager-fresh"}})
+    monkeypatch.setattr(env_loader, "_APPLIED_HOMES", {aither_home_key(b)})
     with server._session_profile_runtime_scope({"profile_home": str(b)}):
         from agent.secret_scope import current_secret_scope, get_secret
         assert get_secret("SHARED_TOKEN") == "b-manager-fresh"
-        _load_hermes_env()
+        _load_aither_env()
         assert get_secret("SHARED_TOKEN") == "b-manager-fresh"
         assert current_secret_scope()["B_ONLY_TOKEN"] == B_VAL
 
@@ -121,12 +121,12 @@ def test_release_unbinds_home_secrets_and_terminal_together(two_homes, monkeypat
     """Release is one reset of one value: no piece of B (its terminal policy above all) can outlive
     the others on this thread, whichever reset helper a caller has patched."""
     from agent.secret_scope import current_secret_scope
-    from hermes_constants import get_hermes_home_override
+    from aither_constants import get_aither_home_override
     from terminal_backends import terminal_scope
 
     root, b = two_homes
     scopes = server._profile_runtime_scope_tokens(str(b))
-    assert current_secret_scope() is not None and get_hermes_home_override() == str(b)
+    assert current_secret_scope() is not None and get_aither_home_override() == str(b)
     assert terminal_scope.get_terminal_scope() is not None
 
     def exploding(_token):
@@ -136,5 +136,5 @@ def test_release_unbinds_home_secrets_and_terminal_together(two_homes, monkeypat
     server._release_build_profile_scopes(scopes)
     assert terminal_scope.get_terminal_scope() is None
     assert current_secret_scope() is None
-    assert get_hermes_home_override() is None
-    assert Path(server._hermes_home) == root
+    assert get_aither_home_override() is None
+    assert Path(server._aither_home) == root

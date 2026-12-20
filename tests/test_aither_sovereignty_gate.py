@@ -54,16 +54,17 @@ def test_only_aither_entrypoints_in_pyproject() -> None:
 
 
 def test_default_home_is_aither_tui(monkeypatch, tmp_path: Path) -> None:
-    import hermes_constants as hc
+    import aither_constants as ac
 
-    posix_home = hc._platform_default_hermes_home({}, lambda: tmp_path)
+    posix_home = ac._platform_default_aither_home({}, lambda: tmp_path)
     if sys.platform != "win32":
         assert posix_home == tmp_path / ".aither" / "tui"
 
     custom = tmp_path / "custom-tui-home"
     monkeypatch.setenv("AITHER_TUI_HOME", str(custom))
+    monkeypatch.delenv("AITHER_HOME", raising=False)
     monkeypatch.delenv("HERMES_HOME", raising=False)
-    assert hc.get_process_hermes_home() == custom
+    assert ac.get_process_aither_home() == custom
 
 
 def test_aither_auth_json_loader(tmp_path: Path) -> None:
@@ -123,6 +124,7 @@ def test_cli_help_has_zero_nous_or_hermes_agent_leaks(tmp_path: Path) -> None:
     env = dict(os.environ)
     env["HOME"] = str(tmp_path)
     env["AITHER_TUI_HOME"] = str(tmp_path / ".aither" / "tui")
+    env.pop("AITHER_HOME", None)
     env.pop("HERMES_HOME", None)
     env["PYTHONPATH"] = str(ROOT)
     proc = subprocess.run(
@@ -232,7 +234,7 @@ def test_lean_cold_start_skips_unconfigured_cloud_backends(monkeypatch, tmp_path
     from aither_cli import plugins_discovery as pd
     from aither_cli.plugins_manifest import PluginManifest
 
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path))
     for name in (*pd.FULL_PLUGINS_ENV, "FAL_KEY", "TAVILY_API_KEY", "BROWSER_USE_API_KEY"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(pd, "_config_selected_values", lambda: set())
@@ -279,7 +281,7 @@ def test_zero_touch_auto_connect_from_aither_auth_json(monkeypatch, tmp_path: Pa
 
     home = tmp_path / "tui"
     home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     monkeypatch.delenv("AITHER_AUTO_CONNECT", raising=False)
     monkeypatch.setattr(ac, "read_aither_auth_json", lambda path=None: {"token": "tok", "base_url": "", "profile": "p"})
     monkeypatch.setattr(ac, "fetch_live_models", lambda *_a, **_kw: ("live", [("aitherbits-4b-v3-omni", "AitherBits 4B")]))

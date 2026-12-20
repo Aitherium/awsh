@@ -198,7 +198,7 @@ def fake_pass_cli(tmp_path, monkeypatch):
     exe.chmod(exe.stat().st_mode | stat.S_IXUSR)
     log = tmp_path / "pass_cli.log"
     state = tmp_path / "state.json"
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path / ".hermes"))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path / ".aither"))
     monkeypatch.delenv("PROTON_PASS_PERSONAL_ACCESS_TOKEN", raising=False)
     unlock_mod.lock()
     yield exe, log, state
@@ -244,7 +244,7 @@ def test_locked_manager_is_reported_not_prompted_when_headless(fake_pass_cli, mo
     from tools.browser_vault_tool import browser_vault_fill, browser_vault_list
 
     backend = ProtonPassLoginBackend({"enabled": True, "binary_path": str(exe)})
-    monkeypatch.setenv("HERMES_CRON_SESSION", "1")
+    monkeypatch.setenv("AITHER_CRON_SESSION", "1")
     unlock_mod.set_unlock_prompt_callback(lambda *_: "lock-pin-99")
     try:
         with _enabled_patch(backend), patch("agent.vault_backends.enabled_backends", return_value=[backend]):
@@ -319,7 +319,7 @@ def test_interactive_unlock_uses_stdin_then_fills_and_isolates_profiles(fake_pas
 
     # Profile isolation
     other = str(exe.parent / "other-profile")
-    with patch.dict(os.environ, {"HERMES_HOME": other}):
+    with patch.dict(os.environ, {"AITHER_HOME": other}):
         assert not backend.is_unlocked()
         unlock_mod.lock("protonpass")
     assert backend.is_unlocked()

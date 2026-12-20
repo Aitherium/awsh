@@ -22,7 +22,7 @@ def loader(tmp_path, monkeypatch):
     import providers.plugin_reload as module
 
     hooks = []
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path / "home"))
     monkeypatch.setattr(module, "_snapshot_root", None)
     monkeypatch.setattr(module, "atexit", types.SimpleNamespace(register=lambda fn, *args: hooks.append((fn, args))))
     yield module, hooks
@@ -31,9 +31,9 @@ def loader(tmp_path, monkeypatch):
 
 
 def _parent() -> Path:
-    from hermes_constants import get_default_hermes_root
+    from aither_constants import get_default_aither_root
 
-    return get_default_hermes_root() / "runtime" / "provider-plugins"
+    return get_default_aither_root() / "runtime" / "provider-plugins"
 
 
 def _seed(*roots: Path) -> None:
@@ -51,7 +51,7 @@ def test_dead_owned_roots_are_reclaimed_and_everything_else_is_kept(loader):
     # A root from a release without owner locks (its process may still be running), a root made without the setup
     # lock, a killed sweeper's claim lookalike that is not one, user data, and an owned-looking directory with no
     # owner.lock (not provably ours): never deleted.
-    kept = [parent / n for n in ("hermes-provider-plugins-older", f"{reload._UNSWEPT_PREFIX}x", ".reaping-mine", "notes",
+    kept = [parent / n for n in ("aither-provider-plugins-older", f"{reload._UNSWEPT_PREFIX}x", ".reaping-mine", "notes",
                                  f"{owned}important-user-data")]
     _seed(dead, live, *kept)
     for root in (dead, *kept[:-1]):  # a dead lock file is no licence outside owned-* roots
@@ -155,7 +155,7 @@ def test_snapshots_live_under_the_root_even_for_a_named_profile(loader, tmp_path
     named = root_home / "profiles" / "work"
     named.mkdir(parents=True)
     (named / "config.yaml").write_text("")
-    monkeypatch.setenv("HERMES_HOME", str(named))
+    monkeypatch.setenv("AITHER_HOME", str(named))
 
     root = reload._new_root()
 

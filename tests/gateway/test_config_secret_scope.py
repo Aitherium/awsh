@@ -31,11 +31,11 @@ _LATER_FIELDS = ('kanban_json', 'safe_mode', 'ignore_user_config', 'skills_promp
 
 def _home(monkeypatch):
     from gateway import run
-    from hermes_constants import get_hermes_home
-    home = get_hermes_home()
+    from aither_constants import get_aither_home
+    home = get_aither_home()
     home.mkdir(parents=True, exist_ok=True)
     (home / 'config.yaml').write_text(CONFIG)
-    monkeypatch.setattr(run, '_hermes_home', home)
+    monkeypatch.setattr(run, '_aither_home', home)
     return home
 
 
@@ -159,7 +159,7 @@ def _bound_policy(tmp_path, monkeypatch):
     from gateway.session_policy import bind_launch_key, build_policy
     home = tmp_path / 'profile'
     home.mkdir()
-    monkeypatch.setenv('HERMES_HOME', str(home))
+    monkeypatch.setenv('AITHER_HOME', str(home))
     cfg = {'model': {'provider': 'custom', 'api_key': 'route-token', 'base_url': 'http://127.0.0.1:1234/v1'},
            'mcp_servers': {'docs': {'command': 'docs-mcp', 'env': {'DOCS_TOKEN': 'mcp-token'}}}}
     (home / 'config.yaml').write_text(json.dumps(cfg))
@@ -229,7 +229,7 @@ def _bind(tmp_path, monkeypatch, cfg):
     from gateway.session_policy import bind_launch_key, build_policy
     home = tmp_path / 'profile'
     home.mkdir(exist_ok=True)
-    monkeypatch.setenv('HERMES_HOME', str(home))
+    monkeypatch.setenv('AITHER_HOME', str(home))
     (home / 'config.yaml').write_text(json.dumps(cfg))
 
     def owner():
@@ -672,7 +672,7 @@ def test_a_launch_injected_openrouter_mirror_survives_multiplexing(tmp_path, mon
     if served == 'secondary':  # the process's own home is elsewhere: this profile is a served secondary
         launch = tmp_path / 'launch'
         launch.mkdir()
-        monkeypatch.setenv('HERMES_HOME', str(launch))
+        monkeypatch.setenv('AITHER_HOME', str(launch))
     monkeypatch.setattr(secret_scope, '_MULTIPLEX_ACTIVE', True)
     if kept:
         assert legacy.config(owner())['model']['api_key'] == 'sk-or-v1-frozen'

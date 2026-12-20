@@ -34,7 +34,7 @@ def _rewrite(event_text: str, tmp_path, monkeypatch, plugin_home):
     """Drive ``_hm_skill_slash_rewrite`` for a Discord event; returns its reply."""
     from aither_cli import plugins as plugins_mod
 
-    monkeypatch.setenv("HERMES_HOME", str(plugin_home))
+    monkeypatch.setenv("AITHER_HOME", str(plugin_home))
     plugins_mod._reset_plugin_managers_for_tests()
     import agent.skill_commands as sc
     try:

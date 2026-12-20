@@ -11,7 +11,7 @@ from tests.fixtures.storage_read import session_row
 
 @pytest.fixture(autouse=True)
 def _home(tmp_path, monkeypatch):
-    monkeypatch.setenv('HERMES_HOME', str(tmp_path))
+    monkeypatch.setenv('AITHER_HOME', str(tmp_path))
 
 
 @pytest.mark.asyncio

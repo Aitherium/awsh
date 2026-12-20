@@ -45,8 +45,8 @@ async def _make_authority(tmp_path, monkeypatch, *, extra_config: str = ""):
     # 2 s old: on a slow runner that lands between two RPCs and rebuilds the inventory mid-test.
     # Treat the config as already settled; the config-edit case changes its size, so stat still moves.
     monkeypatch.setattr(files_mod, "mtime_is_racy", lambda _mtime_ns: False)
-    monkeypatch.setenv("HERMES_HOME", str(home))
-    monkeypatch.setattr(run, "_hermes_home", home)
+    monkeypatch.setenv("AITHER_HOME", str(home))
+    monkeypatch.setattr(run, "_aither_home", home)
     monkeypatch.setattr(banner, "_available_skills_cache", None)
     store = SessionStore(tmp_path / "sessions", GatewayConfig())
     runner = SimpleNamespace(

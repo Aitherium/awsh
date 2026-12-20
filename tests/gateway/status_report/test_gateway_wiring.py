@@ -33,7 +33,7 @@ from tests.gateway.status_report.support import (
     stamped_url,
 )
 from tests.waiting import async_wait_until
-from tests.fixtures.child_env import hermes_child_env
+from tests.fixtures.child_env import aither_child_env
 
 WATCHER = "status_report_watcher"
 
@@ -101,11 +101,11 @@ def test_the_url_in_the_launch_environment_starts_one_supervised_watcher(monkeyp
 
 
 def test_a_gateway_started_for_a_named_profile_does_not_report(tmp_path, monkeypatch):
-    """The image starts each profile's gateway as ``hermes -p <name> gateway run``: same container
+    """The image starts each profile's gateway as ``aither -p <name> gateway run``: same container
     environment, so the same stamp, but its home is ``<root>/profiles/<name>``."""
-    profile_home = tmp_path / "hermes_test" / "profiles" / "coder"
+    profile_home = tmp_path / "aither_test" / "profiles" / "coder"
     profile_home.mkdir(parents=True)
-    monkeypatch.setenv("HERMES_HOME", str(profile_home))
+    monkeypatch.setenv("AITHER_HOME", str(profile_home))
     monkeypatch.setenv(STATUS_REPORT_URL_ENV, stamped_url(new_credential()))
     runner = _bare_runner(monkeypatch)
 
@@ -118,8 +118,8 @@ def test_a_gateway_started_for_a_named_profile_does_not_report(tmp_path, monkeyp
 def test_a_gateway_without_the_stamp_loads_no_status_report_code(tmp_path):
     """Off is off at import too: neither ``import gateway.run`` nor the watcher spawn loads any of
     the reporter when reports are off, and the report code never loads the dashboard's routers."""
-    env = hermes_child_env(("PATH", "SYSTEMROOT", "WINDIR"))
-    env.update(HOME=str(tmp_path), HERMES_HOME=str(tmp_path / "home"), PYTHONDONTWRITEBYTECODE="1",
+    env = aither_child_env(("PATH", "SYSTEMROOT", "WINDIR"))
+    env.update(HOME=str(tmp_path), AITHER_HOME=str(tmp_path / "home"), PYTHONDONTWRITEBYTECODE="1",
                PYTHONPATH=str(Path(__file__).resolve().parents[3]))
     code = ("import json, sys; import gateway.run as run; "
             "run.GatewayRunner._start_status_report_watcher(run.GatewayRunner.__new__(run.GatewayRunner)); "

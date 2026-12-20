@@ -114,11 +114,11 @@ cd "$work"
 # cheapest command of that shape: only bytecode baked fresh into the payload keeps it out.
 pythons=("$root"/tools/python-*/bin/python3)
 ((${#pythons[@]} == 1)) || fail 'Expected exactly one bundled interpreter'
-/usr/bin/env -i HOME="$work/home" HERMES_HOME="$work/home" PATH=/usr/bin:/bin HERMES_RUNTIME_DIR="$root/tools" \
+/usr/bin/env -i HOME="$work/home" AITHER_HOME="$work/home" PATH=/usr/bin:/bin AITHER_RUNTIME_DIR="$root/tools" \
   "${pythons[0]}" -I -B -c 'import os, sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from aither_cli._launchers import runtime_command
 command = runtime_command(Path(sys.argv[1]), sys.argv[2:])
-os.execv(command[0], command)' "$root/hermes-agent" --version
+os.execv(command[0], command)' "$root/aither-agent" --version
 /usr/bin/codesign --verify --deep --strict --verbose=2 "${apps[0]}" || fail 'A backend action wrote into the signed bundle'

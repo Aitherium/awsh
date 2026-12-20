@@ -368,7 +368,7 @@ class _CodexEndpoint(list):
 
 @pytest.fixture
 def codex_endpoint(tmp_path, monkeypatch):
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path))
     server = _CodexEndpoint()
     monkeypatch.setattr("aither_cli.auth.refresh_codex_oauth_pure", server.refresh)
     monkeypatch.setattr("aither_cli.auth_codex.refresh_codex_oauth_pure", server.refresh)

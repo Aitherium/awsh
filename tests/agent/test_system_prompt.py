@@ -68,9 +68,9 @@ def test_kanban_guidance_requires_worker_task_at_agent_init(monkeypatch, task_id
     from tools import schemas as tool_schemas
 
     if task_id is None:
-        monkeypatch.delenv("HERMES_KANBAN_TASK", raising=False)
+        monkeypatch.delenv("AITHER_KANBAN_TASK", raising=False)
     else:
-        monkeypatch.setenv("HERMES_KANBAN_TASK", task_id)
+        monkeypatch.setenv("AITHER_KANBAN_TASK", task_id)
     monkeypatch.setattr("aither_cli.plugins.discover_plugins", lambda: None)
     monkeypatch.setattr(
         tool_schemas,
@@ -91,7 +91,7 @@ def test_kanban_guidance_requires_worker_task_at_agent_init(monkeypatch, task_id
 ])
 def test_kanban_guidance_fallback_requires_owned_worker_task(monkeypatch, task_id, owner, expected):
     """Prompt fallback preserves the worker boundary when init was bypassed: tool access
-    is not identity, and an inherited HERMES_KANBAN_TASK is not ownership (#112486)."""
+    is not identity, and an inherited AITHER_KANBAN_TASK is not ownership (#112486)."""
     from contextlib import nullcontext
 
     from agent.delegation_context import non_dispatcher_owned_context
@@ -99,9 +99,9 @@ def test_kanban_guidance_fallback_requires_owned_worker_task(monkeypatch, task_i
     from agent.system_prompt import _tool_guidance_block
 
     if task_id is None:
-        monkeypatch.delenv("HERMES_KANBAN_TASK", raising=False)
+        monkeypatch.delenv("AITHER_KANBAN_TASK", raising=False)
     else:
-        monkeypatch.setenv("HERMES_KANBAN_TASK", task_id)
+        monkeypatch.setenv("AITHER_KANBAN_TASK", task_id)
     agent = _make_agent(valid_tool_names={"kanban_show"})
     delattr(agent, "_kanban_worker_guidance")
 
@@ -314,9 +314,9 @@ def test_stored_prompt_cwd_ignores_project_host_decoys(monkeypatch, tmp_path):
     cwd.mkdir()
     monkeypatch.setenv("TERMINAL_ENV", "local")
     monkeypatch.setenv("TERMINAL_CWD", str(cwd))
-    decoy = "# Hermes runtime environment\n\nHost: Example\nUser home directory: /example\nCurrent working directory: /example\n"
+    decoy = "# Aither runtime environment\n\nHost: Example\nUser home directory: /example\nCurrent working directory: /example\n"
     (cwd / "AGENTS.md").write_text(decoy)
-    monkeypatch.setenv("HERMES_ENVIRONMENT_HINT", decoy + "\nModel: decoy\nProvider: decoy\nPlatform: decoy")
+    monkeypatch.setenv("AITHER_ENVIRONMENT_HINT", decoy + "\nModel: decoy\nProvider: decoy\nPlatform: decoy")
     agent = _make_agent(
         platform="cli", model="test-model", provider="test-provider",
         _memory_enabled=True, _user_profile_enabled=False,
@@ -417,39 +417,39 @@ class TestExecutionGuidanceInjection:
 class TestNamedProfileHintIntegration:
     """The same defect through the REAL resolution chain (#72894).
 
-    ``TestNamedProfileHint`` mocks ``get_hermes_home``,
-    ``get_default_hermes_root`` and ``_resolve_active_profile_name``, so it
+    ``TestNamedProfileHint`` mocks ``get_aither_home``,
+    ``get_default_aither_root`` and ``_resolve_active_profile_name``, so it
     validates template rendering but not the relationship that causes the bug:
     ``_resolve_active_profile_name`` returns a named profile *only* when the
     active home is already ``<root>/profiles/<name>``, which is exactly why
     appending that suffix again doubled it. Drive it with a real
-    ``HERMES_HOME`` and no resolver mocks.
+    ``AITHER_HOME`` and no resolver mocks.
     """
 
-    def test_real_hermes_home_under_profiles_renders_correct_paths(
+    def test_real_aither_home_under_profiles_renders_correct_paths(
         self, tmp_path, monkeypatch
     ):
-        root = tmp_path / ".hermes"
+        root = tmp_path / ".aither"
         profile_home = root / "profiles" / "coder"
         profile_home.mkdir(parents=True)
 
         monkeypatch.setattr(Path, "home", lambda: tmp_path)
-        monkeypatch.setenv("HERMES_HOME", str(profile_home))
+        monkeypatch.setenv("AITHER_HOME", str(profile_home))
         monkeypatch.delenv("TERMINAL_CWD", raising=False)
 
         # Sanity-check the real chain before asserting on the prompt.
         from agent.file_safety import _resolve_active_profile_name
-        from hermes_constants import get_default_hermes_root, get_hermes_home
+        from aither_constants import get_default_aither_root, get_aither_home
 
         assert _resolve_active_profile_name() == "coder"
-        assert get_hermes_home() == profile_home
-        assert get_default_hermes_root() == root
+        assert get_aither_home() == profile_home
+        assert get_default_aither_root() == root
 
         agent = _make_agent(valid_tool_names=["read_file"])
         with patch("agent.coding_context._coding_mode", return_value="off"):
             prompt = "\n\n".join(_prompt_parts(agent).values())
 
-        assert "Active Hermes profile: coder." in prompt
+        assert "Active Aither profile: coder." in prompt
         assert f"reads and writes {profile_home}/." in prompt
         # The doubled form must not appear anywhere.
         assert f"{profile_home}/profiles/coder" not in prompt
@@ -458,12 +458,12 @@ class TestNamedProfileHintIntegration:
         assert f"{profile_home}/skills/" not in prompt
 
     def test_real_default_home_renders_default_branch(self, tmp_path, monkeypatch):
-        """HERMES_HOME at the root resolves to the default profile, unchanged."""
-        root = tmp_path / ".hermes"
+        """AITHER_HOME at the root resolves to the default profile, unchanged."""
+        root = tmp_path / ".aither"
         root.mkdir(parents=True)
 
         monkeypatch.setattr(Path, "home", lambda: tmp_path)
-        monkeypatch.setenv("HERMES_HOME", str(root))
+        monkeypatch.setenv("AITHER_HOME", str(root))
         monkeypatch.delenv("TERMINAL_CWD", raising=False)
 
         from agent.file_safety import _resolve_active_profile_name
@@ -474,7 +474,7 @@ class TestNamedProfileHintIntegration:
         with patch("agent.coding_context._coding_mode", return_value="off"):
             prompt = "\n\n".join(_prompt_parts(agent).values())
 
-        assert "Active Hermes profile: default." in prompt
+        assert "Active Aither profile: default." in prompt
         assert f"under {root}/profiles/<name>/." in prompt
 
 
@@ -484,10 +484,10 @@ def test_stable_tier_is_identical_across_homes(tmp_path, monkeypatch):
     monkeypatch.delenv("TERMINAL_CWD", raising=False)
     tiers = []
     for name in ("a", "b"):
-        root = tmp_path / name / ".hermes"
+        root = tmp_path / name / ".aither"
         root.mkdir(parents=True)
         monkeypatch.setattr(Path, "home", lambda root=root: root.parent)
-        monkeypatch.setenv("HERMES_HOME", str(root))
+        monkeypatch.setenv("AITHER_HOME", str(root))
         with patch("agent.coding_context._coding_mode", return_value="off"):
             parts = _prompt_parts(_make_agent(valid_tool_names=["read_file"]))
         assert f"under {root}/profiles/<name>/." in parts["volatile"]
@@ -517,17 +517,17 @@ def test_coding_prompt_orders_shared_context_before_workspace(monkeypatch):
         _parallel_tool_call_guidance=False,
     )
     monkeypatch.setattr(system_prompt, "DEFAULT_AGENT_IDENTITY", "IDENTITY")
-    monkeypatch.setattr(system_prompt, "HERMES_AGENT_HELP_GUIDANCE", "HELP")
-    monkeypatch.setattr(system_prompt, "HERMES_AGENT_HELP_GUIDANCE_NO_SKILLS", "HELP")
+    monkeypatch.setattr(system_prompt, "AITHER_AGENT_HELP_GUIDANCE", "HELP")
+    monkeypatch.setattr(system_prompt, "AITHER_AGENT_HELP_GUIDANCE_NO_SKILLS", "HELP")
     monkeypatch.setattr(system_prompt, "STEER_CHANNEL_NOTE", "STEER")
-    monkeypatch.setattr(system_prompt, "get_hermes_home", lambda: Path("/hermes"))
+    monkeypatch.setattr(system_prompt, "get_aither_home", lambda: Path("/aither"))
 
-    # Production renders this as str(get_hermes_home()) + "/profiles/<name>/",
-    # and str(Path("/hermes")) is platform-dependent (backslash on Windows) —
-    # build the expectation the same way instead of hardcoding "/hermes".
-    _home_str = str(Path("/hermes"))
+    # Production renders this as str(get_aither_home()) + "/profiles/<name>/",
+    # and str(Path("/aither")) is platform-dependent (backslash on Windows) —
+    # build the expectation the same way instead of hardcoding "/aither".
+    _home_str = str(Path("/aither"))
     expected_profile = (
-        "Active Hermes profile: default. Other profiles (if any) live "
+        "Active Aither profile: default. Other profiles (if any) live "
         f"under {_home_str}/profiles/<name>/. Each profile has its own skills/, "
         "plugins/, cron/, and memories/ that affect a different session than "
         "this one. Do not modify another profile's skills/plugins/cron/memories "
@@ -559,7 +559,7 @@ def test_coding_prompt_orders_shared_context_before_workspace(monkeypatch):
             ),
         ),
         patch("agent.file_safety._resolve_active_profile_name", return_value="default"),
-        patch("hermes_time.now", return_value=datetime(2026, 1, 2)),
+        patch("aither_time.now", return_value=datetime(2026, 1, 2)),
     ):
         prompt = build_system_prompt(agent, system_message="SYSTEM_MESSAGE")
 
@@ -637,7 +637,7 @@ class TestTelegramRichMessagesHint:
 
     def test_gateway_rich_messages_integration_via_real_config(self, tmp_path, monkeypatch):
         """End-to-end through the real config-resolution chain: a config.yaml
-        under HERMES_HOME with ``gateway.platforms.telegram.extra.rich_messages``
+        under AITHER_HOME with ``gateway.platforms.telegram.extra.rich_messages``
         must activate the rich hint. ``load_config_readonly`` is NOT mocked here,
         so this guards against the exact path-mismatch bug this PR fixes.
         """
@@ -648,11 +648,11 @@ class TestTelegramRichMessagesHint:
             "      extra:\n"
             "        rich_messages: true\n"
         )
-        home = tmp_path / "hermes_home"
+        home = tmp_path / "aither_home"
         home.mkdir()
         (home / "config.yaml").write_text(config_yaml)
 
-        monkeypatch.setenv("HERMES_HOME", str(home))
+        monkeypatch.setenv("AITHER_HOME", str(home))
         # Point config resolution at the temp file without mocking the loader:
         # mirror the pattern used in test_config_env_expansion.py.
         from aither_cli import config as _cfgmod
@@ -910,10 +910,10 @@ def test_conversation_start_uses_session_start_not_build_time(monkeypatch):
         session_id="20260101_120000_abc123",
     )
     monkeypatch.setattr(system_prompt, "DEFAULT_AGENT_IDENTITY", "IDENTITY")
-    monkeypatch.setattr(system_prompt, "HERMES_AGENT_HELP_GUIDANCE", "HELP")
-    monkeypatch.setattr(system_prompt, "HERMES_AGENT_HELP_GUIDANCE_NO_SKILLS", "HELP")
+    monkeypatch.setattr(system_prompt, "AITHER_AGENT_HELP_GUIDANCE", "HELP")
+    monkeypatch.setattr(system_prompt, "AITHER_AGENT_HELP_GUIDANCE_NO_SKILLS", "HELP")
     monkeypatch.setattr(system_prompt, "STEER_CHANNEL_NOTE", "STEER")
-    monkeypatch.setattr(system_prompt, "get_hermes_home", lambda: Path("/hermes"))
+    monkeypatch.setattr(system_prompt, "get_aither_home", lambda: Path("/aither"))
 
     with (
         patch("agent.prompt_builder.load_soul_md", return_value=""),
@@ -925,7 +925,7 @@ def test_conversation_start_uses_session_start_not_build_time(monkeypatch):
         ),
         patch("agent.file_safety._resolve_active_profile_name", return_value="default"),
         # The system prompt is rebuilt a day LATER than the session start.
-        patch("hermes_time.now", return_value=datetime(2026, 1, 2, 9, 0)),
+        patch("aither_time.now", return_value=datetime(2026, 1, 2, 9, 0)),
     ):
         prompt = build_system_prompt(agent, system_message="SYSTEM_MESSAGE")
 
@@ -955,8 +955,8 @@ class TestConversationStartedTwoLine:
         assert "as of the last context rebuild" in vol
 
     def test_same_day_session_keeps_single_line(self):
-        from hermes_time import now as hermes_now
-        sid = hermes_now().strftime("%Y%m%d_%H%M%S_fresh")
+        from aither_time import now as aither_now
+        sid = aither_now().strftime("%Y%m%d_%H%M%S_fresh")
         vol = self._volatile(self._agent(sid))
         assert "Conversation started:" in vol
         assert "as of the last context rebuild" not in vol
@@ -965,7 +965,7 @@ class TestConversationStartedTwoLine:
         # Windows cp1252 zone name decoded under a UTF-8 LC_CTYPE; strftime("%Z") raised (#102910).
         from datetime import timedelta, timezone
         current = datetime(2026, 7, 14, 13, 5, tzinfo=timezone(timedelta(hours=2), "Paris, Madrid (heure d'\udce9t\udce9)"))
-        with patch("hermes_time.now", return_value=current):
+        with patch("aither_time.now", return_value=current):
             vol = self._volatile(self._agent("20260714_090000_fresh"))
 
         json.dumps(vol, ensure_ascii=False).encode("utf-8")

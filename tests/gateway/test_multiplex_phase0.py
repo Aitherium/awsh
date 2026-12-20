@@ -12,9 +12,9 @@ import pytest
 from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import patch
-import hermes_yaml as yaml
+import aither_yaml as yaml
 
-from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+from aither_constants import reset_aither_home_override, set_aither_home_override
 from gateway.config import GatewayConfig, Platform
 from gateway.session import SessionSource, SessionStore, build_session_key
 

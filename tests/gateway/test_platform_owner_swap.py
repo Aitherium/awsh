@@ -12,7 +12,7 @@ import pytest
 
 from gateway.config import Platform, PlatformConfig
 from gateway.run_platform_reconcile import plan_platform_changes, platform_build_print
-from tests.fixtures.child_env import hermes_child_env
+from tests.fixtures.child_env import aither_child_env
 from tests.gateway.test_multiplex_hot_serve_live import control, start_daemon, stop, tail
 from tests.gateway.test_platform_hot_start import _reconcile
 from tests.waiting import wait_until
@@ -27,7 +27,7 @@ OWNER = "{owner}"
 
 
 def _note(what):
-    with (Path(os.environ["HERMES_HOME"]) / "swapchat.log").open("a", encoding="utf-8") as log:
+    with (Path(os.environ["AITHER_HOME"]) / "swapchat.log").open("a", encoding="utf-8") as log:
         log.write(f"{{what}} {{OWNER}} {{os.getpid()}}\\n")
 
 
@@ -90,7 +90,7 @@ def plugin_home(tmp_path, monkeypatch):
     _plugins(home)
     _enable(home, "owner-a")
     (home / ".env").write_text("", encoding="utf-8")
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     plugins._reset_plugin_managers_for_tests()
     plugins.discover_plugins()
     yield home
@@ -161,7 +161,7 @@ def test_a_named_profile_keeps_the_print_of_a_platform_registered_outside_its_sc
     named = root / "profiles" / "blue"
     _plugins(named)
     _enable(named, "owner-a")
-    monkeypatch.setenv("HERMES_HOME", str(root))
+    monkeypatch.setenv("AITHER_HOME", str(root))
     plugins._reset_plugin_managers_for_tests()
     platform_registry.register(PlatformEntry(name="rootchat", label="Root Chat", adapter_factory=lambda cfg: None,
                                              check_fn=lambda: True, source="plugin", plugin_name="root-owner"))
@@ -191,7 +191,7 @@ def test_a_deferred_platform_keeps_its_print_once_its_plugin_loads(tmp_path, mon
 
     home = tmp_path / "home"
     home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     plugins._reset_plugin_managers_for_tests()
     try:
         plugins.discover_plugins()
@@ -230,7 +230,7 @@ def test_a_platform_no_plugin_owns_keeps_its_print(plugin_home):
 @pytest.mark.parametrize("first, second", [("owner-a", "owner-b"), ("east/chat", "west/chat")],
                          ids=["another plugin", "a plugin with the same manifest name"])
 def test_a_running_gateway_swaps_the_adapter_to_the_new_owning_plugin(tmp_path, first, second):
-    """Live: a real ``hermes gateway run``; each plugin's adapter logs its connect and disconnect with
+    """Live: a real ``aither gateway run``; each plugin's adapter logs its connect and disconnect with
     the process id, so "the live adapter is the second plugin's" and "the same process" are both read
     from the log."""
     user, root = tmp_path / "user", tmp_path / "state"
@@ -239,8 +239,8 @@ def test_a_running_gateway_swaps_the_adapter_to_the_new_owning_plugin(tmp_path, 
     _plugins(root)
     _enable(root, first)
     repo = Path(__file__).resolve().parents[2]
-    env = hermes_child_env(("PATH", "LANG", "TZ"))
-    env.update(HOME=str(user), HERMES_HOME=str(root), PYTHONPATH=str(repo), PYTHONUNBUFFERED="1")
+    env = aither_child_env(("PATH", "LANG", "TZ"))
+    env.update(HOME=str(user), AITHER_HOME=str(root), PYTHONPATH=str(repo), PYTHONUNBUFFERED="1")
     mux = {"root": root, "env": env, "log": tmp_path / "gateway.log"}
     log = root / "swapchat.log"
 

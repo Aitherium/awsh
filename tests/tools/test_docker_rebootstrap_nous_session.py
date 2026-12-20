@@ -168,7 +168,7 @@ def test_declines_while_another_process_holds_the_auth_store_lock(tmp_path, monk
 
 @pytest.mark.platforms("posix")  # a reseed takes the store lock, which is flock
 def test_existing_lock_uncontended_still_reseeds(tmp_path):
-    """A store some Hermes process already locked keeps its auth.lock; with nobody holding it the
+    """A store some Aither process already locked keeps its auth.lock; with nobody holding it the
     re-seed takes it and proceeds."""
     auth = _write_auth(tmp_path, {"nous": _terminal_nous_state()})
     Path(auth).with_suffix(".lock").write_text("")
@@ -176,7 +176,7 @@ def test_existing_lock_uncontended_still_reseeds(tmp_path):
     assert json.loads(Path(auth).read_text())["providers"]["nous"]["refresh_token"] == "FRESH-rt"
 
 
-def test_declines_against_the_real_hermes_cli_auth_lock(tmp_path, monkeypatch):
+def test_declines_against_the_real_aither_cli_auth_lock(tmp_path, monkeypatch):
     """The interop contract proved from BOTH sides.
 
     The other tests hold a raw ``flock`` on the path this module chose, which pins the path and
@@ -228,7 +228,7 @@ os.replace = paused_replace
 print(rb.reseed_if_terminal(sys.argv[2], os.environ["SEED"]))
 """
 
-_HERMES_WRITER = """
+_AITHER_WRITER = """
 from aither_cli import auth
 with auth._auth_store_lock():
     store = auth._load_auth_store()
@@ -239,9 +239,9 @@ print("committed")
 
 
 @pytest.mark.platforms("posix")  # the lock primitive under test is flock
-def test_first_writer_race_keeps_the_concurrent_hermes_write(tmp_path):
+def test_first_writer_race_keeps_the_concurrent_aither_write(tmp_path):
     """No auth.lock exists yet (nothing has locked this store). The re-seed must still create and take
-    the store lock before reading: a Hermes writer that commits between the re-seed's read and its
+    the store lock before reading: a Aither writer that commits between the re-seed's read and its
     replace must either wait for it or be read by it, never have its row erased."""
     import subprocess
     import sys
@@ -253,8 +253,8 @@ def test_first_writer_race_keeps_the_concurrent_hermes_write(tmp_path):
     auth = _write_auth(home, {"nous": _terminal_nous_state()})
     assert not (home / "auth.lock").exists()
     sync = str(tmp_path / "sync")
-    env = {k: v for k, v in os.environ.items() if not k.startswith("HERMES_")}
-    env.update(HERMES_HOME=str(home), SEED=_FRESH_SEED, PYTHONPATH=str(_SCRIPT.parents[1]))
+    env = {k: v for k, v in os.environ.items() if not k.startswith("AITHER_")}
+    env.update(AITHER_HOME=str(home), SEED=_FRESH_SEED, PYTHONPATH=str(_SCRIPT.parents[1]))
 
     reseed = subprocess.Popen(
         [sys.executable, "-c", _PAUSED_RESEED, str(_SCRIPT), auth, sync],
@@ -262,7 +262,7 @@ def test_first_writer_race_keeps_the_concurrent_hermes_write(tmp_path):
     wait_until(lambda: os.path.exists(sync + ".ready") or reseed.poll() is not None, timeout=20,
                what="re-seed reaching its replace")
     assert reseed.poll() is None, "re-seed exited before its replace"
-    writer = subprocess.Popen([sys.executable, "-c", _HERMES_WRITER], env=env, stdout=subprocess.PIPE, text=True)
+    writer = subprocess.Popen([sys.executable, "-c", _AITHER_WRITER], env=env, stdout=subprocess.PIPE, text=True)
     try:
         writer.wait(timeout=3)  # unlocked re-seed: the writer commits now; locked: it waits on us
     except subprocess.TimeoutExpired:

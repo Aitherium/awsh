@@ -104,7 +104,7 @@ def test_core_job_shards_playwright_across_parallel_runners_without_fail_fast(tm
     assert run_step.get("working-directory") == "apps/desktop"
     env = run_step.get("env") or {}
     assert str(env.get("CI")) == "true"
-    assert str(env.get("HERMES_E2E_REQUIRE_PACKAGED")) == "1"
+    assert str(env.get("AITHER_E2E_REQUIRE_PACKAGED")) == "1"
 
     seen_shards: list[str] = []
     for shard in shards:

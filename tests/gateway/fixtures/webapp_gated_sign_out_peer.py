@@ -1,6 +1,6 @@
 """A real gateway serving the Webapp behind the sign-in gate; a browser signs in, then the owner signs out.
 
-Run as ``python webapp_gated_sign_out_peer.py <port>`` with an isolated ``HERMES_HOME``. The listener binds
+Run as ``python webapp_gated_sign_out_peer.py <port>`` with an isolated ``AITHER_HOME``. The listener binds
 loopback only; a public URL engages the sign-in gate (``engage_sign_in_gate``), and the bundled password
 provider (``plugins/dashboard_auth/basic``) is configured with a throwaway password. Writes ``receipt.json``
 there (the gateway redirects stdout). No external inference: the model points at a closed port.
@@ -34,7 +34,7 @@ def write_config(home: Path, port: int) -> None:
         "dashboard": {"basic_auth": {"username": USER, "password_hash": hash_password(PASSWORD),
                                      "secret": secrets.token_hex(32)}},
     }
-    engage_sign_in_gate(config, f"http://hermes-webapp.test:{port}")
+    engage_sign_in_gate(config, f"http://aither-webapp.test:{port}")
     (home / "config.yaml").write_text(json.dumps(config), encoding="utf-8")  # JSON is YAML
 
 
@@ -88,7 +88,7 @@ async def across_sign_out(runner, origin, ask):
     report = {}
 
     def chat_protocols(value):
-        return ["hermes-gateway-v1", f"hermes-gateway-ticket.{value}"]
+        return ["aither-gateway-v1", f"aither-gateway-ticket.{value}"]
 
     async def sign_in(browser):
         signed_in = await browser.post("/auth/password-login", headers=page,
@@ -133,9 +133,9 @@ async def across_sign_out(runner, origin, ask):
         async with httpx.AsyncClient(base_url=origin, timeout=20, cookies=stolen) as replay:
             report["replayed_cookies_after"] = _refusal(await replay.get("/api/sessions"))
         # The provider tokens those cookies held, presented on their own as a native app would.
-        # The Webapp's listener names its cookies for the gateway (``hermes_session_at_<gateway>``).
+        # The Webapp's listener names its cookies for the gateway (``aither_session_at_<gateway>``).
         access, refresh = (next(value for key, value in stolen.items() if key.startswith(f"{name}_")).strip('"')
-                           for name in ("hermes_session_at", "hermes_session_rt"))
+                           for name in ("aither_session_at", "aither_session_rt"))
         async with httpx.AsyncClient(base_url=origin, timeout=20) as thief:
             report["stolen_access_token_after"] = _refusal(
                 await thief.get("/api/sessions", headers={"Authorization": "Bearer " + access}))
@@ -156,7 +156,7 @@ async def probe(port):
     from aither_cli.plugins import discover_plugins
     import aither_cli.webapp
 
-    home = Path(os.environ["HERMES_HOME"])
+    home = Path(os.environ["AITHER_HOME"])
     write_config(home, port)
     dist = home / "dist-webapp"
     dist.mkdir()
@@ -189,7 +189,7 @@ async def probe(port):
 
 
 def main():
-    receipt = Path(os.environ["HERMES_HOME"]) / "receipt.json"
+    receipt = Path(os.environ["AITHER_HOME"]) / "receipt.json"
     try:
         receipt.write_text(json.dumps(asyncio.run(probe(int(sys.argv[1])))))
     except BaseException:

@@ -47,7 +47,7 @@ def test_reservation_and_loss_writes_never_block_the_loop(tmp_path, monkeypatch,
     from persistence_assembly import open_persistence, profile_scope
     from tests.fixtures.storage_seed import seed_session
 
-    monkeypatch.setenv('HERMES_HOME', str(tmp_path))
+    monkeypatch.setenv('AITHER_HOME', str(tmp_path))
     db = open_persistence(profile_scope(home=tmp_path))
     seed_session(db, 's', 'test')
     runner = SimpleNamespace(_draining=False, _cached_agent_for=lambda route: None,

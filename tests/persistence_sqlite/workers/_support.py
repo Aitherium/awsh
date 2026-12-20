@@ -139,7 +139,7 @@ def crash_child(path: str, scope_name: str, epoch: int, operation: str, signal: 
     from tests.contracts._scopes import profile_scope
 
     scope = profile_scope(scope_name)
-    store = SQLiteBackend({scope.hermes_home_key: Path(path)}).open(scope)
+    store = SQLiteBackend({scope.aither_home_key: Path(path)}).open(scope)
     holder = store.holder()
     holder._execute_write(lambda conn: None)
 

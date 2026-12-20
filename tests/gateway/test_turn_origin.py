@@ -1,4 +1,4 @@
-"""``turn_origin()`` names a Hermes producer only where that producer said so.
+"""``turn_origin()`` names a Aither producer only where that producer said so.
 
 Execution trust (``internal``) is not an origin: a Bot Chat delivery, a restart's resume of a
 person's interrupted turn and a late /steer drained after a wake all run ``internal`` or under a
@@ -19,7 +19,7 @@ from tests.waiting import async_wait_until
 
 PERSON = {'id': 'uid:1000', 'name': 'Mark', 'is_bot': False}
 BOT = {'id': 'bot:cto', 'name': 'cto', 'is_bot': True}
-PEER_DM_TRANSPORT = 'api-peer-dm'  # the actor ``hermes peer dm`` is admitted as (``api_server_bot_chat``)
+PEER_DM_TRANSPORT = 'api-peer-dm'  # the actor ``aither peer dm`` is admitted as (``api_server_bot_chat``)
 
 
 @pytest_asyncio.fixture
@@ -33,7 +33,7 @@ async def bot_chat(tmp_path, monkeypatch):
     from gateway.session_local_title import title_new_session
     from aither_cli.plugin_session import turn_origin
 
-    monkeypatch.setenv('HERMES_HOME', str(tmp_path))
+    monkeypatch.setenv('AITHER_HOME', str(tmp_path))
     monkeypatch.setattr(run, '_load_gateway_config', lambda *_a: {'platform_toolsets': {'cli': []}})
     runner = GatewayRunner(GatewayConfig(sessions_dir=tmp_path / 'sessions'))
     authority = await initialize_session_authority(runner, profile_id='default', instance_id='owner')

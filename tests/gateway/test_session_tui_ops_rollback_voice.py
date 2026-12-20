@@ -133,7 +133,7 @@ def test_rollback_restore_reads_a_null_all_as_omitted(tmp_path):
 @pytest.mark.platforms("linux")
 def test_config_get_voice_reports_the_sessions_own_voice_mode(tmp_path):
     """T9: Ink's /voice runs the owner's per-session handler (slash.exec) and reads the mode back
-    with ``config.get key=voice``; the sidecar's process-global HERMES_VOICE is never consulted."""
+    with ``config.get key=voice``; the sidecar's process-global AITHER_VOICE is never consulted."""
     with owner(tmp_path) as (home, _peer, desc):
         async def probe():
             async with websocket(home, desc) as ws:
@@ -153,7 +153,7 @@ def test_config_get_voice_reports_the_sessions_own_voice_mode(tmp_path):
 @pytest.mark.platforms("linux")
 def test_voice_record_follows_the_sessions_gateway_voice_mode(tmp_path):
     """T9: push-to-talk (``voice.record``) gates on the session's gateway voice mode, the state
-    Ink's ``/voice on`` sets through slash.exec, not the sidecar's process-global HERMES_VOICE."""
+    Ink's ``/voice on`` sets through slash.exec, not the sidecar's process-global AITHER_VOICE."""
     with owner(tmp_path) as (home, _peer, desc):
         async def probe():
             async with websocket(home, desc) as ws:
@@ -179,11 +179,11 @@ def test_cli_only_commands_refuse_with_what_to_use_instead(tmp_path):
         async def probe():
             async with websocket(home, desc) as ws:
                 sid = (await rpc(ws, 'session.create', request_id='refuse', source='tui', toolsets=[]))['result']['session_id']
-                for command, hint in [('backup export', 'hermes profile export'),
-                                      ('backup import x.tar.gz', 'hermes profile import'),
-                                      ('backup snapshot', 'hermes backup'), ('backup snapshot list', 'hermes backup'),
-                                      ('handoff telegram', 'hermes --cli'), ('pet hatch a cat', 'hermes --cli'),
-                                      ('worktree new', 'hermes -w'), ('palette', 'Type /')]:
+                for command, hint in [('backup export', 'aither profile export'),
+                                      ('backup import x.tar.gz', 'aither profile import'),
+                                      ('backup snapshot', 'aither backup'), ('backup snapshot list', 'aither backup'),
+                                      ('handoff telegram', 'aither --cli'), ('pet hatch a cat', 'aither --cli'),
+                                      ('worktree new', 'aither -w'), ('palette', 'Type /')]:
                     refused = (await rpc(ws, 'slash.exec', command=command, session_id=sid))['error']
                     assert refused['message'] == 'unsupported_command', (command, refused)
                     assert hint in refused['data'].get('detail', ''), (command, refused)

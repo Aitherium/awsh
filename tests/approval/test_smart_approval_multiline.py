@@ -65,12 +65,12 @@ def test_real_guards_review_complete_multiline_input(tmp_path, monkeypatch, rout
     from approval.gate import check_all_command_guards, check_execute_code_guard
     from approval.context import reset_current_session_key, set_current_session_key
 
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
-    monkeypatch.setenv("HERMES_INTERACTIVE", "1")
-    monkeypatch.delenv("HERMES_GATEWAY_SESSION", raising=False)
-    monkeypatch.delenv("HERMES_CRON_SESSION", raising=False)
-    monkeypatch.delenv("HERMES_EXEC_ASK", raising=False)
-    monkeypatch.delenv("HERMES_YOLO_MODE", raising=False)
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path))
+    monkeypatch.setenv("AITHER_INTERACTIVE", "1")
+    monkeypatch.delenv("AITHER_GATEWAY_SESSION", raising=False)
+    monkeypatch.delenv("AITHER_CRON_SESSION", raising=False)
+    monkeypatch.delenv("AITHER_EXEC_ASK", raising=False)
+    monkeypatch.delenv("AITHER_YOLO_MODE", raising=False)
     monkeypatch.setattr("approval.gate._YOLO_MODE_FROZEN", False)
     (tmp_path / "config.yaml").write_text(
         "approvals:\n  mode: smart\nsecurity:\n  tirith_enabled: false\n", encoding="utf-8",
@@ -88,7 +88,7 @@ def test_real_guards_review_complete_multiline_input(tmp_path, monkeypatch, rout
     try:
         if route == "execute_code":
             compile(command, "<review-test>", "exec")
-            monkeypatch.setenv("HERMES_EXEC_ASK", "1")
+            monkeypatch.setenv("AITHER_EXEC_ASK", "1")
             result = check_execute_code_guard(command, "local")
         else:
             prefix = "python -c 'print(1)'; "

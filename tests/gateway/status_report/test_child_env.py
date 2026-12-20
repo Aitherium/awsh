@@ -43,8 +43,8 @@ def test_the_terminal_tool_never_sees_them(stamped, child_env):
 
 @pytest.mark.parametrize("build", [
     pytest.param(lambda: local._sanitize_subprocess_env(dict(os.environ)), id="background command"),
-    pytest.param(local.hermes_subprocess_env, id="plain child"),
-    pytest.param(lambda: local.hermes_subprocess_env(inherit_credentials=True), id="credentialed child"),
+    pytest.param(local.aither_subprocess_env, id="plain child"),
+    pytest.param(lambda: local.aither_subprocess_env(inherit_credentials=True), id="credentialed child"),
     pytest.param(lambda: local.served_profile_child_env(inherit_credentials=True), id="child for the launch profile"),
 ])
 def test_no_child_of_the_launch_profile_sees_them(stamped, build):
@@ -53,7 +53,7 @@ def test_no_child_of_the_launch_profile_sees_them(stamped, build):
 
 def test_a_child_for_another_profile_never_sees_them(stamped, child_env):
     """Launch-only keys count as global, so the routed strip keeps them: the scrub must not."""
-    other = Path(os.environ["HERMES_HOME"]) / "profiles" / "other"
+    other = Path(os.environ["AITHER_HOME"]) / "profiles" / "other"
     other.mkdir(parents=True)
 
     for credentials in (False, True):
@@ -74,18 +74,18 @@ def test_a_named_profile_gateway_restarting_itself_keeps_them(stamped, monkeypat
     """A standalone named-profile gateway restarts on its own home, not the host's."""
     from gateway.run_shutdown import GatewayShutdownMixin
 
-    named = Path(os.environ["HERMES_HOME"]) / "profiles" / "other"
+    named = Path(os.environ["AITHER_HOME"]) / "profiles" / "other"
     named.mkdir(parents=True)
-    monkeypatch.setenv("HERMES_HOME", str(named))
+    monkeypatch.setenv("AITHER_HOME", str(named))
 
     env = GatewayShutdownMixin._restart_watcher_env()
 
-    assert env["HERMES_HOME"] == str(named)
+    assert env["AITHER_HOME"] == str(named)
     assert _stamps(env) == stamped
 
 
 def test_a_gateway_started_for_another_profile_keeps_them(stamped):
-    other = Path(os.environ["HERMES_HOME"]) / "profiles" / "other"
+    other = Path(os.environ["AITHER_HOME"]) / "profiles" / "other"
     other.mkdir(parents=True)
 
     assert _stamps(local.gateway_child_env(other)) == stamped
@@ -95,7 +95,7 @@ def test_a_dashboard_gateway_action_for_another_profile_keeps_them_and_other_act
     from aither_cli import profiles as profiles_mod
     from aither_cli.web_server_gateway import _profile_action_environment
 
-    other = Path(os.environ["HERMES_HOME"]) / "profiles" / "other"
+    other = Path(os.environ["AITHER_HOME"]) / "profiles" / "other"
     other.mkdir(parents=True)
     monkeypatch.setattr(profiles_mod, "profile_exists", lambda name: name == "other")
     monkeypatch.setattr(profiles_mod, "get_profile_dir", lambda name: other)
@@ -113,11 +113,11 @@ def test_a_served_child_built_from_the_process_env_drops_them(stamped, child_env
     from bots.relay import delivery_env
 
     assert _stamps(local.served_profile_child_env(base=os.environ, inherit_credentials=True)) == dict.fromkeys(STAMPS)
-    assert _stamps(delivery_env(None, Path(os.environ["HERMES_HOME"]))) == dict.fromkeys(STAMPS)
+    assert _stamps(delivery_env(None, Path(os.environ["AITHER_HOME"]))) == dict.fromkeys(STAMPS)
 
 
 def test_a_child_for_a_profile_whose_env_sets_the_sleep_url_never_sees_it(stamped, child_env):
-    other = Path(os.environ["HERMES_HOME"]) / "profiles" / "other"
+    other = Path(os.environ["AITHER_HOME"]) / "profiles" / "other"
     other.mkdir(parents=True)
     (other / ".env").write_text(f"{SLEEP_URL_ENV}=https://sleep.example/own?t={new_credential()}\n")
 
@@ -125,7 +125,7 @@ def test_a_child_for_a_profile_whose_env_sets_the_sleep_url_never_sees_it(stampe
 
 
 def test_a_gateway_for_a_profile_keeps_that_profiles_own_sleep_url(stamped, child_env):
-    other = Path(os.environ["HERMES_HOME"]) / "profiles" / "other"
+    other = Path(os.environ["AITHER_HOME"]) / "profiles" / "other"
     other.mkdir(parents=True)
     own = f"https://sleep.example/own?t={new_credential()}"
     (other / ".env").write_text(f"{SLEEP_URL_ENV}={own}\n")

@@ -1,4 +1,4 @@
-"""A profile directory copied out of another HERMES_HOME must never read as running.
+"""A profile directory copied out of another AITHER_HOME must never read as running.
 
 Copying a profile directory wholesale (sandbox injection, restore-from-backup, cloning) carries
 that home's ``gateway_state.json`` along, and a copy with NO identity files at all still keeps
@@ -11,26 +11,26 @@ import json
 import pytest
 
 from gateway import status
-import hermes_constants
+import aither_constants
 
 _LIVE_PID = 4242
 
 
 @pytest.fixture
 def fake_root(tmp_path, monkeypatch):
-    root = tmp_path / ".hermes"
+    root = tmp_path / ".aither"
     root.mkdir()
-    monkeypatch.setattr(hermes_constants.Path, "home", lambda: tmp_path)
-    monkeypatch.setenv("HERMES_HOME", str(root))
-    monkeypatch.setattr(hermes_constants, "_default_hermes_root_memo", None, raising=False)
+    monkeypatch.setattr(aither_constants.Path, "home", lambda: tmp_path)
+    monkeypatch.setenv("AITHER_HOME", str(root))
+    monkeypatch.setattr(aither_constants, "_default_aither_root_memo", None, raising=False)
     return root
 
 
-def _live_record(hermes_home):
+def _live_record(aither_home):
     return {
-        "pid": _LIVE_PID, "kind": "hermes-gateway", "gateway_state": "running", "start_time": 1000,
+        "pid": _LIVE_PID, "kind": "aither-gateway", "gateway_state": "running", "start_time": 1000,
         "argv": ["python", "-m", "aither_cli.main", "-p", "eagle", "gateway", "run"],
-        "hermes_home": str(hermes_home),
+        "aither_home": str(aither_home),
     }
 
 

@@ -68,11 +68,11 @@ def test_a_donor_ahead_of_the_local_copy_is_not_retired(stores, caplog):
     local, donor = stores
     adopt_session_lineage(local, donor, "s-atip")
     donor.messages.append(SessionId("s-atip"), NewMessage(role="user", content="more"))
-    caplog.set_level(logging.DEBUG, logger="hermes_state")
+    caplog.set_level(logging.DEBUG, logger="aither_state")
     assert adopt_session_lineage(local, donor, "s-atip") == {
         "ok": True, "imported": 0, "skipped": 1, "detached": 0, "imported_ids": [], "skipped_ids": ["s-atip"], "errors": [],
         "adopted": True, "donor_retired": False}
-    assert [(r.levelname, r.getMessage()) for r in caplog.records if r.name == "hermes_state" and r.levelname != "DEBUG"] == [
+    assert [(r.levelname, r.getMessage()) for r in caplog.records if r.name == "aither_state" and r.levelname != "DEBUG"] == [
         ("WARNING", "adoption divergence: donor segment s-atip has 3 messages, local copy has 2 — donor will NOT be retired")]
 
 

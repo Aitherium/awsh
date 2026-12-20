@@ -18,8 +18,8 @@ from tests.pm._fixtures import make_tar, served as served  # noqa: PLC0414 -- th
 def checked_store(tmp_path, monkeypatch, served):
     engine = importlib.import_module("pm.install")
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("HERMES_RUNTIME_DIR", str(tmp_path / "store"))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("AITHER_RUNTIME_DIR", str(tmp_path / "store"))
     monkeypatch.setattr(paths, "repo_root", lambda: tmp_path / "repo")
     monkeypatch.setattr(paths, "lockfile_path", lambda: tmp_path / "lock.json")
     monkeypatch.setattr(registry, "_packages", {})
@@ -121,7 +121,7 @@ def test_startup_uses_one_verdict(checked_store, monkeypatch, capsys, caplog, su
                      "_try_fast_serve_launch", "_try_fast_chat_launch"):
             monkeypatch.setattr(main, name, lambda: None)
         monkeypatch.setattr(main, "_build_cli_parser", lambda: sys.exit(0))
-        monkeypatch.setattr(sys, "argv", ["hermes", "serve"])
+        monkeypatch.setattr(sys, "argv", ["aither", "serve"])
 
         def start():
             with pytest.raises(SystemExit) as exit_info:
@@ -161,7 +161,7 @@ def test_help_probes_skip_the_pm_verdict(monkeypatch, argv):
     _stub_fast_launchers(main, monkeypatch)
     monkeypatch.setattr(venv_sync, "check_runtime", lambda _root: pytest.fail("help paid the PM scan"))
     monkeypatch.setattr(main, "_build_cli_parser", lambda: sys.exit(0))
-    monkeypatch.setattr(sys, "argv", ["hermes", *argv])
+    monkeypatch.setattr(sys, "argv", ["aither", *argv])
     with pytest.raises(SystemExit):
         main.main()
 
@@ -174,7 +174,7 @@ def test_forwarded_metadata_flags_still_activate(checked_store, monkeypatch, fla
     forwarded = []
     _stub_fast_launchers(main, monkeypatch)
     monkeypatch.setattr(main, "run_command", lambda args: forwarded.extend(args.command_words))
-    monkeypatch.setattr(sys, "argv", ["hermes", "approvals", "test", "--", "git", flag])
+    monkeypatch.setattr(sys, "argv", ["aither", "approvals", "test", "--", "git", flag])
     main.main()
     assert forwarded[-2:] == ["git", flag]
     assert checks == [[]]

@@ -30,11 +30,11 @@ def test_skill_config_helpers_share_one_config_parse(tmp_path, monkeypatch):
     """Repeated skill config helpers should parse config.yaml only once."""
     from agent import skill_utils
 
-    hermes_home = tmp_path / ".hermes"
-    hermes_home.mkdir()
+    aither_home = tmp_path / ".aither"
+    aither_home.mkdir()
     external = tmp_path / "external-skills"
     external.mkdir()
-    config_path = hermes_home / "config.yaml"
+    config_path = aither_home / "config.yaml"
     config_path.write_text(
         f"""
 skills:
@@ -57,7 +57,7 @@ skills:
         parse_count += 1
         return real_load(stream)
 
-    monkeypatch.setenv("HERMES_HOME", str(hermes_home))
+    monkeypatch.setenv("AITHER_HOME", str(aither_home))
     skill_utils._external_dirs_cache_clear()
     # The file config backend parses through utils.fast_safe_load.
     monkeypatch.setattr(utils, "fast_safe_load", counting_load)
@@ -94,16 +94,16 @@ class TestMultiprofileSkillConfigCache:
     @staticmethod
     def _load_under(home) -> list:
         from agent import skill_utils
-        from hermes_constants import (
-            reset_hermes_home_override,
-            set_hermes_home_override,
+        from aither_constants import (
+            reset_aither_home_override,
+            set_aither_home_override,
         )
 
-        token = set_hermes_home_override(str(home))
+        token = set_aither_home_override(str(home))
         try:
             return skill_utils._load_skill_config()["skills"]["disabled"]
         finally:
-            reset_hermes_home_override(token)
+            reset_aither_home_override(token)
 
     def test_watcher_rotation_reparses_no_unchanged_config(self, tmp_path, monkeypatch):
         homes = [tmp_path / f"scope-{i:02d}" for i in range(33)]
@@ -169,9 +169,9 @@ class TestUnparsableConfigKeepsLastGood:
     def test_same_process_keeps_last_good_skill_config(self, tmp_path, monkeypatch, capsys):
         from agent.skill_utils import is_project_root_trusted
 
-        home = tmp_path / ".hermes"
+        home = tmp_path / ".aither"
         self._write_good(home)
-        monkeypatch.setenv("HERMES_HOME", str(home))
+        monkeypatch.setenv("AITHER_HOME", str(home))
         assert get_disabled_skill_names() == {"airtable", "notion"}
         assert is_project_root_trusted(home / "repo")
 
@@ -189,12 +189,12 @@ class TestUnparsableConfigKeepsLastGood:
         import sys
         from pathlib import Path
 
-        home = tmp_path / ".hermes"
+        home = tmp_path / ".aither"
         self._write_good(home)
-        env = {**os.environ, "HERMES_HOME": str(home)}
+        env = {**os.environ, "AITHER_HOME": str(home)}
         read = [sys.executable, "-c",
                 "from agent.skill_utils import get_disabled_skill_names as g; print(sorted(g()))"]
-        # A Hermes process loads its config at start, which keeps the good copy a later one recovers.
+        # A Aither process loads its config at start, which keeps the good copy a later one recovers.
         start = [sys.executable, "-c", "from aither_cli.config import load_config; load_config()"]
         repo = Path(__file__).resolve().parents[2]
         subprocess.run(start, cwd=repo, env=env, capture_output=True, text=True, timeout=120, check=True)
@@ -213,13 +213,13 @@ def test_configured_home_paths_expand_against_the_tool_home(tmp_path, monkeypatc
     ``${HOME}`` against the control process first)."""
     from agent import skill_utils
 
-    home = tmp_path / ".hermes"
+    home = tmp_path / ".aither"
     home.mkdir()
     (home / "config.yaml").write_text(
         "skills:\n  config:\n    wiki:\n      path: ${HOME}/wiki\n    notes:\n      path: ~/notes\n",
         encoding="utf-8",
     )
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     monkeypatch.setenv("HOME", str(tmp_path / "control-home"))
     monkeypatch.setattr(skill_utils, "get_subprocess_home", lambda: str(tmp_path / "tool-home"))
 
@@ -230,7 +230,7 @@ def test_configured_home_paths_expand_against_the_tool_home(tmp_path, monkeypatc
 
 
 class TestParseConfigStringList:
-    """#86661: `hermes config set` and JSON-mode editor saves store lists as
+    """#86661: `aither config set` and JSON-mode editor saves store lists as
     quoted strings (e.g. '["a","b"]'). Treating such a string as a single name
     made curated disabled lists silently filter nothing."""
 
@@ -241,7 +241,7 @@ class TestParseConfigStringList:
         ]
 
     def test_python_literal_array_string_parses(self):
-        # `hermes config set` can persist single-quoted Python-literal forms.
+        # `aither config set` can persist single-quoted Python-literal forms.
         assert parse_config_string_list("['skill-a']") == ["skill-a"]
 
     def test_scalar_string_means_one_name(self):
@@ -272,13 +272,13 @@ class TestDisabledSkillsJsonArrayString:
     def test_get_disabled_skill_names_parses_json_array_string(
         self, tmp_path, monkeypatch
     ):
-        hermes_home = tmp_path / ".hermes"
-        hermes_home.mkdir()
-        (hermes_home / "config.yaml").write_text(
+        aither_home = tmp_path / ".aither"
+        aither_home.mkdir()
+        (aither_home / "config.yaml").write_text(
             "skills:\n  disabled: '[\"skill-a\",\"skill-b\"]'\n",
             encoding="utf-8",
         )
-        monkeypatch.setenv("HERMES_HOME", str(hermes_home))
+        monkeypatch.setenv("AITHER_HOME", str(aither_home))
         assert get_disabled_skill_names() == {"skill-a", "skill-b"}
 
 
@@ -289,12 +289,12 @@ def test_skill_config_home_vars_use_subprocess_home(tmp_path, monkeypatch):
     from agent import skill_utils
 
     # A backslash in the home path must not be read as a regex-replacement escape.
-    hermes_home = tmp_path / "da\\ta"
-    subprocess_home = hermes_home / "home"
+    aither_home = tmp_path / "da\\ta"
+    subprocess_home = aither_home / "home"
     subprocess_home.mkdir(parents=True)
-    (hermes_home / "config.yaml").write_text("", encoding="utf-8")
-    monkeypatch.setenv("HERMES_HOME", str(hermes_home))
-    monkeypatch.setenv("HOME", str(hermes_home))
+    (aither_home / "config.yaml").write_text("", encoding="utf-8")
+    monkeypatch.setenv("AITHER_HOME", str(aither_home))
+    monkeypatch.setenv("HOME", str(aither_home))
     monkeypatch.setenv("TERMINAL_HOME_MODE", "profile")
     monkeypatch.setenv("PROJECT_ROOT", "/proj")
     monkeypatch.setenv("LEAF", "leaf")
@@ -466,7 +466,7 @@ class TestParseFrontmatterBOM:
         "description: Does a thing.\n"
         "platforms: [macos]\n"
         "metadata:\n"
-        "  hermes:\n"
+        "  aither:\n"
         "    config:\n"
         "      - key: my.key\n"
         "        description: A configured value\n"

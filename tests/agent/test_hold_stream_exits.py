@@ -38,7 +38,7 @@ def held(tmp_path):
     from aither_cli import plugins
     from persistence_assembly import open_persistence, profile_scope
 
-    home = Path(os.environ["HERMES_HOME"])
+    home = Path(os.environ["AITHER_HOME"])
     opened = []
 
     def run(script, plugin_body=None, server_cls=FakeLLMServer, **kwargs):

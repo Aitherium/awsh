@@ -12,7 +12,7 @@ from agent.anthropic_adapter import build_anthropic_kwargs
 from agent.voice_turn_route import begin_voice_turn_route, end_voice_turn_route
 from aither_cli.config import load_config_readonly
 from run_agent import AIAgent
-from tests.fakes.fake_llm_provider import FakeLLMServer, Text, write_hermes_home
+from tests.fakes.fake_llm_provider import FakeLLMServer, Text, write_aither_home
 
 
 def _agent(url, reasoning):
@@ -27,8 +27,8 @@ def _agent(url, reasoning):
 @pytest.mark.parametrize("config", ["", 'auxiliary:\n  voice_chat:\n    reasoning_effort: ""\n'])
 def test_alternating_voice_text_keeps_request_settings(tmp_path, monkeypatch, reasoning, config):
     with FakeLLMServer([Text("answer") for _ in range(5)]) as server:
-        home = write_hermes_home(tmp_path / ".hermes", server.base_url, extra_config=config)
-        monkeypatch.setenv("HERMES_HOME", str(home))
+        home = write_aither_home(tmp_path / ".aither", server.base_url, extra_config=config)
+        monkeypatch.setenv("AITHER_HOME", str(home))
         agent = _agent(server.base_url, reasoning)
         history = None
         for voice in (False, True, False, True, False):
@@ -47,8 +47,8 @@ def test_alternating_voice_text_keeps_request_settings(tmp_path, monkeypatch, re
 
 @pytest.mark.parametrize("model", ["claude-sonnet-4-6", "claude-opus-5-5"])
 def test_default_voice_keeps_anthropic_thinking_namespace(tmp_path, monkeypatch, model):
-    home = write_hermes_home(tmp_path / ".hermes", "http://127.0.0.1:9/v1")
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    home = write_aither_home(tmp_path / ".aither", "http://127.0.0.1:9/v1")
+    monkeypatch.setenv("AITHER_HOME", str(home))
     # Exercise the real merged defaults and voice route, then the native wire builder.
     assert load_config_readonly()["auxiliary"]["voice_chat"]
     agent = SimpleNamespace(

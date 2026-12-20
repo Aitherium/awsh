@@ -1,7 +1,7 @@
 """Managed scope pins the SSRF policy the way load_config() pins every other key.
 
 An operator behind a fake-ip TUN proxy declares ``security.fake_ip_ranges`` in
-``/etc/hermes/config.yaml``; the profile's own config.yaml never names it. url_safety must read
+``/etc/aither/config.yaml``; the profile's own config.yaml never names it. url_safety must read
 the managed value, and a managed value must win over the profile's.
 """
 
@@ -19,8 +19,8 @@ from utils.url_safety import _global_allow_private_urls, _reset_allow_private_ca
 def managed(tmp_path, monkeypatch):
     md = tmp_path / "managed"
     md.mkdir()
-    monkeypatch.setenv("HERMES_MANAGED_DIR", str(md))
-    monkeypatch.delenv("HERMES_ALLOW_PRIVATE_URLS", raising=False)
+    monkeypatch.setenv("AITHER_MANAGED_DIR", str(md))
+    monkeypatch.delenv("AITHER_ALLOW_PRIVATE_URLS", raising=False)
     managed_scope.invalidate_managed_cache()
     _reset_allow_private_cache()
     yield md

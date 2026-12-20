@@ -74,7 +74,7 @@ class _SpyProvider:
 def homes(rsa_keys):
     """Launch home seeded like a hosted instance; a profile whose config has no chronos keys."""
     _, pub = rsa_keys
-    root = Path(os.environ["HERMES_HOME"])
+    root = Path(os.environ["AITHER_HOME"])
     root.mkdir(parents=True, exist_ok=True)
     (root / "config.yaml").write_text(json.dumps({
         "cron": {"provider": "chronos", "chronos": {

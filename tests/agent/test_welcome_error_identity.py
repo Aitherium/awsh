@@ -68,7 +68,7 @@ def test_signing_in_does_not_inherit_anonymous_cooldown(tmp_path, monkeypatch):
     from agent.nous_rate_guard import clear_nous_rate_limit, nous_rate_limit_remaining, record_nous_rate_limit
     from agent.turn_recovery import _is_genuine_nous_rate_limit
 
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path))
     guest = agent_for(make_jwt(), WELCOME)
     error = Exception("refused")
     error.status_code = 429
@@ -139,7 +139,7 @@ def test_free_model_limit_pins_the_subscription_and_clears_only_on_its_upgrade(m
 def test_other_org_paid_subscription_or_paid_model_keeps_account_limit(plan, org, model, monkeypatch):
     from agent.subscription_view import build_subscription_state
 
-    monkeypatch.setenv("HERMES_DEV_SUBSCRIPTION_FIXTURE", plan)
+    monkeypatch.setenv("AITHER_DEV_SUBSCRIPTION_FIXTURE", plan)
     agent = agent_for(make_jwt(account_tier="free", client_id="hermes-cli", org_id=org), NAMED)
     agent.model = model
     assert _quota_429(agent)
@@ -153,7 +153,7 @@ def test_auxiliary_anonymous_cooldown_does_not_outlive_signing_in(tmp_path, monk
     import agent.auxiliary_client as aux
     from agent.nous_rate_guard import record_nous_rate_limit
 
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path))
     record_nous_rate_limit(headers={"retry-after": "600"}, anonymous=True)
     runtime = [make_jwt(), WELCOME]
     monkeypatch.setattr(aux, "_read_nous_auth", dict)
@@ -177,8 +177,8 @@ def test_401_diagnostics_follow_request_identity_on_welcome_host(tier, capsys, m
     monkeypatch.setattr(loop, "_print_nous_entitlement_guidance", lambda *a: False)
     _print_nous_401_diagnostics(agent_for(make_jwt(account_tier=tier), WELCOME), Exception("unauthorized"))
     output = capsys.readouterr().out
-    assert ("Hermes couldn't start a new one" in output) == (tier == "anonymous")
-    assert ("hermes auth add nous" in output) == (tier != "anonymous")
+    assert ("Aither couldn't start a new one" in output) == (tier == "anonymous")
+    assert ("aither auth add nous" in output) == (tier != "anonymous")
 
 
 def test_anonymous_claim_does_not_classify_other_providers_as_nous():
@@ -192,7 +192,7 @@ def test_anonymous_claim_does_not_classify_other_providers_as_nous():
 def test_named_account_on_welcome_host_gets_reconnect_copy_without_signin_card():
     """The gateway's mirror 400 keeps its reconnect copy for a signed-in user; the sign-in card would
     ask for a sign-in that already happened."""
-    message = "This endpoint serves anonymous Hermes Agent accounts only. Use https://inference-api.nousresearch.com with your API key or signed-in account."
+    message = "This endpoint serves anonymous Aither accounts only. Use https://inference-api.nousresearch.com with your API key or signed-in account."
     error = Exception(message)
     error.status_code, error.body = 400, {"status": 400, "message": message}
     agent = agent_for(make_jwt(account_tier="free", client_id="hermes-cli"), WELCOME)

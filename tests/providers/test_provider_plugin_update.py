@@ -1,4 +1,4 @@
-"""An updated ``$HERMES_HOME`` provider plugin is swapped in whole by the forced plugin sweep.
+"""An updated ``$AITHER_HOME`` provider plugin is swapped in whole by the forced plugin sweep.
 
 Regression for #153300: a provider plugin was imported once per process and never again, so an update reached
 a running gateway only through files the plugin imported lazily (inside ``create_client``), which then ran
@@ -65,13 +65,13 @@ def _reset_providers():
     providers._HOME_LAYERS.clear()
     providers._PROVIDER_LIST_CACHE = None
     providers._discovered = False
-    for mod in [m for m in sys.modules if m.startswith("_hermes_user_provider")]:
+    for mod in [m for m in sys.modules if m.startswith("_aither_user_provider")]:
         del sys.modules[mod]
 
 
 @pytest.fixture
 def plugin(tmp_path, monkeypatch):
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path))
     _reset_providers()
     yield tmp_path / "plugins" / "demo-provider"
     _reset_providers()

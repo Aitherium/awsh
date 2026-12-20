@@ -7,11 +7,11 @@ import pytest
 
 @pytest.fixture
 def usage_mod(tmp_path, monkeypatch):
-    home = tmp_path / ".hermes"
+    home = tmp_path / ".aither"
     (home / "skills" / "local-skill").mkdir(parents=True)
     (home / "skills" / "local-skill" / "SKILL.md").write_text("---\nname: local-skill\ndescription: d\n---\nbody\n")
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     import importlib
     import tools.skill_usage as mod
     importlib.reload(mod)

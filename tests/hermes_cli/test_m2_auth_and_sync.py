@@ -647,3 +647,155 @@ def test_ensure_adk_importable_discovers_sibling_tool_and_respects_skip_env(tmp_
     monkeypatch.setattr(importlib.util, "find_spec", fake_find_spec)
     assert aither_connect._ensure_adk_importable() is True
     assert added == [str(sp_dir.resolve())]
+
+
+def test_auth_add_aitherium_api_key_skips_device_flow_and_shows_in_auth_list(tmp_path, monkeypatch, capsys):
+    from aither_cli import auth_commands
+
+    user_home = tmp_path / "user"
+    tui_home = tmp_path / "tui"
+    user_home.mkdir()
+    tui_home.mkdir()
+    monkeypatch.setattr(Path, "home", lambda: user_home)
+    monkeypatch.setenv("AITHER_HOME", str(user_home / ".aither"))
+    monkeypatch.setenv("HERMES_HOME", str(tui_home))
+    monkeypatch.setenv("AITHER_TUI_HOME", str(tui_home))
+
+    with _MockAitheriumServer() as srv:
+        # Poison /auth/device/code if anything calls it by mistake
+        monkeypatch.setattr(
+            "aither_cli.aither_connect.login_aitherium_device_flow",
+            lambda **_k: (_ for _ in ()).throw(AssertionError("device flow must not be invoked")),
+        )
+        auth_commands.auth_add_command(
+            SimpleNamespace(
+                provider="aitherium",
+                api_key="tok_aither_live_789",
+                portal_url=srv.base_url,
+                timeout=5.0,
+            )
+        )
+        out = capsys.readouterr().out
+        assert "Signed in to Aitherium" in out
+
+        auth_file = user_home / ".aither" / "auth.json"
+        assert stat.S_IMODE(auth_file.stat().st_mode) == 0o600
+        auth_data = json.loads(auth_file.read_text(encoding="utf-8"))
+        assert auth_data["profiles"][auth_data["active_profile"]]["access_token"] == "tok_aither_live_789"
+
+        auth_commands.auth_list_command(SimpleNamespace(provider=None))
+        list_out = capsys.readouterr().out
+        assert "aitherium" in list_out.lower()
+
+
+def test_google_ai_ultra_standalone_awsh_fallback_without_adk(tmp_path, monkeypatch, capsys):
+    import base64
+    import hashlib
+    from agent.credential_pool import load_pool
+    from aither_cli import auth_commands
+    import aither_cli.main as main_mod
+
+    user_home = tmp_path / "user"
+    tui_home = tmp_path / "tui"
+    user_home.mkdir()
+    tui_home.mkdir()
+    monkeypatch.setattr(Path, "home", lambda: user_home)
+    monkeypatch.setenv("AITHER_HOME", str(user_home / ".aither"))
+    monkeypatch.setenv("HERMES_HOME", str(tui_home))
+    monkeypatch.setenv("AWSH_SKIP_ADK_DISCOVERY", "1")
+    monkeypatch.setattr(main_mod, "_ensure_google_provider_plugin", lambda **_k: False)
+    monkeypatch.setattr(auth_commands, "dispatch_plugin_auth", lambda *_a, **_k: False)
+    monkeypatch.delitem(sys.modules, "adk", raising=False)
+    monkeypatch.delitem(sys.modules, "adk.llm", raising=False)
+    monkeypatch.delitem(sys.modules, "adk.llm.google_ai_plan_auth", raising=False)
+
+    import builtins
+    real_import = builtins.__import__
+
+    def no_adk_import(name, globals=None, locals=None, fromlist=(), level=0):
+        if name == "adk" or name.startswith("adk."):
+            raise ImportError(f"No module named {name!r}")
+        return real_import(name, globals, locals, fromlist, level)
+
+    monkeypatch.setattr(builtins, "__import__", no_adk_import)
+
+    issued_codes: dict[str, dict] = {}
+    dpop_headers: list[str] = []
+
+    class _OAuthHandler(BaseHTTPRequestHandler):
+        def log_message(self, *_a):
+            return
+
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length") or 0)
+            body = self.rfile.read(length).decode("utf-8")
+            form = parse_qs(body)
+            dpop_headers.append(self.headers.get("DPoP", ""))
+            code = form["code"][0]
+            rec = issued_codes.pop(code)
+            expected_ch = base64.urlsafe_b64encode(
+                hashlib.sha256(form["code_verifier"][0].encode("ascii")).digest()
+            ).rstrip(b"=").decode("ascii")
+            assert expected_ch == rec["challenge"]
+            hdr = base64.urlsafe_b64encode(json.dumps({"alg": "RS256"}).encode()).rstrip(b"=").decode()
+            pay = base64.urlsafe_b64encode(json.dumps({
+                "iss": "https://accounts.google.com",
+                "aud": "cid-standalone",
+                "nonce": rec["nonce"],
+                "exp": int(time.time()) + 3600,
+                "email": "standalone@example.com",
+            }).encode()).rstrip(b"=").decode()
+            raw = json.dumps({
+                "access_token": "ya29.standalone",
+                "refresh_token": "1//standalone-ref",
+                "expires_in": 3600,
+                "scope": "openid email profile https://www.googleapis.com/auth/generative-language.peruserquota",
+                "id_token": f"{hdr}.{pay}.sig",
+            }).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), _OAuthHandler)
+    srv_thread = threading.Thread(target=srv.serve_forever, daemon=True)
+    srv_thread.start()
+    try:
+        base_url = f"http://127.0.0.1:{srv.server_port}"
+        monkeypatch.setenv("AITHER_GOOGLE_OAUTH_BASE_URL", base_url)
+        monkeypatch.setenv("AITHER_GOOGLE_AI_PLAN_CLIENT_ID", "cid-standalone")
+        monkeypatch.setenv("AITHER_GOOGLE_AI_PLAN_CLIENT_SECRET", "csec-standalone")
+
+        import httpx
+        orig_print = print
+
+        def deliver_on_auth_url(*args, **kwargs):
+            text = " ".join(str(a) for a in args)
+            if f"{base_url}/o/oauth2/v2/auth?" in text:
+                auth_url = text.strip()
+                qs = parse_qs(urlparse(auth_url).query)
+                code = "code-standalone-1"
+                issued_codes[code] = {
+                    "challenge": qs["code_challenge"][0],
+                    "nonce": qs["nonce"][0],
+                }
+                cb = f"{qs['redirect_uri'][0]}?code={code}&state={qs['state'][0]}"
+                threading.Thread(target=lambda: httpx.get(cb, timeout=5.0), daemon=True).start()
+            return orig_print(*args, **kwargs)
+
+        monkeypatch.setattr("builtins.print", deliver_on_auth_url)
+        auth_commands.auth_add_command(SimpleNamespace(provider="google-ai-ultra", no_browser=True, timeout=10.0))
+
+        plan_file = user_home / ".aither" / "google_ai_plan_auth.json"
+        assert plan_file.is_file()
+        assert stat.S_IMODE(plan_file.stat().st_mode) == 0o600
+        assert dpop_headers and dpop_headers[0].count(".") == 2
+        entries = load_pool("google-ai-ultra").entries()
+        assert len(entries) == 1
+        assert entries[0].access_token == "ya29.standalone"
+        assert entries[0].label == "standalone@example.com"
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        srv_thread.join(timeout=2)

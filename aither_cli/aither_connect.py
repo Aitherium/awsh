@@ -2437,6 +2437,7 @@ def login_and_sync_aitherium(
     identity_url: str | None = None,
     client_id: str | None = None,
     scope: str | None = None,
+    api_key: str | None = None,
     no_browser: bool = False,
     timeout: float = 15.0,
     ca_bundle: str | None = None,
@@ -2444,19 +2445,30 @@ def login_and_sync_aitherium(
     no_sync: bool = False,
     aither_dir: Path | None = None,
 ) -> dict[str, Any]:
-    """Run RFC 8628 device flow, persist ``~/.aither/`` state, and sync settings."""
-    result = login_aitherium_device_flow(
-        identity_url=identity_url,
-        portal_url=portal_url,
-        client_id=client_id,
-        scope=scope,
-        no_browser=no_browser,
-        timeout=timeout,
-        ca_bundle=ca_bundle,
-        insecure=insecure,
-    )
-    eff_idp = str(result.get("identity_url") or AITHERIUM_IDENTITY_URL)
-    eff_portal = str(result.get("portal_url") or portal_url or "")
+    """Run RFC 8628 device flow (or persist ``api_key``), save ``~/.aither/`` state, and sync settings."""
+    clean_api_key = (api_key or "").strip()
+    if clean_api_key:
+        eff_idp, eff_portal = _resolve_aitherium_urls(identity_url=identity_url, portal_url=portal_url)
+        result: dict[str, Any] = {
+            "access_token": clean_api_key,
+            "token_type": "api_key",
+            "identity_url": eff_idp,
+            "portal_url": eff_portal,
+            "user": {},
+        }
+    else:
+        result = login_aitherium_device_flow(
+            identity_url=identity_url,
+            portal_url=portal_url,
+            client_id=client_id,
+            scope=scope,
+            no_browser=no_browser,
+            timeout=timeout,
+            ca_bundle=ca_bundle,
+            insecure=insecure,
+        )
+        eff_idp = str(result.get("identity_url") or AITHERIUM_IDENTITY_URL)
+        eff_portal = str(result.get("portal_url") or portal_url or "")
     auth_path = persist_aitherium_login(
         eff_idp,
         result,

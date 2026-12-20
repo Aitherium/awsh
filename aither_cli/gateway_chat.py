@@ -417,7 +417,7 @@ def launch_from_args(args) -> int:
             return failed("-z/--oneshot requires a non-empty prompt", 2)
         from aither_cli.oneshot_http import run_direct_http_oneshot, should_use_direct_http_oneshot
         if should_use_direct_http_oneshot(args):
-            rc = run_direct_http_oneshot(args)
+            rc = run_direct_http_oneshot(args, emitter=emitter)
             if rc is not None:
                 return rc
         _register_terminal_process()

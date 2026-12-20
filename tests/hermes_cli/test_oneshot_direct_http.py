@@ -439,3 +439,99 @@ def test_implicit_oneshot_routing_guards_synthetic_stub_and_configured_profile(t
     real_cli.__file__ = str(tmp_path / "cli.py")
     monkeypatch.setitem(sys.modules, "cli", real_cli)
     assert oneshot_http.should_use_direct_http_oneshot(no_route_q) is True
+
+
+def test_should_use_direct_http_oneshot_stream_json_guard(tmp_path, monkeypatch):
+    from aither_cli import oneshot_http
+
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: False, raising=False)
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: False, raising=False)
+
+    # `chat -q hello --format stream-json` without --oneshot or explicit route stays on gateway path.
+    no_route = SimpleNamespace(
+        oneshot=None,
+        oneshot_exit=False,
+        query="hello",
+        quiet=True,
+        base_url=None,
+        api_key=None,
+        provider=None,
+        output_format="stream-json",
+    )
+    assert oneshot_http.should_use_direct_http_oneshot(no_route) is False
+
+    # Explicit --oneshot or explicit --base-url routes to direct HTTP even with stream-json.
+    with_oneshot = SimpleNamespace(**{**vars(no_route), "oneshot_exit": True})
+    with_route = SimpleNamespace(**{**vars(no_route), "base_url": "http://127.0.0.1:8200/v1"})
+    assert oneshot_http.should_use_direct_http_oneshot(with_oneshot) is True
+    assert oneshot_http.should_use_direct_http_oneshot(with_route) is True
+
+
+def test_oneshot_stream_json_direct_http_sse_and_error(tmp_path):
+    home = tmp_path / "tui_home"
+    aither_home = tmp_path / "user_home"
+    home.mkdir()
+    aither_home.mkdir()
+    env = _isolated_env(home, aither_home)
+
+    with _MockOpenAIServer(reply="STREAM_JSON_OK", stream_mode=True) as srv:
+        proc = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "aither_cli.main",
+                "chat",
+                "--oneshot",
+                "--format",
+                "stream-json",
+                "-q",
+                "ping",
+                "--base-url",
+                srv.base_url,
+                "-m",
+                "mock-m",
+            ],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        assert proc.returncode == 0, f"rc={proc.returncode} out={proc.stdout!r} err={proc.stderr!r}"
+        events = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
+        assert events[0]["type"] == "system" and events[0]["subtype"] == "init"
+        assert "".join(e["text"] for e in events if e["type"] == "text") == "STREAM_JSON_OK"
+        assert events[-1]["type"] == "result" and events[-1]["exit_code"] == 0
+        assert events[-1]["text"] == "STREAM_JSON_OK"
+
+    with _MockOpenAIServer(reply="", status_code=503) as srv_err:
+        proc_err = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "aither_cli.main",
+                "chat",
+                "--oneshot",
+                "--format",
+                "stream-json",
+                "-q",
+                "ping",
+                "--base-url",
+                srv_err.base_url,
+                "-m",
+                "mock-m",
+            ],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        assert proc_err.returncode == 1
+        err_events = [json.loads(line) for line in proc_err.stdout.splitlines() if line.strip()]
+        assert err_events[0]["type"] == "system"
+        assert err_events[-1]["type"] == "result" and err_events[-1]["exit_code"] == 1
+        assert "503" in err_events[-1].get("error", "")

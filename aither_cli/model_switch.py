@@ -35,7 +35,7 @@ def _declared_model_ids(value: Any) -> list[str]:
     if isinstance(value, str):
         candidates: Any = [value]
     elif isinstance(value, dict):
-        # Pre-fix Hermes wrote sentinel keys inside the user-facing ``models`` mapping.
+        # Pre-fix Aither wrote sentinel keys inside the user-facing ``models`` mapping.
         candidates = (k for k in value if k not in ("__explicit_model_allowlist__", "__discovered_model_catalog__"))
     elif isinstance(value, (list, tuple)):
         candidates = (_declared_item_id(item) if isinstance(item, dict) else item for item in value)
@@ -60,7 +60,7 @@ def _declared_item_id(item: dict) -> Any:
 
 
 def _entry_models_discovered(entry: Any) -> bool:
-    """True when the entry's ``models`` mapping was auto-discovered by Hermes.
+    """True when the entry's ``models`` mapping was auto-discovered by Aither.
 
     Current shape: entry-level ``models_discovered: true``. Older versions wrote an in-mapping
     ``__discovered_model_catalog__: true`` sentinel — accepted on read (the next save migrates it)."""
@@ -78,7 +78,7 @@ def _models_config_is_allowlist(value: Any, discovered: bool = False) -> bool:
     ``_save_custom_provider`` / the wizard, not a catalog narrow (treating it as one made GUI
     pickers show only the saved default for keyless Ollama while the CLI live-probed). List and
     string shapes remain allowlists for no-key endpoints; pin a dict catalog with
-    ``discover_models: false``. A catalog Hermes itself persisted (``discovered``) is never a pin."""
+    ``discover_models: false``. A catalog Aither itself persisted (``discovered``) is never a pin."""
     if discovered:
         return False
     if isinstance(value, str):
@@ -102,7 +102,7 @@ def _bare_custom_provider_def(current_base_url: str) -> Optional[ProviderDef]:
 
 _HERMES_MODEL_WARNING = (
     "Nous Research Hermes 3 & 4 models are NOT agentic and are not designed "
-    "for use with Hermes Agent. They lack the tool-calling capabilities "
+    "for use with Aither. They lack the tool-calling capabilities "
     "required for agent workflows. Consider using an agentic model instead "
     "(Claude, GPT, Gemini, DeepSeek, etc.).")
 
@@ -255,7 +255,7 @@ _DIRECT_ALIAS_LOADED: Optional[dict] = None
 def _direct_alias_source_identity() -> Optional[tuple]:
     """Identity of the active profile's alias source; None means "do not reuse the cache"."""
     try:
-        from hermes_constants import get_config_path
+        from aither_constants import get_config_path
         path = get_config_path()
     except Exception:
         return None
@@ -351,7 +351,7 @@ def resolve_startup_model_route(
     custom_providers: Optional[list] = None, alias_config: Optional[dict] = None) -> Optional[StartupModelRoute]:
     """Resolve aliases, ``provider:model`` and configured ``provider/model`` input at startup.
 
-    ``HermesCLI`` is constructed before the interactive ``/model`` pipeline runs; resolving here
+    ``AitherCLI`` is constructed before the interactive ``/model`` pipeline runs; resolving here
     keeps startup from attaching the configured default provider to an explicitly requested
     model. ``provider/model`` strings are consumed only for providers present in user config. When
     ``current_provider`` is a routing aggregator and the raw string is an aggregator-native slug
@@ -486,7 +486,7 @@ def parse_model_flags_detailed(raw_args: str) -> ModelFlagParseResult:
     ``--once`` is parsed here but interpreted by each caller (each frontend has its own
     live-session restore hook). ``is_global`` / ``is_session`` are raw flag presences; the
     effective persistence decision belongs to :func:`resolve_persist_behavior`. ``reasoning_effort``
-    is the raw level word (validated by :func:`hermes_constants.parse_reasoning_effort` at apply
+    is the raw level word (validated by :func:`aither_constants.parse_reasoning_effort` at apply
     time) so a model pick and its effort travel as ONE request on every surface."""
     # Telegram/iOS auto-convert ``--`` to an em/en dash: normalize a single Unicode dash before
     # a flag keyword.
@@ -622,7 +622,7 @@ def parse_model_switch_args(raw: str) -> ModelSwitchRequest:
     if parsed.is_once and not parsed.model_input and not parsed.explicit_provider:
         errors.append(MODEL_SWITCH_ERR_ONCE_REQUIRES_TARGET)
     if parsed.reasoning_effort:
-        from hermes_constants import parse_reasoning_effort
+        from aither_constants import parse_reasoning_effort
         if parse_reasoning_effort(parsed.reasoning_effort) is None:
             errors.append(MODEL_SWITCH_ERR_BAD_REASONING)
     if parsed.model_input.strip().lower() == MODEL_SWITCH_RESET_TOKEN and (
@@ -1336,7 +1336,7 @@ def _convert_vendor_colon_slug(st: _Switch) -> None:
     a variant tag (:free, :extended, :fast) that must be preserved.
 
     On an aggregator every ``left:right`` is a slug. Elsewhere the colon is converted only when
-    ``left`` names a provider Hermes knows, so ``/model alibaba:qwen3.6-plus`` routes like
+    ``left`` names a provider Aither knows, so ``/model alibaba:qwen3.6-plus`` routes like
     ``alibaba/qwen3.6-plus`` (#9748) while Ollama-style tags (``qwen3.5:4b``) stay intact."""
     raw_input = st.raw_input
     colon_pos = raw_input.find(":")
@@ -2092,10 +2092,10 @@ def remote_model_selection_guard(before: Any, after: Any) -> None:
     from aither_cli.config_backend import ConfigLockedError, get_config_backend, supports_file_tooling
     if supports_file_tooling():
         return
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
     before = before if isinstance(before, dict) else {}
     after = after if isinstance(after, dict) else {}
-    backend, home = get_config_backend(), get_hermes_home()
+    backend, home = get_config_backend(), get_aither_home()
     for key in sorted(set(before) | set(after)):
         if before.get(key, _MISSING) != after.get(key, _MISSING):
             level = backend.locked(home, f"model.{key}")
@@ -2108,7 +2108,7 @@ _MISSING = object()
 
 def persist_model_selection(result: ModelSwitchResult, config_path: Any = None) -> None:
     """Write a successful :func:`switch_model` result to ``config_path`` (default:
-    ``HERMES_HOME/config.yaml`` — the context override or ``HERMES_HOME`` at call time).
+    ``AITHER_HOME/config.yaml`` — the context override or ``AITHER_HOME`` at call time).
 
     Build the complete selection from one raw snapshot, preserving sibling settings and secret
     references, then publish once. Per-key publication can leave a mixed route after a failed
@@ -2170,7 +2170,7 @@ def _scoped_key_env(name: str) -> str:
     value from the process env or the default ``.env``. Multiplexing on with no scope fails closed
     (``UnscopedSecretError`` -> ""). Otherwise resolve through ``get_env_prefer_dotenv`` — the
     chain ``client_lifecycle`` uses for the actual request — so a ``key_env`` that lives only in
-    ``$HERMES_HOME/.env`` authenticates the ``/model`` verification probe (#109315) and a rotated
+    ``$AITHER_HOME/.env`` authenticates the ``/model`` verification probe (#109315) and a rotated
     ``.env`` beats a stale value inherited from the parent shell."""
     if not name:
         return ""
@@ -2182,8 +2182,8 @@ def _scoped_key_env(name: str) -> str:
         value = (get_env_prefer_dotenv(name) or "").strip()
         if "${" in value:  # a .env template: the value a load publishes, not the literal line
             from aither_cli.env_loader import resolve_home_dotenv
-            from hermes_constants import get_hermes_home
-            value = (resolve_home_dotenv(get_hermes_home()).get(name) or os.getenv(name, "")).strip()
+            from aither_constants import get_aither_home
+            value = (resolve_home_dotenv(get_aither_home()).get(name) or os.getenv(name, "")).strip()
         return value
     except Exception:
         return ""

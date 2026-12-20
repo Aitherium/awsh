@@ -279,7 +279,7 @@ def test_scan_local_aither_ggufs_finds_all_dirs_and_excludes_companions(tmp_path
 def test_build_models_payload_complete_roster_and_clean_fusion_presets(tmp_path: Path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("AITHER_HOME", str(tmp_path / ".aither"))
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path / ".aither" / "tui"))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path / ".aither" / "tui"))
     monkeypatch.setenv("AITHER_DISABLE_LOCAL_DISCOVERY", "1")
     clear_roster_caches()
 

@@ -71,7 +71,7 @@ def _discovered_catalog_stale(entry: dict, model_ids: list[str]) -> bool:
     """Whether a live probe may overwrite ``entry["models"]``.
 
     A ``models`` mapping or list of dicts is user-curated per-model metadata — never replaced.
-    A mapping Hermes itself discovered (entry flag or legacy in-mapping sentinel) is ours to
+    A mapping Aither itself discovered (entry flag or legacy in-mapping sentinel) is ours to
     refresh, but only when stale; a legacy-shape entry is always rewritten so the save migrates
     it to the clean entry-level flag."""
     existing = entry.get("models")
@@ -265,7 +265,7 @@ def _skip(seen: set, excluded: set, *keys: str) -> bool:
 
 
 def _iter_builtin_candidates(models_dev_data: dict, excluded: set, seen: set):
-    """Yield ``(hermes_id, mdev_id, pconfig, env_vars)`` for section-1 rows.
+    """Yield ``(aither_id, mdev_id, pconfig, env_vars)`` for section-1 rows.
 
     Skips vendor names that alias through an aggregator (bare "openai" -> "openrouter" would
     silently switch a user onto an endpoint they may have no key for), aliases of another canonical
@@ -275,30 +275,30 @@ def _iter_builtin_candidates(models_dev_data: dict, excluded: set, seen: set):
     from aither_cli.auth import PROVIDER_REGISTRY, is_runtime_provider_routable
     from aither_cli.models import _AGGREGATOR_PROVIDERS
     from aither_cli.providers import ALIASES
-    for hermes_id, mdev_id in models_dev_provider_map().items():
-        alias_target = ALIASES.get(hermes_id)
-        if alias_target and alias_target != hermes_id and alias_target in _AGGREGATOR_PROVIDERS:
+    for aither_id, mdev_id in models_dev_provider_map().items():
+        alias_target = ALIASES.get(aither_id)
+        if alias_target and alias_target != aither_id and alias_target in _AGGREGATOR_PROVIDERS:
             continue
         try:
             from providers import get_provider_profile
-            prof = get_provider_profile(hermes_id)
-            if prof is not None and prof.name != hermes_id:
+            prof = get_provider_profile(aither_id)
+            if prof is not None and prof.name != aither_id:
                 continue
         except Exception:
             pass
-        if hermes_id.lower() in seen:
+        if aither_id.lower() in seen:
             continue
-        if hermes_id.lower() in excluded or mdev_id.lower() in excluded:
+        if aither_id.lower() in excluded or mdev_id.lower() in excluded:
             continue
         pdata = models_dev_data.get(mdev_id)
         if not isinstance(pdata, dict):
             continue
-        pconfig = PROVIDER_REGISTRY.get(hermes_id)
-        if (pconfig and pconfig.auth_type != "api_key") or not is_runtime_provider_routable(hermes_id):
+        pconfig = PROVIDER_REGISTRY.get(aither_id)
+        if (pconfig and pconfig.auth_type != "api_key") or not is_runtime_provider_routable(aither_id):
             continue
         env_vars = list(pconfig.api_key_env_vars) if pconfig and pconfig.api_key_env_vars else pdata.get("env", [])
         if isinstance(env_vars, list):
-            yield hermes_id, mdev_id, pconfig, env_vars
+            yield aither_id, mdev_id, pconfig, env_vars
 
 
 def _auth_store_has_provider(*keys: str) -> bool:
@@ -313,13 +313,13 @@ def _auth_store_has_provider(*keys: str) -> bool:
         return False
 
 
-def _raw_pool_usable(hermes_id: str, *, for_picker: bool = False) -> bool:
+def _raw_pool_usable(aither_id: str, *, for_picker: bool = False) -> bool:
     """Section-1 pool check: only consult the pool when auth.json lists a raw entry."""
     try:
         from aither_cli.auth import _load_auth_store
         store = _load_auth_store()
-        if store and store.get("credential_pool", {}).get(hermes_id):
-            return _credential_pool_is_usable(hermes_id, raw_pool_present=True, for_picker=for_picker)
+        if store and store.get("credential_pool", {}).get(aither_id):
+            return _credential_pool_is_usable(aither_id, raw_pool_present=True, for_picker=for_picker)
     except Exception:
         pass
     return False
@@ -333,7 +333,7 @@ def _pool_usable(slug: str, *, for_picker: bool = False) -> bool:
         return False
 
 
-def _overlay_has_env_creds(pid: str, hermes_slug: str, overlay, read_env) -> bool:
+def _overlay_has_env_creds(pid: str, aither_slug: str, overlay, read_env) -> bool:
     """Section-2 env/SDK credential check shared by the picker and the prefetch scan.
 
     Vertex authenticates via OAuth2 (service-account JSON / ADC), not an API key, so it gets its
@@ -349,11 +349,11 @@ def _overlay_has_env_creds(pid: str, hermes_slug: str, overlay, read_env) -> boo
     elif overlay.extra_env_vars:
         has_creds = _any_env(overlay.extra_env_vars, read_env)
     if not has_creds and overlay.auth_type == "api_key":
-        for key in (pid, hermes_slug):
+        for key in (pid, aither_slug):
             pcfg = PROVIDER_REGISTRY.get(key)
             if pcfg and pcfg.api_key_env_vars and _any_env(pcfg.api_key_env_vars, read_env):
                 return True
-    if not has_creds and hermes_slug == "azure-foundry":
+    if not has_creds and aither_slug == "azure-foundry":
         has_creds = _azure_entra_configured(read_env)
     return has_creds
 
@@ -589,7 +589,7 @@ def _discover_flag(entry: dict):
 
 
 def _display_prefix(name: str) -> str:
-    """Text before the per-model separator Hermes's own writer uses ("—" / " - ")."""
+    """Text before the per-model separator Aither's own writer uses ("—" / " - ")."""
     return next((name.split(sep)[0].strip() for sep in ("—", " - ") if sep in name), name)
 
 
@@ -660,7 +660,7 @@ def _collect_authed_provider_slugs(
     from aither_cli.model_switch import _scoped_key_env
     from agent.models_dev import models_dev_provider_map
     from aither_cli.auth import PROVIDER_REGISTRY
-    from aither_cli.providers import hermes_overlays
+    from aither_cli.providers import aither_overlays
     from aither_cli.models import CANONICAL_PROVIDERS
     excluded_set = {str(p).strip().lower() for p in excluded if p}
     slugs: list[str] = []
@@ -670,19 +670,19 @@ def _collect_authed_provider_slugs(
         slugs.append(slug)
         seen.update(k.lower() for k in keys)
 
-    for hermes_id, _mdev_id, _pconfig, env_vars in _iter_builtin_candidates(models_dev_data, excluded_set, seen):
-        if _any_env(env_vars, _scoped_key_env) or _raw_pool_usable(hermes_id):
-            _emit(hermes_id, hermes_id)
+    for aither_id, _mdev_id, _pconfig, env_vars in _iter_builtin_candidates(models_dev_data, excluded_set, seen):
+        if _any_env(env_vars, _scoped_key_env) or _raw_pool_usable(aither_id):
+            _emit(aither_id, aither_id)
 
-    mdev_to_hermes = {v: k for k, v in models_dev_provider_map().items()}
-    for pid, overlay in hermes_overlays().items():
-        hermes_slug = mdev_to_hermes.get(pid, pid)
-        if _skip(seen, excluded_set, pid, hermes_slug) or overlay.auth_type == "aws_sdk":
+    mdev_to_aither = {v: k for k, v in models_dev_provider_map().items()}
+    for pid, overlay in aither_overlays().items():
+        aither_slug = mdev_to_aither.get(pid, pid)
+        if _skip(seen, excluded_set, pid, aither_slug) or overlay.auth_type == "aws_sdk":
             continue
         if (
-            _overlay_has_env_creds(pid, hermes_slug, overlay, _scoped_key_env)
-            or _auth_store_has_provider(pid, hermes_slug) or _pool_usable(hermes_slug)):
-            _emit(hermes_slug, pid, hermes_slug)
+            _overlay_has_env_creds(pid, aither_slug, overlay, _scoped_key_env)
+            or _auth_store_has_provider(pid, aither_slug) or _pool_usable(aither_slug)):
+            _emit(aither_slug, pid, aither_slug)
 
     for cp in CANONICAL_PROVIDERS:
         if _skip(seen, excluded_set, cp.slug):
@@ -701,7 +701,7 @@ def _collect_authed_provider_slugs(
 @dataclass
 class _PickerBuild:
     """State threaded through the ``list_authenticated_providers`` sections: 1 built-ins mapped to
-    models.dev, 2 Hermes-only overlays, 2b canonical providers missed by 1/2, 3 ``providers:``
+    models.dev, 2 Aither-only overlays, 2b canonical providers missed by 1/2, 3 ``providers:``
     entries + 3b the bare active custom endpoint, 4 ``custom_providers:`` entries. Row-builder
     imports of ``aither_cli.auth/models`` stay lazy so tests can patch those modules."""
     current_provider: str
@@ -839,38 +839,38 @@ def _lap_lmstudio_row(b: _PickerBuild, user_providers: dict) -> None:
     from aither_cli.model_switch import _declared_model_ids
     configured_models = _declared_model_ids(configured.get("models")) if isinstance(configured, dict) else []
     model_ids = list(dict.fromkeys([*configured_models, *b.curated.get("lmstudio", [])]))
-    b.add_builtin_row("lmstudio", get_label("lmstudio"), is_current, model_ids, "hermes")
+    b.add_builtin_row("lmstudio", get_label("lmstudio"), is_current, model_ids, "aither")
 
 
 def _lap_builtin_rows(b: _PickerBuild, data: dict, user_providers: dict) -> None:
     """Section 1: models.dev-mapped providers with api_key auth."""
     from aither_cli.model_switch import _declared_model_ids, _scoped_key_env
     from agent.models_dev import get_provider_info
-    for hermes_id, mdev_id, pconfig, env_vars in _iter_builtin_candidates(data, b.excluded, b.seen_slugs):
+    for aither_id, mdev_id, pconfig, env_vars in _iter_builtin_candidates(data, b.excluded, b.seen_slugs):
         # Per-profile scope, never raw os.environ: a secondary profile's picker otherwise listed the
         # LAUNCH profile's env-keyed providers and hid its own .env-keyed ones.
-        if not (_any_env(env_vars, _scoped_key_env) or _raw_pool_usable(hermes_id, for_picker=b.for_picker)):
+        if not (_any_env(env_vars, _scoped_key_env) or _raw_pool_usable(aither_id, for_picker=b.for_picker)):
             continue
-        model_ids = _live_or_curated_ids(hermes_id, b.curated, non_blocking=b.non_blocking_catalogs)
+        model_ids = _live_or_curated_ids(aither_id, b.curated, non_blocking=b.non_blocking_catalogs)
         # A providers.<built-in>.models block extends the discovered catalog; section 3 cannot
         # emit it later because this row owns the slug.
-        configured = user_providers.get(hermes_id) if isinstance(user_providers, dict) else None
+        configured = user_providers.get(aither_id) if isinstance(user_providers, dict) else None
         configured_models = _declared_model_ids(configured.get("models")) if isinstance(configured, dict) else []
         model_ids = list(dict.fromkeys([*configured_models, *model_ids]))
         pinfo = get_provider_info(mdev_id)
         display_name = pconfig.name if pconfig and pconfig.name else (pinfo.name if pinfo else mdev_id)
         b.add_builtin_row(
-            hermes_id, display_name, b.current_provider in (hermes_id, mdev_id), model_ids, "built-in")
+            aither_id, display_name, b.current_provider in (aither_id, mdev_id), model_ids, "built-in")
 
 
-def _overlay_has_creds(b: _PickerBuild, pid: str, hermes_slug: str, overlay) -> bool:
+def _overlay_has_creds(b: _PickerBuild, pid: str, aither_slug: str, overlay) -> bool:
     """Section-2 credential ladder: env/SDK, external-process executable, auth store, pool,
     anthropic's external credential files."""
     if overlay.auth_type == "aws_sdk":
-        has_creds = _has_aws_sdk_creds_for_listing(hermes_slug, b.current_provider)
+        has_creds = _has_aws_sdk_creds_for_listing(aither_slug, b.current_provider)
     else:
         from aither_cli.model_switch import _scoped_key_env
-        has_creds = _overlay_has_env_creds(pid, hermes_slug, overlay, _scoped_key_env)
+        has_creds = _overlay_has_env_creds(pid, aither_slug, overlay, _scoped_key_env)
     # External-process providers (ACP CLIs) hold no key/token/pool entry by design — the
     # spawned subprocess brings its own auth. "Configured" means the executable resolves.
     # "Configured" means the executable resolves, which is exactly what get_auth_status() reports for them;
@@ -879,29 +879,29 @@ def _overlay_has_creds(b: _PickerBuild, pid: str, hermes_slug: str, overlay) -> 
     if not has_creds and overlay.auth_type == "external_process":
         try:
             from aither_cli.auth import get_auth_status
-            _ext_status = get_auth_status(hermes_slug) or {}
+            _ext_status = get_auth_status(aither_slug) or {}
             has_creds = bool(_ext_status.get("logged_in") or _ext_status.get("configured"))
         except Exception as exc:
             logger.debug("External-process check failed for %s: %s", pid, exc)
     # Auth store / credential pool cover OAuth providers AND api_key providers that also support
     # OAuth (anthropic via Claude Code credential files).
-    has_creds = has_creds or _auth_store_has_provider(pid, hermes_slug)
+    has_creds = has_creds or _auth_store_has_provider(pid, aither_slug)
     if not has_creds:
         # Full auto-seeding pool check catches external stores (Codex CLI ~/.codex/auth.json)
         # not yet in auth.json.
         try:
-            if _credential_pool_is_usable(hermes_slug, for_picker=b.for_picker):
+            if _credential_pool_is_usable(aither_slug, for_picker=b.for_picker):
                 has_creds = True
         except Exception as exc:
-            logger.debug("Credential pool check failed for %s: %s", hermes_slug, exc)
-    if not has_creds and hermes_slug == "anthropic":
+            logger.debug("Credential pool check failed for %s: %s", aither_slug, exc)
+    if not has_creds and aither_slug == "anthropic":
         # The pool gates anthropic behind is_provider_explicitly_configured() (aux tasks must not
         # consume Claude Code tokens); the picker is discovery-oriented, so read the files directly.
         try:
-            from agent.anthropic_credentials import read_claude_code_credentials, read_hermes_oauth_credentials
-            hermes_creds = read_hermes_oauth_credentials()
+            from agent.anthropic_credentials import read_aither_oauth_credentials, read_claude_code_credentials
+            aither_creds = read_aither_oauth_credentials()
             cc_creds = read_claude_code_credentials()
-            if (hermes_creds and hermes_creds.get("accessToken")) or (cc_creds and cc_creds.get("accessToken")):
+            if (aither_creds and aither_creds.get("accessToken")) or (cc_creds and cc_creds.get("accessToken")):
                 has_creds = True
         except Exception as exc:
             logger.debug("Anthropic external creds check failed: %s", exc)
@@ -909,43 +909,43 @@ def _overlay_has_creds(b: _PickerBuild, pid: str, hermes_slug: str, overlay) -> 
 
 
 def _lap_overlay_rows(b: _PickerBuild, data: dict, user_providers: dict) -> None:
-    """Section 2: Hermes-only providers (nous, openai-codex, opencode-go, plugin overlays, ...)."""
+    """Section 2: Aither-only providers (nous, openai-codex, opencode-go, plugin overlays, ...)."""
     from agent.models_dev import models_dev_provider_map
     from aither_cli.model_switch import _declared_model_ids
-    from aither_cli.providers import hermes_overlays
+    from aither_cli.providers import aither_overlays
 
-    # Overlay keys may be models.dev IDs while config.yaml uses Hermes IDs.
-    mdev_to_hermes = {v: k for k, v in models_dev_provider_map().items()}
-    for pid, overlay in hermes_overlays().items():
-        hermes_slug = mdev_to_hermes.get(pid, pid)
-        if _skip(b.seen_slugs, b.excluded, pid, hermes_slug):
+    # Overlay keys may be models.dev IDs while config.yaml uses Aither IDs.
+    mdev_to_aither = {v: k for k, v in models_dev_provider_map().items()}
+    for pid, overlay in aither_overlays().items():
+        aither_slug = mdev_to_aither.get(pid, pid)
+        if _skip(b.seen_slugs, b.excluded, pid, aither_slug):
             continue
-        if not _overlay_has_creds(b, pid, hermes_slug, overlay):
+        if not _overlay_has_creds(b, pid, aither_slug, overlay):
             continue
-        if hermes_slug == "openai-codex":
+        if aither_slug == "openai-codex":
             # Live OAuth-backed discovery so Pro-only Codex slugs not in the static catalog
             # appear; falls back to curated when unreachable (or not yet cached on the read path).
-            model_ids = _live_or_curated_ids(hermes_slug, b.curated, merge_models_dev=False,
+            model_ids = _live_or_curated_ids(aither_slug, b.curated, merge_models_dev=False,
                                              non_blocking=b.non_blocking_catalogs)
         elif overlay.auth_type == "aws_sdk":
-            model_ids = _aws_live_or_curated_ids(hermes_slug, b.curated, hermes_slug, pid,
+            model_ids = _aws_live_or_curated_ids(aither_slug, b.curated, aither_slug, pid,
                                                  non_blocking=b.non_blocking_catalogs)
-        elif hermes_slug == "nous":
+        elif aither_slug == "nous":
             # A guest identity never needs the Portal catalog: add_builtin_row pins nous/welcome
             # (or drops the row when nous.guest is off), so only a real account fetches.
-            tier_row = _free_tier_nous_row({"name": get_label(hermes_slug), "models": []})
+            tier_row = _free_tier_nous_row({"name": get_label(aither_slug), "models": []})
             real_account = tier_row is not None and not tier_row["models"]
             model_ids = _nous_picker_model_ids(b.curated, b.force_fresh_nous_tier) if real_account else []
         else:
-            model_ids = _live_or_curated_ids(hermes_slug, b.curated, hermes_slug, pid,
+            model_ids = _live_or_curated_ids(aither_slug, b.curated, aither_slug, pid,
                                              non_blocking=b.non_blocking_catalogs)
         # A providers.<overlay>.models block extends the row exactly as it does for built-in rows
         # (section 1); section 3 never emits it because this row owns the slug (#27989).
-        configured = user_providers.get(hermes_slug) or user_providers.get(pid) if isinstance(user_providers, dict) else None
+        configured = user_providers.get(aither_slug) or user_providers.get(pid) if isinstance(user_providers, dict) else None
         if isinstance(configured, dict):
             model_ids = list(dict.fromkeys([*_declared_model_ids(configured.get("models")), *model_ids]))
         b.add_builtin_row(
-            hermes_slug, get_label(hermes_slug), b.current_provider in (hermes_slug, pid), model_ids, "hermes")
+            aither_slug, get_label(aither_slug), b.current_provider in (aither_slug, pid), model_ids, "aither")
         b.seen_slugs.add(pid.lower())
 
 
@@ -1207,7 +1207,7 @@ def _lap_custom_provider_rows(b: _PickerBuild, custom_providers: list) -> None:
 
 def _build_curated_lists(current_provider: str, current_base_url: str, current_model: str,
                         non_blocking: bool = False) -> dict[str, list[str]]:
-    """Curated model lists keyed by hermes provider id, plus the dynamic ones (nous manifest,
+    """Curated model lists keyed by aither provider id, plus the dynamic ones (nous manifest,
     Ollama Cloud, LM Studio live probe). ``non_blocking`` (GUI read path) takes cached Ollama Cloud
     ids and warms them in the background rather than waiting on an 8s probe (#114215)."""
     from aither_cli.models import OPENROUTER_MODELS, _PROVIDER_MODELS, get_curated_nous_model_ids
@@ -1261,7 +1261,7 @@ def list_authenticated_providers(
 
     Returns dicts with ``slug`` (the --provider value), ``name``, ``is_current``,
     ``is_user_defined``, ``models`` (up to max_models), ``total_models``, ``source``
-    ("built-in", "hermes", "canonical", "user-config", "model-config").
+    ("built-in", "aither", "canonical", "user-config", "model-config").
     ``force_fresh_nous_tier`` bypasses the short Nous tier cache (account-sensitive flows only);
     ``refresh`` busts the model-id disk cache up front (explicit user action only);
     ``probe_custom_providers`` enables live ``/models`` discovery for saved custom endpoints (CLI
@@ -1298,7 +1298,7 @@ def list_authenticated_providers(
     data = fetch_models_dev()
 
     # A single excluded entry like ``kimi-coding`` hides the provider under every key it surfaces
-    # as (hermes_id / mdev_id / canonical slug).
+    # as (aither_id / mdev_id / canonical slug).
     b = _PickerBuild(
         current_provider=current_provider, current_base_url=current_base_url, current_model=current_model,
         max_models=max_models, for_picker=for_picker, force_fresh_nous_tier=force_fresh_nous_tier,

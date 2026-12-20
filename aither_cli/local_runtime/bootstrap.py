@@ -18,7 +18,7 @@ from aither_cli.local_runtime.gguf import SPLIT_PART_RE, model_id_from_stem
 
 logger = logging.getLogger(__name__)
 
-_SUPERVISOR = None  # process-wide singleton; one router per Hermes process
+_SUPERVISOR = None  # process-wide singleton; one router per Aither process
 # The engine that singleton runs (or is booting). Budgets price ITS devices: the server is shared by
 # every profile this process hosts, so another profile's ``local_runtime.backend`` must not resize it.
 _SERVING_ENGINE = None
@@ -57,9 +57,9 @@ def _detect_gpu_vendor() -> str | None:
 def models_dir() -> Path:
     """Machine-scoped, deliberately NOT profile-scoped: a 20 GB GGUF is a machine asset, and every
     profile shares the one managed server that serves it (same rule as runtimes_root())."""
-    from hermes_constants import get_default_hermes_root
+    from aither_constants import get_default_aither_root
 
-    return get_default_hermes_root() / "models"
+    return get_default_aither_root() / "models"
 
 
 def assets_dir() -> Path:
@@ -101,9 +101,9 @@ def adopt_legacy_models() -> list[Path]:
     adopting two profiles' same-named file at once, and a same name is the same catalog variant).
     Two processes racing on one file are harmless: the loser's rename finds the source gone and
     skips it. Returns the new paths of the moved files."""
-    from hermes_constants import get_default_hermes_root, named_profile_has_identity
+    from aither_constants import get_default_aither_root, named_profile_has_identity
 
-    profiles_root = get_default_hermes_root() / "profiles"
+    profiles_root = get_default_aither_root() / "profiles"
     if not profiles_root.is_dir():
         return []
     moved: list[Path] = []
@@ -160,7 +160,6 @@ def _in_unisolated_home_test() -> bool:
     in_test = bool(
         os.environ.get("PYTEST_CURRENT_TEST")
         or os.environ.get("AITHER_TEST_ISOLATION") == "1"
-        or os.environ.get("HERMES_TEST_ISOLATION") == "1"
     )
     if not in_test:
         return False
@@ -206,7 +205,6 @@ def extra_model_dirs() -> list[Path]:
     in_test = bool(
         os.environ.get("PYTEST_CURRENT_TEST")
         or os.environ.get("AITHER_TEST_ISOLATION") == "1"
-        or os.environ.get("HERMES_TEST_ISOLATION") == "1"
     )
     if force_sys or not in_test:
         _add(Path("/models"))
@@ -292,7 +290,7 @@ def _stop_state_server() -> None:
     state = read_state()
     if is_modern(state):
         if not _owner_is_dead(state):
-            logger.info("llama-server pid=%s belongs to a live Hermes process; leaving it", state.get("pid"))
+            logger.info("llama-server pid=%s belongs to a live Aither process; leaving it", state.get("pid"))
             return
         proc = recorded_process(state)
     else:
@@ -495,7 +493,7 @@ def _unlock_boot_fd(fd: int) -> None:
 
 @contextmanager
 def _cross_process_boot_lock(timeout_s: float = 130.0):
-    """Serialize the state-check-then-spawn sequence across every Hermes process on this
+    """Serialize the state-check-then-spawn sequence across every Aither process on this
     machine — the ``_SUPERVISOR`` singleton above only rules out a race within ONE process.
     Two profiles booting in the same second each see no ``server.json`` yet and each spawn a
     router on the stable port (#116682); an OS-held lock makes the second caller wait for the
@@ -548,7 +546,7 @@ def ensure_local_runtime(config: dict, force: bool = False) -> object | None:
         logger.info("local runtime enabled but no models staged; not booting")
         return None
 
-    # Another Hermes process may already be supervising — reuse via state, but ONLY while its
+    # Another Aither process may already be supervising — reuse via state, but ONLY while its
     # launch policy still covers every staged model. A server whose preset file predates a
     # download serves the new model with no policy at all (--models-autoload + stock fit). A stale
     # incumbent gets stopped and replaced by a fresh boot with regenerated presets; sessions ride

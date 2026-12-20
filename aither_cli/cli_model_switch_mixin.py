@@ -1,11 +1,11 @@
 """Model picker, /model switch application, runtime snapshot/restore, and codex runtime handling for the interactive CLI
 
-Mixin split out of ``cli.py``; bound onto ``HermesCLI`` via the MRO. cli.py-internal
+Mixin split out of ``cli.py``; bound onto ``AitherCLI`` via the MRO. cli.py-internal
 symbols are imported LAZILY inside each method (``from cli import ...``) — the mixin
 never imports ``cli`` at module load time (import cycle).
 
 Tests drive the switch paths with bare stubs lacking most mixin methods, so shared steps are
-module-level functions taking ``cli`` and siblings are called as ``HermesCLI.<name>(self, ...)``.
+module-level functions taking ``cli`` and siblings are called as ``AitherCLI.<name>(self, ...)``.
 """
 
 from __future__ import annotations
@@ -64,7 +64,7 @@ def _resolve_cli_reasoning(cli) -> None:
     the launch model's effort and 400s (#112921, #96012). ``agent.switch_model`` re-resolves its own
     copy for the live-agent path."""
     from cli import CLI_CONFIG
-    from hermes_constants import resolve_reasoning_config
+    from aither_constants import resolve_reasoning_config
     # getattr: tests drive /new unbound on a SimpleNamespace without ``model`` (blank -> config default).
     cli.reasoning_config = resolve_reasoning_config(CLI_CONFIG, getattr(cli, "model", None) or "")
     cli._reasoning_user_set = False
@@ -337,7 +337,7 @@ def _configured_default_route() -> tuple[str, str]:
 def _picker_reasoning_rows() -> list[tuple[str, str]]:
     """``(value, label)`` rows for the picker's effort step: the canonical ladder, the off state,
     then a keep-current row (empty value = leave the effort alone)."""
-    from hermes_constants import VALID_REASONING_EFFORTS
+    from aither_constants import VALID_REASONING_EFFORTS
     rows = [(lvl, lvl) for lvl in VALID_REASONING_EFFORTS]
     rows.append(("none", t("cli.model.effort_none")))
     rows.append(("", t("cli.model.effort_keep_current")))
@@ -428,7 +428,7 @@ def _commit_model_switch(
     ``picker``: tolerate context-resolution errors and label the config write "(--global)"; the
     typed path additionally records the one-turn restore snapshot. ``reasoning_effort`` (from
     ``--reasoning`` or the picker's effort step) is applied after the swap."""
-    from cli import HermesCLI, _cprint
+    from cli import AitherCLI, _cprint
     from aither_cli.config_backend import ConfigIgnoredError, user_config_ignored
     if persist_global and user_config_ignored():  # the switch holds for this session only
         _cprint(f"    {ConfigIgnoredError()}")
@@ -477,7 +477,7 @@ def _commit_model_switch(
     # The row records what THIS session runs even on --global (else a later resume restores the
     # stale creation-time model); --once is restored after one turn and never touches the row.
     if not one_turn:
-        HermesCLI._persist_model_switch_to_session(cli, result)
+        AitherCLI._persist_model_switch_to_session(cli, result)
 
 
 def _show_model_picker(cli, ctx, force_refresh: bool) -> None:
@@ -1200,7 +1200,7 @@ class CLIModelSwitchMixin:
 
         Usage:
             /model --runtime                     — show current state
-            /model --runtime auto                — Hermes default (chat_completions)
+            /model --runtime auto                — Aither default (chat_completions)
             /model --runtime codex_app_server    — hand turns to codex subprocess
             /model --runtime on / off            — synonyms for the above
         """

@@ -919,7 +919,6 @@ def _in_unisolated_home_test() -> bool:
     in_test = bool(
         os.environ.get("PYTEST_CURRENT_TEST")
         or os.environ.get("AITHER_TEST_ISOLATION") == "1"
-        or os.environ.get("HERMES_TEST_ISOLATION") == "1"
     )
     if not in_test:
         return False

@@ -138,7 +138,7 @@ def _discovery_disabled() -> bool:
     raw = os.environ.get("AITHER_DISABLE_LOCAL_DISCOVERY", "").strip().lower()
     if raw in {"1", "true", "yes", "on"}:
         return True
-    if os.environ.get("HERMES_TEST_ISOLATION") == "1" or os.environ.get("PYTEST_CURRENT_TEST"):
+    if os.environ.get("AITHER_TEST_ISOLATION") == "1" or os.environ.get("PYTEST_CURRENT_TEST"):
         return True
     return False
 

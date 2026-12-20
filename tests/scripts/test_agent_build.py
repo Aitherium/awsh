@@ -71,7 +71,7 @@ def build_cli(data, out, tmp_path):
     return subprocess.run(
         [sys.executable, "-B", "-m", "scripts.build.agent", "--inputs", str(document), "--out", str(out)],
         cwd=tmp_path, env={"PATH": os.environ["PATH"], "HOME": str(home),
-                          "HERMES_HOME": str(home / ".hermes"), "PYTHONPATH": str(ROOT)},
+                          "AITHER_HOME": str(home / ".aither"), "PYTHONPATH": str(ROOT)},
         capture_output=True, text=True, timeout=30,
         check=False,
     )
@@ -95,7 +95,7 @@ def test_contained_cli_assembly_runs_after_move_and_preserves_prepared_state(tmp
     assert json.loads((out / "app/aither_cli/tui_dist/package.json").read_text())["type"] == "module"
     assert (out / "app/aither_cli/web_dist/index.html").is_file()
     assert (out / "app/apps/desktop/dist-webapp/index.html").read_text() == "built webapp"
-    assert not (tmp_path / "home/.hermes").exists()
+    assert not (tmp_path / "home/.aither").exists()
     moved = tmp_path / "relocated payload"
     out.rename(moved)
     (tmp_path / "entry.py").write_text("raise RuntimeError('cwd shadowed source')", encoding="utf-8")
@@ -118,30 +118,30 @@ def test_referenced_installed_code_uses_derived_command_map_without_copying(tmp_
     source = Path(data["code"])
     (source / "entry.py").write_text(
         "import json, os\nfrom pathlib import Path\n"
-        "def main():\n print(json.dumps([Path(os.environ['HERMES_BUNDLED_SKILLS'],'data').read_text(),"
-        "os.environ['HERMES_NODE']]))\n", encoding="utf-8")
+        "def main():\n print(json.dumps([Path(os.environ['AITHER_BUNDLED_SKILLS'],'data').read_text(),"
+        "os.environ['AITHER_NODE']]))\n", encoding="utf-8")
     bindir = tmp_path / "installed env/bin"
     bindir.mkdir(parents=True)
     command = bindir / "probe"
     command.write_text(f"#!{sys.executable}\nimport sys\nsys.path.insert(0, {str(source)!r})\nfrom entry import main\nmain()\n", encoding="utf-8")
     command.chmod(0o755)
-    data.update(placement="references", repo="share/hermes-agent", command_dir=str(bindir),
-                env={"HERMES_NODE": "/prepared/node"})
+    data.update(placement="references", repo="share/aither-agent", command_dir=str(bindir),
+                env={"AITHER_NODE": "/prepared/node"})
     before = {p: p.read_bytes() for p in source.rglob("*") if p.is_file()}
     result = build_cli(data, out, tmp_path)
     assert result.returncode == 0, result.stderr
     mapping = json.loads((out / "command-map.json").read_text())
     assert mapping["commands"] == {"probe": {
         "source": str(command), "destination": "bin/probe", "entry": "entry:main"}}
-    assert Path(mapping["env"]["HERMES_TUI_DIR"]).resolve() == Path(data["frontends"]["tui"])
-    assert Path(mapping["env"]["HERMES_WEB_DIST"]).resolve() == Path(data["frontends"]["web"])
-    assert Path(mapping["env"]["HERMES_WEBAPP_DIST"]).resolve() == Path(data["frontends"]["webapp"])
-    assert mapping["env"]["HERMES_INSTALL_ROOT"] == str(out / "share/hermes-agent")
+    assert Path(mapping["env"]["AITHER_TUI_DIR"]).resolve() == Path(data["frontends"]["tui"])
+    assert Path(mapping["env"]["AITHER_WEB_DIST"]).resolve() == Path(data["frontends"]["web"])
+    assert Path(mapping["env"]["AITHER_WEBAPP_DIST"]).resolve() == Path(data["frontends"]["webapp"])
+    assert mapping["env"]["AITHER_INSTALL_ROOT"] == str(out / "share/aither-agent")
     assert not list(out.rglob("entry.py"))
-    assert (out / "share/hermes-agent/skills").is_symlink()
+    assert (out / "share/aither-agent/skills").is_symlink()
     assert (out / "ui-tui").is_symlink()
-    assert (out / "share/hermes-agent/web_dist").is_symlink()
-    assert (out / "share/hermes-agent/webapp_dist").is_symlink()
+    assert (out / "share/aither-agent/web_dist").is_symlink()
+    assert (out / "share/aither-agent/webapp_dist").is_symlink()
     assert not (out / "bin/probe").exists(), "Nix owns native makeWrapper"
     run = subprocess.run([mapping["commands"]["probe"]["source"]], cwd=tmp_path,
                          env={"PATH": os.environ["PATH"], "HOME": str(tmp_path / "home"),
@@ -154,7 +154,7 @@ def test_referenced_installed_code_uses_derived_command_map_without_copying(tmp_
 @pytest.mark.platforms("posix")
 def test_fixed_root_keeps_privilege_shim_and_resolves_venv_command_symlink(tmp_path):
     out, data = inputs_fixture(tmp_path)
-    # Docker source already occupies /opt/hermes; its bin/hermes belongs to s6.
+    # Docker source already occupies /opt/aither; its bin/aither belongs to s6.
     shutil.copytree(data["code"], out, dirs_exist_ok=True)
     data.update(placement="fixed", repo=".", code=str(out), project=str(out / "pyproject.toml"), bin_dir="libexec", python=sys.executable)
     bindir = out / "bin"
@@ -181,7 +181,7 @@ def test_fixed_root_keeps_privilege_shim_and_resolves_venv_command_symlink(tmp_p
 def test_fixed_layout_manifest_makes_the_tree_a_resolvable_payload(tmp_path):
     """Regression for #138990: the image's ``repo: "."`` assembly must resolve like a payload.
 
-    The Dockerfile assembles /opt/hermes in place, so the manifest lands on the tree
+    The Dockerfile assembles /opt/aither in place, so the manifest lands on the tree
     itself. A store-Python child boots through committed_venv(), which resolves the
     sealed venv from that manifest; without it every runtime_command child died with
     "no dependency environment is committed for this install".
@@ -194,7 +194,7 @@ def test_fixed_layout_manifest_makes_the_tree_a_resolvable_payload(tmp_path):
     out, data = inputs_fixture(tmp_path)
     shutil.copytree(data["code"], out, dirs_exist_ok=True)
     project = out / "pyproject.toml"
-    project.write_text(project.read_text(encoding="utf-8") + 'hermes="entry:main"\n', encoding="utf-8")
+    project.write_text(project.read_text(encoding="utf-8") + 'aither="entry:main"\n', encoding="utf-8")
     outside = tmp_path / "usr-local-bin-python3"
     outside.symlink_to(data["python"])
     venv_python = out / "venv/bin/python"
@@ -297,12 +297,12 @@ def test_payload_smoke_uses_relocated_manifest_commands(tmp_path):
     source = Path(data["code"])
     (source / "pyproject.toml").write_text(
         '[project]\nname="smoke-fixture"\nversion="1"\n'
-        '[project.scripts]\nhermes="entry:main"\n', encoding="utf-8")
+        '[project.scripts]\naither="entry:main"\n', encoding="utf-8")
     (source / "entry.py").write_text(
         "import json, os, sys\nfrom pathlib import Path\n"
         "def main():\n"
         f" assert not Path({str(out)!r}).exists(), 'payload was not moved'\n"
-        " assert 'HERMES_PYTHON' not in os.environ\n"
+        " assert 'AITHER_PYTHON' not in os.environ\n"
         " assert not Path.cwd().is_relative_to(Path(__file__).parent)\n"
         " if sys.argv[1:] == ['tools', 'list']:\n"
         "  import dependency\n"
@@ -315,7 +315,7 @@ def test_payload_smoke_uses_relocated_manifest_commands(tmp_path):
     (harness / "run.py").write_text("print('harness ok')\n", encoding="utf-8")
     assert build_cli(data, out, tmp_path).returncode == 0
     shutil.rmtree(source)
-    env = dict(os.environ, PYTHONPATH="/foreign", PYTHONHOME="/foreign", HERMES_PYTHON="/foreign")
+    env = dict(os.environ, PYTHONPATH="/foreign", PYTHONHOME="/foreign", AITHER_PYTHON="/foreign")
     command = ["bash", str(ROOT / "scripts/smoke-payload.sh"), str(out)]
     result = subprocess.run(command, cwd=tmp_path, env=env, capture_output=True, text=True, timeout=30, check=False)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -332,7 +332,7 @@ def test_payload_smoke_uses_relocated_manifest_commands(tmp_path):
     assert missing_dep.returncode != 0
     assert 'SMOKE OK' not in missing_dep.stdout
     # A broken published command cannot be rescued by importing raw Python.
-    (out / "libexec/hermes").unlink()
+    (out / "libexec/aither").unlink()
     failed = subprocess.run(command, cwd=tmp_path, env=env, capture_output=True, text=True, timeout=30, check=False)
     assert failed.returncode != 0
     assert "SMOKE OK" not in failed.stdout
@@ -341,9 +341,9 @@ def test_payload_smoke_uses_relocated_manifest_commands(tmp_path):
     manifest = json.loads((out / 'manifest.json').read_text())
     external = shutil.which('true')
     assert external
-    (out / 'libexec/hermes').symlink_to(external)
-    for path in (external, 'libexec/hermes'):
-        manifest['runtime']['commands']['hermes'] = path
+    (out / 'libexec/aither').symlink_to(external)
+    for path in (external, 'libexec/aither'):
+        manifest['runtime']['commands']['aither'] = path
         (out / 'manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
         escaped = subprocess.run(command, cwd=tmp_path, env=env, capture_output=True, text=True, timeout=30, check=False)
         assert escaped.returncode != 0, escaped.stdout

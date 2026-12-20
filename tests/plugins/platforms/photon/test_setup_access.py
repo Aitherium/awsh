@@ -1,8 +1,8 @@
-"""Tests for `hermes photon setup`'s access auto-configuration.
+"""Tests for `aither photon setup`'s access auto-configuration.
 
 `_autoconfigure_access` allowlists the operator and points the cron home
-channel at their DM, writing to the per-test ~/.hermes/.env (the hermetic
-HERMES_HOME fixture isolates this). It must fill only unset keys so a re-run
+channel at their DM, writing to the per-test ~/.aither/.env (the hermetic
+AITHER_HOME fixture isolates this). It must fill only unset keys so a re-run
 never clobbers a hand-tuned allowlist.
 """
 from __future__ import annotations
@@ -204,7 +204,7 @@ def test_opt_in_wait_always_names_a_line_to_text(
     if dedicated_line:
         assert waited == [dedicated_line]
     else:
-        assert waited == [] and "skipping the opt-in wait" in out and "hermes photon status" in out
+        assert waited == [] and "skipping the opt-in wait" in out and "aither photon status" in out
 
 
 def test_setup_without_phone_does_not_report_complete(

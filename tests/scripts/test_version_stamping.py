@@ -18,17 +18,17 @@ def _tree(root: Path) -> None:
         "importers:\n  apps/desktop: {}\n  apps/bootstrap-installer: {}\n",
         encoding="utf-8")
     (root / "uv.lock").write_text(
-        '[[package]]\nname = "hermes-agent"\nversion = "0.0.0"\n'
+        '[[package]]\nname = "aither-agent"\nversion = "0.0.0"\n'
         '[[package]]\nname = "other"\nversion = "0.0.0"\n', encoding="utf-8")
     (root / "nix").mkdir()
-    (root / "nix" / "hermes-agent.nix").write_text(
+    (root / "nix" / "aither-agent.nix").write_text(
         '{\n  version ? "0.0.0",\n}: version\n', encoding="utf-8")
     installer = root / "apps" / "bootstrap-installer" / "src-tauri"
     installer.mkdir(parents=True)
     (root / "apps" / "bootstrap-installer" / "package.json").write_text(
         '{"name": "x", "version": "0.0.0"}\n', encoding="utf-8")
     (installer / "tauri.conf.json").write_text(
-        '{"productName": "Hermes", "version": "0.0.0"}\n', encoding="utf-8")
+        '{"productName": "Aither", "version": "0.0.0"}\n', encoding="utf-8")
     (installer / "Cargo.toml").write_text('[package]\nversion = "0.0.0"\n', encoding="utf-8")
     (installer / "Cargo.lock").write_text(
         '[[package]]\nname = "bootstrap-installer"\nversion = "0.21.1"\n', encoding="utf-8")
@@ -55,12 +55,12 @@ def test_stamping_only_writes_external_builder_inputs(tmp_path):
 
     assert not (build / "aither_cli" / "_version.py").exists()
     assert {path: path.read_bytes() for path in inert} == before
-    assert 'version ? "0.21.5"' in (build / "nix" / "hermes-agent.nix").read_text()
+    assert 'version ? "0.21.5"' in (build / "nix" / "aither-agent.nix").read_text()
     tauri = build / "apps" / "bootstrap-installer" / "src-tauri" / "tauri.conf.json"
     cargo = build / "apps" / "bootstrap-installer" / "src-tauri" / "Cargo.toml"
     assert json.loads(tauri.read_text())["version"] == "0.21.5"
     assert 'version = "0.21.5"' in cargo.read_text()
-    assert set(written) == {build / "nix" / "hermes-agent.nix", tauri, cargo}
+    assert set(written) == {build / "nix" / "aither-agent.nix", tauri, cargo}
 
     tauri.write_text('{"version": "0.0.0"}\n', encoding="utf-8")
     from scripts.releases.stamping import validate_bootstrap_version

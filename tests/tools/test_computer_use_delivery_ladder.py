@@ -234,7 +234,7 @@ def _interactive_session(monkeypatch):
     from approval import gate as approval
     from approval.context import reset_current_session_key, set_current_session_key
 
-    monkeypatch.setenv("HERMES_INTERACTIVE", "1")
+    monkeypatch.setenv("AITHER_INTERACTIVE", "1")
     monkeypatch.setattr(approval, "save_permanent_allowlist", lambda patterns: None)
     keys: list[str] = []
 

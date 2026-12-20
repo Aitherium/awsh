@@ -14,7 +14,7 @@ from tests.scripts.test_code_health import _repo, _verdict
 _UTILS_X = """\
 import json
 import agent.redact
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 from utils import sib
 from . import sib as sib2
 import sys
@@ -39,7 +39,7 @@ def test_utils_product_reach_blocks_and_honours_waiver(tmp_path, capsys):
     repo, base = _repo(tmp_path)
     tree: dict[str, str | None] = {
         "agent/__init__.py": "", "agent/redact.py": "", "gateway/__init__.py": "",
-        "aither_cli/__init__.py": "", "hermes_constants.py": "", "run_agent.py": "",
+        "aither_cli/__init__.py": "", "aither_constants.py": "", "run_agent.py": "",
         "utils/__init__.py": "", "utils/sib.py": "", "utils/x.py": _UTILS_X,
         "pkg/b.py": "import agent\n",  # outside utils: not this rule's business
     }

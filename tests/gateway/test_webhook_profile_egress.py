@@ -3,7 +3,7 @@
 A ``/p/<profile>/`` route's reply, deliver_only message, home-channel fallback and
 ``github_comment`` credential all belong to THAT profile; a default-bound route never
 borrows a secondary's adapter. Real ``GatewayAuthorizationMixin`` resolver, real
-``load_gateway_config`` against a temp HERMES_HOME — no patched predicates.
+``load_gateway_config`` against a temp AITHER_HOME — no patched predicates.
 """
 import os
 from unittest.mock import AsyncMock, MagicMock
@@ -41,11 +41,11 @@ def _webhook(runner) -> WebhookAdapter:
 @pytest.fixture
 def profile_homes(tmp_path, monkeypatch):
     """Default home with a DEFAULT-HOME Slack home channel; ``profiles/sec`` with SEC-HOME + its own GH_TOKEN."""
-    home = tmp_path / ".hermes"
+    home = tmp_path / ".aither"
     sec = home / "profiles" / "sec"
     sec.mkdir(parents=True)
-    monkeypatch.setenv("HERMES_HOME", str(home))
-    monkeypatch.setattr("aither_cli.profiles._get_default_hermes_home", lambda: home)
+    monkeypatch.setenv("AITHER_HOME", str(home))
+    monkeypatch.setattr("aither_cli.profiles._get_default_aither_home", lambda: home)
     monkeypatch.setattr("aither_cli.profiles._get_profiles_root", lambda: home / "profiles")
     (sec / "config.yaml").write_text(
         "gateway:\n  multiplex_profiles: true\nplatforms:\n  slack:\n    enabled: true\n"
@@ -98,7 +98,7 @@ async def test_delivery_fails_closed_instead_of_crossing_profiles(profile_homes)
 async def test_a_moved_platform_hint_names_the_routed_profiles_command(profile_homes, tmp_path, plugins, says):
     """A ``/p/sec/`` deliver_only route to DingTalk, which left core, where ``sec`` has the plugin installed but
     disabled (or enabled and not loaded): the error names sec's own command, never the launch profile's."""
-    sec = tmp_path / ".hermes" / "profiles" / "sec"
+    sec = tmp_path / ".aither" / "profiles" / "sec"
     (sec / "plugins" / "dingtalk").mkdir(parents=True)
     (sec / "config.yaml").write_text(f"plugins:\n  {plugins}: [dingtalk]\n")
     adapter = _webhook(_Runner({}, {"sec": {}}, profile_homes))
@@ -172,8 +172,8 @@ async def test_retained_destination_keeps_profile_and_freezes_its_home(profile_h
     delivery = snapshot_destination(adapter, {"deliver": "slack", "deliver_extra": {}, "profile": "sec"})
     assert delivery == {"deliver": "slack", "deliver_extra": {"chat_id": "SEC-HOME"}, "profile": "sec"}
     adapter._delivery_info["retained"] = delivery
-    from hermes_constants import get_hermes_home
-    (get_hermes_home() / "profiles" / "sec" / "config.yaml").write_text("platforms: {}\n")
+    from aither_constants import get_aither_home
+    (get_aither_home() / "profiles" / "sec" / "config.yaml").write_text("platforms: {}\n")
     result = await adapter.send("retained", "answer")
     assert result.success
     assert secondary.send.await_args.args[0] == "SEC-HOME"
@@ -184,11 +184,11 @@ async def test_retained_destination_keeps_profile_and_freezes_its_home(profile_h
 
 
 def test_destination_missing_profile_home_does_not_borrow_default(profile_homes):
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
     from persistence.core.errors import AuthorityRefusal
     from gateway.platforms.webhook_delivery import snapshot_destination, validate_destination
 
-    (get_hermes_home() / "profiles" / "sec" / "config.yaml").write_text("platforms: {}\n")
+    (get_aither_home() / "profiles" / "sec" / "config.yaml").write_text("platforms: {}\n")
     adapter = _webhook(_Runner({}, {}, profile_homes))
     with pytest.raises(AuthorityRefusal):
         snapshot_destination(adapter, {"deliver": "slack", "deliver_extra": {}, "profile": "sec"})
@@ -293,9 +293,9 @@ def test_moved_platform_refusal_keeps_the_whole_install_command_for_a_longest_pr
     from gateway.platforms.webhook_delivery import snapshot_destination
 
     name = "p" * 64  # PROFILE_ID_RE's longest id
-    long_home = tmp_path / ".hermes" / "profiles" / name
+    long_home = tmp_path / ".aither" / "profiles" / name
     long_home.mkdir(parents=True)
-    monkeypatch.setenv("HERMES_HOME", str(long_home))
+    monkeypatch.setenv("AITHER_HOME", str(long_home))
     adapter = _webhook(_Runner({}, {}, profile_homes))
     with pytest.raises(AuthorityRefusal) as refused:
         snapshot_destination(adapter, {"deliver": feature.platform, "deliver_extra": {}})

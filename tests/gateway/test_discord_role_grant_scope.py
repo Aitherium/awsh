@@ -13,7 +13,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import discord
-import hermes_yaml as yaml
+import aither_yaml as yaml
 import pytest
 
 import gateway.run as gateway_run
@@ -198,10 +198,10 @@ async def test_voice_turn_follows_a_role_edit_made_during_transcription(
     tmp_path, monkeypatch, roles_after, dispatched,
 ):
     """Intake admitted the speaker by role; config.yaml changed before the transcript came back."""
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path))
     for var in ("DISCORD_ALLOWED_ROLES", "DISCORD_ALLOWED_USERS", "DISCORD_ALLOW_ALL_USERS",
                 "GATEWAY_ALLOWED_USERS", "GATEWAY_ALLOW_ALL_USERS"):
-        for name in (var, f"HERMES_BRIDGED_{var}"):  # setenv first so teardown removes bridged values
+        for name in (var, f"AITHER_BRIDGED_{var}"):  # setenv first so teardown removes bridged values
             monkeypatch.setenv(name, "")
             monkeypatch.delenv(name)
 

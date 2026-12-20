@@ -24,7 +24,7 @@ import pytest
 
 
 class _EveryScratchRootPruned(set):
-    """``hermes_constants._scratch_pruned_roots`` for the test process: every scratch root reads
+    """``aither_constants._scratch_pruned_roots`` for the test process: every scratch root reads
     as already pruned, so resolving a scratch dir starts no detached prune and leaves no
     ``.last_prune`` stamp. A test of the gate swaps in an empty ``set()``."""
 
@@ -41,12 +41,12 @@ _INITIAL_CWD = os.getcwd()
 _SESSION_SSL_CONTEXT = ssl.SSLContext
 
 _LEAKED_ENV_VARS_TO_CLEAR = (
-    "HERMES_CONFIG_BACKEND",
-    "HERMES_CONFIG_REMOTE_URL",
-    "HERMES_CONFIG_INSTANCE_ID",
-    "HERMES_SINGLE_QUERY_SESSION",
-    "HERMES_SERVE_HEADLESS",
-    "HERMES_LANGUAGE",
+    "AITHER_CONFIG_BACKEND",
+    "AITHER_CONFIG_REMOTE_URL",
+    "AITHER_CONFIG_INSTANCE_ID",
+    "AITHER_SINGLE_QUERY_SESSION",
+    "AITHER_SERVE_HEADLESS",
+    "AITHER_LANGUAGE",
 )
 
 
@@ -55,7 +55,7 @@ def _is_test_stub_module(mod: object) -> bool:
     if isinstance(mod, (MagicMock, types.SimpleNamespace)):
         return True
     if isinstance(mod, types.ModuleType):
-        return bool(mod.__dict__.get("_hermes_test_stub"))
+        return bool(mod.__dict__.get("_aither_test_stub"))
     return False
 
 
@@ -68,7 +68,7 @@ def install_importorskip_stub_guard() -> None:
     real-SDK test calling ``pytest.importorskip("telegram")`` would see that
     mock and fail instead of skipping.
     """
-    if getattr(pytest.importorskip, "_hermes_stub_guarded", False):
+    if getattr(pytest.importorskip, "_aither_stub_guarded", False):
         return
 
     def _guarded_importorskip(modname: str, minversion: str | None = None, reason: str | None = None, *, exc_type=None):
@@ -83,7 +83,7 @@ def install_importorskip_stub_guard() -> None:
         kwargs = {"exc_type": exc_type} if exc_type is not None else {}
         return _ORIG_IMPORTORSKIP(modname, minversion=minversion, reason=reason, **kwargs)
 
-    _guarded_importorskip._hermes_stub_guarded = True  # type: ignore[attr-defined]
+    _guarded_importorskip._aither_stub_guarded = True  # type: ignore[attr-defined]
     pytest.importorskip = _guarded_importorskip  # type: ignore[assignment]
 
 
@@ -122,7 +122,7 @@ def _reset_web_server() -> None:
     if da is not None and callable(getattr(da, "clear_providers", None)):
         da.clear_providers()
     # /api/status's 10 s topology cache is keyed by collector, not by home: a file's status read
-    # would otherwise answer the next file's, scanned under the previous file's HERMES_HOME.
+    # would otherwise answer the next file's, scanned under the previous file's AITHER_HOME.
     wsg = sys.modules.get("aither_cli.web_server_gateway")
     if wsg is not None:
         wsg._TOPOLOGY_CACHE.update(ts=0.0, data=None, fn=None)
@@ -303,7 +303,7 @@ def _reset_plugins_and_persistence() -> None:
         own_ct = getattr(ul, "_OWN_CT", None)
         if isinstance(own_ct, dict):
             own_ct.clear()
-    hc = sys.modules.get("hermes_constants")
+    hc = sys.modules.get("aither_constants")
     if hc is not None and hasattr(hc, "_scratch_pruned_roots"):
         hc._scratch_pruned_roots = EVERY_SCRATCH_ROOT_PRUNED
     pc = sys.modules.get("aither_cli.plugin_catalog")
@@ -443,7 +443,7 @@ def _reset_completion_queue() -> None:
 
 
 def _reset_update_attempt() -> None:
-    """End the ``hermes update`` attempt a test left armed past its commit point.
+    """End the ``aither update`` attempt a test left armed past its commit point.
 
     ``cmd_update`` keeps its commit-point state for the process; the next attempt clears it at
     its start. In a shared worker, a test that only drives the fleet restart would otherwise
@@ -476,7 +476,7 @@ def _reset_truststore_injection() -> None:
 
 def _reset_contextvars() -> None:
     specs: tuple[tuple[str, tuple[tuple[str, object], ...]], ...] = (
-        ("hermes_scope", (("_STATE", None),)),
+        ("aither_scope", (("_STATE", None),)),
         ("gateway.session_policy", (("_ACTIVE_POLICY", None), ("_TURN_PROFILE", None))),
         ("gateway.hosted_room_execution_policy", (("_CURRENT_POLICY", None), ("_PROFILE_ROUTED", False))),
         ("agent.relay_runtime", (("_CURRENT_TURN", None), ("_MANAGED_CALLBACK_DEPTH", 0))),
@@ -488,7 +488,7 @@ def _reset_contextvars() -> None:
                 ("_approval_turn_id", ""),
                 ("_approval_tool_call_id", ""),
                 ("_approval_session_id", ""),
-                ("_hermes_interactive_ctx", None),
+                ("_aither_interactive_ctx", None),
             ),
         ),
     )
@@ -502,7 +502,7 @@ def _reset_contextvars() -> None:
                 var.set(default)
     # ``clear_session_vars`` sets every session var to ``""`` (explicitly cleared), not back to
     # "never bound", and pytest runs every test in the main thread's context: one file's
-    # set/clear pair then masks ``HERMES_SESSION_*`` env that a later file sets with monkeypatch.
+    # set/clear pair then masks ``AITHER_SESSION_*`` env that a later file sets with monkeypatch.
     session_context = sys.modules.get("gateway.session_context")
     if session_context is not None:
         session_context.reset_session_vars()

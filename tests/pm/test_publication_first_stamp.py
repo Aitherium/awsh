@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-import hermes_yaml
+import aither_yaml
 from aither_cli import post_update
 from aither_cli.config_defaults import DEFAULT_CONFIG
 from aither_cli.config_version_stamp import check_config_version
@@ -28,14 +28,14 @@ def test_worker_selection_creating_config_stamps_current_version(request, tmp_pa
         "AGENT_BROWSER_ENGINE=lightpanda\nAGENT_BROWSER_PROFILE=rel-profile\n",
         encoding="utf-8",
     )
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     _current_environment(tmp_path, monkeypatch, [])
 
     client.sync_venv(explicit=True, plugins=Selection({
         "home": str(home), "enabled": ["plain"], "disabled": [], "extra_dirs": [],
     }))
 
-    doc = hermes_yaml.safe_load((home / "config.yaml").read_text(encoding="utf-8"))
+    doc = aither_yaml.safe_load((home / "config.yaml").read_text(encoding="utf-8"))
     assert doc["_config_version"] == _latest_version()
     assert doc["plugins"] == {"enabled": ["plain"], "disabled": []}
     assert doc["browser"]["engine"] == "lightpanda"
@@ -52,13 +52,13 @@ def test_admit_plugin_set_change_creating_config_stamps_and_adopts_browser_env(r
     home = tmp_path / "home"
     home.mkdir()
     (home / ".env").write_text("AGENT_BROWSER_ENGINE=lightpanda\n", encoding="utf-8")
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     _current_environment(tmp_path, monkeypatch, [])
     assert client is not None
 
     admit_plugin_set_change({"plain"}, set(), active_plugins_dir=home / "plugins")
 
-    doc = hermes_yaml.safe_load((home / "config.yaml").read_text(encoding="utf-8"))
+    doc = aither_yaml.safe_load((home / "config.yaml").read_text(encoding="utf-8"))
     assert doc["_config_version"] == _latest_version()
     assert doc["plugins"] == {"enabled": ["plain"], "disabled": []}
     assert doc["browser"] == {"engine": "lightpanda"}
@@ -71,7 +71,7 @@ def test_admit_plugin_set_change_refusal_leaves_no_config_or_notices(request, tm
     home = tmp_path / "home"
     home.mkdir()
     (home / ".env").write_text("AGENT_BROWSER_PROFILE=rel-profile\n", encoding="utf-8")
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     _current_environment(tmp_path, monkeypatch, [])
     assert client is not None
 
@@ -92,7 +92,7 @@ def test_admit_plugin_set_change_omitting_expected_config_races_cleanly_on_peer_
     home = tmp_path / "home"
     home.mkdir()
     (home / ".env").write_text("AGENT_BROWSER_PROFILE=rel-profile\n", encoding="utf-8")
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     _current_environment(tmp_path, monkeypatch, [])
     assert client is not None
 
@@ -108,7 +108,7 @@ def test_admit_plugin_set_change_omitting_expected_config_races_cleanly_on_peer_
     with pytest.raises(SelectionRaced):
         admit_plugin_set_change({"plain"}, set(), active_plugins_dir=home / "plugins")
 
-    doc = hermes_yaml.safe_load((home / "config.yaml").read_text(encoding="utf-8"))
+    doc = aither_yaml.safe_load((home / "config.yaml").read_text(encoding="utf-8"))
     assert doc == {"_config_version": 50, "model": {"default": "peer"}}
     assert not (home / "cache" / "left-core-notices.jsonl").exists()
 
@@ -127,13 +127,13 @@ def test_admit_plugin_set_change_preserves_existing_config_version(
     home = tmp_path / "home"
     home.mkdir()
     (home / "config.yaml").write_text(initial, encoding="utf-8")
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     _current_environment(tmp_path, monkeypatch, [])
     assert client is not None
 
     admit_plugin_set_change({"plain"}, {"old"}, active_plugins_dir=home / "plugins")
 
-    doc = hermes_yaml.safe_load((home / "config.yaml").read_text(encoding="utf-8"))
+    doc = aither_yaml.safe_load((home / "config.yaml").read_text(encoding="utf-8"))
     assert doc.get("_config_version") == expected_version
     assert doc["plugins"] == {"enabled": ["plain"], "disabled": ["old"]}
 
@@ -147,7 +147,7 @@ def test_concurrent_config_creation_during_publication_preserves_peer_file(tmp_p
     home.mkdir()
     repo = tmp_path / "repo"
     repo.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     monkeypatch.setattr(paths, "repo_root", lambda: repo)
 
     payload = {
@@ -165,7 +165,7 @@ def test_concurrent_config_creation_during_publication_preserves_peer_file(tmp_p
         retry.publish(repo)
         finish_publication(repo)
 
-    doc = hermes_yaml.safe_load((home / "config.yaml").read_text(encoding="utf-8"))
+    doc = aither_yaml.safe_load((home / "config.yaml").read_text(encoding="utf-8"))
     assert doc["plugins"] == {"enabled": ["google"], "disabled": []}
     assert doc["telemetry"] == {"shared_metrics": {"prompted": True}}
     assert "_config_version" not in doc
@@ -182,7 +182,7 @@ def test_publish_does_not_overwrite_peer_created_after_journal_write(tmp_path, m
     home.mkdir()
     repo = tmp_path / "repo"
     repo.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     monkeypatch.setattr(paths, "repo_root", lambda: repo)
 
     peer_bytes = b"_config_version: 50\nonboarding:\n  run: true\n"
@@ -219,7 +219,7 @@ def test_plugin_selection_without_created_config_refuses_fresh_creation(tmp_path
     (home / ".env").write_text("AGENT_BROWSER_ENGINE=lightpanda\n", encoding="utf-8")
     repo = tmp_path / "repo"
     repo.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     monkeypatch.setattr(paths, "repo_root", lambda: repo)
 
     with runtime_lock(repo), pytest.raises(SelectionChanged):
@@ -244,7 +244,7 @@ def test_publish_refuses_dangling_symlink_without_writing_journal_or_target(tmp_
     link.symlink_to(target)
     repo = tmp_path / "repo"
     repo.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     monkeypatch.setattr(paths, "repo_root", lambda: repo)
 
     with runtime_lock(repo):

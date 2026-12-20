@@ -121,7 +121,7 @@ def _launch_turn_policy(launch_home):
         raise _StopAfterPolicy()
 
     try:
-        with patch.object(server, "_hermes_home", launch_home), \
+        with patch.object(server, "_aither_home", launch_home), \
                 patch.object(server, "_served_profile_homes", {launch_home.parent / "other"}), \
                 patch.object(server, "_wire_callbacks", stop):
             with pytest.raises(_StopAfterPolicy):
@@ -141,7 +141,7 @@ def test_launch_turn_keeps_env_only_ssh_policy_once_multiplexing_is_active(tmp_p
     launch = tmp_path / "launch"
     launch.mkdir()
     (launch / "config.yaml").write_text("{}\n", encoding="utf-8")
-    monkeypatch.setenv("HERMES_HOME", str(launch))
+    monkeypatch.setenv("AITHER_HOME", str(launch))
     monkeypatch.setenv("TERMINAL_ENV", "ssh")
     monkeypatch.setenv("TERMINAL_SSH_HOST", "example.test")
     ltp.activate_multi_profile_hosting()  # multiplex activation: first secondary served
@@ -155,7 +155,7 @@ def test_launch_turn_ignores_ambient_terminal_env_written_after_activation(tmp_p
     launch = tmp_path / "launch"
     launch.mkdir()
     (launch / "config.yaml").write_text("{}\n", encoding="utf-8")
-    monkeypatch.setenv("HERMES_HOME", str(launch))
+    monkeypatch.setenv("AITHER_HOME", str(launch))
     monkeypatch.setenv("TERMINAL_ENV", "ssh")
     monkeypatch.setenv("TERMINAL_SSH_HOST", "example.test")
     ltp.activate_multi_profile_hosting()

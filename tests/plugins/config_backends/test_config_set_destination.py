@@ -1,4 +1,4 @@
-"""`hermes config set/unset` name where the write actually landed.
+"""`aither config set/unset` name where the write actually landed.
 
 Remote mode writes the profile level of Remote Config and never a local config.yaml, so the
 success line must not point at ``<home>/config.yaml``; the file backend keeps printing the path.
@@ -20,7 +20,7 @@ from .stub_plane import StubPlane, remote_env
 def plane(tmp_path, monkeypatch):
     home = Path(tmp_path) / "home"
     home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     with StubPlane() as p:
         for k, v in remote_env(p).items():
             monkeypatch.setenv(k, v)
@@ -37,8 +37,8 @@ def plane(tmp_path, monkeypatch):
 def file_home(tmp_path, monkeypatch):
     home = Path(tmp_path) / "home"
     home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
-    monkeypatch.delenv("HERMES_CONFIG_BACKEND", raising=False)
+    monkeypatch.setenv("AITHER_HOME", str(home))
+    monkeypatch.delenv("AITHER_CONFIG_BACKEND", raising=False)
     return home
 
 

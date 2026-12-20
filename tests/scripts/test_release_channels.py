@@ -100,7 +100,7 @@ def object_server():
 def publisher(url, **kwargs):
     from scripts.releases.channels import ChannelPublisher, R2ChannelStore
     store = R2ChannelStore({"access_key_id": "fixture", "secret_key": "fixture"}, url, "bucket")
-    return ChannelPublisher(store, "example/hermes-agent", url + "/bucket",
+    return ChannelPublisher(store, "example/aither-agent", url + "/bucket",
                             authorize=kwargs.pop("authorize", lambda action, record: None), **kwargs)
 
 
@@ -108,13 +108,13 @@ def test_unknown_channel_created_over_http_retains_identity_and_immutable_reques
     from aither_cli.release_channels import ChannelReader, ChannelNotFound
     with object_server() as (url, _objects, headers, _requests, _faults):
         pub = publisher(url)
-        reader = ChannelReader(url + "/bucket", repository="example/hermes-agent")
+        reader = ChannelReader(url + "/bucket", repository="example/aither-agent")
         with pytest.raises(ChannelNotFound):
             reader.resolve("not-registered-in-code")
         record = pub.create("not-registered-in-code")
         assert reader.resolve(record["name"]).manifest is None
-        one = pub.allocate(record["name"], "a" * 40, "1.2.3", {"HERMES_DATA_DIR_SUFFIX": "-a"})
-        two = pub.allocate(record["name"], "a" * 40, "1.2.3", {"HERMES_DATA_DIR_SUFFIX": "-b"})
+        one = pub.allocate(record["name"], "a" * 40, "1.2.3", {"AITHER_DATA_DIR_SUFFIX": "-a"})
+        two = pub.allocate(record["name"], "a" * 40, "1.2.3", {"AITHER_DATA_DIR_SUFFIX": "-b"})
         assert one["identity"] == two["identity"] == record["identity"]
         assert one["buildId"] != two["buildId"]
         assert one["sequence"] < two["sequence"]
@@ -130,10 +130,10 @@ def test_stable_branded_channel_reuses_the_published_stable_identity(monkeypatch
     is held to."""
     from aither_cli.release_channels import ChannelError, canonical_json
     from scripts.releases import channel_releases
-    product = {"token": "f204dc6857361e33", "displayName": "Hermes Agent",
-               "appId": "com.nousresearch.hermes-bundled", "appNamePascal": "HermesBundled",
-               "artifactNamePascal": "HermesBundled", "cliName": "hermes",
-               "windowsExecutableName": "Hermes Agent", "msixAppIdWithOrg": "NousResearch.HermesBundled"}
+    product = {"token": "f204dc6857361e33", "displayName": "Aither",
+               "appId": "com.nousresearch.aither-bundled", "appNamePascal": "AitherBundled",
+               "artifactNamePascal": "AitherBundled", "cliName": "aither",
+               "windowsExecutableName": "Aither", "msixAppIdWithOrg": "NousResearch.AitherBundled"}
     monkeypatch.setattr(channel_releases, "product_identity", lambda tag: dict(product))
     with object_server() as (url, objects, _headers, _requests, _faults):
         pub = publisher(url)
@@ -231,7 +231,7 @@ def test_list_bootstrap_protected_roles_and_qualification_gate():
     from aither_cli.release_channels import ChannelError
     with object_server() as (url, objects, _headers, requests, faults):
         pub = publisher(url)
-        main = {"schema": 1, "name": "main", "repository": "example/hermes-agent", "policy": "source-branch", "state": "active", "revision": 1, "nextSequence": 1, "identity": None, "head": None, "delivery": {"kind": "source-branch", "branch": "main"}}
+        main = {"schema": 1, "name": "main", "repository": "example/aither-agent", "policy": "source-branch", "state": "active", "revision": 1, "nextSequence": 1, "identity": None, "head": None, "delivery": {"kind": "source-branch", "branch": "main"}}
         assert pub.bootstrap(main) == main and not objects
         pub.bootstrap(main, publish=True)
         for name in ("first", "second", "third"):
@@ -940,10 +940,10 @@ def test_protected_transaction_refuses_custom_workflow_and_unpublished_release(m
     from aither_cli.release_channels import ChannelError
     attempt, tag, commit = "rc.1-v2.0.0", "v2.0.0", "a" * 40
     env = {"GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "workflow_dispatch",
-           "GITHUB_REPOSITORY": "example/hermes-agent", "RELEASE_TAG": attempt,
+           "GITHUB_REPOSITORY": "example/aither-agent", "RELEASE_TAG": attempt,
            "RELEASE_COMMIT": commit, "RELEASE_CLAIM_TAG": attempt,
            "RELEASE_CLAIM_OBJECT": "b" * 40,
-           "GITHUB_WORKFLOW_REF": "example/hermes-agent/.github/workflows/stable-release.yml@refs/heads/main"}
+           "GITHUB_WORKFLOW_REF": "example/aither-agent/.github/workflows/stable-release.yml@refs/heads/main"}
     published = [True]
 
     def final_context(_env, run):
@@ -975,10 +975,10 @@ def test_stable_admission_requires_an_attempt_ref_release_tag(monkeypatch):
     from aither_cli.release_channels import ChannelError
     attempt, commit = "rc.2-v1.2.3", "c" * 40
     env = {"GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "workflow_dispatch",
-           "GITHUB_REPOSITORY": "example/hermes-agent", "RELEASE_TAG": attempt,
+           "GITHUB_REPOSITORY": "example/aither-agent", "RELEASE_TAG": attempt,
            "RELEASE_COMMIT": commit, "RELEASE_CLAIM_TAG": attempt,
            "RELEASE_CLAIM_OBJECT": "b" * 40,
-           "GITHUB_WORKFLOW_REF": "example/hermes-agent/.github/workflows/stable-release.yml@refs/heads/main"}
+           "GITHUB_WORKFLOW_REF": "example/aither-agent/.github/workflows/stable-release.yml@refs/heads/main"}
     monkeypatch.setattr(channel_releases.stable, "final_context",
                         lambda _env, run: ("v1.2.3", commit, {}))
 

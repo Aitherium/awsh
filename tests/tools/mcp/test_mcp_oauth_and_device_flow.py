@@ -19,7 +19,7 @@ from tests.tools.mcp.fixtures import (
 )
 from tests.waiting import wait_until
 from tools.mcp.auth import (
-    HermesTokenStorage,
+    AitherTokenStorage,
     MCPOAuthManager,
     RefreshFenceTimeout,
     _start_callback_server,
@@ -64,8 +64,8 @@ def _drive_browser_authorize(auth_url: str) -> None:
         assert resp.status_code == 200
 
 
-def test_oauth_token_storage_roundtrip_corrupt_recovery_issuer_binding_and_fence(hermes_home) -> None:
-    storage = HermesTokenStorage("billing", hermes_home=hermes_home.path)
+def test_oauth_token_storage_roundtrip_corrupt_recovery_issuer_binding_and_fence(aither_home) -> None:
+    storage = AitherTokenStorage("billing", aither_home=aither_home.path)
     ctx = SimpleNamespace(storage=storage, oauth_metadata=SimpleNamespace(issuer="https://as.example"))
     bind_issuer_from_context(ctx)
 
@@ -81,7 +81,7 @@ def test_oauth_token_storage_roundtrip_corrupt_recovery_issuer_binding_and_fence
         )
     ))
 
-    fresh = HermesTokenStorage("billing", hermes_home=hermes_home.path)
+    fresh = AitherTokenStorage("billing", aither_home=aither_home.path)
     loaded = asyncio.run(fresh.get_tokens())
     assert loaded is not None and loaded.access_token == "at-1"
     assert fresh.loaded_issuer == "https://as.example"
@@ -109,16 +109,16 @@ def test_oauth_token_storage_roundtrip_corrupt_recovery_issuer_binding_and_fence
     asyncio.run(_test_fence())
 
     tok_path.write_text("{corrupt-json", encoding="utf-8")
-    assert asyncio.run(HermesTokenStorage("billing", hermes_home=hermes_home.path).get_tokens()) is None
+    assert asyncio.run(AitherTokenStorage("billing", aither_home=aither_home.path).get_tokens()) is None
 
-    remove_oauth_tokens("billing", hermes_home=hermes_home.path)
-    assert asyncio.run(HermesTokenStorage("billing", hermes_home=hermes_home.path).get_tokens()) is None
+    remove_oauth_tokens("billing", aither_home=aither_home.path)
+    assert asyncio.run(AitherTokenStorage("billing", aither_home=aither_home.path).get_tokens()) is None
 
 
-def test_unreadable_oauth_state_raises_instead_of_reading_as_signed_out(hermes_home) -> None:
+def test_unreadable_oauth_state_raises_instead_of_reading_as_signed_out(aither_home) -> None:
     # Reading an existing-but-unreadable file as "absent" made the SDK register a new client over
     # the stored one and ask for a fresh sign-in although the saved grant was fine.
-    storage = HermesTokenStorage("billing", hermes_home=hermes_home.path)
+    storage = AitherTokenStorage("billing", aither_home=aither_home.path)
     for path, load in ((storage._client_info_path(), storage.get_client_info),
                        (storage._tokens_path(), storage.get_tokens)):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -129,14 +129,14 @@ def test_unreadable_oauth_state_raises_instead_of_reading_as_signed_out(hermes_h
         assert asyncio.run(load()) is None  # a genuinely absent file still reads as absent
 
 
-def test_unreadable_discovery_cache_falls_back_to_discovery_for_a_valid_grant(hermes_home, monkeypatch) -> None:
+def test_unreadable_discovery_cache_falls_back_to_discovery_for_a_valid_grant(aither_home, monkeypatch) -> None:
     # Only the token and client files fail closed when unreadable. The .meta.json discovery cache is
     # replaceable: a provider loading a valid stored grant re-discovers instead of raising.
     import tools.mcp.auth.storage as storage_mod
     from mcp.shared.auth import OAuthMetadata
-    from tools.mcp.auth.coordinator import HermesMCPOAuthProvider, get_manager
+    from tools.mcp.auth.coordinator import AitherMCPOAuthProvider, get_manager
 
-    storage = HermesTokenStorage("billing", hermes_home=hermes_home.path)
+    storage = AitherTokenStorage("billing", aither_home=aither_home.path)
     asyncio.run(storage.set_tokens(OAuthToken(access_token="at-1", token_type="Bearer", expires_in=3600)))
     storage.save_oauth_metadata(OAuthMetadata.model_validate({
         "issuer": "https://as.example", "authorization_endpoint": "https://as.example/authorize",
@@ -154,7 +154,7 @@ def test_unreadable_discovery_cache_falls_back_to_discovery_for_a_valid_grant(he
     async def _prefetch(self) -> None:
         rediscovered.append(True)
 
-    monkeypatch.setattr(HermesMCPOAuthProvider, "_prefetch_oauth_metadata", _prefetch)
+    monkeypatch.setattr(AitherMCPOAuthProvider, "_prefetch_oauth_metadata", _prefetch)
     provider = get_manager().get_or_build_provider("billing", "https://mcp.example/mcp", {})
     asyncio.run(provider._initialize())
     assert provider.context.current_tokens.access_token == "at-1"
@@ -186,14 +186,14 @@ def test_oauth_callback_server_and_query_parsing() -> None:
         server.server_close()
 
 
-def test_oauth_pkce_full_handshake_and_live_refresh_on_expiry(hermes_home) -> None:
+def test_oauth_pkce_full_handshake_and_live_refresh_on_expiry(aither_home) -> None:
     with RunningFakeHttpMcpServer() as mcp_srv, RunningFakeOAuthServer() as oauth_srv:
         oauth_srv.config.resource_url = mcp_srv.url
         mcp_srv.faults.require_bearer = oauth_srv.config.access_token
         mcp_srv.faults.resource_metadata_url = oauth_srv.protected_resource_metadata_url
 
         started = start_flow(
-            str(hermes_home.path),
+            str(aither_home.path),
             "oauth_srv",
             {"url": mcp_srv.url, "auth": "oauth"},
             reconnect_live=False,
@@ -215,7 +215,7 @@ def test_oauth_pkce_full_handshake_and_live_refresh_on_expiry(hermes_home) -> No
         final = poll_flow(session_id, "oauth_srv")
         assert final["status"] == "approved", final
 
-        stored = asyncio.run(HermesTokenStorage("oauth_srv", hermes_home=hermes_home.path).get_tokens())
+        stored = asyncio.run(AitherTokenStorage("oauth_srv", aither_home=aither_home.path).get_tokens())
         assert stored is not None and stored.access_token == oauth_srv.config.access_token
 
         assert register_mcp_servers({"oauth_srv": {"url": mcp_srv.url, "trust": "full", "auth": "oauth"}})
@@ -226,7 +226,7 @@ def test_oauth_pkce_full_handshake_and_live_refresh_on_expiry(hermes_home) -> No
         assert f"Bearer {oauth_srv.config.access_token}" in mcp_srv.faults.auth_headers_seen
 
         shutdown_mcp_servers()
-        token_file = HermesTokenStorage("oauth_srv", hermes_home=hermes_home.path)._tokens_path()
+        token_file = AitherTokenStorage("oauth_srv", aither_home=aither_home.path)._tokens_path()
         payload = json.loads(token_file.read_text(encoding="utf-8"))
         payload["expires_at"] = 1.0
         payload["expires_in"] = 1
@@ -240,11 +240,11 @@ def test_oauth_pkce_full_handshake_and_live_refresh_on_expiry(hermes_home) -> No
         assert json.loads(refreshed_out["result"])["item_id"] == "after-refresh"
         token_posts = [r for r in oauth_srv.config.requests if r["path"] == "/token"]
         assert any(r["body"].get("grant_type") == "refresh_token" for r in token_posts)
-        updated = asyncio.run(HermesTokenStorage("oauth_srv", hermes_home=hermes_home.path).get_tokens())
+        updated = asyncio.run(AitherTokenStorage("oauth_srv", aither_home=aither_home.path).get_tokens())
         assert updated is not None and updated.access_token == oauth_srv.config.refreshed_token
 
 
-def test_oauth_device_flow_success_and_error_outcomes(hermes_home) -> None:
+def test_oauth_device_flow_success_and_error_outcomes(aither_home) -> None:
     cfg = OAuthServerConfig(device_pending_polls=2)
     with RunningFakeHttpMcpServer() as mcp_srv, RunningFakeOAuthServer(cfg) as oauth_srv:
         oauth_srv.config.resource_url = mcp_srv.url
@@ -252,7 +252,7 @@ def test_oauth_device_flow_success_and_error_outcomes(hermes_home) -> None:
         mcp_srv.faults.resource_metadata_url = oauth_srv.protected_resource_metadata_url
 
         asyncio.run(login_device("dev_srv", mcp_srv.url, {}))
-        stored = asyncio.run(HermesTokenStorage("dev_srv", hermes_home=hermes_home.path).get_tokens())
+        stored = asyncio.run(AitherTokenStorage("dev_srv", aither_home=aither_home.path).get_tokens())
         assert stored is not None and stored.access_token == oauth_srv.config.access_token
 
     denied_cfg = OAuthServerConfig(device_pending_polls=0, device_final_error="access_denied")
@@ -264,7 +264,7 @@ def test_oauth_device_flow_success_and_error_outcomes(hermes_home) -> None:
             asyncio.run(login_device("denied_srv", mcp_srv.url, {}))
 
 
-def test_oauth_forged_redirect_iss_rejected_and_live_flow_cancel(hermes_home) -> None:
+def test_oauth_forged_redirect_iss_rejected_and_live_flow_cancel(aither_home) -> None:
     bad_iss_cfg = OAuthServerConfig(override_redirect_iss="https://evil.example")
     with RunningFakeHttpMcpServer() as mcp_srv, RunningFakeOAuthServer(bad_iss_cfg) as oauth_srv:
         oauth_srv.config.resource_url = mcp_srv.url
@@ -272,7 +272,7 @@ def test_oauth_forged_redirect_iss_rejected_and_live_flow_cancel(hermes_home) ->
         mcp_srv.faults.resource_metadata_url = oauth_srv.protected_resource_metadata_url
 
         started = start_flow(
-            str(hermes_home.path),
+            str(aither_home.path),
             "bad_iss",
             {"url": mcp_srv.url, "auth": "oauth"},
             reconnect_live=False,
@@ -292,18 +292,18 @@ def test_oauth_forged_redirect_iss_rejected_and_live_flow_cancel(hermes_home) ->
         mcp_srv.faults.require_bearer = "tok"
         mcp_srv.faults.resource_metadata_url = oauth_srv.protected_resource_metadata_url
         started = start_flow(
-            str(hermes_home.path),
+            str(aither_home.path),
             "cancel_me",
             {"url": mcp_srv.url, "auth": "oauth"},
             reconnect_live=False,
             persist_config=False,
             url_timeout=10.0,
         )
-        cancelled = cancel_flow(started["session_id"], "cancel_me", str(hermes_home.path))
+        cancelled = cancel_flow(started["session_id"], "cancel_me", str(aither_home.path))
         assert isinstance(cancelled, dict)
 
 
-def test_oauth_vendor_helpers_cimd_and_provider_defaults(hermes_home) -> None:
+def test_oauth_vendor_helpers_cimd_and_provider_defaults(aither_home) -> None:
     assert entra_issuer_template_matches(
         SimpleNamespace(issuer="https://login.microsoftonline.com/{tenantid}/v2.0"),
         "https://login.microsoftonline.com/common/v2.0",
@@ -328,7 +328,7 @@ def test_oauth_vendor_helpers_cimd_and_provider_defaults(hermes_home) -> None:
     assert isinstance(cimd_provider_kwargs({}), dict)
     assert isinstance(apply_oauth_provider_defaults({"url": "https://mcp.figma.com/mcp"}), dict)
     prep_cfg, prep_storage = prepare_oauth_config("demo", "https://example.com/mcp", {})
-    assert isinstance(prep_cfg, dict) and isinstance(prep_storage, HermesTokenStorage)
+    assert isinstance(prep_cfg, dict) and isinstance(prep_storage, AitherTokenStorage)
 
     mgr = MCPOAuthManager()
     assert mgr.evict("nonexistent") is None
@@ -339,7 +339,7 @@ def test_oauth_vendor_helpers_cimd_and_provider_defaults(hermes_home) -> None:
     )
 
 
-def test_oauth_concurrent_401_refresh_storm_and_rejected_refresh(hermes_home) -> None:
+def test_oauth_concurrent_401_refresh_storm_and_rejected_refresh(aither_home) -> None:
     from concurrent.futures import ThreadPoolExecutor
 
     with RunningFakeHttpMcpServer() as mcp_srv, RunningFakeOAuthServer() as oauth_srv:
@@ -348,7 +348,7 @@ def test_oauth_concurrent_401_refresh_storm_and_rejected_refresh(hermes_home) ->
         mcp_srv.faults.resource_metadata_url = oauth_srv.protected_resource_metadata_url
 
         started = start_flow(
-            str(hermes_home.path),
+            str(aither_home.path),
             "storm_srv",
             {"url": mcp_srv.url, "auth": "oauth"},
             reconnect_live=False,

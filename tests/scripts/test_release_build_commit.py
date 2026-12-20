@@ -33,7 +33,7 @@ def fixture_repo(tmp_path):
     for relative in ('scripts/release.py', 'scripts/release-content-types.json',
                      'aither_cli/__init__.py', 'aither_cli/update_channel.py',
                      'aither_cli/release_channels.py',
-                     'pm/paths.py', 'pm/environments.py', 'hermes_constants.py'):
+                     'pm/paths.py', 'pm/environments.py', 'aither_constants.py'):
         dest = repo / relative
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / relative, dest)
@@ -80,7 +80,7 @@ else:
     calls = tmp_path / 'gh.jsonl'
     env = {k: v for k, v in os.environ.items() if not k.startswith(('GITHUB_', 'GH_'))}
     env.update({'PROBE_CALLS': str(calls), 'PROBE_REMOTE': upstream.as_uri(), 'GIT_ALLOW_PROTOCOL': 'file',
-                'GIT_TERMINAL_PROMPT': '0', 'HERMES_HOME': str(tmp_path / 'home')})
+                'GIT_TERMINAL_PROMPT': '0', 'AITHER_HOME': str(tmp_path / 'home')})
 
     def invoke(*args, extra=None):
         calls.unlink(missing_ok=True)
@@ -113,7 +113,7 @@ def test_commit_build_cli_claims_only_the_resolved_remote_commit(fixture_repo):
         result, calls = invoke('--build-commit', revision)
         assert result.returncode == 0, result.stderr
         assert tip in result.stdout
-        assert 'https://hermes-assets.nousresearch.com/releases/tag/commit.' in result.stdout
+        assert 'https://aither-assets.nousresearch.com/releases/tag/commit.' in result.stdout
         assert 'Dry run: no tag was created' in result.stdout
         assert not any(call[1:3] == ['workflow', 'run'] for call in calls)
     assert git(repo, 'show-ref', '--heads', '--tags') == before and claims(upstream) == []
@@ -130,7 +130,7 @@ def test_commit_build_cli_claims_only_the_resolved_remote_commit(fixture_repo):
     dispatches = [call for call in calls if call[1:3] == ['workflow', 'run']]
     assert dispatches == [['gh', 'workflow', 'run', 'stable-release.yml', '--ref', 'main',
                            '--repo', 'fixture-owner/fixture-repo', '-f', f'tag={tag}']]
-    assert f'https://hermes-assets.nousresearch.com/releases/tag/{tag}/index.html' in result.stdout
+    assert f'https://aither-assets.nousresearch.com/releases/tag/{tag}/index.html' in result.stdout
     assert git(upstream, 'rev-parse', 'refs/heads/main') == tip
 
 
@@ -164,7 +164,7 @@ def test_commit_build_on_another_default_branch_builds_tagless_without_a_claim(f
     result, calls = invoke('--build-commit', tip, extra=trunk)
     assert result.returncode == 0, result.stderr
     assert 'Dry run' in result.stdout and not any(call[1:3] == ['workflow', 'run'] for call in calls)
-    result, calls = invoke('--build-commit', tip, '--publish', '--bundle-env', 'HERMES_DATA_DIR_SUFFIX=x',
+    result, calls = invoke('--build-commit', tip, '--publish', '--bundle-env', 'AITHER_DATA_DIR_SUFFIX=x',
                            extra=trunk)
     assert result.returncode == 0, result.stderr
     assert claims(upstream) == []
@@ -172,8 +172,8 @@ def test_commit_build_on_another_default_branch_builds_tagless_without_a_claim(f
     assert dispatches == [['gh', 'workflow', 'run', 'desktop-bundled-release.yml', '--ref', 'trunk',
                            '--repo', 'fixture-owner/fixture-repo', '-f', f'build_commit={tip}', '-f', 'tag=',
                            '-f', 'upload_release=false', '-f', 'termux_upgrade_from_tag=',
-                           '-f', 'bundle_env={"HERMES_DATA_DIR_SUFFIX": "x"}']]
-    assert f'https://hermes-assets.nousresearch.com/releases/commit/{tip}/index.html' in result.stdout
+                           '-f', 'bundle_env={"AITHER_DATA_DIR_SUFFIX": "x"}']]
+    assert f'https://aither-assets.nousresearch.com/releases/commit/{tip}/index.html' in result.stdout
     # A lane choice needs Stable Release; it is refused before anything is dispatched.
     result, calls = invoke('--build-commit', tip, '--publish', '--with', 'termux', extra=trunk)
     assert result.returncode != 0 and 'Traceback' not in result.stderr
@@ -189,8 +189,8 @@ def test_commit_build_on_another_default_branch_builds_tagless_without_a_claim(f
 def test_commit_bundle_environment_is_literal_and_validated(fixture_repo):
     repo, upstream, invoke = fixture_repo
     tip = git(repo, 'rev-parse', 'HEAD')
-    values = {'HERMES_PREVIEW_FULL_CONNECTORS': '1', 'HERMES_DATA_DIR_SUFFIX': 'magic-test',
-              'HERMES_DESKTOP_USER_DATA_DIR': '', 'HERMES_SHARED_AUTH_DIR': 'a=b "quote"\n$(not-a-command)'}
+    values = {'AITHER_PREVIEW_FULL_CONNECTORS': '1', 'AITHER_DATA_DIR_SUFFIX': 'magic-test',
+              'AITHER_DESKTOP_USER_DATA_DIR': '', 'AITHER_SHARED_AUTH_DIR': 'a=b "quote"\n$(not-a-command)'}
     flags = [part for key, value in values.items() for part in ('--bundle-env', f'{key}={value}')]
     result, calls = invoke('--build-commit', tip, '--publish', *flags)
     assert result.returncode == 0, result.stderr
@@ -199,24 +199,24 @@ def test_commit_bundle_environment_is_literal_and_validated(fixture_repo):
     assert not any(field.startswith('bundle_env=') for field in dispatch)
     assert claim_message(upstream, claims(upstream)[-1])['bundleEnv'] == values
     for invalid in (['--bundle-env', 'MISSING'], ['--bundle-env', 'BAD-NAME=x'],
-                    ['--bundle-env', 'NODE_OPTIONS=--require=evil'], ['--bundle-env', 'HERMES_SKIP_INTRO=1'],
-                    ['--bundle-env', 'HERMES_GUEST_ONBOARDING=1'], ['--bundle-unset', 'PATH'],
-                    ['--bundle-env', 'HERMES_HOME=x', '--bundle-env', 'HERMES_HOME=y']):
+                    ['--bundle-env', 'NODE_OPTIONS=--require=evil'], ['--bundle-env', 'AITHER_SKIP_INTRO=1'],
+                    ['--bundle-env', 'AITHER_GUEST_ONBOARDING=1'], ['--bundle-unset', 'PATH'],
+                    ['--bundle-env', 'AITHER_HOME=x', '--bundle-env', 'AITHER_HOME=y']):
         result, calls = invoke('--build-commit', tip, '--publish', *invalid)
         assert result.returncode != 0 and not calls
     result, calls = invoke('--bundle-env', 'NAME=value')
     assert result.returncode == 2 and not calls
 
     result, calls = invoke('--build-commit', tip, '--publish', *flags,
-                           '--bundle-unset', 'HERMES_HOME')
+                           '--bundle-unset', 'AITHER_HOME')
     assert result.returncode == 0, result.stderr
-    assert claim_message(upstream, claims(upstream)[-1])['bundleEnv'] == {**values, 'HERMES_HOME': None}
+    assert claim_message(upstream, claims(upstream)[-1])['bundleEnv'] == {**values, 'AITHER_HOME': None}
     for invalid in (['--bundle-unset', 'BAD-NAME'],
-                    ['--bundle-env', 'HERMES_HOME=x', '--bundle-unset', 'HERMES_HOME'],
-                    ['--bundle-unset', 'HERMES_HOME', '--bundle-unset', 'HERMES_HOME']):
+                    ['--bundle-env', 'AITHER_HOME=x', '--bundle-unset', 'AITHER_HOME'],
+                    ['--bundle-unset', 'AITHER_HOME', '--bundle-unset', 'AITHER_HOME']):
         result, calls = invoke('--build-commit', tip, '--publish', *invalid)
         assert result.returncode != 0 and not calls
-    result, calls = invoke('--bundle-unset', 'HERMES_HOME')
+    result, calls = invoke('--bundle-unset', 'AITHER_HOME')
     assert result.returncode == 2 and not calls
 
 def test_commit_build_requires_pushed_refs_and_github_origin(tmp_path, fixture_repo):
@@ -270,7 +270,7 @@ def test_workflow_admission_checks_trust_before_publishing_outputs(tmp_path, fix
            'GITHUB_WORKFLOW_REF': 'fixture-owner/fixture-repo/.github/workflows/desktop-bundled-release.yml@refs/heads/main',
            'GITHUB_ACTOR': 'maintainer', 'GITHUB_TRIGGERING_ACTOR': 'maintainer',
            'GITHUB_OUTPUT': str(output), 'UPLOAD_RELEASE': 'false',
-           'BUNDLE_ENV_JSON': '{"HERMES_PREVIEW_FULL_CONNECTORS":"1","HERMES_HOME":null}'}
+           'BUNDLE_ENV_JSON': '{"AITHER_PREVIEW_FULL_CONNECTORS":"1","AITHER_HOME":null}'}
     result, calls = invoke('admit', extra=env)
     assert result.returncode == 0, result.stderr
     assert dict(line.split('=', 1) for line in output.read_text(encoding='utf-8').splitlines()) == {

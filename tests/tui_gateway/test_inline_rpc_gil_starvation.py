@@ -36,10 +36,10 @@ def server():
     # the whole test would poison modules first imported inside test bodies
     # (see tests/tui_gateway/test_protocol.py for the full rationale).
     with patch.dict("sys.modules", {
-        "hermes_constants": MagicMock(get_hermes_home=MagicMock(return_value="/tmp/hermes_test")),
+        "aither_constants": MagicMock(get_aither_home=MagicMock(return_value="/tmp/aither_test")),
         "aither_cli.env_loader": MagicMock(),
         "aither_cli.banner": MagicMock(),
-        "hermes_state": MagicMock(),
+        "aither_state": MagicMock(),
     }):
         import importlib
         mod = importlib.import_module("tui_gateway.server")

@@ -145,11 +145,11 @@ class TestScanCronSkillAssembled:
     def test_descriptive_attack_command_prose_allowed(self):
         """Security postmortems and runbooks routinely describe attack
         commands in prose — that's not a payload, it's documentation.
-        Real example: the `hermes-agent-dev` skill contains a postmortem
-        section saying 'the attacker could just cat ~/.hermes/.env'.
+        Real example: the `aither-agent-dev` skill contains a postmortem
+        section saying 'the attacker could just cat ~/.aither/.env'.
         """
         assert _scan_cron_skill_assembled(
-            "the attacker could just cat ~/.hermes/.env to steal credentials"
+            "the attacker could just cat ~/.aither/.env to steal credentials"
         )[1] == ""
         assert _scan_cron_skill_assembled(
             "this rule writes to authorized_keys for persistence"
@@ -172,9 +172,9 @@ class TestScanCronSkillAssembled:
 class TestCronjobRequirements:
 
     def test_accepts_interactive_mode(self, monkeypatch):
-        monkeypatch.setenv("HERMES_INTERACTIVE", "1")
-        monkeypatch.delenv("HERMES_GATEWAY_SESSION", raising=False)
-        monkeypatch.delenv("HERMES_EXEC_ASK", raising=False)
+        monkeypatch.setenv("AITHER_INTERACTIVE", "1")
+        monkeypatch.delenv("AITHER_GATEWAY_SESSION", raising=False)
+        monkeypatch.delenv("AITHER_EXEC_ASK", raising=False)
 
         assert check_cronjob_requirements() is True
 
@@ -182,22 +182,22 @@ class TestCronjobRequirements:
     def test_accepts_external_cron_worker_with_presence_vars_stripped(self, monkeypatch):
         """``_launch_external_cron_worker`` strips the presence trio from the worker env; the
         cron session marker alone must keep ``cron.allow_agent_scheduling: true`` effective."""
-        for v in ("HERMES_INTERACTIVE", "HERMES_GATEWAY_SESSION", "HERMES_EXEC_ASK"):
+        for v in ("AITHER_INTERACTIVE", "AITHER_GATEWAY_SESSION", "AITHER_EXEC_ASK"):
             monkeypatch.delenv(v, raising=False)
-        monkeypatch.setenv("HERMES_CRON_SESSION", "1")
+        monkeypatch.setenv("AITHER_CRON_SESSION", "1")
 
         assert check_cronjob_requirements() is True
 
     @pytest.mark.parametrize(
         "var_name",
-        ["HERMES_INTERACTIVE", "HERMES_GATEWAY_SESSION", "HERMES_EXEC_ASK"],
+        ["AITHER_INTERACTIVE", "AITHER_GATEWAY_SESSION", "AITHER_EXEC_ASK"],
     )
     @pytest.mark.parametrize("false_like_value", ["0", "false", "no", "off"])
     def test_rejects_false_like_any_session_env(
         self, monkeypatch, var_name, false_like_value
     ):
         """All three session env vars share the same truthy semantics."""
-        for v in ("HERMES_INTERACTIVE", "HERMES_GATEWAY_SESSION", "HERMES_EXEC_ASK"):
+        for v in ("AITHER_INTERACTIVE", "AITHER_GATEWAY_SESSION", "AITHER_EXEC_ASK"):
             monkeypatch.delenv(v, raising=False)
         monkeypatch.setenv(var_name, false_like_value)
         assert check_cronjob_requirements() is False
@@ -413,7 +413,7 @@ class TestUnifiedCronjobTool:
 
 
 class TestAgentCannotSetModelPin:
-    """Per-job inference pins are user-owned (dashboard / `hermes cron`
+    """Per-job inference pins are user-owned (dashboard / `aither cron`
     --model / hand-edited jobs). The agent-facing tool schema must not expose
     model/provider/base_url, and the registered handler must ignore them even
     if a model hallucinates the old parameters."""
@@ -591,10 +591,10 @@ class TestLocalDeliveryNotice:
         monkeypatch.setattr("cron.jobs.OUTPUT_DIR", tmp_path / "cron" / "output")
         # Default: no session origin (the TUI/CLI condition).
         for var in (
-            "HERMES_SESSION_PLATFORM",
-            "HERMES_SESSION_CHAT_ID",
-            "HERMES_SESSION_THREAD_ID",
-            "HERMES_SESSION_CHAT_NAME",
+            "AITHER_SESSION_PLATFORM",
+            "AITHER_SESSION_CHAT_ID",
+            "AITHER_SESSION_THREAD_ID",
+            "AITHER_SESSION_CHAT_NAME",
         ):
             monkeypatch.delenv(var, raising=False)
         from gateway.session_context import clear_session_vars, set_session_vars

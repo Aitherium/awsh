@@ -149,7 +149,7 @@ def test_a_successful_turn_completes_without_a_surface():
 
 _FALLBACK_SIGNED_OUT = {'failure_reason': 'auth', 'failure_retryable': False, 'error': 'HTTP 401: Not logged in',
                         'primary_auth_failure': {'provider': 'nous', 'error': 'No access token found for Nous Portal login.',
-                                                 'relogin': 'hermes portal'}}
+                                                 'relogin': 'aither portal'}}
 _DIRECTSDK = {'provider': 'claude-subscription-directsdk-experimental', 'model': 'claude-opus-5-5'}
 
 
@@ -243,11 +243,11 @@ def test_signed_out_oauth_resolution_failure_marks_oauth_sign_in_surface(
     from aither_cli.models import provider_label
     from aither_cli.runtime_provider import resolve_runtime_provider
 
-    home = tmp_path / 'hermes_home'
+    home = tmp_path / 'aither_home'
     home.mkdir()
     monkeypatch.setattr(Path, 'home', lambda: tmp_path)
     monkeypatch.setenv('HOME', str(tmp_path))
-    monkeypatch.setenv('HERMES_HOME', str(home))
+    monkeypatch.setenv('AITHER_HOME', str(home))
     for var in ('NOUS_API_KEY', 'OPENAI_API_KEY', 'XAI_API_KEY', 'MINIMAX_API_KEY'):
         monkeypatch.delenv(var, raising=False)
     policy = _stub_policy(provider, model)
@@ -272,11 +272,11 @@ def test_missing_api_key_resolution_failure_keeps_api_key_action_and_env(tmp_pat
 
     from aither_cli.runtime_provider import resolve_runtime_provider
 
-    home = tmp_path / 'hermes_home'
+    home = tmp_path / 'aither_home'
     home.mkdir()
     monkeypatch.setattr(Path, 'home', lambda: tmp_path)
     monkeypatch.setenv('HOME', str(tmp_path))
-    monkeypatch.setenv('HERMES_HOME', str(home))
+    monkeypatch.setenv('AITHER_HOME', str(home))
     for var in ('ANTHROPIC_API_KEY', 'ANTHROPIC_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN'):
         monkeypatch.delenv(var, raising=False)
     policy = _stub_policy('anthropic', 'claude-sonnet-4-6')

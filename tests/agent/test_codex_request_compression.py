@@ -15,8 +15,8 @@ BARE_400 = {"detail": "Bad Request"}
 
 @pytest.fixture(autouse=True)
 def profile_home(tmp_path, monkeypatch):
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
-    monkeypatch.delenv("HERMES_IGNORE_USER_CONFIG", raising=False)
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path))
+    monkeypatch.delenv("AITHER_IGNORE_USER_CONFIG", raising=False)
     return tmp_path
 
 
@@ -91,7 +91,7 @@ def test_plain_json_rejection_is_returned_without_another_resend(async_mode):
 def test_raw_body_is_not_kept_alive_with_the_response():
     pytest.importorskip("compression.zstd")
     response, _ = _post_against([(200, {"ok": True})], {"model": "x", "input": "hi"})
-    assert "hermes_codex_raw_body" not in response.request.extensions
+    assert "aither_codex_raw_body" not in response.request.extensions
 
 
 @pytest.mark.parametrize("async_mode", [False, True], ids=["sync", "async"])
@@ -171,7 +171,7 @@ def test_opt_out_sends_plain_json(profile_home):
 def test_ignore_user_config_keeps_the_default(profile_home, monkeypatch):
     pytest.importorskip("compression.zstd")
     _disable_compression(profile_home)
-    monkeypatch.setenv("HERMES_IGNORE_USER_CONFIG", "1")
+    monkeypatch.setenv("AITHER_IGNORE_USER_CONFIG", "1")
     client = build_keepalive_http_client(OFFICIAL)
     try:
         request = _send_through_hooks(client, f"{OFFICIAL}/responses", {"model": "x", "input": "hello"})

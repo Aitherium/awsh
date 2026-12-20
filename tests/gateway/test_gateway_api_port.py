@@ -68,13 +68,13 @@ async def test_a_bad_value_exits_ex_config_before_replace_touches_a_running_gate
     home = tmp_path / "home"
     home.mkdir()
     (home / "config.yaml").write_text(json.dumps({"gateway": {"api_port": "port"}}), encoding="utf-8")
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     touched = AssertionError("the running gateway was reached before the config verdict")
     monkeypatch.setattr("gateway.run._host_attach_or_none", AsyncMock(side_effect=touched))
     monkeypatch.setattr("gateway.status.get_running_pid", lambda: (_ for _ in ()).throw(touched))
     monkeypatch.setattr("tools.skills_sync.sync_skills", lambda quiet=True: None)
-    monkeypatch.setattr("hermes_logging.setup_logging", lambda hermes_home, mode: tmp_path)
-    monkeypatch.setattr("hermes_logging._add_rotating_handler", lambda *args, **kwargs: None)
+    monkeypatch.setattr("aither_logging.setup_logging", lambda aither_home, mode: tmp_path)
+    monkeypatch.setattr("aither_logging._add_rotating_handler", lambda *args, **kwargs: None)
     with pytest.raises(SystemExit) as exc:
         await start_gateway(config=GatewayConfig(), replace=True, verbosity=None)
     assert exc.value.code == GATEWAY_FATAL_CONFIG_EXIT_CODE

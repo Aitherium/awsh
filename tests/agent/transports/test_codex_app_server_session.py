@@ -179,8 +179,8 @@ class TestLifecycle:
         method_calls = [m for (m, _) in client.requests if m == "thread/start"]
         assert len(method_calls) == 1
 
-    def test_thread_start_carries_hermes_prompt_and_disables_codex_personality(self):
-        """thread/start carries cwd, Hermes' composed prompt as developerInstructions and
+    def test_thread_start_carries_aither_prompt_and_disables_codex_personality(self):
+        """thread/start carries cwd, Aither' composed prompt as developerInstructions and
         personality "none" (#74712, #72104, #26035). We intentionally do NOT pass `permissions`
         (experimentalApi-gated + requires a matching config.toml [permissions] table)."""
         client = FakeClient()
@@ -227,7 +227,7 @@ class TestLifecycle:
         assert thread_start_params(provider="openai-codex", requested_provider="openai-codex", model="gpt-5.4") == {
             **base, "model": "gpt-5.4"}
         assert thread_start_params(provider="custom", requested_provider="custom", model="gpt-5.4") == {**base, "model": "gpt-5.4"}
-        # ``-900k`` is a Hermes-side alias the backend rejects; codex gets the base slug.
+        # ``-900k`` is a Aither-side alias the backend rejects; codex gets the base slug.
         assert thread_start_params(provider="openai-codex", requested_provider="openai-codex",
                                    model="gpt-5.6-sol-900k")["model"] == "gpt-5.6-sol"
         # The OpenAI API-key rung arrives as provider=custom with no codex model_providers id: codex's own
@@ -418,7 +418,7 @@ class TestRunTurn:
         assert params["serviceTier"] == "fast"
 
     def test_service_tier_is_sent_only_when_it_changes(self):
-        """codex's own configured tier is left alone until Hermes selects one; ``/fast off`` afterwards sends
+        """codex's own configured tier is left alone until Aither selects one; ``/fast off`` afterwards sends
         an explicit null to clear it, and an unchanged tier is not re-sent."""
         client = FakeClient()
         for _ in range(4):
@@ -431,9 +431,9 @@ class TestRunTurn:
         assert ["serviceTier" in p for p in sent] == [False, True, False, True]
         assert [p.get("serviceTier") for p in sent if "serviceTier" in p] == ["fast", None]
 
-    def test_resumed_thread_receives_the_hermes_tier_even_when_it_is_null(self):
+    def test_resumed_thread_receives_the_aither_tier_even_when_it_is_null(self):
         """CLI ``/fast`` rebuilds the agent, so ``/fast off`` reaches a resumed thread that may still carry the
-        earlier tier: its first turn sends Hermes' tier, a clearing null included."""
+        earlier tier: its first turn sends Aither' tier, a clearing null included."""
         client = FakeClient()
         client.queue_notification("turn/completed", threadId="t",
                                   turn={"id": "turn-fake-001", "status": "completed", "error": None})
@@ -1207,7 +1207,7 @@ class TestTransportLoss:
         steer_session._issue_interrupt("turn-fake-001")  # must not raise
 
 
-def test_only_current_turn_progress_reaches_hermes_activity_clock():
+def test_only_current_turn_progress_reaches_aither_activity_clock():
     from agent.activity_tracking import ActivityTrackingMixin
     from agent.codex_runtime import make_codex_app_server_event_bridge
 

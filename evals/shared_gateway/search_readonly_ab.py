@@ -8,14 +8,14 @@ import subprocess
 import sys
 import tempfile
 sys.path.append(str(Path(__file__).resolve().parents[2]))  # this checkout's tests.fixtures
-from tests.fixtures.child_env import hermes_child_env
+from tests.fixtures.child_env import aither_child_env
 
 
 def child(repo, case, account):
-    home = account / '.hermes'
+    home = account / '.aither'
     home.mkdir()
     os.environ['HOME'] = str(account)
-    os.environ['HERMES_HOME'] = str(home)
+    os.environ['AITHER_HOME'] = str(home)
     sys.path.insert(0, str(repo))
     from persistence.conversation.messages import NewMessage
     from persistence.conversation.sessions import NewSession
@@ -70,9 +70,9 @@ def main():
         import hashlib
         source_hash = hashlib.sha256((repo / 'tools/session_search_tool.py').read_bytes()).hexdigest()
         for case in ['empty', 'foreign', 'existing']:
-            with tempfile.TemporaryDirectory(prefix='hermes-reader-ab-') as tmp:
-                env = hermes_child_env(('PATH',), LANG='C.UTF-8', TZ='UTC', HOME=tmp,
-                                       HERMES_HOME=str(Path(tmp) / '.hermes'), PYTHONDONTWRITEBYTECODE='1')
+            with tempfile.TemporaryDirectory(prefix='aither-reader-ab-') as tmp:
+                env = aither_child_env(('PATH',), LANG='C.UTF-8', TZ='UTC', HOME=tmp,
+                                       AITHER_HOME=str(Path(tmp) / '.aither'), PYTHONDONTWRITEBYTECODE='1')
                 proc = subprocess.run([sys.executable, str(Path(__file__).resolve()), '--child', str(repo),
                                        '--case', case, '--account', tmp], cwd=repo, env=env,
                                       stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=45, check=False)

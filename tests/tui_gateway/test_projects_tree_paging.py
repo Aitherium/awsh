@@ -9,7 +9,7 @@ import sqlite3
 
 import pytest
 
-from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+from aither_constants import reset_aither_home_override, set_aither_home_override
 from persistence_assembly import open_persistence, profile_scope
 from tests.fixtures.storage_holder import raw_holder
 from tests.fixtures.storage_seed import seed_messages, seed_session
@@ -111,10 +111,10 @@ def _serve_home(home: Path):
 
     @contextlib.contextmanager
     def _ctx():
-        prev_home = server._hermes_home
+        prev_home = server._aither_home
         prev_db = server._db
-        token = set_hermes_home_override(home)
-        server._hermes_home = home
+        token = set_aither_home_override(home)
+        server._aither_home = home
         server._db = None
         try:
             yield
@@ -123,8 +123,8 @@ def _serve_home(home: Path):
                 with contextlib.suppress(Exception):
                     server._db.close()
             server._db = prev_db
-            server._hermes_home = prev_home
-            reset_hermes_home_override(token)
+            server._aither_home = prev_home
+            reset_aither_home_override(token)
 
     return _ctx()
 

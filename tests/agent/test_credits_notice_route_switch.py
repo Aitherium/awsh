@@ -182,9 +182,9 @@ def test_a_scope_aware_callback_that_raises_is_not_called_again_without_scope():
 def test_shown_lines_are_remembered_per_profile_home(tmp_path, monkeypatch):
     """Two profiles served by one process can hold the same session id: B leaving Nous must not take A's lines."""
     from agent.credits_tracker import forget_session_notices, remember_shown_notices
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path / "a"))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path / "a"))
     remember_shown_notices("same-sid", ["credits.depleted"], [])
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path / "b"))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path / "b"))
     assert forget_session_notices("same-sid") == set()
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path / "a"))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path / "a"))
     assert forget_session_notices("same-sid") == {"credits.depleted"}

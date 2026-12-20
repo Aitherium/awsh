@@ -86,7 +86,7 @@
   },
   {
     "path": "gateway/run.py",
-    "symbol": "_resolve_hermes_bin",
+    "symbol": "_resolve_aither_bin",
     "kind": "bare_which"
   },
   {
@@ -108,7 +108,7 @@
     "path": "aither_cli/_early_recovery.py",
     "symbol": "_git_executable",
     "kind": "bare_which",
-    "reason": "stdlib-only launch-time repair (runs from hermes_bootstrap before aither_platform or app deps import); falls back to PM's staged git"
+    "reason": "stdlib-only launch-time repair (runs from aither_bootstrap before aither_platform or app deps import); falls back to PM's staged git"
   },
   {
     "path": "aither_cli/_early_recovery.py",
@@ -209,7 +209,7 @@
   },
   {
     "path": "aither_cli/kanban_db_dispatch.py",
-    "symbol": "_resolve_hermes_argv",
+    "symbol": "_resolve_aither_argv",
     "kind": "bare_which"
   },
   {
@@ -294,7 +294,7 @@
   },
   {
     "path": "aither_cli/relaunch.py",
-    "symbol": "resolve_hermes_bin",
+    "symbol": "resolve_aither_bin",
     "kind": "bare_which"
   },
   {
@@ -375,7 +375,7 @@
     "kind": "bare_which"
   },
   {
-    "path": "hermes_constants.py",
+    "path": "aither_constants.py",
     "symbol": "find_node_executable",
     "kind": "bare_which"
   },
@@ -416,7 +416,7 @@
   },
   {
     "path": "tools/bot_relay.py",
-    "symbol": "_hermes_cli",
+    "symbol": "_aither_cli",
     "kind": "bare_which"
   },
   {
@@ -456,7 +456,7 @@
   },
   {
     "path": "tools/environments/local.py",
-    "symbol": "_resolve_hermes_bin_dir",
+    "symbol": "_resolve_aither_bin_dir",
     "kind": "bare_which"
   },
   {

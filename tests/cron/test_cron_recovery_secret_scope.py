@@ -129,7 +129,7 @@ def test_recovery_reads_the_owning_profiles_home_channel(tmp_path, monkeypatch, 
     secondary.mkdir(parents=True)
     (launch / '.env').write_text('SLACK_HOME_CHANNEL=D0LAUNCH\n', encoding='utf-8')
     (secondary / '.env').write_text(secondary_env, encoding='utf-8')
-    monkeypatch.setenv('HERMES_HOME', str(launch))
+    monkeypatch.setenv('AITHER_HOME', str(launch))
     monkeypatch.setenv('SLACK_HOME_CHANNEL', 'D0LAUNCH')
     seen = []
     real_lookup = scheduler_delivery._home_env_lookup

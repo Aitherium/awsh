@@ -53,9 +53,9 @@ def _seed_login_data(copy_dir: Path, origin: str = "https://example.com/login",
 
 @pytest.fixture
 def real_profile(tmp_path, monkeypatch):
-    """Scratch HERMES_HOME with a seeded snapshot for the 'chrome' default browser and consent on."""
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path / ".hermes"))
-    copy_dir = tmp_path / ".hermes" / "browser-profile" / "chrome"
+    """Scratch AITHER_HOME with a seeded snapshot for the 'chrome' default browser and consent on."""
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path / ".aither"))
+    copy_dir = tmp_path / ".aither" / "browser-profile" / "chrome"
     _seed_login_data(copy_dir)
     with patch("aither_cli.browser_connect.detect_default_chromium", return_value="chrome"), \
          patch("aither_cli.browser_connect.real_profile_copy_dir", return_value=str(copy_dir)):
@@ -236,8 +236,8 @@ def test_list_prepares_snapshot_when_none_exists(tmp_path, monkeypatch):
     """On a fresh profile with no prior browser session the snapshot does not exist yet; listing must
     drive the real-profile lifecycle (``real_profile_cdp``) to create it, then read it — not silently
     return empty so the user can never select a login to initialise the source."""
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path / ".hermes"))
-    copy_dir = tmp_path / ".hermes" / "browser-profile" / "chrome"  # does NOT exist yet
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path / ".aither"))
+    copy_dir = tmp_path / ".aither" / "browser-profile" / "chrome"  # does NOT exist yet
 
     def prepare_snapshot():
         _seed_login_data(copy_dir)  # the lifecycle call is what materialises the snapshot
@@ -454,10 +454,10 @@ def test_read_login_metadata_with_hash_in_path(tmp_path):
         "logins under a '#'-containing path were dropped (unescaped sqlite URI)")
 
 
-# ── finding 3 (round 3): a RELATIVE copy dir (HERMES_HOME=./root) must still list, not ValueError ──
+# ── finding 3 (round 3): a RELATIVE copy dir (AITHER_HOME=./root) must still list, not ValueError ──
 
 def test_read_login_metadata_with_relative_copy_dir(tmp_path, monkeypatch):
-    """``HERMES_HOME=./root`` (a supported setting) makes ``real_profile_copy_dir()`` relative, so
+    """``AITHER_HOME=./root`` (a supported setting) makes ``real_profile_copy_dir()`` relative, so
     the DB path reaches ``read_login_metadata`` relative. ``Path.as_uri()`` raises ValueError on a
     relative path, which escapes the ``sqlite3.Error`` handler and makes listing fail for EVERY
     source once a snapshot exists. Resolving the path to absolute first must let the real logins
@@ -474,7 +474,7 @@ def test_read_login_metadata_with_relative_copy_dir(tmp_path, monkeypatch):
     con.commit()
     con.close()
 
-    # Make the copy dir RELATIVE to cwd, exactly as a relative HERMES_HOME would.
+    # Make the copy dir RELATIVE to cwd, exactly as a relative AITHER_HOME would.
     monkeypatch.chdir(tmp_path)
     rel = Path("copy")
     assert not rel.is_absolute()
@@ -513,7 +513,7 @@ def test_list_refreshes_when_pin_changed_to_another_profile(tmp_path, monkeypatc
     live_root = tmp_path / "chrome-data"           # the real browser's user-data dir
     (live_root / "Default").mkdir(parents=True)
     (live_root / "Profile 2").mkdir(parents=True)
-    copy_dir = tmp_path / ".hermes" / "browser-profile" / "chrome"
+    copy_dir = tmp_path / ".aither" / "browser-profile" / "chrome"
     # Existing snapshot was taken from 'Default' and lists alice.
     _write_snapshot(copy_dir, source="Default", origin="https://alice.example/login", username="alice")
 
@@ -553,7 +553,7 @@ def test_list_does_not_refresh_when_snapshot_source_still_matches(tmp_path, monk
 
     live_root = tmp_path / "chrome-data"
     (live_root / "Default").mkdir(parents=True)
-    copy_dir = tmp_path / ".hermes" / "browser-profile" / "chrome"
+    copy_dir = tmp_path / ".aither" / "browser-profile" / "chrome"
     _write_snapshot(copy_dir, source="Default", origin="https://alice.example/login", username="alice")
 
     monkeypatch.setattr("aither_cli.browser_connect._real_profile_pin", lambda: "Default")
@@ -595,7 +595,7 @@ def test_list_refreshes_when_pin_changed_and_browser_is_running(tmp_path, monkey
     live_root = tmp_path / "chrome-data"
     (live_root / "Default").mkdir(parents=True)
     (live_root / "Profile 2").mkdir(parents=True)
-    copy_dir = tmp_path / ".hermes" / "browser-profile" / "chrome"
+    copy_dir = tmp_path / ".aither" / "browser-profile" / "chrome"
     _write_snapshot(copy_dir, source="Default", origin="https://alice.example/login", username="alice")
 
     monkeypatch.setattr("aither_cli.browser_connect._real_profile_pin", lambda: "Profile 2")

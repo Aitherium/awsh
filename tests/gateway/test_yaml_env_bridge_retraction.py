@@ -3,7 +3,7 @@ import os
 
 import pytest
 
-from hermes_yaml import YAMLError
+from aither_yaml import YAMLError
 
 from gateway.config_loader import load_yaml_layer
 from gateway.platforms._shared import bridged_env_digest, bridged_env_marker
@@ -58,7 +58,7 @@ def test_removed_key_preserves_operator_owned_value(tmp_path, monkeypatch, owner
         monkeypatch.setenv("TELEGRAM_REACTIONS", "true")
     elif owner == "dotenv":
         (tmp_path / ".env").write_text("TELEGRAM_REACTIONS=false\n", encoding="utf-8")
-        env_loader.load_hermes_dotenv(hermes_home=tmp_path, load_external_secrets=False)
+        env_loader.load_aither_dotenv(aither_home=tmp_path, load_external_secrets=False)
         assert "TELEGRAM_REACTIONS" in env_loader.launch_dotenv_keys()
     else:
         monkeypatch.setattr(env_loader, "_MANAGED_DOTENV_KEYS", {"TELEGRAM_REACTIONS"})

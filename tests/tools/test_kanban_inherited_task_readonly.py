@@ -1,4 +1,4 @@
-"""A cron run fired in-process from a Kanban worker inherits ``HERMES_KANBAN_*`` but does not
+"""A cron run fired in-process from a Kanban worker inherits ``AITHER_KANBAN_*`` but does not
 own the worker's card (#149512, #103883): naming that card explicitly must not pass the
 ownership gate, borrow the worker's run id, or extend the worker's claim."""
 from __future__ import annotations
@@ -10,11 +10,11 @@ import pytest
 
 @pytest.fixture
 def worker_board(monkeypatch, tmp_path):
-    home = tmp_path / ".hermes"
+    home = tmp_path / ".aither"
     home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
-    monkeypatch.setenv("HERMES_PROFILE", "test-worker")
-    monkeypatch.delenv("HERMES_SESSION_ID", raising=False)
+    monkeypatch.setenv("AITHER_HOME", str(home))
+    monkeypatch.setenv("AITHER_PROFILE", "test-worker")
+    monkeypatch.delenv("AITHER_SESSION_ID", raising=False)
     from pathlib import Path as _Path
     monkeypatch.setattr(_Path, "home", lambda: tmp_path)
 
@@ -30,9 +30,9 @@ def worker_board(monkeypatch, tmp_path):
         other_tid = kb.create_task(conn, title="other card")
     finally:
         conn.close()
-    monkeypatch.setenv("HERMES_KANBAN_TASK", worker_tid)
-    monkeypatch.setenv("HERMES_KANBAN_RUN_ID", str(run_id))
-    monkeypatch.setenv("HERMES_KANBAN_CLAIM_LOCK", "lock-abc")
+    monkeypatch.setenv("AITHER_KANBAN_TASK", worker_tid)
+    monkeypatch.setenv("AITHER_KANBAN_RUN_ID", str(run_id))
+    monkeypatch.setenv("AITHER_KANBAN_CLAIM_LOCK", "lock-abc")
     return worker_tid, other_tid
 
 

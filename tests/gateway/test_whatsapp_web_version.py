@@ -24,7 +24,7 @@ def _gateway_bridge_env(home, monkeypatch):
     from gateway.config import load_gateway_config
     from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
 
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     adapter = WhatsAppAdapter(load_gateway_config().platforms[Platform.WHATSAPP])
     return adapter, adapter._bridge_env()
 
@@ -49,18 +49,18 @@ def test_pin_reaches_only_its_own_profiles_bridge(tmp_path, monkeypatch):
     # Dashboard pairing, run in each profile's scope, hands bridge.js the same answer.
     from gateway.platforms import whatsapp_common
     from aither_cli.web_routers import messaging
-    import hermes_constants
+    import aither_constants
 
     bridge = tmp_path / "bridge"
     bridge.mkdir()
     (bridge / "bridge.js").write_text("", encoding="utf-8")
     monkeypatch.setattr(whatsapp_common, "resolve_whatsapp_bridge_dir", lambda: bridge)
-    monkeypatch.setattr(hermes_constants, "find_node_executable", lambda name: "/usr/bin/node")
+    monkeypatch.setattr(aither_constants, "find_node_executable", lambda name: "/usr/bin/node")
     monkeypatch.setattr(messaging, "_ensure_whatsapp_bridge_dependencies", lambda _dir: None)
     spawned = []
     monkeypatch.setattr(messaging, "spawn_owned", lambda argv, **kw: spawned.append(kw["env"]) or SimpleNamespace())
     for home in (pinned, automatic):
-        monkeypatch.setenv("HERMES_HOME", str(home))
+        monkeypatch.setenv("AITHER_HOME", str(home))
         messaging._spawn_whatsapp_pairing_process(home / "session", "bot", messaging._validated_web_version())
     assert [env.get("WHATSAPP_WEB_VERSION") for env in spawned] == [_PIN, None]
 
@@ -95,7 +95,7 @@ def test_pairing_reads_the_pin_the_gateway_bridge_gets_for_every_layout(tmp_path
     monkeypatch.setenv("WHATSAPP_ENABLED", "true")
     home = tmp_path / "home"
     home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
 
     def agree(doc: dict) -> object:
         (home / "config.yaml").write_text(json.dumps(doc), encoding="utf-8")  # JSON is YAML
@@ -114,11 +114,11 @@ def test_pairing_reads_the_pin_the_gateway_bridge_gets_for_every_layout(tmp_path
     managed = tmp_path / "managed"
     managed.mkdir()
     (managed / "config.yaml").write_text(json.dumps({"whatsapp": {"web_version": "2.3000.111"}}), encoding="utf-8")
-    monkeypatch.setenv("HERMES_MANAGED_DIR", str(managed))
+    monkeypatch.setenv("AITHER_MANAGED_DIR", str(managed))
     assert agree(_place({}, ("platforms", "whatsapp", "extra", "web_version"), "2.3000.222")) == "2.3000.111"
     for site in _PIN_SITES:
         agree(_place({}, site, "2.3000.222"))
-    monkeypatch.delenv("HERMES_MANAGED_DIR")
+    monkeypatch.delenv("AITHER_MANAGED_DIR")
 
     # The legacy gateway.json layer, and a config.yaml the gateway ignores (another platform's
     # malformed block): both readers agree, and pairing never crashes on it.
@@ -130,7 +130,7 @@ def test_pairing_reads_the_pin_the_gateway_bridge_gets_for_every_layout(tmp_path
 
 @pytest.mark.parametrize("value", ["٢.٣٠٠٠.١٢٣", "2.3000.4294967296", [2.3, 1, 0], [2, 3000, True], "2.3000"])
 def test_cli_pairing_refuses_a_pin_the_bridge_would_refuse_before_clearing_the_session(tmp_path, monkeypatch, value):
-    """bridge.js accepts only three ASCII uint32 parts; Python must refuse the rest BEFORE `hermes whatsapp`
+    """bridge.js accepts only three ASCII uint32 parts; Python must refuse the rest BEFORE `aither whatsapp`
     offers to clear the linked session, or the session is gone and the bridge then refuses the pin."""
     import json
     import subprocess
@@ -143,13 +143,13 @@ def test_cli_pairing_refuses_a_pin_the_bridge_would_refuse_before_clearing_the_s
     session.mkdir(parents=True)
     (session / "creds.json").write_text('{"me":{"id":"15550001111:1@s.whatsapp.net"}}', encoding="utf-8")
     (home / "config.yaml").write_text(json.dumps({"whatsapp": {"web_version": value}}), encoding="utf-8")
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     bridge = tmp_path / "bridge"
     bridge.mkdir()
     (bridge / "bridge.js").write_text("", encoding="utf-8")
     monkeypatch.setattr(whatsapp_common, "resolve_whatsapp_bridge_dir", lambda: bridge)
     monkeypatch.setattr(main, "_require_tty", lambda _name: None)
-    monkeypatch.setattr(main, "get_hermes_home", lambda: home)
+    monkeypatch.setattr(main, "get_aither_home", lambda: home)
     monkeypatch.setattr(setup, "_whatsapp_choose_mode", lambda *_a: "bot")
     monkeypatch.setattr(setup, "_whatsapp_allowed_users", lambda *_a: None)
     monkeypatch.setattr(setup, "_whatsapp_install_bridge", lambda _dir: True)
@@ -168,7 +168,7 @@ def test_malformed_pin_refuses_before_any_bridge_starts(tmp_path, monkeypatch):
     monkeypatch.setenv("WHATSAPP_ENABLED", "true")
     home = _home(tmp_path, "bad", '  web_version: "2.3000"\n')
     from gateway.config import load_gateway_config
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     adapter = wa.WhatsAppAdapter(load_gateway_config().platforms[Platform.WHATSAPP])
     monkeypatch.setattr(wa, "find_node_executable", lambda name: "/usr/bin/node")
     monkeypatch.setattr(wa, "_spawn_bridge_process", lambda *a, **k: pytest.fail("bridge spawned"))
@@ -198,11 +198,11 @@ def test_dashboard_pairing_launches_with_the_pin_it_validated(tmp_path, monkeypa
     from gateway.platforms import whatsapp_common
     from aither_cli import web_models
     from aither_cli.web_routers import messaging
-    import hermes_constants
+    import aither_constants
 
     home = _home(tmp_path, "dash", f'  web_version: "{_PIN}"\n')
-    monkeypatch.setenv("HERMES_HOME", str(home))
-    monkeypatch.setenv("HERMES_GATEWAY_LOCK_DIR", str(tmp_path / "locks"))
+    monkeypatch.setenv("AITHER_HOME", str(home))
+    monkeypatch.setenv("AITHER_GATEWAY_LOCK_DIR", str(tmp_path / "locks"))
     messaging._whatsapp_onboarding_sessions.clear()
     queued = []
 
@@ -219,7 +219,7 @@ def test_dashboard_pairing_launches_with_the_pin_it_validated(tmp_path, monkeypa
     bridge.mkdir()
     (bridge / "bridge.js").write_text("", encoding="utf-8")
     monkeypatch.setattr(whatsapp_common, "resolve_whatsapp_bridge_dir", lambda: bridge)
-    monkeypatch.setattr(hermes_constants, "find_node_executable", lambda name: "/usr/bin/node")
+    monkeypatch.setattr(aither_constants, "find_node_executable", lambda name: "/usr/bin/node")
     monkeypatch.setattr(messaging, "_ensure_whatsapp_bridge_dependencies", lambda _dir: None)
     spawned = []
     monkeypatch.setattr(messaging, "spawn_owned", lambda argv, **kw: spawned.append(kw["env"]) or SimpleNamespace(

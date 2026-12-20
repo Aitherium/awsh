@@ -247,8 +247,8 @@ def test_pool_recovery_reuses_the_failed_requests_verdict(monkeypatch, route_tag
     seen = []
     monkeypatch.setattr("aither_cli.plugins.get_plugin_error_classification", lambda **kw: seen.append(kw["error"]))
     client = MagicMock(base_url="https://openrouter.ai/api/v1", api_key="sk-primary")
-    client._hermes_aux_effective_provider = route_tag
-    client._hermes_aux_backend_provider = None
+    client._aither_aux_effective_provider = route_tag
+    client._aither_aux_backend_provider = None
     client.chat.completions.create = MagicMock(side_effect=[sdk(402, "Insufficient credits")] * 2)
     pool = CredentialPool("openrouter", [Key("openrouter", f"k{i}", f"k{i}", "api_key", i, "manual",
                                              f"sk-{i}" if i else "sk-primary") for i in range(2)])
@@ -267,8 +267,8 @@ def test_opencode_go_upstream_throttle_keeps_the_key_on_an_unnamed_route(monkeyp
     seen, real_pool_provider = [], aux._recoverable_pool_provider
     monkeypatch.setattr("aither_cli.plugins.get_plugin_error_classification", lambda **kw: seen.append(kw["error"]))
     go_url = "https://opencode.ai/zen/go/v1"
-    client = MagicMock(base_url=go_url, api_key="sk-0", _hermes_aux_effective_provider=None,
-                       _hermes_aux_backend_provider=None)
+    client = MagicMock(base_url=go_url, api_key="sk-0", _aither_aux_effective_provider=None,
+                       _aither_aux_backend_provider=None)
     client.chat.completions.create = (AsyncMock if is_async else MagicMock)(
         side_effect=[sdk(429, "Upstream request failed: Rate limit exceeded.", type="server_error")] * 3)
     pool = CredentialPool("opencode-go", [Key("opencode-go", f"k{i}", f"k{i}", "api_key", i, "manual", f"sk-{i}")
@@ -423,8 +423,8 @@ def test_opencode_go_candidate_classifies_on_its_concrete_provider(monkeypatch, 
     transport = httpx.MockTransport(lambda request: httpx.Response(429, json=body, request=request))
     go = openai.OpenAI(api_key="sk-go", base_url="https://opencode.ai/zen/go/v1", max_retries=0,
                        http_client=httpx.Client(transport=transport))
-    go._hermes_aux_effective_provider = effective  # type: ignore[attr-defined]
-    go._hermes_aux_backend_provider = backend  # type: ignore[attr-defined]
+    go._aither_aux_effective_provider = effective  # type: ignore[attr-defined]
+    go._aither_aux_backend_provider = backend  # type: ignore[attr-defined]
     primary = MagicMock(base_url="https://openrouter.ai/api/v1", api_key="sk-primary")
     primary.chat.completions.create = (AsyncMock if is_async else MagicMock)(side_effect=sdk(503, "down"))
     with (
@@ -800,7 +800,7 @@ def test_a_rebuilt_retry_benches_only_the_key_that_sent_it(is_async, retry_url, 
     clients = [_wire(handle(400, "model fast-1 is not supported for this account"), key="sk-0", is_async=is_async),
                _wire(handle(402, "Insufficient Balance"), key="sk-1", url=retry_url, is_async=is_async)]
     if benched is None:  # api-key discovery tags the client with the provider it was built for
-        clients[1]._hermes_aux_backend_provider = "deepseek"
+        clients[1]._aither_aux_backend_provider = "deepseek"
     assert _routed_call(clients, provider="auto", is_async=is_async, pool=pool, health=health) == "fallback"
     k0, k1 = pool.entries()
     assert sent == ["openrouter.ai", httpx.URL(retry_url).host]

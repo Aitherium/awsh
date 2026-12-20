@@ -5,7 +5,7 @@ pause over five minutes; a machine-paced one (cron, subagent, the API server, th
 
 from pathlib import Path
 
-import hermes_yaml as yaml
+import aither_yaml as yaml
 import pytest
 
 from agent.prompt_caching import AUTO_CACHE_TTL, auto_cache_ttl_for_source
@@ -38,8 +38,8 @@ def test_background_platform_labels_are_machine_paced():
 def test_unconfigured_agent_resolves_tier_from_its_platform(tmp_path, monkeypatch, platform, side_agent, expected):
     """A real AIAgent on a config.yaml with no ``prompt_caching`` section at all. A side agent
     (CLI/TUI ``/background``, ``/btw``) runs one finite task under its parent's transport label."""
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
-    for var in ("HERMES_SESSION_SOURCE", "HERMES_SESSION_SOURCE_EXPLICIT", "HERMES_SINGLE_QUERY_SESSION"):
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path))
+    for var in ("AITHER_SESSION_SOURCE", "AITHER_SESSION_SOURCE_EXPLICIT", "AITHER_SINGLE_QUERY_SESSION"):
         monkeypatch.delenv(var, raising=False)
     (tmp_path / "config.yaml").write_text("model:\n  default: anthropic/claude-sonnet-4.6\n", encoding="utf-8")
     from run_agent import AIAgent

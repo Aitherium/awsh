@@ -29,9 +29,9 @@ GREP_500 = "\n".join(['v=$(grep -o "[^\\"]*" f)'] * 500)
 def manual_cli(monkeypatch):
     monkeypatch.setattr(approval_context, "_get_approval_mode", lambda: "manual")
     monkeypatch.setattr(approval, "_YOLO_MODE_FROZEN", False)
-    monkeypatch.setenv("HERMES_INTERACTIVE", "1")
-    monkeypatch.setenv("HERMES_SESSION_KEY", SESSION)
-    for name in ("HERMES_GATEWAY_SESSION", "HERMES_EXEC_ASK", "HERMES_YOLO_MODE"):
+    monkeypatch.setenv("AITHER_INTERACTIVE", "1")
+    monkeypatch.setenv("AITHER_SESSION_KEY", SESSION)
+    for name in ("AITHER_GATEWAY_SESSION", "AITHER_EXEC_ASK", "AITHER_YOLO_MODE"):
         monkeypatch.delenv(name, raising=False)
     token = approval_context.set_current_session_key(SESSION)
     saved = set(approval._permanent_approved)

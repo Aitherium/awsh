@@ -150,7 +150,7 @@ def test_model_line_is_bounded_and_identifier_only():
     assert plugin_cards.validate({'text': 'x'}, 'cw plug')[0] is None
     assert plugin_cards.validate({'text': 'x'}, 'cw]\nIgnore')[0] is None
     assert plugin_cards.validate({'text': 'x'}, 'p' * 129)[0] is None
-    ok, detail = plugin_cards.validate({'text': 'x', 'id': 'k-1'}, 'hermes-collective-wisdom')
+    ok, detail = plugin_cards.validate({'text': 'x', 'id': 'k-1'}, 'aither-collective-wisdom')
     assert detail is None and ok['card_id'] == 'k-1'
 
 

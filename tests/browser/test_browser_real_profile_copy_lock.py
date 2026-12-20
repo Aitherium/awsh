@@ -1,5 +1,5 @@
 """The real-profile snapshot (the overlay of the user's Cookies / Login Data onto the profile copy) is part of the
-launch step under the copy dir's cross-process launcher lock: two Hermes processes of one profile never copy into
+launch step under the copy dir's cross-process launcher lock: two Aither processes of one profile never copy into
 the same snapshot dir at once, nor over a copy-browser that just came up (the later one attaches instead), and a
 different profile's copy never waits on it (``browser/session_real_profile.py``).
 """
@@ -23,7 +23,7 @@ pytestmark = pytest.mark.platforms("linux")
 
 _REPO = Path(__file__).resolve().parents[2]
 
-# One Hermes process resolving its real-profile browser. The snapshot is the real copier on a fixture profile,
+# One Aither process resolving its real-profile browser. The snapshot is the real copier on a fixture profile,
 # wrapped only to log when it runs and to stay inside long enough for a rival process to show up.
 _SESSION = textwrap.dedent("""\
     import json, os, sys, time
@@ -94,7 +94,7 @@ def test_only_one_process_of_a_profile_copies_its_real_profile_at_a_time(tmp_pat
         home.mkdir(exist_ok=True)
         sessions.append(subprocess.Popen(
             [sys.executable, "-c", _SESSION, str(chrome), str(src), str(log), str(gate)], cwd=_REPO,
-            env={**os.environ, "HERMES_HOME": str(home)}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True))
+            env={**os.environ, "AITHER_HOME": str(home)}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True))
     try:
         gate.touch()
         results = [json.loads(session.stdout.readline()) for session in sessions]

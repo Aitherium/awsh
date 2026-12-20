@@ -48,9 +48,9 @@ def gateway_home(tmp_path, monkeypatch):
     home.mkdir()
     # Multiplexed authorization reads the receiving bot's home; standalone reads the env.
     (home / ".env").write_text(f"DISCORD_ALLOWED_USERS={OWNER}\n", encoding="utf-8")
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     monkeypatch.setenv("DISCORD_ALLOWED_USERS", OWNER)
-    monkeypatch.setattr(gateway_run, "_hermes_home", home)
+    monkeypatch.setattr(gateway_run, "_aither_home", home)
     return home
 
 

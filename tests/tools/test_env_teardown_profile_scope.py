@@ -1,4 +1,4 @@
-"""Sandbox teardown runs in the owning profile's HERMES_HOME scope.
+"""Sandbox teardown runs in the owning profile's AITHER_HOME scope.
 
 Teardown runs on the inactive-env reaper thread, at exit, or on eviction after an
 infrastructure failure, none of which carry the owning profile's scope. Unscoped, the
@@ -13,7 +13,7 @@ import threading
 import types
 from pathlib import Path
 
-from hermes_constants import get_hermes_home, reset_hermes_home_override, set_hermes_home_override
+from aither_constants import get_aither_home, reset_aither_home_override, set_aither_home_override
 from terminal_backends.environment import BaseEnvironment
 from terminal_backends.file_sync import SyncEntry
 from terminal_backends.modal import ModalEnvironment
@@ -29,16 +29,16 @@ class _RecordingEnv(BaseEnvironment):
         self.seen: list[Path] = []
 
     def cleanup(self):
-        self.seen.append(get_hermes_home())
+        self.seen.append(get_aither_home())
 
 
 def _in_owner(home: Path, build):
     """Construct under *home*'s scope, as the terminal tool does for the owning profile."""
-    token = set_hermes_home_override(home)
+    token = set_aither_home_override(home)
     try:
         return build()
     finally:
-        reset_hermes_home_override(token)
+        reset_aither_home_override(token)
 
 
 def _in_fresh_thread(fn):
@@ -89,7 +89,7 @@ class _SuspendingEnv(_RecordingEnv):
     """A backend the idle reaper suspends (``stop_idle``) instead of destroying."""
 
     def stop_idle(self):
-        self.seen.append(get_hermes_home())
+        self.seen.append(get_aither_home())
 
 
 def test_idle_suspend_resolves_owning_profile(tmp_path):
@@ -105,7 +105,7 @@ def test_teardown_inside_a_hosted_scope_leaves_the_hosted_scope_bound(tmp_path):
     """A hosted sandbox's operations carry their own scope, and a hosted activity may not switch
     profiles: the owner bind steps aside rather than raise ScopeSwitchRefused."""
     from agent.runtime_scope import bind_state
-    from hermes_scope import current_scope
+    from aither_scope import current_scope
     from terminal_backends.conformance import hosted_scope_for
 
     owner = _profile_home(tmp_path)
@@ -122,36 +122,36 @@ def test_teardown_inside_a_hosted_scope_leaves_the_hosted_scope_bound(tmp_path):
 
 def test_teardown_scope_does_not_leak_into_the_calling_thread(tmp_path):
     owner = _profile_home(tmp_path)
-    before = get_hermes_home()
+    before = get_aither_home()
     env = _in_owner(owner, _RecordingEnv)
 
     _cleanup_env(env)
 
     assert env.seen == [owner]
-    assert get_hermes_home() == before
+    assert get_aither_home() == before
 
 
 def test_env_without_owner_home_is_torn_down_unchanged():
     calls = []
-    _cleanup_env(types.SimpleNamespace(cleanup=lambda: calls.append(get_hermes_home())))
-    assert calls == [get_hermes_home()]
+    _cleanup_env(types.SimpleNamespace(cleanup=lambda: calls.append(get_aither_home())))
+    assert calls == [get_aither_home()]
 
 
 def _assert_store_in_owner(owner: Path, name: str, task_id: str, value: str):
     assert json.loads((owner / name).read_text(encoding="utf-8-sig")) == {task_id: value}
-    assert not (get_hermes_home() / name).exists()
+    assert not (get_aither_home() / name).exists()
 
 
 class _PluginBackendEnv(BaseEnvironment):
     """Stand-in for a catalog-plugin backend (e.g. singularity): it subclasses
-    BaseEnvironment and records its snapshot in a per-call get_hermes_home() store."""
+    BaseEnvironment and records its snapshot in a per-call get_aither_home() store."""
 
     def __init__(self, task_id: str):
         super().__init__(cwd="/", timeout=1)
         self.task_id = task_id
 
     def cleanup(self):
-        store = get_hermes_home() / "plugin_snapshots.json"
+        store = get_aither_home() / "plugin_snapshots.json"
         store.write_text(json.dumps({self.task_id: "snap-1"}), encoding="utf-8")
 
 
@@ -193,7 +193,7 @@ def test_modal_snapshot_store_lands_in_owning_profile(tmp_path):
 
     store = json.loads((owner / "modal_snapshots.json").read_text(encoding="utf-8-sig"))
     assert store["direct:task-1"] == "im-reviewer"
-    assert not (get_hermes_home() / "modal_snapshots.json").exists()
+    assert not (get_aither_home() / "modal_snapshots.json").exists()
 
 
 def test_vercel_snapshot_store_lands_in_owning_profile(tmp_path):
@@ -230,7 +230,7 @@ def test_an_unbindable_owner_is_still_torn_down_in_the_profile_in_effect(tmp_pat
 
     _in_fresh_thread(lambda: _teardown_env(env, "task-1"))
 
-    assert env.seen == [get_hermes_home()]
+    assert env.seen == [get_aither_home()]
     assert "running its teardown in" in caplog.text
 
 
@@ -247,14 +247,14 @@ def _skill_sync_manager(owner: Path, launch: Path):
         (home / "skills" / "s" / "SKILL.md").write_text("pushed", encoding="utf-8")
 
     def files():
-        skills = get_hermes_home() / "skills"
-        return [SyncEntry(str(p), f"/root/.hermes/skills/{rel}", rel)
+        skills = get_aither_home() / "skills"
+        return [SyncEntry(str(p), f"/root/.aither/skills/{rel}", rel)
                 for p in sorted(skills.rglob("*.md")) for rel in (p.relative_to(skills).as_posix(),)]
 
     def download(dest):
         with tarfile.open(dest, "w") as tar:
-            for name, body in {"root/.hermes/skills/s/SKILL.md": b"pushed",
-                               "root/.hermes/skills/s/new.md": b"from the remote"}.items():
+            for name, body in {"root/.aither/skills/s/SKILL.md": b"pushed",
+                               "root/.aither/skills/s/new.md": b"from the remote"}.items():
                 info = tarfile.TarInfo(name)
                 info.size = len(body)
                 tar.addfile(info, io.BytesIO(body))
@@ -263,12 +263,12 @@ def _skill_sync_manager(owner: Path, launch: Path):
     mgr = _in_owner(owner, lambda: FileSyncManager(
         get_files_fn=files, upload_fn=lambda *a: uploads.append(a), delete_fn=lambda *a: None,
         bulk_download_fn=download))
-    mgr._pushed_hashes = {"/root/.hermes/skills/s/SKILL.md": "0"}
+    mgr._pushed_hashes = {"/root/.aither/skills/s/SKILL.md": "0"}
     return mgr, uploads
 
 
 def test_sync_back_under_an_unbindable_owner_writes_and_locks_one_home(tmp_path, monkeypatch):
-    launch = get_hermes_home()
+    launch = get_aither_home()
     owner = _profile_home(tmp_path)
     mgr, _ = _skill_sync_manager(owner, launch)
     _config_unavailable(monkeypatch)
@@ -287,7 +287,7 @@ def test_a_teardown_that_fell_back_keeps_its_nested_sync_back_in_the_same_profil
     from aither_cli.config_backend import ConfigBackendUnavailable
     from terminal_backends import teardown_scope
 
-    launch = get_hermes_home()
+    launch = get_aither_home()
     owner = _profile_home(tmp_path)
     mgr, _ = _skill_sync_manager(owner, launch)
     real_bind, calls = teardown_scope.bind_profile_scope, []
@@ -313,7 +313,7 @@ def test_a_teardown_that_fell_back_keeps_its_nested_sync_back_in_the_same_profil
 
 
 def test_sync_under_an_unbindable_owner_uploads_nothing_and_warns_once(tmp_path, monkeypatch, caplog):
-    launch = get_hermes_home()
+    launch = get_aither_home()
     owner = _profile_home(tmp_path)
     mgr, uploads = _skill_sync_manager(owner, launch)
     _config_unavailable(monkeypatch)
@@ -327,11 +327,11 @@ def test_sync_under_an_unbindable_owner_uploads_nothing_and_warns_once(tmp_path,
 def test_a_launch_profile_env_collected_in_another_profile_binds_the_launch_scope(tmp_path, monkeypatch):
     """Multiplexed: a launch-profile env collected during another profile's turn goes to an empty
     worker, which must bind the launch scope rather than run with nothing bound."""
-    from hermes_scope import current_scope
+    from aither_scope import current_scope
     from terminal_backends import teardown_scope
 
     monkeypatch.setattr(teardown_scope, "is_multiplex_active", lambda: True)
-    launch = get_hermes_home()
+    launch = get_aither_home()
     seen = []
 
     class _LaunchEnv(_RecordingEnv):
@@ -342,11 +342,11 @@ def test_a_launch_profile_env_collected_in_another_profile_binds_the_launch_scop
     holder = [_LaunchEnv()]
 
     def drop_during_another_profiles_turn():
-        token = set_hermes_home_override(_profile_home(tmp_path))
+        token = set_aither_home_override(_profile_home(tmp_path))
         try:
             holder.clear()  # the last reference: __del__ runs on this thread, under the other profile
         finally:
-            reset_hermes_home_override(token)
+            reset_aither_home_override(token)
 
     _in_fresh_thread(drop_during_another_profiles_turn)
     assert teardown_scope.wait_for_finalizers(timeout=10)

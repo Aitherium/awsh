@@ -46,7 +46,7 @@ async def _kanban_wakes_into_a_local_chat(tmp_path, monkeypatch, *extra_events):
     runner._kanban_dispatcher_lock_handle = object()
     runner._kanban_sub_fail_counts = {}
     runner._running = True
-    monkeypatch.setenv('HERMES_KANBAN_DB', str(tmp_path / 'local-wake.db'))
+    monkeypatch.setenv('AITHER_KANBAN_DB', str(tmp_path / 'local-wake.db'))
     kb.init_db()
     task_id = _completed_subscription(platform='local', chat_id=live.source.chat_id, chat_type=live.source.chat_type,
                                       user_id=live.source.user_id, delivery_mode='wake')
@@ -227,7 +227,7 @@ async def test_cron_result_for_a_local_origin_without_its_owner_is_an_error(tmp_
     from cron import scheduler_delivery as sd
     from gateway.session_cron import unbind_owner
     runner, authority, ref, _ = await _local(tmp_path, monkeypatch)
-    unbind_owner(authority)  # a standalone `hermes cron run`: no gateway in this process
+    unbind_owner(authority)  # a standalone `aither cron run`: no gateway in this process
     job = {'id': 'j1', 'name': 'digest', 'deliver': 'origin',
            'origin': {'platform': 'local', 'chat_id': ref.session_id}}
     error = await asyncio.to_thread(sd._deliver_result, job, 'CRON_RESULT_j1', adapters=runner.adapters,

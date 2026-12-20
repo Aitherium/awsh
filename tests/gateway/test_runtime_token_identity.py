@@ -14,7 +14,7 @@ import time
 import pytest
 from websockets.asyncio.client import connect
 from websockets.exceptions import InvalidStatus
-from tests.fixtures.child_env import hermes_child_env
+from tests.fixtures.child_env import aither_child_env
 
 
 @pytest.mark.asyncio
@@ -25,17 +25,17 @@ async def test_authenticated_token_can_create_without_identityless_permissions(t
     from gateway.run_runtime_listener import start_gateway_runtime_api
     from gateway.runtime_ownership import process_ownership
     from gateway.session_controls import AuthorityConnection
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
     from aither_cli import web_server as web
 
     # Session creation persists a restorable model policy, even without a turn.
-    (get_hermes_home() / 'config.yaml').write_text(json.dumps({
+    (get_aither_home() / 'config.yaml').write_text(json.dumps({
         'model': {'provider': 'custom', 'default': 'local-wire-stub',
                   'base_url': 'http://127.0.0.1:1/v1'},
         'platform_toolsets': {'cli': []},
         'auxiliary': {'title_generation': {'enabled': False}},
     }))
-    process_ownership.reserve([get_hermes_home()])
+    process_ownership.reserve([get_aither_home()])
     runner = GatewayRunner(GatewayConfig())
     try:
         await initialize_gateway_runtime(runner)
@@ -113,9 +113,9 @@ def test_ordinary_daemon_keeps_control_auth_and_loop_witness(tmp_path, layout):
         }))
         root = Path(__file__).resolve().parents[2]
         token = secrets.token_urlsafe(32)
-        env = hermes_child_env(('PATH', 'LANG', 'TZ'))
-        env.update(HOME=str(user), USERPROFILE=str(user), HERMES_HOME=str(home),
-                   PYTHONPATH=str(root), PYTHONUNBUFFERED='1', HERMES_DASHBOARD_SESSION_TOKEN=token)
+        env = aither_child_env(('PATH', 'LANG', 'TZ'))
+        env.update(HOME=str(user), USERPROFILE=str(user), AITHER_HOME=str(home),
+                   PYTHONPATH=str(root), PYTHONUNBUFFERED='1', AITHER_DASHBOARD_SESSION_TOKEN=token)
         if layout == 'long-temp':
             temp = tmp_path / ('t' * 120)
             temp.mkdir()

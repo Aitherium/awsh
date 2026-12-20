@@ -85,7 +85,7 @@ def test_aither_mobile_decision_posts_to_awsh():
 def test_default_plugins_blocks_nous_upstream_auto_installs_by_default(monkeypatch):
     monkeypatch.delenv("AWSH_ALLOW_UPSTREAM_DEFAULTS", raising=False)
     fake_entry = SimpleNamespace(
-        name="hermes-mobile-app-connector",
+        name="aither-mobile-app-connector",
         default=True,
         tier="official",
         category="platform",

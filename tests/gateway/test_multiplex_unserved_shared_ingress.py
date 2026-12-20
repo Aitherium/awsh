@@ -70,7 +70,7 @@ async def test_secondary_relay_without_primary_is_reported_unserved(monkeypatch,
     assert infos and "'work'" in infos[0].getMessage() and "default profile" in infos[0].getMessage()
     warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
     assert any("relay" in w and "not being served" in w and "work" in w for w in warnings), warnings
-    # Stamped so `hermes gateway status --profile work` / the dashboard can show the reason.
+    # Stamped so `aither gateway status --profile work` / the dashboard can show the reason.
     assert ("work:relay", {
         "platform_state": "disabled", "error_code": "multiplex_shared_ingress",
         "error_message": "not served under multiplex (shared ingress owned by default)",
@@ -117,7 +117,7 @@ async def test_boot_replays_the_launch_ledger_before_secondaries_and_watchers(mo
     be queued by the boot hook — in the LAUNCH scope, before any secondary is bound (#123265)."""
     from agent.subagents import background as async_delegation
     from terminal_backends import process_registry as pr_mod
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path / "launch"))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path / "launch"))
     monkeypatch.setattr(pr_mod.process_registry, "_completions_restored", False)
     order = []
     monkeypatch.setattr(async_delegation, "restore_undelivered_completions",

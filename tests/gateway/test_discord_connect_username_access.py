@@ -10,7 +10,7 @@ import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
-import hermes_yaml as yaml
+import aither_yaml as yaml
 import pytest
 
 from gateway.config import Platform, PlatformConfig, load_gateway_config
@@ -21,8 +21,8 @@ from plugins.platforms.discord.adapter import DiscordAdapter
 @pytest.fixture
 def connectable(tmp_path, monkeypatch):
     """A real connect() against a fake bot whose guild has one member holding ``holder["alice"]``."""
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
-    for var in ("DISCORD_ALLOWED_USERS", "HERMES_BRIDGED_DISCORD_ALLOWED_USERS"):
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path))
+    for var in ("DISCORD_ALLOWED_USERS", "AITHER_BRIDGED_DISCORD_ALLOWED_USERS"):
         monkeypatch.setenv(var, "")  # setenv first so teardown also removes what the loader bridges in
         monkeypatch.delenv(var)
     monkeypatch.setattr("gateway.status.acquire_scoped_lock", lambda scope, identity, metadata=None: (True, None))
@@ -114,7 +114,7 @@ async def test_a_multiplexed_profiles_own_env_list_wins_over_its_yaml(connectabl
     from gateway.run import _profile_runtime_scope
 
     monkeypatch.setenv("DISCORD_ALLOWED_USERS", "alice")  # the launch profile's bridged YAML value
-    monkeypatch.setenv("HERMES_BRIDGED_DISCORD_ALLOWED_USERS", bridged_env_digest("alice"))
+    monkeypatch.setenv("AITHER_BRIDGED_DISCORD_ALLOWED_USERS", bridged_env_digest("alice"))
     home = tmp_path / "b"
     home.mkdir()
     _write(home, {"allow_from": ["alice"]}, 0)

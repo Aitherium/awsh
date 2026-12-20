@@ -11,7 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-import hermes_yaml as yaml
+import aither_yaml as yaml
 import pytest
 
 from aither_cli.plugin_catalog import load_catalog
@@ -27,7 +27,7 @@ VALID_ENTRY = {
     "description": "One-line description.",
     "maintainer": "NousResearch",
     "tier": "official",
-    "requires_hermes": ">=0.19",
+    "requires_aither": ">=0.19",
     "docs_url": "",
     "platforms": [],
     "capabilities": {
@@ -243,12 +243,12 @@ def test_capabilities_list_of_non_strings_fails(tmp_path):
     )
 
 
-def test_bad_requires_hermes_spec_fails(tmp_path):
-    _expect_error(tmp_path, {"requires_hermes": "banana"}, "requires_hermes")
+def test_bad_requires_aither_spec_fails(tmp_path):
+    _expect_error(tmp_path, {"requires_aither": "banana"}, "requires_aither")
 
 
-def test_comma_separated_requires_hermes_passes(tmp_path):
-    entry = {**VALID_ENTRY, "requires_hermes": ">=0.19, <2.0"}
+def test_comma_separated_requires_aither_passes(tmp_path):
+    entry = {**VALID_ENTRY, "requires_aither": ">=0.19, <2.0"}
     path = write_entry(tmp_path, entry)
     result = run_validator(str(path))
     assert result.returncode == 0, result.stdout + result.stderr

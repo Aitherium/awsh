@@ -1,10 +1,10 @@
 """Live A/B for the thinking-strip cache miss (F0). Runs a short real tool loop through AIAgent on
 Fable 5.1 via Nous and prints per-call cache hit ratios from agent.log. ~10 calls, well under $1.
-Arm A = current code. Arm B = HERMES_KEEP_ALL_THINKING=1 monkeypatch of _manage_thinking_signatures
+Arm A = current code. Arm B = AITHER_KEEP_ALL_THINKING=1 monkeypatch of _manage_thinking_signatures
 that passes thinking blocks back unchanged for the Nous/Anthropic route."""
 import os, sys, re, tempfile, time, json
 # LIVE: real provider calls (cents). Usage: python cache_prefix_live.py <repo_root> <A|B>
-os.environ.setdefault("HERMES_HOME", os.path.expanduser("~/.hermes"))
+os.environ.setdefault("AITHER_HOME", os.path.expanduser("~/.aither"))
 sys.path.insert(0, sys.argv[1])
 arm = sys.argv[2] if len(sys.argv) > 2 else "A"
 import agent.anthropic_message_convert as amc
@@ -40,8 +40,8 @@ t0 = time.time()
 r = ag.run_conversation(task)
 print("final:", (r.get("final_response") or "")[:80], "| wall", round(time.time() - t0, 1), "s")
 time.sleep(1)
-from hermes_constants import get_hermes_home  # expands ~ and $VARS the way agent logging does
-with open(get_hermes_home() / "logs" / "agent.log", encoding="utf-8", errors="replace") as fh:
+from aither_constants import get_aither_home  # expands ~ and $VARS the way agent logging does
+with open(get_aither_home() / "logs" / "agent.log", encoding="utf-8", errors="replace") as fh:
     log = "".join(line for line in fh if f"[{sid}]" in line and "API call #" in line)
 rows = re.findall(r"API call #(\d+): .*in=(\d+) out=(\d+) .*cache=(\d+)/(\d+) \((\d+)%\)", log)
 tot_in = tot_c = 0

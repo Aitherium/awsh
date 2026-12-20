@@ -1,7 +1,7 @@
 """Regression tests for #100339: cloned / borrowed single-use Anthropic OAuth
 grants must never fork across profiles.
 
-Real imports, real temp HERMES_HOME root + named profile, real auth.json I/O.
+Real imports, real temp AITHER_HOME root + named profile, real auth.json I/O.
 The Anthropic token endpoint is replaced at the ``urllib.request.urlopen``
 boundary with genuine single-use semantics (a refresh token redeems once;
 a second POST returns ``invalid_grant``).
@@ -24,8 +24,8 @@ from aither_cli.auth_oauth_grants import SINGLE_USE_REFRESH_POOL_PROVIDERS
 
 @pytest.fixture
 def fleet(tmp_path, monkeypatch):
-    """Root HERMES_HOME with an expired-but-refreshable Anthropic pool row."""
-    root = tmp_path / "hermes-root"
+    """Root AITHER_HOME with an expired-but-refreshable Anthropic pool row."""
+    root = tmp_path / "aither-root"
     root.mkdir()
     (tmp_path / "fakehome").mkdir()
     # Keep host ~/.claude and host auth.json out of the picture.
@@ -33,11 +33,11 @@ def fleet(tmp_path, monkeypatch):
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "fakehome"))
     for var in ("ANTHROPIC_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"):
         monkeypatch.delenv(var, raising=False)
-    monkeypatch.setenv("HERMES_HOME", str(root))
+    monkeypatch.setenv("AITHER_HOME", str(root))
     # The pytest seat-belt in the root write-through compares the global path
-    # against $HOME/.hermes/auth.json; our root is elsewhere, so writes go.
-    import hermes_constants
-    hermes_constants._default_hermes_root_memo = None  # type: ignore[attr-defined]
+    # against $HOME/.aither/auth.json; our root is elsewhere, so writes go.
+    import aither_constants
+    aither_constants._default_aither_root_memo = None  # type: ignore[attr-defined]
 
     expired = int((time.time() - 3600) * 1000)
     store = {
@@ -96,8 +96,8 @@ def fleet(tmp_path, monkeypatch):
 
     def use(home):
         """Switch the process to *home* (root or a profile dir)."""
-        monkeypatch.setenv("HERMES_HOME", str(home))
-        hermes_constants._default_hermes_root_memo = None  # type: ignore[attr-defined]
+        monkeypatch.setenv("AITHER_HOME", str(home))
+        aither_constants._default_aither_root_memo = None  # type: ignore[attr-defined]
         import aither_cli.auth as auth_mod
         auth_mod._global_auth_store_cache = None
         auth_mod._oauth_heal_clean_marks.clear()
@@ -243,7 +243,7 @@ def test_strip_helper_leaves_shared_root_auth_store_unchanged(fleet, link):
 def test_strip_helper_fails_closed_when_root_store_cannot_be_resolved(fleet, monkeypatch):
     """Credential hygiene must not mutate auth when store identity is unknown."""
     from aither_cli.auth import strip_cloned_single_use_oauth_grants
-    import hermes_constants
+    import aither_constants
 
     root = fleet["root"]
     _seed_codex_grant(root)
@@ -251,7 +251,7 @@ def test_strip_helper_fails_closed_when_root_store_cannot_be_resolved(fleet, mon
     shared = _shared_profile(
         fleet, "shared", link=lambda target, alias: alias.symlink_to(target))
     monkeypatch.setattr(
-        hermes_constants, "get_default_hermes_root",
+        aither_constants, "get_default_aither_root",
         lambda: (_ for _ in ()).throw(OSError("root unavailable")))
 
     assert strip_cloned_single_use_oauth_grants(shared) == {
@@ -502,7 +502,7 @@ def test_refresh_never_spends_a_token_the_owning_store_cannot_save(fleet, monkey
         (fleet["root"] / "auth.json").write_text(json.dumps(store))
         (refused_dir / ".anthropic_oauth.json").write_text(json.dumps(
             {"accessToken": row["access_token"], "refreshToken": row["refresh_token"], "expiresAt": row["expires_at_ms"]}))
-        for name in ("_root_hermes_oauth_file", "_get_hermes_oauth_file"):  # borrowed / own row's singleton
+        for name in ("_root_aither_oauth_file", "_get_aither_oauth_file"):  # borrowed / own row's singleton
             monkeypatch.setattr(f"agent.anthropic_credentials.{name}", lambda: refused_dir / ".anthropic_oauth.json")
     before, mkstemp, fsync = fleet["rows"](fleet["root"]), tempfile.mkstemp, os.fsync
 
@@ -612,7 +612,7 @@ def test_heal_is_idempotent_and_logs_once(fleet, caplog):
 
 
 def test_heal_never_deletes_the_only_surviving_copy(fleet):
-    """Root lost its grant (user ran `hermes auth remove` at root); the profile's
+    """Root lost its grant (user ran `aither auth remove` at root); the profile's
     copy is the only one left — and an independent second account stays put."""
     from agent.credential_pool import load_pool
 
@@ -763,7 +763,7 @@ def test_heal_leaves_a_different_account_alone(fleet):
 
 
 def test_heal_pkce_singleton_shape_commits_live_pair_to_root_singleton(fleet):
-    """`hermes auth` PKCE shape: root + profile each have .anthropic_oauth.json +
+    """`aither auth` PKCE shape: root + profile each have .anthropic_oauth.json +
     a hermes_pkce-seeded row; the profile's copy is the rotated (live) one."""
     from agent.credential_pool import load_pool
 
@@ -860,7 +860,7 @@ def _shared_profile(fleet, name, *, link=_link_same_file):
 
 
 def test_heal_skips_profile_auth_json_symlinked_to_the_root_store(fleet):
-    """#101356: `ln -s ~/.hermes/auth.json <profile>/auth.json` shares ONE store.
+    """#101356: `ln -s ~/.aither/auth.json <profile>/auth.json` shares ONE store.
     Both sides of the consolidation read the same file, so every row looks like
     a fork of itself — healing would strip the shared grant through the link."""
     from aither_cli.auth import consume_oauth_heal_notices, heal_forked_single_use_oauth_grants
@@ -926,14 +926,14 @@ def test_heal_leaves_an_aliased_anthropic_singleton_alone(fleet):
 # ── E. the clean mark outlives the process ──────────────────────────────
 #
 # The in-memory mark only silences the heal for one process, so every fresh
-# `hermes` invocation re-paid its two nested EXCLUSIVE auth-store locks to
+# `aither` invocation re-paid its two nested EXCLUSIVE auth-store locks to
 # rediscover a store it had already cleared. Persisting the mark removes that,
 # but a mark that outlives the process must also invalidate on anything the
 # heal reads -- including the ROOT store, which the in-memory fingerprint
 # could safely ignore precisely because it died with the process.
 
 def _new_process(auth_mod):
-    """Simulate a fresh `hermes` invocation: in-memory state gone, disk kept."""
+    """Simulate a fresh `aither` invocation: in-memory state gone, disk kept."""
     auth_mod._oauth_heal_clean_marks.clear()
     auth_mod._global_auth_store_cache = None
 

@@ -23,20 +23,20 @@ from cron.scheduler import _resolve_delivery_targets
 
 @pytest.fixture
 def cron_env(tmp_path, monkeypatch):
-    """Isolated cron environment with temp HERMES_HOME."""
-    hermes_home = tmp_path / ".hermes"
-    hermes_home.mkdir()
-    (hermes_home / "cron").mkdir()
-    (hermes_home / "cron" / "output").mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(hermes_home))
+    """Isolated cron environment with temp AITHER_HOME."""
+    aither_home = tmp_path / ".aither"
+    aither_home.mkdir()
+    (aither_home / "cron").mkdir()
+    (aither_home / "cron" / "output").mkdir()
+    monkeypatch.setenv("AITHER_HOME", str(aither_home))
 
     import cron.jobs as jobs_mod
-    monkeypatch.setattr(jobs_mod, "HERMES_DIR", hermes_home)
-    monkeypatch.setattr(jobs_mod, "CRON_DIR", hermes_home / "cron")
-    monkeypatch.setattr(jobs_mod, "JOBS_FILE", hermes_home / "cron" / "jobs.json")
-    monkeypatch.setattr(jobs_mod, "OUTPUT_DIR", hermes_home / "cron" / "output")
+    monkeypatch.setattr(jobs_mod, "AITHER_DIR", aither_home)
+    monkeypatch.setattr(jobs_mod, "CRON_DIR", aither_home / "cron")
+    monkeypatch.setattr(jobs_mod, "JOBS_FILE", aither_home / "cron" / "jobs.json")
+    monkeypatch.setattr(jobs_mod, "OUTPUT_DIR", aither_home / "cron" / "output")
 
-    return hermes_home
+    return aither_home
 
 
 @pytest.fixture
@@ -47,12 +47,12 @@ def run_env(monkeypatch, tmp_path):
     target resolution are real. Only the outbound platform sender is replaced.
     Queued runs drain explicitly; direct script runs must deliver without a gateway.
     """
-    home = tmp_path / "hermes-home"
+    home = tmp_path / "aither-home"
     home.mkdir()
     (home / "config.yaml").write_text(
         "platforms:\n  slack:\n    enabled: true\n    token: xoxb-test\n"
     )
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
 
     send_calls = []
     transport = {"success": True}
@@ -665,7 +665,7 @@ def test_external_worker_script_job_leaves_its_notice_to_the_gateway(run_env, mo
     gateway drain (the only lane to relay-fronted platforms), not go out standalone."""
     from cron import delivery_queue
 
-    monkeypatch.setenv("_HERMES_CRON_EXTERNAL_WORKER", "outer-exec")
+    monkeypatch.setenv("_AITHER_CRON_EXTERNAL_WORKER", "outer-exec")
     monkeypatch.setattr(delivery_queue, "_ACTIVE_DELIVERIES", set())
     monkeypatch.setattr(s, "run_job", _succeeding_run_job())
     run_env["transport"].update(success=False, alerts_success=True)

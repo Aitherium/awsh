@@ -24,14 +24,14 @@ def test_quick_provider_picker_lists_google_ai_ultra():
 
 
 def test_tutorial_and_login_commands_registered():
-    from cli import HermesCLI
+    from cli import AitherCLI
     from aither_cli.commands import COMMAND_REGISTRY
 
     by_name = {c.name: c for c in COMMAND_REGISTRY}
     assert "tutorial" in by_name
     assert "quickstart" in by_name["tutorial"].aliases
     assert "guide" in by_name["tutorial"].aliases
-    assert HermesCLI._slash_handler("tutorial") == ("_handle_tutorial_command", True)
+    assert AitherCLI._slash_handler("tutorial") == ("_handle_tutorial_command", True)
     assert "google" in by_name["login"].subcommands
 
 
@@ -68,7 +68,7 @@ def test_model_picker_connect_row_prints_guide_and_closes():
         _invalidate=MagicMock(),
     )
     with patch.object(cli_mod, "_cprint", side_effect=lambda msg="": printed.append(str(msg))):
-        cli_mod.HermesCLI._handle_model_picker_selection.__get__(self_, SimpleNamespace)()
+        cli_mod.AitherCLI._handle_model_picker_selection.__get__(self_, SimpleNamespace)()
 
     closed.assert_called_once()
     joined = "\n".join(printed)

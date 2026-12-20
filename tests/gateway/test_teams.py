@@ -693,8 +693,8 @@ class TestTeamsInteractiveSetup:
         from aither_cli.cli_output (not aither_cli.config) and persist
         credentials to .env without crashing.
         """
-        hermes_home = tmp_path / "hermes"
-        monkeypatch.setenv("HERMES_HOME", str(hermes_home))
+        aither_home = tmp_path / "aither"
+        monkeypatch.setenv("AITHER_HOME", str(aither_home))
 
         import aither_cli.cli_output as cli_output_mod
 
@@ -707,7 +707,7 @@ class TestTeamsInteractiveSetup:
 
         _teams_mod.interactive_setup()
 
-        env_text = (hermes_home / ".env").read_text(encoding="utf-8")
+        env_text = (aither_home / ".env").read_text(encoding="utf-8")
         assert "TEAMS_CLIENT_ID=client-id" in env_text
         assert "TEAMS_TENANT_ID=tenant-id" in env_text
 
@@ -1543,8 +1543,8 @@ class TestTeamsRequireMention:
         ("channel", {}, False),
         ("groupChat", {}, False),
         ("channel", {"text": "<at>Alice</at> hi", "mentioned_id": "29:alice"}, False),  # someone else
-        ("channel", {"text": "<at>Hermes</at> hi", "mentioned_id": "28:bot-id"}, True),  # wire form of the bot id
-        ("groupChat", {"text": "<at>Hermes</at> hi", "mentioned_id": "bot-id"}, True),
+        ("channel", {"text": "<at>Aither</at> hi", "mentioned_id": "28:bot-id"}, True),  # wire form of the bot id
+        ("groupChat", {"text": "<at>Aither</at> hi", "mentioned_id": "bot-id"}, True),
         ("channel", {"reply_to_id": "bot-msg-1"}, True),
         ("personal", {}, True),
     ])
@@ -1583,7 +1583,7 @@ async def test_expired_approval_click_keeps_the_request():
     adapter._card_action_denied = lambda _from: None
     adapter._invoke_card = lambda body: body
     ctx = MagicMock()
-    ctx.activity.value.action.data = {"hermes_action": "approve_once", "session_key": "s1",
+    ctx.activity.value.action.data = {"aither_action": "approve_once", "session_key": "s1",
                                       "cmd": "rm -rf ./build", "desc": "dangerous deletion"}
     with patch("approval.gate.has_blocking_approval", return_value=False):
         body = await adapter._on_card_action(ctx)

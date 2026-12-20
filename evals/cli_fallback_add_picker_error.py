@@ -1,4 +1,4 @@
-"""Drive the real ``hermes fallback add`` under a Linux PTY into an ordinary picker error.
+"""Drive the real ``aither fallback add`` under a Linux PTY into an ordinary picker error.
 
 Run from the checkout with the project Python. No provider requests are sent: the picker
 target is a saved custom provider with ``discover_models: false``. The auth store is made
@@ -25,7 +25,7 @@ import termios
 import time
 import fcntl
 sys.path.append(str(Path(__file__).resolve().parents[1]))  # this checkout's tests.fixtures
-from tests.fixtures.child_env import hermes_child_env
+from tests.fixtures.child_env import aither_child_env
 
 PRIMARY = {"provider": "openrouter", "default": "primary/model-a",
            "base_url": "https://openrouter.ai/api/v1", "api_mode": "chat_completions"}
@@ -47,8 +47,8 @@ def _persisted_model(root: Path, env: dict) -> dict:
 
 
 def run(root: Path, output: Path) -> dict:
-    with tempfile.TemporaryDirectory(prefix="hermes_test_fallback_") as home:
-        hh = Path(home) / ".hermes"
+    with tempfile.TemporaryDirectory(prefix="aither_test_fallback_") as home:
+        hh = Path(home) / ".aither"
         hh.mkdir()
         (hh / "config.yaml").write_text(CONFIG, encoding="utf-8")
         (hh / ".env").write_text("OPENROUTER_API_KEY=local-not-used\n", encoding="utf-8")
@@ -59,7 +59,7 @@ def run(root: Path, output: Path) -> dict:
         shim = Path(home) / "shim" / "curses"
         shim.mkdir(parents=True)
         (shim / "__init__.py").write_text("raise ImportError('curses disabled for PTY harness')\n")
-        env = hermes_child_env(("PATH",), HOME=home, HERMES_HOME=str(hh),
+        env = aither_child_env(("PATH",), HOME=home, AITHER_HOME=str(hh),
                                PYTHONPATH=f"{shim.parent}{os.pathsep}{root}", PYTHONUNBUFFERED="1",
                                TERM="dumb", LANG="C.UTF-8")
         master, slave = pty.openpty()

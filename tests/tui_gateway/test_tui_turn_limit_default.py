@@ -10,7 +10,7 @@ from tui_gateway.method_ctx import rebind
 
 
 def _stub_make_agent(monkeypatch, cfg):
-    monkeypatch.delenv("HERMES_TUI_MAX_TURNS", raising=False)
+    monkeypatch.delenv("AITHER_TUI_MAX_TURNS", raising=False)
     monkeypatch.setattr(server, "_load_cfg", lambda: cfg)
     monkeypatch.setattr(server, "_resolve_startup_runtime", lambda: ("test-model", None))
     monkeypatch.setattr(
@@ -34,7 +34,7 @@ def test_an_unset_max_turns_gives_the_tui_agent_an_unlimited_budget(monkeypatch)
 
 
 def test_the_config_panel_shows_unlimited_or_the_user_value(monkeypatch):
-    monkeypatch.delenv("HERMES_TUI_MAX_TURNS", raising=False)
+    monkeypatch.delenv("AITHER_TUI_MAX_TURNS", raising=False)
 
     def max_turns_row(cfg):
         monkeypatch.setattr(server, "_load_cfg", lambda: cfg)
@@ -50,11 +50,11 @@ def test_the_config_panel_shows_unlimited_or_the_user_value(monkeypatch):
 def test_foreground_uses_shared_default_and_background_keeps_its_budget(monkeypatch):
     from aither_cli.config import DEFAULT_CONFIG, cfg_get
     from tui_gateway.agent_callbacks import _cfg_max_turns
-    monkeypatch.delenv("HERMES_TUI_MAX_TURNS", raising=False)
+    monkeypatch.delenv("AITHER_TUI_MAX_TURNS", raising=False)
     monkeypatch.setitem(cfg_get(DEFAULT_CONFIG, "agent"), "max_turns", 37)
     resolve = rebind(_cfg_max_turns, server.__dict__)
     assert resolve({}) == 37
     assert resolve({}, 25) == 25
     assert resolve({"agent": {"max_turns": 12}}) == 12
-    monkeypatch.setenv("HERMES_TUI_MAX_TURNS", "19")
+    monkeypatch.setenv("AITHER_TUI_MAX_TURNS", "19")
     assert resolve({"agent": {"max_turns": 12}}) == 19

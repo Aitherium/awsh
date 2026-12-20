@@ -53,7 +53,7 @@ def _prompt_count(db) -> int:
 
 
 def test_prompt_snapshots_are_deduplicated_and_hydrated_for_readers(store, db):
-    prompt = "You are Hermes.\n" + ("Follow the profile policy.\n" * 5)
+    prompt = "You are Aither.\n" + ("Follow the profile policy.\n" * 5)
     create_session(
         db,
         "s1",
@@ -91,7 +91,7 @@ def test_route_changes_keep_the_prompt_and_replacement_collects_orphans(db):
     create_session(
         db,
         "s1",
-        "hermes_browser",
+        "aither_browser",
         model="x-ai/grok-4.5",
         model_config={"_branched_from": "parent"},
         system_prompt=shared_prompt,

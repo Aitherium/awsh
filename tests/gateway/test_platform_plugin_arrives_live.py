@@ -1,6 +1,6 @@
 """A platform whose plugin is not installed yet never holds a gateway back, and arrives without a restart.
 
-Live: a real ``hermes gateway run`` on a disposable root. Another installer (the detached default-plugin
+Live: a real ``aither gateway run`` on a disposable root. Another installer (the detached default-plugin
 pass) is played by a process holding the unattended-installer lock; Home Assistant (a platform that
 left core) is the platform owed a plugin, configured by ``HASS_TOKEN``. Outbound HTTPS goes to a closed
 port, so an install attempt fails at once and reports why.
@@ -16,7 +16,7 @@ import pytest
 from tests.gateway.test_multiplex_hot_serve_live import control, start_daemon, stop, tail
 from tests.gateway.test_platform_hot_start import _accepts, _closed_port, _free_port
 from tests.waiting import wait_until
-from tests.fixtures.child_env import hermes_child_env
+from tests.fixtures.child_env import aither_child_env
 
 _HOLDER = """
 import fcntl, sys, time
@@ -45,12 +45,12 @@ def _gateway(tmp_path: Path, dotenv: str, *, proxy: str = ""):
     (root / "config.yaml").write_text("gateway:\n  multiplex_profiles: false\n", encoding="utf-8")
     (root / ".env").write_text(dotenv, encoding="utf-8")
     repo = Path(__file__).resolve().parents[2]
-    env = hermes_child_env(("PATH", "LANG", "TZ"))
+    env = aither_child_env(("PATH", "LANG", "TZ"))
     closed = proxy or _closed_port()
-    env.update(HOME=str(user), HERMES_HOME=str(root), PYTHONPATH=str(repo), PYTHONUNBUFFERED="1",
-               HERMES_GATEWAY_LOCK_DIR=str(tmp_path / "locks"), HTTPS_PROXY=closed, HTTP_PROXY=closed,
+    env.update(HOME=str(user), AITHER_HOME=str(root), PYTHONPATH=str(repo), PYTHONUNBUFFERED="1",
+               AITHER_GATEWAY_LOCK_DIR=str(tmp_path / "locks"), HTTPS_PROXY=closed, HTTP_PROXY=closed,
                https_proxy=closed, http_proxy=closed, NO_PROXY="127.0.0.1", no_proxy="127.0.0.1",
-               HERMES_DISABLE_LAZY_INSTALLS="0")  # the install path IS the subject; outbound is closed
+               AITHER_DISABLE_LAZY_INSTALLS="0")  # the install path IS the subject; outbound is closed
     return root, {"root": root, "env": env, "log": tmp_path / "gateway.log"}
 
 
@@ -85,7 +85,7 @@ def _serves_while_the_install_waits(root: Path, mux: dict, port: int, tmp_path: 
 @pytest.mark.platforms("linux")
 @pytest.mark.spawns_gateway_lookalike
 def test_credentials_set_on_a_running_gateway_for_a_missing_plugin_say_how_it_arrives(tmp_path):
-    """``hermes config set`` of a credential whose platform's plugin is missing, gateway running: the CLI
+    """``aither config set`` of a credential whose platform's plugin is missing, gateway running: the CLI
     printed only "✓ Set" while nothing served the platform. It now says what the running gateway did
     about it (installing, the install outcome) or, when it did not install it, the command that does."""
     port = _free_port()

@@ -46,7 +46,7 @@ def pool(tmp_path, monkeypatch):
     (cli_dir / ".credentials.json").write_text(json.dumps({
         "claudeAiOauth": {"accessToken": CLI, "expiresAt": int((time.time() + 3600) * 1000)},
     }), encoding="utf-8")
-    home = Path(os.environ["HERMES_HOME"])
+    home = Path(os.environ["AITHER_HOME"])
     (home / "config.yaml").write_text("model:\n  provider: anthropic\n", encoding="utf-8")
     (home / "auth.json").write_text(json.dumps({
         "credential_pool": {"anthropic": [_entry("first", OTHER, 0).to_dict(), _entry("second", BOUND, 1).to_dict()]},
@@ -240,7 +240,7 @@ def test_benched_bound_entry_is_neither_renewed_nor_revived(pool, monkeypatch):
 
 def test_peer_process_rotation_of_the_bound_row_goes_out_on_the_next_request(pool, wire, no_refresh_post):
     """Another process renewed the bound row in auth.json: send its token, not the revoked one."""
-    home = Path(os.environ["HERMES_HOME"])
+    home = Path(os.environ["AITHER_HOME"])
     store = json.loads((home / "auth.json").read_text(encoding="utf-8-sig"))
     for row in store["credential_pool"]["anthropic"]:
         if row["id"] == "second":
@@ -253,17 +253,17 @@ def test_peer_process_rotation_of_the_bound_row_goes_out_on_the_next_request(poo
 
 
 def test_bound_row_removed_by_another_process_is_not_renewed_or_resurrected(pool, monkeypatch):
-    """`hermes auth remove` in another process deleted the bound account: no grant is spent and the row stays gone."""
+    """`aither auth remove` in another process deleted the bound account: no grant is spent and the row stays gone."""
     refresh = Mock(return_value={"access_token": RENEWED, "refresh_token": "fake-refresh-second-next",
                                  "expires_at_ms": int((time.time() + 3600) * 1000)})
     monkeypatch.setattr(anthropic_credentials, "refresh_anthropic_oauth_pure", refresh)
     entry = next(e for e in pool.entries() if e.id == "second")
     pool._replace_entry(entry, replace(entry, expires_at_ms=int(time.time() * 1000) - 1))
     agent = _agent(pool, "second")
-    assert load_pool("anthropic").remove_index(2).id == "second"  # the peer process's `hermes auth remove`
+    assert load_pool("anthropic").remove_index(2).id == "second"  # the peer process's `aither auth remove`
     assert agent._try_refresh_anthropic_client_credentials() is False
     refresh.assert_not_called()
-    store = json.loads((Path(os.environ["HERMES_HOME"]) / "auth.json").read_text(encoding="utf-8-sig"))
+    store = json.loads((Path(os.environ["AITHER_HOME"]) / "auth.json").read_text(encoding="utf-8-sig"))
     assert [row["id"] for row in store["credential_pool"]["anthropic"]] == ["first"]
     assert "second" not in [e.id for e in pool.entries()]
     agent._anthropic_client.close()

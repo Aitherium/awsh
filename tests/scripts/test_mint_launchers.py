@@ -66,7 +66,7 @@ def payload_tree(tmp_path: Path):
     )
 
     # Exercise the real bootstrap before the fixture entry point.
-    for relative in ("hermes_bootstrap.py", "hermes_constants.py", "aither_cli/__init__.py",
+    for relative in ("aither_bootstrap.py", "aither_constants.py", "aither_cli/__init__.py",
                      "aither_agent/__init__.py", "aither_agent/compat/__init__.py",
                      "aither_agent/compat/finder.py", "aither_agent/compat/moves.py",
                      "pm/environments.py", "pm/filesystem.py", "aither_cli/runtime_state.py",
@@ -79,7 +79,7 @@ def payload_tree(tmp_path: Path):
         "import os, sys\n"
         "def main():\n"
         "    import aither_cli, stubdep\n"
-        "    assert sys.argv[0].lower().endswith('hermes.exe'), sys.argv[0]\n"
+        "    assert sys.argv[0].lower().endswith('aither.exe'), sys.argv[0]\n"
         "    assert sys.argv[1:] == ['--version'], sys.argv\n"
         "    print('OK', os.environ.get('PYTHONHOME'))\n"
         "    return 7\n",
@@ -96,10 +96,10 @@ def payload_tree(tmp_path: Path):
 def _mint(bin_dir: Path, wrapper: Path, specs) -> list[str]:
     env = dict(
         os.environ,
-        HERMES_MINT_BIN_DIR=str(bin_dir),
-        HERMES_MINT_SPECS=json.dumps(specs),
-        HERMES_MINT_WRAPPER=str(wrapper),
-        HERMES_MINT_PYTHON=r"<launcher_dir>\..\tools\py-1\python.exe",
+        AITHER_MINT_BIN_DIR=str(bin_dir),
+        AITHER_MINT_SPECS=json.dumps(specs),
+        AITHER_MINT_WRAPPER=str(wrapper),
+        AITHER_MINT_PYTHON=r"<launcher_dir>\..\tools\py-1\python.exe",
     )
     proc = subprocess.run([sys.executable, str(_MINT)], capture_output=True, text=True, env=env, check=False)
     assert proc.returncode == 0, proc.stderr
@@ -116,15 +116,15 @@ def _render_wrapper(tmp_path: Path) -> Path:
 
 def test_mint_writes_exactly_one_named_exe_per_spec(payload_tree, tmp_path):
     wrapper = _render_wrapper(tmp_path)
-    out = _mint(payload_tree["bin"], wrapper, [{"name": "hermes", "module": "aither_cli.main", "func": "main"}])
-    assert out == ["hermes.exe"] or out == [str(payload_tree["bin"] / "hermes.exe")]
-    assert sorted(p.name for p in payload_tree["bin"].iterdir()) == ["hermes.exe"], "no versioned twin may remain"
+    out = _mint(payload_tree["bin"], wrapper, [{"name": "aither", "module": "aither_cli.main", "func": "main"}])
+    assert out == ["aither.exe"] or out == [str(payload_tree["bin"] / "aither.exe")]
+    assert sorted(p.name for p in payload_tree["bin"].iterdir()) == ["aither.exe"], "no versioned twin may remain"
 
 
 def test_minted_launcher_shebang_carries_the_launcher_dir_placeholder(payload_tree, tmp_path):
     wrapper = _render_wrapper(tmp_path)
-    _mint(payload_tree["bin"], wrapper, [{"name": "hermes", "module": "aither_cli.main", "func": "main"}])
-    exe = payload_tree["bin"] / "hermes.exe"
+    _mint(payload_tree["bin"], wrapper, [{"name": "aither", "module": "aither_cli.main", "func": "main"}])
+    exe = payload_tree["bin"] / "aither.exe"
     blob = exe.read_bytes()
     shebang = blob[blob.rfind(b"#!"):]
     assert shebang.startswith(b"#!<launcher_dir>\\..\\tools\\py-1\\python.exe\n"), shebang[:60]
@@ -132,14 +132,14 @@ def test_minted_launcher_shebang_carries_the_launcher_dir_placeholder(payload_tr
 
 def test_minted_launcher_runs_relocated_and_forwards_exit_code(payload_tree, tmp_path):
     wrapper = _render_wrapper(tmp_path)
-    _mint(payload_tree["bin"], wrapper, [{"name": "hermes", "module": "aither_cli.main", "func": "main"}])
+    _mint(payload_tree["bin"], wrapper, [{"name": "aither", "module": "aither_cli.main", "func": "main"}])
 
     # RELOCATE the whole tree before running: the launcher must resolve the
     # interpreter and the payload paths relative to its own dir, wherever
     # the install lands.
     moved = payload_tree["tmp"] / "moved-install"
     shutil.move(str(payload_tree["root"]), str(moved))
-    exe = moved / "bin" / "hermes.exe"
+    exe = moved / "bin" / "aither.exe"
 
     env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME", "PYTHONPYCACHEPREFIX")}
     env["LOCALAPPDATA"] = str(payload_tree["tmp"] / "lad")
@@ -148,20 +148,20 @@ def test_minted_launcher_runs_relocated_and_forwards_exit_code(payload_tree, tmp
     assert proc.stdout.strip() == "OK None"  # PYTHONHOME was dropped
 
     # The default pycache prefix kept bytecode out of the (sealed) repo.
-    assert (payload_tree["tmp"] / "lad" / "hermes" / "pycache").exists()
+    assert (payload_tree["tmp"] / "lad" / "aither" / "pycache").exists()
     assert not (moved / "repo" / "aither_cli" / "__pycache__").exists()
 
 
 def test_mint_rejects_a_non_launcher_dir_shebang(tmp_path):
     env = dict(
         os.environ,
-        HERMES_MINT_BIN_DIR=str(tmp_path),
-        HERMES_MINT_SPECS=json.dumps([{"name": "hermes", "module": "m", "func": "main"}]),
-        HERMES_MINT_PYTHON=r"C:\abs\python.exe",
+        AITHER_MINT_BIN_DIR=str(tmp_path),
+        AITHER_MINT_SPECS=json.dumps([{"name": "aither", "module": "m", "func": "main"}]),
+        AITHER_MINT_PYTHON=r"C:\abs\python.exe",
     )
     wrapper = tmp_path / "w.py"
     wrapper.write_text("x = 1\n", encoding="utf-8")
-    env["HERMES_MINT_WRAPPER"] = str(wrapper)
+    env["AITHER_MINT_WRAPPER"] = str(wrapper)
     proc = subprocess.run([sys.executable, str(_MINT)], capture_output=True, text=True, env=env, check=False)
     assert proc.returncode != 0
     assert "launcher_dir" in proc.stderr

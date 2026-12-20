@@ -2,7 +2,7 @@
 
 ``profiles_to_serve`` takes the multiplex flag as an ARGUMENT and never reads config, so the eager
 gate has to consult the operator's setting itself; and ``named_profile_has_identity`` accepts an
-empty ``.env``, which is all a crashed ``hermes profile create`` leaves behind. Both made a host
+empty ``.env``, which is all a crashed ``aither profile create`` leaves behind. Both made a host
 arm a one-way, process-wide guard it was never meant to arm.
 """
 import pytest
@@ -13,11 +13,11 @@ from tui_gateway import launch_profile_policy
 
 @pytest.fixture
 def two_profile_host(tmp_path, monkeypatch):
-    """Fake HOME so ``profiles/`` never resolves to the live install (see hermes-agent-dev)."""
-    home = tmp_path / "fakehome" / ".hermes"
+    """Fake HOME so ``profiles/`` never resolves to the live install (see aither-agent-dev)."""
+    home = tmp_path / "fakehome" / ".aither"
     (home / "profiles" / "b").mkdir(parents=True)
     monkeypatch.setenv("HOME", str(tmp_path / "fakehome"))
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     monkeypatch.setattr(secret_scope, "_MULTIPLEX_ACTIVE", False)
     monkeypatch.setattr(launch_profile_policy, "_snapshot", None)
     monkeypatch.delenv("GATEWAY_MULTIPLEX_PROFILES", raising=False)
@@ -36,10 +36,10 @@ def test_activation_routes_logs_per_profile_home(two_profile_host, monkeypatch):
     """The secondary's records must reach its own logs/ even when no cron ticker starts (a live
     gateway owns cron), else its model/cwd lines land in the launch profile's agent.log."""
     (two_profile_host / "config.yaml").write_text("{}\n", encoding="utf-8")
-    import hermes_logging
+    import aither_logging
 
     routed = []
-    monkeypatch.setattr(hermes_logging, "enable_profile_log_routing", lambda homes: routed.append(set(homes)))
+    monkeypatch.setattr(aither_logging, "enable_profile_log_routing", lambda homes: routed.append(set(homes)))
     assert launch_profile_policy.activate_multi_profile_hosting_eagerly() is True
     assert routed and two_profile_host.resolve() in routed[0] and len(routed[0]) == 2
 

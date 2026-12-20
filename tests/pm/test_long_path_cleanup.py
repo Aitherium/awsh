@@ -252,7 +252,7 @@ def test_runtime_prepare_and_collect_use_long_root(tmp_path, monkeypatch):
 
 def test_orphan_install_state_collection_uses_long_root(tmp_path, monkeypatch):
     returned, seen = _track_long_root(monkeypatch, install_states, shutil.rmtree, "rmtree")
-    data_root = tmp_path / "hermes"
+    data_root = tmp_path / "aither"
     installs = data_root / "installs"
     state = installs / "dead-key"
     (state / "inputs").mkdir(parents=True)
@@ -323,9 +323,9 @@ def test_remove_tree_and_collect_generations_use_long_root(tmp_path, monkeypatch
 def test_plugin_publication_recovery_removes_through_long_root(tmp_path, monkeypatch, case):
     from aither_cli import fs_utils
 
-    home = tmp_path / ".hermes"
+    home = tmp_path / ".aither"
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     target, backup = home / "plugins" / "published", home / "plugins" / ".previous-probe"
     for tree in (target, backup):
         tree.mkdir(parents=True)

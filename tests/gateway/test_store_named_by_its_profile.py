@@ -17,27 +17,27 @@ def test_the_session_store_keeps_one_handle_per_profile_however_its_folder_is_sp
                                                                                        store_elsewhere):
     from gateway.config import GatewayConfig
     from gateway.session import SessionStore
-    from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+    from aither_constants import reset_aither_home_override, set_aither_home_override
     real = tmp_path / "home"
     real.mkdir()
     link = tmp_path / "link"
     link.symlink_to(real, target_is_directory=True)
-    monkeypatch.setenv("HERMES_HOME", str(link))
+    monkeypatch.setenv("AITHER_HOME", str(link))
     store = SessionStore(tmp_path / "sessions", GatewayConfig())
     try:
-        token = set_hermes_home_override(real.resolve())  # a profile turn's scope names the canonical folder
+        token = set_aither_home_override(real.resolve())  # a profile turn's scope names the canonical folder
         try:
             assert store._scoped_persistence() is store._routing_persistence
         finally:
-            reset_hermes_home_override(token)
+            reset_aither_home_override(token)
         assert list(store._db_handles) == [real.resolve()]
     finally:
         store.close_all_db_handles()
 
 
 def _home():
-    from hermes_constants import get_hermes_home
-    home = get_hermes_home()
+    from aither_constants import get_aither_home
+    home = get_aither_home()
     home.mkdir(parents=True, exist_ok=True)
     return home
 
@@ -65,7 +65,7 @@ async def test_the_editor_lists_and_attaches_through_the_profile(monkeypatch, st
     listed = await agent.list_sessions(cwd=str(home))
     assert [row.session_id for row in listed.sessions] == ["s"]
     fields = await agent._session_fields("s", {}, "editor")
-    assert fields["field_meta"]["hermes"]["sessionProvenance"]
+    assert fields["field_meta"]["aither"]["sessionProvenance"]
 
 
 def test_a_wake_finds_the_session_in_its_profiles_store(tmp_path, store_elsewhere):
@@ -97,7 +97,7 @@ def test_a_recreated_worktree_is_locked_for_the_profiles_store(tmp_path, monkeyp
     subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
     subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "fixture"], check=True)
     tree = repo / ".worktrees" / "kept"
-    record_tui_worktree({"path": str(tree), "branch": "hermes/kept", "repo_root": str(repo)})
+    record_tui_worktree({"path": str(tree), "branch": "aither/kept", "repo_root": str(repo)})
     assert recreate_tui_worktree(str(tree), "s") == str(tree)
     listing = subprocess.run([*git, "worktree", "list", "--porcelain"], capture_output=True, text=True,
                              check=True).stdout

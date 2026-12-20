@@ -50,7 +50,7 @@ def test_tui_bootstrap_starts_the_correct_supervised_owner(
         "-c",
         (
             "import json, subprocess; "
-            "r = subprocess.run(['python', '/opt/hermes/ui-tui/scripts/gateway_bootstrap.py', '--start'], "
+            "r = subprocess.run(['python', '/opt/aither/ui-tui/scripts/gateway_bootstrap.py', '--start'], "
             "capture_output=True, text=True, timeout=75); "
             "assert r.returncode == 0, r.stderr; "
             "grant = json.loads(r.stdout); "
@@ -58,7 +58,7 @@ def test_tui_bootstrap_starts_the_correct_supervised_owner(
             "print(json.dumps({'profile_id': grant['profile_id']}))"
         ),
         timeout=90,
-        extra_docker_args=("-e", f"HERMES_HOME={home}"),
+        extra_docker_args=("-e", f"AITHER_HOME={home}"),
     )
     if probe.returncode != 0:
         # Whether the gateway was still booting at the deadline (slow) or had stopped (stuck).

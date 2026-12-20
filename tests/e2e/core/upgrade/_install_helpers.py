@@ -33,7 +33,7 @@ FAKE_KEY = "sk-fake-e2e-install-update"
 
 
 def real_uv() -> str | None:
-    cand = shutil.which("uv") or str(H.REAL_HOME / ".hermes" / "bin" / "uv")
+    cand = shutil.which("uv") or str(H.REAL_HOME / ".aither" / "bin" / "uv")
     return cand if cand and Path(cand).exists() else None
 
 
@@ -46,9 +46,9 @@ def git(*args: str, cwd: Path, check: bool = True, env: dict | None = None) -> s
 
 
 def head_sha() -> str:
-    """The commit the sandbox installs: HEAD, or HERMES_E2E_INSTALL_REF (a patched commit object,
+    """The commit the sandbox installs: HEAD, or AITHER_E2E_INSTALL_REF (a patched commit object,
     used to prove a scenario red against a sabotaged install without moving the branch)."""
-    return git("rev-parse", os.environ.get("HERMES_E2E_INSTALL_REF") or "HEAD", cwd=H.WORKTREE)
+    return git("rev-parse", os.environ.get("AITHER_E2E_INSTALL_REF") or "HEAD", cwd=H.WORKTREE)
 
 
 # Release tags only: ``v<calver>`` (to v2026.9.24) and ``v0.<minor>.<patch>`` (from v0.21.6). Canary
@@ -100,14 +100,14 @@ def upgrade_base(generation: str | None = None) -> UpgradeBase | None:
     """The start version of the upgrade suites; None when no release is reachable (a tagless checkout).
 
     ``generation`` is for a scenario that only exists for one updater (``by-path``, ``handoff``,
-    ``pre-handoff``): the newest release that ships it. Otherwise ``HERMES_E2E_UPGRADE_BASE`` picks
+    ``pre-handoff``): the newest release that ships it. Otherwise ``AITHER_E2E_UPGRADE_BASE`` picks
     it: a tag, a commit, or a generation name. Unset, it is N-1, the newest release before HEAD.
-    ``HERMES_E2E_N1_REF`` is an older name for the same variable.
+    ``AITHER_E2E_N1_REF`` is an older name for the same variable.
 
     No release on CI raises instead: the e2e-upgrade job checks out full history and tags, so an
     empty answer there is a broken checkout, and returning None would skip every suite green.
     """
-    override = os.environ.get("HERMES_E2E_UPGRADE_BASE") or os.environ.get("HERMES_E2E_N1_REF") or ""
+    override = os.environ.get("AITHER_E2E_UPGRADE_BASE") or os.environ.get("AITHER_E2E_N1_REF") or ""
     chosen = generation or override
     generations = {name for name, _ in UPDATER_GENERATIONS}
     if chosen and chosen not in generations:
@@ -177,24 +177,24 @@ class Sandbox:
         return Path(self.env["HOME"])
 
     @property
-    def hermes_home(self) -> Path:
-        return Path(self.env["HERMES_HOME"])
+    def aither_home(self) -> Path:
+        return Path(self.env["AITHER_HOME"])
 
     @property
     def checkout(self) -> Path:
-        return self.hermes_home / "hermes-agent"
+        return self.aither_home / "aither-agent"
 
     @property
-    def hermes(self) -> str:
+    def aither(self) -> str:
         """The command the installer put on PATH, as a user's shell resolves it."""
-        return str(self.home / ".local" / "bin" / "hermes")
+        return str(self.home / ".local" / "bin" / "aither")
 
     @property
     def python(self) -> str:
         """The installed PM generation's selected interpreter, not a legacy checkout venv."""
         from pm.environments import install_key
 
-        facts = self.hermes_home / "installs" / install_key(self.checkout) / "facts.json"
+        facts = self.aither_home / "installs" / install_key(self.checkout) / "facts.json"
         assert facts.is_file(), f"installer did not publish PM facts at {facts}"
         selected = json.loads(facts.read_text(encoding="utf-8"))["packages"]["venv"]["environment"]
         python = Path(selected) / "bin" / "python"
@@ -207,16 +207,16 @@ class Sandbox:
                      input=input)
 
     def cli(self, *args: str, timeout: float = 600) -> subprocess.CompletedProcess:
-        return self.run([self.hermes, *args], timeout=timeout)
+        return self.run([self.aither, *args], timeout=timeout)
 
 
 def new_sandbox(root: Path, origin: Path | None = None, *, pythonpath: Path | None = None) -> Sandbox:
-    """Empty fake HOME: no ``~/.hermes`` at all, only what a fresh machine with uv/git/node has."""
+    """Empty fake HOME: no ``~/.aither`` at all, only what a fresh machine with uv/git/node has."""
     root.mkdir(parents=True, exist_ok=True)
     wrap = root / "wrap"
     env = H.isolated_env(root, extra_path=[wrap], pythonpath=pythonpath)
     home = Path(env["HOME"])
-    shutil.rmtree(home / ".hermes")
+    shutil.rmtree(home / ".aither")
     (root / "tmp").mkdir(exist_ok=True)
     env["TMPDIR"] = str(root / "tmp")
     env["SHELL"] = "/bin/bash"
@@ -256,11 +256,11 @@ def fresh_install_env(sb: Sandbox) -> dict[str, str]:
     install saves the choice, which carries every rerun (a rerun passes nothing, as users do)."""
     if sb.checkout.exists():
         return sb.env
-    return {**sb.env, "HERMES_INSTALL_CHANNEL": "main"}
+    return {**sb.env, "AITHER_INSTALL_CHANNEL": "main"}
 
 
 def pin_main_channel(sb: Sandbox) -> None:
-    """Follow every commit on main, as `hermes update --set-channel main` records it.
+    """Follow every commit on main, as `aither update --set-channel main` records it.
 
     An official-origin source checkout defaults to the stable channel (the latest published GitHub
     release). These sandboxes publish commits on main and no releases, and their subject is moving
@@ -274,7 +274,7 @@ def provider_config(base_url: str, version: int | None, extra: str = "") -> str:
     """A hand-edited user config: comments, a key HEAD does not know, and the fake provider."""
     ver = f"_config_version: {version}\n" if version is not None else ""
     return (
-        "# My Hermes config. Hand-edited; comments must survive.\n"
+        "# My Aither config. Hand-edited; comments must survive.\n"
         "model:\n"
         "  provider: custom\n"
         f"  base_url: {base_url}  # local fake provider\n"
@@ -282,7 +282,7 @@ def provider_config(base_url: str, version: int | None, extra: str = "") -> str:
         "  context_length: 128000\n"
         "agent:\n"
         "  api_max_retries: 1   # keep it snappy\n"
-        "# A key this Hermes version does not know about (from a plugin or a newer release).\n"
+        "# A key this Aither version does not know about (from a plugin or a newer release).\n"
         "my_future_section:\n"
         "  nested_flag: true\n"
         "  words: \"unicode é 漢字 and a # that is not a comment\"\n"

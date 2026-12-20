@@ -50,14 +50,14 @@ def test_revoking_a_foreign_or_garbage_token_does_not_raise():
 @pytest.mark.parametrize("configured", ["plaintext", "hash"])
 def test_rotating_the_password_with_the_same_secret_ends_old_sessions(monkeypatch, configured):
     monkeypatch.setattr(basic, "_load_config_basic_auth_section", dict)
-    monkeypatch.setenv("HERMES_DASHBOARD_BASIC_AUTH_USERNAME", "admin")
-    monkeypatch.setenv("HERMES_DASHBOARD_BASIC_AUTH_SECRET", SECRET.hex())
+    monkeypatch.setenv("AITHER_DASHBOARD_BASIC_AUTH_USERNAME", "admin")
+    monkeypatch.setenv("AITHER_DASHBOARD_BASIC_AUTH_SECRET", SECRET.hex())
 
     def start(password):
         if configured == "plaintext":
-            monkeypatch.setenv("HERMES_DASHBOARD_BASIC_AUTH_PASSWORD", password)
+            monkeypatch.setenv("AITHER_DASHBOARD_BASIC_AUTH_PASSWORD", password)
         else:
-            monkeypatch.setenv("HERMES_DASHBOARD_BASIC_AUTH_PASSWORD_HASH", basic.hash_password(password))
+            monkeypatch.setenv("AITHER_DASHBOARD_BASIC_AUTH_PASSWORD_HASH", basic.hash_password(password))
         return basic.BasicAuthProvider(**basic._settings())
 
     old = start("old-pw")
@@ -171,8 +171,8 @@ def test_logout_ends_a_refresh_the_gate_cached_just_before_it(gated_basic):
     login that has since signed out."""
     provider, client = gated_basic
     s = provider.complete_password_login(username="admin", password="old-pw")
-    copied = {"__Host-hermes_session_at": "lapsed", "__Host-hermes_session_rt": s.refresh_token,
-              "__Host-hermes_session_provider": "basic"}
+    copied = {"__Host-aither_session_at": "lapsed", "__Host-aither_session_rt": s.refresh_token,
+              "__Host-aither_session_provider": "basic"}
 
     def me():
         client.cookies.clear()
@@ -190,7 +190,7 @@ def test_logout_ends_a_refresh_the_gate_cached_just_before_it(gated_basic):
 
 def _cookie_request(client, cookies, method="get", path="/api/auth/me", **kw):
     client.cookies.clear()
-    client.cookies.update({"__Host-hermes_session_provider": "basic", **cookies})
+    client.cookies.update({"__Host-aither_session_provider": "basic", **cookies})
     return getattr(client, method)(path, **kw)
 
 
@@ -206,10 +206,10 @@ def test_logout_with_the_browsers_current_rt_ends_a_copied_rts_cached_replay(gat
     provider, client = gated_basic
     s = provider.complete_password_login(username="admin", password="old-pw")
     browser_rt = provider.refresh_session(refresh_token=s.refresh_token).refresh_token
-    copied = {"__Host-hermes_session_at": "lapsed", "__Host-hermes_session_rt": s.refresh_token}
+    copied = {"__Host-aither_session_at": "lapsed", "__Host-aither_session_rt": s.refresh_token}
 
     assert _cookie_request(client, copied).status_code == 200  # replayed just before logout
-    _logout(client, {"__Host-hermes_session_at": "lapsed", "__Host-hermes_session_rt": browser_rt})
+    _logout(client, {"__Host-aither_session_at": "lapsed", "__Host-aither_session_rt": browser_rt})
 
     assert _cookie_request(client, copied).status_code == 401
 
@@ -222,7 +222,7 @@ def test_logout_after_the_refresh_cookie_expired_ends_a_long_lived_access_token(
     provider._ttl = 60 * day  # session_ttl_seconds above the 30-day refresh lifetime
     s = provider.complete_password_login(username="admin", password="old-pw")
     now[0] += 31 * day  # the refresh token and its 30-day cookie are gone; only the AT cookie is left
-    copied = {"__Host-hermes_session_at": s.access_token}
+    copied = {"__Host-aither_session_at": s.access_token}
     assert _cookie_request(client, copied).status_code == 200
 
     _logout(client, copied)

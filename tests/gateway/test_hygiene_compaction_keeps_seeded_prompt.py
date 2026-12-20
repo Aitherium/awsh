@@ -13,8 +13,8 @@ import pytest
 from agent import conversation_compression as cc
 from gateway.run import _seed_hygiene_system_prompt
 
-STORED = "You are Hermes.\n\n## Skills (mandatory)\n<available_skills>\n- a: b\n</available_skills>"
-DEGRADED = "You are Hermes."
+STORED = "You are Aither.\n\n## Skills (mandatory)\n<available_skills>\n- a: b\n</available_skills>"
+DEGRADED = "You are Aither."
 
 
 def _agent(**over):
@@ -91,7 +91,7 @@ def test_compression_agent_refreshes_auto_ttl_after_context_engine_start(monkeyp
     cfg = {"context": {"engine": "cache-ttl-test"}}
     monkeypatch.setattr(aither_cli.config, "load_config_readonly", lambda: cfg)
     monkeypatch.setattr(aither_cli.config, "load_config", lambda: cfg)
-    for key in ("HERMES_SESSION_SOURCE", "HERMES_SESSION_SOURCE_EXPLICIT", "HERMES_SINGLE_QUERY_SESSION"):
+    for key in ("AITHER_SESSION_SOURCE", "AITHER_SESSION_SOURCE_EXPLICIT", "AITHER_SINGLE_QUERY_SESSION"):
         monkeypatch.delenv(key, raising=False)
     runner = object.__new__(GatewayRunner)
     runner._session_db = SimpleNamespace(get_session=AsyncMock(return_value=None))

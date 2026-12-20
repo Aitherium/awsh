@@ -25,8 +25,8 @@ SID = "20260101_000000_abcdef"
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path / ".hermes"))
-    (tmp_path / ".hermes").mkdir()
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path / ".aither"))
+    (tmp_path / ".aither").mkdir()
     goals._DB_CACHE.clear()
     goals._get_session_db().sessions.create(NewSession(session_id=SessionId(SID), source="local"))
     yield

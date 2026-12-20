@@ -18,8 +18,8 @@ import pytest
 pytestmark = pytest.mark.platforms("windows")
 
 CHECKER = Path(__file__).resolve().parents[3] / "tests" / "install" / "e2e-assets" / "windows-stale-processes.ps1"
-OLD_LOC = r"C:\Program Files\WindowsApps\NousResearch.HermesBundled_2026.6864.2132.0_x64__e60prshbsznhj"
-NEW_LOC = r"C:\Program Files\WindowsApps\NousResearch.HermesBundled_2026.7952.1914.0_x64__e60prshbsznhj"
+OLD_LOC = r"C:\Program Files\WindowsApps\NousResearch.AitherBundled_2026.6864.2132.0_x64__e60prshbsznhj"
+NEW_LOC = r"C:\Program Files\WindowsApps\NousResearch.AitherBundled_2026.7952.1914.0_x64__e60prshbsznhj"
 
 
 def _run_checker(tmp_path: Path, fake_cim: str, *, settle_seconds: int = 2, poll_ms: int = 25):
@@ -46,7 +46,7 @@ def test_no_stale_processes_exits_cleanly_without_writing_artifact(tmp_path):
     fake_cim = rf"""
 function Get-CimInstance {{ [CmdletBinding()] param([string]$ClassName)
     @(
-        [pscustomobject]@{{ ProcessId = 200; ParentProcessId = 1; Name = 'Hermes Agent.exe'; CreationDate = $at; ExecutablePath = '{NEW_LOC}\app\Hermes Agent.exe'; CommandLine = '"Hermes Agent.exe"' }}
+        [pscustomobject]@{{ ProcessId = 200; ParentProcessId = 1; Name = 'Aither.exe'; CreationDate = $at; ExecutablePath = '{NEW_LOC}\app\Aither.exe'; CommandLine = '"Aither.exe"' }}
         [pscustomobject]@{{ ProcessId = 201; ParentProcessId = 1; Name = 'other.exe'; CreationDate = $at; ExecutablePath = '{OLD_LOC}_sibling\other.exe'; CommandLine = 'other.exe' }}
     )
 }}
@@ -63,7 +63,7 @@ $global:stale_calls = 0
 function Get-CimInstance {{ [CmdletBinding()] param([string]$ClassName)
     $global:stale_calls++
     if ($global:stale_calls -eq 1) {{
-        @([pscustomobject]@{{ ProcessId = 4112; ParentProcessId = 1044; Name = 'Hermes Agent.exe'; CreationDate = $at; ExecutablePath = '{OLD_LOC}\app\Hermes Agent.exe'; CommandLine = '"Hermes Agent.exe" --type=utility' }})
+        @([pscustomobject]@{{ ProcessId = 4112; ParentProcessId = 1044; Name = 'Aither.exe'; CreationDate = $at; ExecutablePath = '{OLD_LOC}\app\Aither.exe'; CommandLine = '"Aither.exe" --type=utility' }})
     }} else {{
         @()
     }}
@@ -72,14 +72,14 @@ function Get-CimInstance {{ [CmdletBinding()] param([string]$ClassName)
     result, proof = _run_checker(tmp_path, fake_cim, settle_seconds=3, poll_ms=25)
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "pid=4112 ppid=1044 name=Hermes Agent.exe" in result.stdout
+    assert "pid=4112 ppid=1044 name=Aither.exe" in result.stdout
     assert "old payload processes exited within" in result.stdout
     report = json.loads((proof / "stale-processes.json").read_text(encoding="utf-8-sig"))
     assert report["settled"] is True
     assert report["oldInstallLocation"] == OLD_LOC
     assert [p["ProcessId"] for p in report["initial"]] == [4112]
     assert report["initial"][0]["ParentProcessId"] == 1044
-    assert report["initial"][0]["CommandLine"] == '"Hermes Agent.exe" --type=utility'
+    assert report["initial"][0]["CommandLine"] == '"Aither.exe" --type=utility'
     assert report["remaining"] == []
 
 

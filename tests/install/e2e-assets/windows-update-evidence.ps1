@@ -27,7 +27,7 @@ foreach ($package in $packages) {
         if ($processPrefixes -notcontains $prefix) { $processPrefixes += $prefix }
     }
 }
-$processPattern = [regex]::Escape($Identity) + '|hermes'
+$processPattern = [regex]::Escape($Identity) + '|aither'
 try {
     $matchedProcs = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {
         $exe = $_.ExecutablePath

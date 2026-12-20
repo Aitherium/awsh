@@ -1,7 +1,7 @@
 """Tests for the Kanban tool surface (tools/kanban_tools.py).
 
 Verifies:
-  - Tools are gated on HERMES_KANBAN_TASK: a normal chat session sees
+  - Tools are gated on AITHER_KANBAN_TASK: a normal chat session sees
     zero kanban tools in its schema; a worker session sees the kanban set.
   - Each handler's happy path.
   - Error paths (missing required args, bad metadata type, etc).
@@ -21,18 +21,18 @@ from tests.gateway.fixtures.storage_handles import close_storage_handles, storag
 # ---------------------------------------------------------------------------
 
 def test_kanban_tools_hidden_without_env_var(monkeypatch, tmp_path):
-    """Normal `hermes chat` sessions (no HERMES_KANBAN_TASK) must have
+    """Normal `aither chat` sessions (no AITHER_KANBAN_TASK) must have
     zero kanban_* tools in their schema."""
-    monkeypatch.delenv("HERMES_KANBAN_TASK", raising=False)
-    home = tmp_path / ".hermes"
+    monkeypatch.delenv("AITHER_KANBAN_TASK", raising=False)
+    home = tmp_path / ".aither"
     home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
 
     from tools.registry import invalidate_check_fn_cache, registry
     from tools.toolsets import resolve_toolset
 
     invalidate_check_fn_cache()
-    schema = registry.get_definitions(set(resolve_toolset("hermes-cli")), quiet=True)
+    schema = registry.get_definitions(set(resolve_toolset("aither-cli")), quiet=True)
     names = {s["function"].get("name") for s in schema if "function" in s}
     kanban = {n for n in names if n and n.startswith("kanban_")}
     assert kanban == set(), (
@@ -46,13 +46,13 @@ def test_kanban_tools_hidden_without_env_var(monkeypatch, tmp_path):
 
 @pytest.fixture
 def worker_env(monkeypatch, tmp_path):
-    """Simulate being a worker: HERMES_HOME isolated, HERMES_KANBAN_TASK set
+    """Simulate being a worker: AITHER_HOME isolated, AITHER_KANBAN_TASK set
     after we've created the task."""
-    home = tmp_path / ".hermes"
+    home = tmp_path / ".aither"
     home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
-    monkeypatch.setenv("HERMES_PROFILE", "test-worker")
-    monkeypatch.delenv("HERMES_SESSION_ID", raising=False)
+    monkeypatch.setenv("AITHER_HOME", str(home))
+    monkeypatch.setenv("AITHER_PROFILE", "test-worker")
+    monkeypatch.delenv("AITHER_SESSION_ID", raising=False)
     from pathlib import Path as _Path
     monkeypatch.setattr(_Path, "home", lambda: tmp_path)
 
@@ -67,10 +67,10 @@ def worker_env(monkeypatch, tmp_path):
         run_id = kb._current_run_id(conn, tid)
     finally:
         conn.close()
-    monkeypatch.setenv("HERMES_KANBAN_TASK", tid)
+    monkeypatch.setenv("AITHER_KANBAN_TASK", tid)
     # A real dispatcher always pins the worker's run id; simulate that so the
     # run-lifecycle tools can prove ownership (see test_unbound_worker_cannot_mutate_card).
-    monkeypatch.setenv("HERMES_KANBAN_RUN_ID", str(run_id))
+    monkeypatch.setenv("AITHER_KANBAN_RUN_ID", str(run_id))
     return tid
 
 
@@ -90,7 +90,7 @@ def test_show_bare_call_outside_worker_returns_orientation_not_error(monkeypatch
     themselves; with no dispatcher task in scope there is nothing to show, so the
     answer must be a pointer to kanban_list — not an error naming an env var no
     chat caller can set."""
-    monkeypatch.delenv("HERMES_KANBAN_TASK", raising=False)
+    monkeypatch.delenv("AITHER_KANBAN_TASK", raising=False)
     from tools import kanban_tools as kt
     out = json.loads(kt._handle_show({}))
     assert "error" not in out, out
@@ -101,30 +101,30 @@ def test_show_bare_call_outside_worker_returns_orientation_not_error(monkeypatch
 def test_comment_bare_call_outside_worker_names_kanban_list(monkeypatch, worker_env):
     """#91431 sibling: a comment cannot post without a target task, so a bare call
     stays an error — but the error must point at kanban_list instead of the env."""
-    monkeypatch.delenv("HERMES_KANBAN_TASK", raising=False)
+    monkeypatch.delenv("AITHER_KANBAN_TASK", raising=False)
     from tools import kanban_tools as kt
     out = json.loads(kt._handle_comment({"body": "hello"}))
     assert out.get("error"), out
     assert "kanban_list" in out["error"]
-    assert "set HERMES_KANBAN_TASK" not in out["error"]
+    assert "set AITHER_KANBAN_TASK" not in out["error"]
 
 
 def test_worker_tool_bare_call_outside_worker_error_is_actionable(monkeypatch, worker_env):
     """#91431 sibling: the mutation/lifecycle tools still require a target, but the
     rejection a non-worker receives must name what it can do (kanban_list), not the
     env var it cannot set."""
-    monkeypatch.delenv("HERMES_KANBAN_TASK", raising=False)
+    monkeypatch.delenv("AITHER_KANBAN_TASK", raising=False)
     from tools import kanban_tools as kt
     for handler, name in ((kt._handle_heartbeat, "kanban_heartbeat"),
                            (kt._handle_attachments, "kanban_attachments")):
         out = json.loads(handler({}))
         assert out.get("error"), (name, out)
         assert "kanban_list" in out["error"], (name, out)
-        assert "set HERMES_KANBAN_TASK" not in out["error"], (name, out)
+        assert "set AITHER_KANBAN_TASK" not in out["error"], (name, out)
 
 
 def test_kanban_task_id_descriptions_state_the_non_worker_case():
-    """#91431 contract: any task_id description that promises the HERMES_KANBAN_TASK
+    """#91431 contract: any task_id description that promises the AITHER_KANBAN_TASK
     default must also say the default only exists for dispatcher-spawned workers —
     an unqualified invite to omit the argument is what made chat profiles call bare."""
     from tools import kanban_tools_schemas as kts
@@ -134,7 +134,7 @@ def test_kanban_task_id_descriptions_state_the_non_worker_case():
         if not (attr.startswith("KANBAN_") and attr.endswith("_SCHEMA")):
             continue
         desc = (schema["parameters"]["properties"].get("task_id") or {}).get("description") or ""
-        if "HERMES_KANBAN_TASK" not in desc:
+        if "AITHER_KANBAN_TASK" not in desc:
             continue
         assert "worker" in desc, (
             schema["name"], "env default promised without the non-worker case (#91431)")
@@ -146,7 +146,7 @@ def test_kanban_task_id_descriptions_state_the_non_worker_case():
 
 def test_list_filters_tasks(monkeypatch, worker_env):
     """kanban_list gives orchestrators filtered board discovery."""
-    monkeypatch.delenv("HERMES_KANBAN_TASK", raising=False)
+    monkeypatch.delenv("AITHER_KANBAN_TASK", raising=False)
     from aither_cli import kanban_db as kb
     from aither_cli import kanban_db_connect as kbc
     conn = kbc.connect()
@@ -266,12 +266,12 @@ def test_request_review_rejects_unknown_reviewer_without_mutation(monkeypatch, w
     from aither_cli import kanban_db_connect as kbc
     from tools import kanban_tools as kt
 
-    (tmp_path / ".hermes" / "profiles" / "verifier").mkdir(parents=True)
-    (tmp_path / ".hermes" / "profiles" / "verifier" / "config.yaml").write_text("{}\n", encoding="utf-8")  # identity marker
+    (tmp_path / ".aither" / "profiles" / "verifier").mkdir(parents=True)
+    (tmp_path / ".aither" / "profiles" / "verifier" / "config.yaml").write_text("{}\n", encoding="utf-8")  # identity marker
     with kbc.connect() as conn:
         before = kb.get_task(conn, worker_env)
         before_events = kb.list_events(conn, worker_env)
-    monkeypatch.setenv("HERMES_KANBAN_RUN_ID", str(before.current_run_id))
+    monkeypatch.setenv("AITHER_KANBAN_RUN_ID", str(before.current_run_id))
 
     out = json.loads(kt._handle_request_review({"summary": "Ready for review.", "reviewer": "reviewer"}))
 
@@ -287,10 +287,10 @@ def test_request_review_accepts_installed_profile(monkeypatch, worker_env, tmp_p
     from aither_cli import kanban_db_connect as kbc
     from tools import kanban_tools as kt
 
-    (tmp_path / ".hermes" / "profiles" / "verifier").mkdir(parents=True)
-    (tmp_path / ".hermes" / "profiles" / "verifier" / "config.yaml").write_text("{}\n", encoding="utf-8")  # identity marker
+    (tmp_path / ".aither" / "profiles" / "verifier").mkdir(parents=True)
+    (tmp_path / ".aither" / "profiles" / "verifier" / "config.yaml").write_text("{}\n", encoding="utf-8")  # identity marker
     with kbc.connect() as conn:
-        monkeypatch.setenv("HERMES_KANBAN_RUN_ID", str(kb.get_task(conn, worker_env).current_run_id))
+        monkeypatch.setenv("AITHER_KANBAN_RUN_ID", str(kb.get_task(conn, worker_env).current_run_id))
 
     out = json.loads(kt._handle_request_review({"summary": "Ready for review.", "reviewer": "verifier"}))
 
@@ -309,9 +309,9 @@ def test_unbound_worker_cannot_mutate_card(monkeypatch, worker_env):
     from aither_cli import kanban_db_connect as kbc
     from tools import kanban_tools as kt
 
-    # Worker is scoped to the task (HERMES_KANBAN_TASK set by the fixture) but
+    # Worker is scoped to the task (AITHER_KANBAN_TASK set by the fixture) but
     # has NO run id — the unbound state the dispatcher never produces.
-    monkeypatch.delenv("HERMES_KANBAN_RUN_ID", raising=False)
+    monkeypatch.delenv("AITHER_KANBAN_RUN_ID", raising=False)
 
     for handler, args in [
         (kt._handle_complete, {"summary": "stale worker says done"}),
@@ -333,7 +333,7 @@ def test_unbound_worker_cannot_mutate_card(monkeypatch, worker_env):
     # fires on the unbound state, never on the legitimate dispatcher path.
     with kbc.connect() as conn:
         run_id = kb.get_task(conn, worker_env).current_run_id
-    monkeypatch.setenv("HERMES_KANBAN_RUN_ID", str(run_id))
+    monkeypatch.setenv("AITHER_KANBAN_RUN_ID", str(run_id))
     out = json.loads(kt._handle_complete({"summary": "bound worker done"}))
     assert out.get("ok") is True
     with kbc.connect() as conn:
@@ -341,14 +341,14 @@ def test_unbound_worker_cannot_mutate_card(monkeypatch, worker_env):
 
 
 def test_malformed_run_id_refused_but_nonlifecycle_allowed(monkeypatch, worker_env):
-    """A malformed (non-integer) HERMES_KANBAN_RUN_ID is treated as unbound and
+    """A malformed (non-integer) AITHER_KANBAN_RUN_ID is treated as unbound and
     refuses run-lifecycle mutations, while non-lifecycle tools (heartbeat /
     attach) that do not terminate a run stay available to the worker."""
     from aither_cli import kanban_db as kb
     from aither_cli import kanban_db_connect as kbc
     from tools import kanban_tools as kt
 
-    monkeypatch.setenv("HERMES_KANBAN_RUN_ID", "not-an-int")
+    monkeypatch.setenv("AITHER_KANBAN_RUN_ID", "not-an-int")
 
     # Run-lifecycle mutations are refused on a malformed run id.
     out = json.loads(kt._handle_complete({"summary": "stale worker says done"}))
@@ -371,12 +371,12 @@ def test_complete_goal_mode_rejected_by_judge(monkeypatch, tmp_path):
     from aither_cli import kanban_db_connect as kbc
     from tools import kanban_tools as kt
 
-    # Set up isolated HERMES_HOME
-    home = tmp_path / ".hermes"
+    # Set up isolated AITHER_HOME
+    home = tmp_path / ".aither"
     home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
-    monkeypatch.setenv("HERMES_PROFILE", "test-worker")
-    monkeypatch.delenv("HERMES_SESSION_ID", raising=False)
+    monkeypatch.setenv("AITHER_HOME", str(home))
+    monkeypatch.setenv("AITHER_PROFILE", "test-worker")
+    monkeypatch.delenv("AITHER_SESSION_ID", raising=False)
     monkeypatch.setattr(_Path, "home", lambda: tmp_path)
 
     kb._INITIALIZED_PATHS.clear()
@@ -391,8 +391,8 @@ def test_complete_goal_mode_rejected_by_judge(monkeypatch, tmp_path):
         run_id = kb._current_run_id(conn, goal_task_id)
     finally:
         conn.close()
-    monkeypatch.setenv("HERMES_KANBAN_TASK", goal_task_id)
-    monkeypatch.setenv("HERMES_KANBAN_RUN_ID", str(run_id))
+    monkeypatch.setenv("AITHER_KANBAN_TASK", goal_task_id)
+    monkeypatch.setenv("AITHER_KANBAN_RUN_ID", str(run_id))
 
     # Mock the judge to reject the completion. The gate only runs when a
     # judge is reachable, so force the availability probe True as well.
@@ -516,17 +516,17 @@ def test_schedule_rejects_invalid_reason_and_unowned_contexts(monkeypatch, worke
 
 
 def _make_goal_mode_worker_env(monkeypatch, tmp_path):
-    """Set up an isolated HERMES_HOME with one claimed goal_mode task,
+    """Set up an isolated AITHER_HOME with one claimed goal_mode task,
     matching the pattern used by the kanban_complete judge gate tests."""
     from pathlib import Path as _Path
     from aither_cli import kanban_db as kb
     from aither_cli import kanban_db_connect as kbc
 
-    home = tmp_path / ".hermes"
+    home = tmp_path / ".aither"
     home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
-    monkeypatch.setenv("HERMES_PROFILE", "test-worker")
-    monkeypatch.delenv("HERMES_SESSION_ID", raising=False)
+    monkeypatch.setenv("AITHER_HOME", str(home))
+    monkeypatch.setenv("AITHER_PROFILE", "test-worker")
+    monkeypatch.delenv("AITHER_SESSION_ID", raising=False)
     monkeypatch.setattr(_Path, "home", lambda: tmp_path)
 
     kb._INITIALIZED_PATHS.clear()
@@ -541,8 +541,8 @@ def _make_goal_mode_worker_env(monkeypatch, tmp_path):
         run_id = kb._current_run_id(conn, goal_task_id)
     finally:
         conn.close()
-    monkeypatch.setenv("HERMES_KANBAN_TASK", goal_task_id)
-    monkeypatch.setenv("HERMES_KANBAN_RUN_ID", str(run_id))
+    monkeypatch.setenv("AITHER_KANBAN_TASK", goal_task_id)
+    monkeypatch.setenv("AITHER_KANBAN_RUN_ID", str(run_id))
     return goal_task_id
 
 
@@ -606,8 +606,8 @@ def test_schedule_goal_mode_refused(monkeypatch, tmp_path):
 
 
 def test_schedule_exposed_to_codex_runtime_workers():
-    """Codex app-server workers only reach Hermes tools named in EXPOSED_TOOLS."""
-    from agent.transports.hermes_tools_mcp_server import EXPOSED_TOOLS
+    """Codex app-server workers only reach Aither tools named in EXPOSED_TOOLS."""
+    from agent.transports.aither_tools_mcp_server import EXPOSED_TOOLS
 
     assert "kanban_schedule" in EXPOSED_TOOLS
 
@@ -706,8 +706,8 @@ def test_worker_the_dispatcher_never_recorded_keeps_its_claim_or_never_starts(mo
         _expire_claim(conn, late)
         assert kb.release_stale_claims(conn) == 1
         kb.claim_task(conn, late)
-    monkeypatch.setenv("HERMES_KANBAN_TASK", late)
-    monkeypatch.setenv("HERMES_KANBAN_RUN_ID", str(stale_run))
+    monkeypatch.setenv("AITHER_KANBAN_TASK", late)
+    monkeypatch.setenv("AITHER_KANBAN_RUN_ID", str(stale_run))
     assert kt.register_current_worker_from_env() is False
     with kbc.connect_closing() as conn:
         assert kb.get_task(conn, late).worker_pid is None
@@ -738,7 +738,7 @@ def test_comment_rejects_caller_supplied_author(worker_env):
     """Reject an undeclared author override before a worker can forge a comment."""
     from tools import kanban_tools as kt
     out = kt._handle_comment({
-        "task_id": worker_env, "body": "hi", "author": "hermes-system",
+        "task_id": worker_env, "body": "hi", "author": "aither-system",
     })
     assert "author" in json.loads(out)["error"]
     from aither_cli import kanban_db as kb
@@ -817,7 +817,7 @@ def test_link_running_child_allows_owner_but_rejects_foreign(monkeypatch, worker
         foreign_child = kb.create_task(conn, title="foreign worker")
         assert kb.claim_task(conn, foreign_child, claimer="other") is not None
 
-    monkeypatch.setenv("HERMES_KANBAN_RUN_ID", str(own_run_id))
+    monkeypatch.setenv("AITHER_KANBAN_RUN_ID", str(own_run_id))
     own = json.loads(kt._handle_link({"parent_id": own_parent, "child_id": worker_env}))
     foreign = json.loads(kt._handle_link(
         {"parent_id": foreign_parent, "child_id": foreign_child},
@@ -831,7 +831,7 @@ def test_link_running_child_allows_owner_but_rejects_foreign(monkeypatch, worker
 
 
 def test_unblock_happy_path(monkeypatch, worker_env):
-    monkeypatch.delenv("HERMES_KANBAN_TASK", raising=False)
+    monkeypatch.delenv("AITHER_KANBAN_TASK", raising=False)
     from aither_cli import kanban_db as kb
     from aither_cli import kanban_db_connect as kbc
     conn = kbc.connect()
@@ -855,11 +855,11 @@ def test_unblock_happy_path(monkeypatch, worker_env):
 
 
 def test_unblock_with_pending_parents_returns_todo(monkeypatch, tmp_path):
-    monkeypatch.delenv("HERMES_KANBAN_TASK", raising=False)
-    home = tmp_path / ".hermes"
+    monkeypatch.delenv("AITHER_KANBAN_TASK", raising=False)
+    home = tmp_path / ".aither"
     home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
-    monkeypatch.setenv("HERMES_PROFILE", "orchestrator")
+    monkeypatch.setenv("AITHER_HOME", str(home))
+    monkeypatch.setenv("AITHER_PROFILE", "orchestrator")
     from pathlib import Path as _Path
     monkeypatch.setattr(_Path, "home", lambda: tmp_path)
 
@@ -958,7 +958,7 @@ def test_worker_lifecycle_through_tools(worker_env):
 # Worker task-ownership enforcement (regression tests for #19534)
 # ---------------------------------------------------------------------------
 #
-# A worker process has HERMES_KANBAN_TASK set to its own task id. The
+# A worker process has AITHER_KANBAN_TASK set to its own task id. The
 # destructive tools (kanban_complete, kanban_block, kanban_heartbeat,
 # kanban_unblock) must refuse to operate
 # on any OTHER task id, even if the caller supplies an explicit `task_id`
@@ -966,7 +966,7 @@ def test_worker_lifecycle_through_tools(worker_env):
 # kanban_comment / kanban_create / kanban_link on other tasks, so those
 # are unrestricted.
 #
-# Orchestrator profiles (no HERMES_KANBAN_TASK in env) are intentionally
+# Orchestrator profiles (no AITHER_KANBAN_TASK in env) are intentionally
 # exempt — their job is routing, and they sometimes close out child
 # tasks on behalf of the child.
 
@@ -1023,7 +1023,7 @@ def test_worker_can_comment_on_foreign_task(worker_env):
     assert d.get("ok") is True, f"cross-task comment must succeed: {d}"
 
     # The comment lands on the foreign task, attributed to the worker's
-    # HERMES_PROFILE — never to a caller-controlled string.
+    # AITHER_PROFILE — never to a caller-controlled string.
     conn = kbc.connect()
     try:
         comments = kb.list_comments(conn, other)
@@ -1067,12 +1067,12 @@ def test_worker_unblock_rejects_foreign_task_id(worker_env):
 
 
 def test_orchestrator_complete_any_task_allowed(monkeypatch, tmp_path):
-    """Orchestrator profiles (no HERMES_KANBAN_TASK) can still complete
+    """Orchestrator profiles (no AITHER_KANBAN_TASK) can still complete
     any task via explicit task_id. The check only applies to workers."""
-    monkeypatch.delenv("HERMES_KANBAN_TASK", raising=False)
-    home = tmp_path / ".hermes"
+    monkeypatch.delenv("AITHER_KANBAN_TASK", raising=False)
+    home = tmp_path / ".aither"
     home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     from pathlib import Path as _P
     monkeypatch.setattr(_P, "home", lambda: tmp_path)
 
@@ -1100,8 +1100,8 @@ def test_orchestrator_complete_any_task_allowed(monkeypatch, tmp_path):
 # When a worker calls kanban_create from inside a session that has a
 # persistent delivery channel, the originating session should be
 # subscribed to the new task's completion/block events automatically.
-# - Gateway sessions: HERMES_SESSION_PLATFORM + HERMES_SESSION_CHAT_ID set.
-# - TUI sessions: HERMES_SESSION_KEY (or HERMES_SESSION_ID) set, with
+# - Gateway sessions: AITHER_SESSION_PLATFORM + AITHER_SESSION_CHAT_ID set.
+# - TUI sessions: AITHER_SESSION_KEY (or AITHER_SESSION_ID) set, with
 #   the platform/chat_id ContextVars intentionally empty.
 # - CLI / cron / test sessions: no delivery channel -> no subscription.
 # - Config gate kanban.auto_subscribe_on_create: false -> no subscription
@@ -1143,12 +1143,12 @@ def test_create_subscribes_gateway_session(monkeypatch, worker_env):
     to its own kanban_create result, and the response surfaces the
     ``subscribed`` flag so the orchestrator can react."""
     from tools import kanban_tools as kt
-    monkeypatch.setenv("HERMES_SESSION_PLATFORM", "telegram")
-    monkeypatch.setenv("HERMES_SESSION_CHAT_ID", "chat-42")
-    monkeypatch.setenv("HERMES_SESSION_THREAD_ID", "thread-7")
-    monkeypatch.setenv("HERMES_SESSION_USER_ID", "user-9")
-    monkeypatch.setenv("HERMES_SESSION_USER_ID_ALT", "alt-user-9")
-    monkeypatch.setenv("HERMES_SESSION_CHAT_TYPE", "forum")
+    monkeypatch.setenv("AITHER_SESSION_PLATFORM", "telegram")
+    monkeypatch.setenv("AITHER_SESSION_CHAT_ID", "chat-42")
+    monkeypatch.setenv("AITHER_SESSION_THREAD_ID", "thread-7")
+    monkeypatch.setenv("AITHER_SESSION_USER_ID", "user-9")
+    monkeypatch.setenv("AITHER_SESSION_USER_ID_ALT", "alt-user-9")
+    monkeypatch.setenv("AITHER_SESSION_CHAT_TYPE", "forum")
 
     out = kt._handle_create({
         "title": "auto-sub gateway",
@@ -1173,16 +1173,16 @@ def test_create_subscribes_gateway_session(monkeypatch, worker_env):
 
 def test_create_subscribes_tui_session_via_session_key(monkeypatch, worker_env):
     """TUI / desktop sessions don't have a platform/chat_id (single
-    local channel), but the parent process exports HERMES_SESSION_KEY.
+    local channel), but the parent process exports AITHER_SESSION_KEY.
     We should still auto-subscribe, with platform='tui' and
     chat_id=<key>."""
     from tools import kanban_tools as kt
-    monkeypatch.delenv("HERMES_SESSION_PLATFORM", raising=False)
-    monkeypatch.delenv("HERMES_SESSION_CHAT_ID", raising=False)
-    monkeypatch.delenv("HERMES_SESSION_THREAD_ID", raising=False)
-    monkeypatch.delenv("HERMES_SESSION_USER_ID", raising=False)
-    monkeypatch.setenv("HERMES_SESSION_KEY", "tui-session-abc")
-    monkeypatch.delenv("HERMES_SESSION_ID", raising=False)
+    monkeypatch.delenv("AITHER_SESSION_PLATFORM", raising=False)
+    monkeypatch.delenv("AITHER_SESSION_CHAT_ID", raising=False)
+    monkeypatch.delenv("AITHER_SESSION_THREAD_ID", raising=False)
+    monkeypatch.delenv("AITHER_SESSION_USER_ID", raising=False)
+    monkeypatch.setenv("AITHER_SESSION_KEY", "tui-session-abc")
+    monkeypatch.delenv("AITHER_SESSION_ID", raising=False)
 
     out = kt._handle_create({
         "title": "auto-sub tui",
@@ -1205,10 +1205,10 @@ def test_create_does_not_subscribe_in_cli_session(monkeypatch, worker_env):
     """CLI / cron / test sessions have no persistent delivery channel.
     _maybe_auto_subscribe returns False and no row is written."""
     from tools import kanban_tools as kt
-    monkeypatch.delenv("HERMES_SESSION_PLATFORM", raising=False)
-    monkeypatch.delenv("HERMES_SESSION_CHAT_ID", raising=False)
-    monkeypatch.delenv("HERMES_SESSION_KEY", raising=False)
-    monkeypatch.delenv("HERMES_SESSION_ID", raising=False)
+    monkeypatch.delenv("AITHER_SESSION_PLATFORM", raising=False)
+    monkeypatch.delenv("AITHER_SESSION_CHAT_ID", raising=False)
+    monkeypatch.delenv("AITHER_SESSION_KEY", raising=False)
+    monkeypatch.delenv("AITHER_SESSION_ID", raising=False)
 
     out = kt._handle_create({
         "title": "no sub cli",
@@ -1222,26 +1222,26 @@ def test_create_does_not_subscribe_in_cli_session(monkeypatch, worker_env):
 
 
 def test_create_tui_subscription_binds_to_live_session_after_compaction_fork(monkeypatch, worker_env, tmp_path):
-    """#110068: the inherited HERMES_SESSION_KEY can name a session already superseded
+    """#110068: the inherited AITHER_SESSION_KEY can name a session already superseded
     by a compaction fork. Auto-subscribe must bind to the live continuation tip resolved
     from the session store, not the stale key the process was launched with."""
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
     from tests.fixtures.storage_seed import seed_messages, seed_session
     from tools import kanban_tools as kt
 
     stale, live = "20260912_231110_stale", "20260913_000649_live"
-    db = storage_handle(get_hermes_home())
+    db = storage_handle(get_aither_home())
     seed_session(db, stale, "tui")
     seed_messages(db, stale, {"role": "user", "content": "pre-fork turn"})
     db.sessions.end(stale, "compression")
     seed_session(db, live, "tui", parent_session_id=stale)
     seed_messages(db, live, {"role": "assistant", "content": "post-fork turn"})
 
-    monkeypatch.delenv("HERMES_SESSION_PLATFORM", raising=False)
-    monkeypatch.delenv("HERMES_SESSION_CHAT_ID", raising=False)
-    monkeypatch.setenv("HERMES_SESSION_KEY", stale)
-    monkeypatch.delenv("HERMES_SESSION_ID", raising=False)
-    monkeypatch.setenv("HERMES_PROFILE", "default")
+    monkeypatch.delenv("AITHER_SESSION_PLATFORM", raising=False)
+    monkeypatch.delenv("AITHER_SESSION_CHAT_ID", raising=False)
+    monkeypatch.setenv("AITHER_SESSION_KEY", stale)
+    monkeypatch.delenv("AITHER_SESSION_ID", raising=False)
+    monkeypatch.setenv("AITHER_PROFILE", "default")
 
     out = kt._handle_create({
         "title": "auto-sub tui post-fork",
@@ -1303,16 +1303,16 @@ def test_create_respects_auto_subscribe_on_create_false(monkeypatch, worker_env,
     channel. This is the knob that addresses the upstream design
     concern from PR #19718 (reverted in #19721) — users who want
     explicit kanban_notify-subscribe calls per task get that."""
-    # worker_env already created <tmp>/.hermes; use a fresh sibling
+    # worker_env already created <tmp>/.aither; use a fresh sibling
     # home to avoid mkdir() colliding with the worker's directory.
-    home = tmp_path / "gate-home" / ".hermes"
+    home = tmp_path / "gate-home" / ".aither"
     home.mkdir(parents=True)
     (home / "config.yaml").write_text(
         "kanban:\n  auto_subscribe_on_create: false\n"
     )
-    monkeypatch.setenv("HERMES_HOME", str(home))
-    monkeypatch.setenv("HERMES_SESSION_PLATFORM", "discord")
-    monkeypatch.setenv("HERMES_SESSION_CHAT_ID", "channel-1")
+    monkeypatch.setenv("AITHER_HOME", str(home))
+    monkeypatch.setenv("AITHER_SESSION_PLATFORM", "discord")
+    monkeypatch.setenv("AITHER_SESSION_CHAT_ID", "channel-1")
 
     from tools import kanban_tools as kt
     out = kt._handle_create({
@@ -1332,8 +1332,8 @@ def test_maybe_auto_subscribe_swallows_add_notify_sub_failure(monkeypatch, worke
     kanban_create. The function returns False and the parent create
     still succeeds with subscribed=False."""
     from tools import kanban_tools as kt
-    monkeypatch.setenv("HERMES_SESSION_PLATFORM", "telegram")
-    monkeypatch.setenv("HERMES_SESSION_CHAT_ID", "chat-42")
+    monkeypatch.setenv("AITHER_SESSION_PLATFORM", "telegram")
+    monkeypatch.setenv("AITHER_SESSION_CHAT_ID", "chat-42")
 
     from aither_cli import kanban_db_notify as kbn
 
@@ -1374,12 +1374,12 @@ def test_attach_url_rejects_non_http_scheme(worker_env):
 def default_url_guard(monkeypatch):
     """Force the SSRF guard to its secure default for this test.
 
-    Clears HERMES_ALLOW_PRIVATE_URLS and resets url_safety's process-lifetime
+    Clears AITHER_ALLOW_PRIVATE_URLS and resets url_safety's process-lifetime
     cache on both sides so a prior test's opt-in can't leak in.
     """
     from utils import url_safety
 
-    monkeypatch.delenv("HERMES_ALLOW_PRIVATE_URLS", raising=False)
+    monkeypatch.delenv("AITHER_ALLOW_PRIVATE_URLS", raising=False)
     url_safety._reset_allow_private_cache()
     yield
     url_safety._reset_allow_private_cache()
@@ -1515,11 +1515,11 @@ def test_child_filed_by_another_profile_keeps_parent_project_only_in_its_workspa
     repo, other = tmp_path / "governed-repo", tmp_path / "unrelated-repo"
     repo.mkdir()
     other.mkdir()
-    monkeypatch.setenv("HERMES_KANBAN_DB", str(tmp_path / "kanban.db"))
+    monkeypatch.setenv("AITHER_KANBAN_DB", str(tmp_path / "kanban.db"))
     monkeypatch.setattr(_Path, "home", lambda: tmp_path)
     for name in ("home-owner", "home-filer"):
         (tmp_path / name).mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path / "home-owner"))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path / "home-owner"))
     with pdb.connect_closing() as pconn:
         project_id = pdb.create_project(pconn, name="Governed Repo", primary_path=str(repo))
     parent_ws = {"workspace_kind": "worktree"} if case == "omitted" else {
@@ -1528,9 +1528,9 @@ def test_child_filed_by_another_profile_keeps_parent_project_only_in_its_workspa
         parent_id = kb.create_task(conn, title="steward card", assignee="default",
                                    project_id=project_id, **parent_ws)
     if case != "other-dir-same-profile":  # there the filer's own store does hold the project
-        monkeypatch.setenv("HERMES_HOME", str(tmp_path / "home-filer"))
-    monkeypatch.setenv("HERMES_PROFILE", "builder")
-    monkeypatch.setenv("HERMES_KANBAN_TASK", parent_id)
+        monkeypatch.setenv("AITHER_HOME", str(tmp_path / "home-filer"))
+    monkeypatch.setenv("AITHER_PROFILE", "builder")
+    monkeypatch.setenv("AITHER_KANBAN_TASK", parent_id)
 
     child_ws = {"same-dir": {"workspace_kind": "dir", "workspace_path": str(repo)},
                 "omitted": {}}.get(case, {"workspace_kind": "dir", "workspace_path": str(other)})
@@ -1556,13 +1556,13 @@ def test_child_filed_by_another_profile_keeps_parent_project_only_in_its_workspa
 class TestDefaultTaskId:
     def test_numeric_task_id_is_coerced(self, monkeypatch):
         from tools import kanban_tools as kt
-        monkeypatch.delenv("HERMES_KANBAN_TASK", raising=False)
+        monkeypatch.delenv("AITHER_KANBAN_TASK", raising=False)
         assert kt._default_task_id(12345) == "12345"
         assert kt._default_task_id(0) == "0"
 
     def test_whitespace_task_id_is_stripped(self, monkeypatch):
         from tools import kanban_tools as kt
-        monkeypatch.delenv("HERMES_KANBAN_TASK", raising=False)
+        monkeypatch.delenv("AITHER_KANBAN_TASK", raising=False)
         assert kt._default_task_id("  task-99  ") == "task-99"
 
     def test_blank_task_id_falls_back(self, monkeypatch, worker_env):

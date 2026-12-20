@@ -23,7 +23,7 @@ async def test_a_plugin_listeners_bound_port_reaches_the_dashboard_without_its_p
     from gateway.platform_registry import platform_registry
     from gateway.platforms.shared_ingress import bind_listener
     from aither_cli.web_server_gateway import _profile_platform_ports
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path))
     assert not platform_registry.is_registered("feishu")  # no table row and no plugin in this process
 
     adapter = _adapter("feishu")
@@ -54,7 +54,7 @@ async def test_a_bot_restarted_without_a_listener_clears_its_old_port(tmp_path, 
     """Webhook mode, then a restart in WebSocket mode: the status file must stop naming the old port."""
     from aither_cli.web_server_gateway import _profile_platform_ports
     from gateway.platforms.shared_ingress import bind_listener
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path))
 
     webhook_mode = _adapter("feishu")
     web = pytest.importorskip("aiohttp.web")  # the messaging extra; the status-only tests run without it

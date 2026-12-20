@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-import hermes_yaml as yaml
+import aither_yaml as yaml
 from gateway.plugin_cards import model_line
 from persistence_assembly import close_stores_under
 from tests.gateway.fixtures.storage_handles import storage_handle
@@ -54,10 +54,10 @@ async def _two_profiles(tmp_path, monkeypatch):
     from gateway.session_local import create_local_session
     from plugins.platforms.discord.adapter import DiscordAdapter
 
-    launch = tmp_path / '.hermes'
+    launch = tmp_path / '.aither'
     beta = launch / 'profiles' / 'beta'
     beta.mkdir(parents=True)
-    monkeypatch.setenv('HERMES_HOME', str(launch))
+    monkeypatch.setenv('AITHER_HOME', str(launch))
     monkeypatch.setenv('DISCORD_ALLOWED_USERS', '42')
     monkeypatch.setattr(SessionAuthority, '_schedule', lambda self, ref: None)  # admitted rows stay queued
     monkeypatch.setattr('gateway.session_bot._watch_reply', lambda *args: None)

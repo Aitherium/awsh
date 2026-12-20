@@ -1,4 +1,4 @@
-"""Tests for /v1/runs under hosted-room grants (``HermesRoom`` authorization).
+"""Tests for /v1/runs under hosted-room grants (``AitherRoom`` authorization).
 
 Covers room-member invitations/grants driving runs: exact approval request ids,
 grant scope limits on approval policy, status/event-stream access, and refusals.
@@ -13,7 +13,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from tests.gateway.fixtures.storage_handles import close_storage_handles, storage_handle
 from tests.waiting import async_wait_until
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 from aiohttp.test_utils import TestClient, TestServer, make_mocked_request
 
 from gateway.platforms.api_server_runs import _RunStream
@@ -124,9 +124,9 @@ class TestHostedRoomRuns:
     async def test_invitation_uses_validated_app_managed_local_catalog(
         self, auth_adapter, monkeypatch
     ):
-        monkeypatch.setenv("HERMES_DESKTOP", "1")
+        monkeypatch.setenv("AITHER_DESKTOP", "1")
         monkeypatch.setenv(
-            "HERMES_ROOM_LINK_URL", "https://peer.example.test/hermes"
+            "AITHER_ROOM_LINK_URL", "https://peer.example.test/aither"
         )
         app = _create_runs_app(auth_adapter)
         async with TestClient(TestServer(app)) as cli:
@@ -147,7 +147,7 @@ class TestHostedRoomRuns:
         assert body["catalog"]["link_modes"] == ["direct"]
         assert body["catalog"]["endpoint"] == {
             "available": True,
-            "url": "https://peer.example.test/hermes",
+            "url": "https://peer.example.test/aither",
             "transport_security": "tls",
         }
         assert body["expires_at"] == body["status_expires_at"]
@@ -205,7 +205,7 @@ class TestHostedRoomRuns:
             now=100,
         )
         hosted_rooms.reserve_peer_room(
-            storage_handle(get_hermes_home()), placement="shared",
+            storage_handle(get_aither_home()), placement="shared",
             claims=old_claims,
             expires_at=1000,
             now=100,
@@ -216,7 +216,7 @@ class TestHostedRoomRuns:
             refreshed = await cli.post(
                 "/v1/room-members/grants/refresh",
                 json={"ttl_seconds": 300},
-                headers={"Authorization": f"HermesRoom {old_grant}"},
+                headers={"Authorization": f"AitherRoom {old_grant}"},
             )
             body = await refreshed.json()
         assert refreshed.status == 200
@@ -253,7 +253,7 @@ class TestHostedRoomRuns:
             now=100,
         )
         hosted_rooms.reserve_peer_room(
-            storage_handle(get_hermes_home()), placement="shared",
+            storage_handle(get_aither_home()), placement="shared",
             claims=status_claims,
             expires_at=1000,
             now=100,
@@ -263,7 +263,7 @@ class TestHostedRoomRuns:
             status_refresh = await cli.post(
                 "/v1/room-members/grants/refresh",
                 json={"ttl_seconds": 300},
-                headers={"Authorization": f"HermesRoom {status_only}"},
+                headers={"Authorization": f"AitherRoom {status_only}"},
             )
             status_refresh_body = await status_refresh.json()
         assert status_refresh.status == 401
@@ -288,7 +288,7 @@ class TestHostedRoomRuns:
             denied = await cli.post(
                 "/v1/room-members/grants/refresh",
                 json={},
-                headers={"Authorization": f"HermesRoom {fully_expired}"},
+                headers={"Authorization": f"AitherRoom {fully_expired}"},
             )
             denied_body = await denied.json()
         assert denied.status == 401
@@ -328,7 +328,7 @@ class TestHostedRoomRuns:
             now=100,
         )
         hosted_rooms.reserve_peer_room(
-            storage_handle(get_hermes_home()), placement="shared",
+            storage_handle(get_aither_home()), placement="shared",
             claims=drifted_claims,
             expires_at=1000,
             now=100,
@@ -339,7 +339,7 @@ class TestHostedRoomRuns:
             refused = await cli.post(
                 "/v1/room-members/grants/refresh",
                 json={"ttl_seconds": 300},
-                headers={"Authorization": f"HermesRoom {drifted}"},
+                headers={"Authorization": f"AitherRoom {drifted}"},
             )
             refused_body = await refused.json()
         assert refused.status == 403
@@ -372,7 +372,7 @@ class TestHostedRoomRuns:
             denied = await cli.post(
                 "/v1/room-members/grants/refresh",
                 json={},
-                headers={"Authorization": f"HermesRoom {revoked}"},
+                headers={"Authorization": f"AitherRoom {revoked}"},
             )
             denied_body = await denied.json()
         assert denied.status == 401
@@ -418,14 +418,14 @@ class TestHostedRoomRuns:
                 permission="status",
             )
             hosted_rooms.reserve_peer_room(
-                storage_handle(get_hermes_home()), placement="shared",
+                storage_handle(get_aither_home()), placement="shared",
                 claims=claims,
                 expires_at=float(claims["status_expires_at"]),
             )
 
         def request(token):
             return SimpleNamespace(
-                headers={"Authorization": f"HermesRoom {token}"},
+                headers={"Authorization": f"AitherRoom {token}"},
                 method="POST",
                 path="/v1/runs",
             )
@@ -469,22 +469,22 @@ class TestHostedRoomRuns:
             first = await cli.post(
                 "/v1/room-members/grants/revoke",
                 json={},
-                headers={"Authorization": f"HermesRoom {old_grant}"},
+                headers={"Authorization": f"AitherRoom {old_grant}"},
             )
             repeated = await cli.post(
                 "/v1/room-members/grants/revoke",
                 json={},
-                headers={"Authorization": f"HermesRoom {old_grant}"},
+                headers={"Authorization": f"AitherRoom {old_grant}"},
             )
             denied = await cli.get(
                 "/v1/room-members/capabilities",
-                headers={"Authorization": f"HermesRoom {old_grant}"},
+                headers={"Authorization": f"AitherRoom {old_grant}"},
             )
             denied_run = await cli.post(
                 "/v1/runs",
                 data="{never parsed",
                 headers={
-                    "Authorization": f"HermesRoom {old_grant}",
+                    "Authorization": f"AitherRoom {old_grant}",
                     "Content-Type": "application/json",
                 },
             )
@@ -505,14 +505,14 @@ class TestHostedRoomRuns:
                 now=201,
             )
             hosted_rooms.reserve_peer_room(
-                storage_handle(get_hermes_home()), placement="shared",
+                storage_handle(get_aither_home()), placement="shared",
                 claims=future_claims,
                 expires_at=1000,
                 now=201,
             )
             repaired = await cli.get(
                 "/v1/room-members/capabilities",
-                headers={"Authorization": f"HermesRoom {future_grant}"},
+                headers={"Authorization": f"AitherRoom {future_grant}"},
             )
         assert first.status == repeated.status == 200
         assert denied.status == 403
@@ -545,7 +545,7 @@ class TestHostedRoomRuns:
                 headers={"Authorization": "Bearer sk-secret"},
             )
             grant = (await invitation.json())["grant"]
-            room_headers = {"Authorization": f"HermesRoom {grant}"}
+            room_headers = {"Authorization": f"AitherRoom {grant}"}
             run_id = "run_room_stream"
             scope_request = MagicMock()
             scope_request.headers = room_headers
@@ -602,7 +602,7 @@ class TestHostedRoomRuns:
                 method,
                 f"/v1/runs/run_ownerless{suffix}",
                 json={} if method == "POST" else None,
-                headers={"Authorization": f"HermesRoom {grant}"},
+                headers={"Authorization": f"AitherRoom {grant}"},
             )
         assert response.status == 404
 
@@ -635,7 +635,7 @@ class TestHostedRoomRuns:
             catalog = invitation_body["catalog"]
             probe = await cli.get(
                 "/v1/room-members/capabilities",
-                headers={"Authorization": f"HermesRoom {grant}"},
+                headers={"Authorization": f"AitherRoom {grant}"},
             )
             probe_body = await probe.json()
             assert probe.status == 200
@@ -675,7 +675,7 @@ class TestHostedRoomRuns:
                     "/v1/runs",
                     json={"input": prompt, "hosted_room_dispatch": dispatch},
                     headers={
-                        "Authorization": f"HermesRoom {grant}",
+                        "Authorization": f"AitherRoom {grant}",
                         "Idempotency-Key": "room:task-room-1:1",
                     },
                 )
@@ -685,7 +685,7 @@ class TestHostedRoomRuns:
                 for _ in range(40):
                     status = await cli.get(
                         f"/v1/runs/{run_id}",
-                        headers={"Authorization": f"HermesRoom {grant}"},
+                        headers={"Authorization": f"AitherRoom {grant}"},
                     )
                     status_body = await status.json()
                     if status_body.get("status") == "completed":
@@ -748,7 +748,7 @@ class TestHostedRoomRuns:
                     "/v1/runs",
                     json={"input": prompt, "hosted_room_dispatch": dispatch},
                     headers={
-                        "Authorization": f"HermesRoom {invitation_body['grant']}",
+                        "Authorization": f"AitherRoom {invitation_body['grant']}",
                         "Idempotency-Key": "room:task-room-1:1",
                     },
                 )
@@ -757,7 +757,7 @@ class TestHostedRoomRuns:
 
     @pytest.mark.asyncio
     async def test_room_grant_run_cannot_choose_memory_scope(self, auth_adapter, tmp_path):
-        """X-Hermes-Session-Key is reserved for API-key callers; a room grant is refused
+        """X-Aither-Session-Key is reserved for API-key callers; a room grant is refused
         before anything starts, and the same dispatch without the header still runs."""
         adapter = auth_adapter
         _use_idempotency_db(adapter, tmp_path / "idem.db")
@@ -797,7 +797,7 @@ class TestHostedRoomRuns:
                 "trace_id": "trace-room-1",
             }
             headers = {
-                "Authorization": f"HermesRoom {invitation_body['grant']}",
+                "Authorization": f"AitherRoom {invitation_body['grant']}",
                 "Idempotency-Key": "room:task-room-1:1",
             }
             with patch.object(adapter, "_create_agent") as create:
@@ -809,12 +809,12 @@ class TestHostedRoomRuns:
                 rejected = await cli.post(
                     "/v1/runs",
                     json={"input": prompt, "hosted_room_dispatch": dispatch},
-                    headers={**headers, "X-Hermes-Session-Key": "agent:main:webui:dm:user-42"},
+                    headers={**headers, "X-Aither-Session-Key": "agent:main:webui:dm:user-42"},
                 )
                 rejected_body = await rejected.json()
                 assert rejected.status == 403
-                assert "X-Hermes-Session-Key" in rejected_body["error"]["message"]
-                assert "X-Hermes-Session-Key" not in rejected.headers
+                assert "X-Aither-Session-Key" in rejected_body["error"]["message"]
+                assert "X-Aither-Session-Key" not in rejected.headers
                 assert adapter._run_statuses == {}
                 create.assert_not_called()
                 accepted = await cli.post(
@@ -823,7 +823,7 @@ class TestHostedRoomRuns:
                     headers=headers,
                 )
                 assert accepted.status == 202
-                assert "X-Hermes-Session-Key" not in accepted.headers
+                assert "X-Aither-Session-Key" not in accepted.headers
 
 
 class TestRunSessionKeyOutsideRooms:
@@ -839,9 +839,9 @@ class TestRunSessionKeyOutsideRooms:
                 create.return_value = agent
                 started = await cli.post(
                     "/v1/runs", json={"input": "hi"},
-                    headers={"Authorization": "Bearer sk-secret", "X-Hermes-Session-Key": "webui:chan-1"})
+                    headers={"Authorization": "Bearer sk-secret", "X-Aither-Session-Key": "webui:chan-1"})
                 assert started.status == 202
-                assert started.headers["X-Hermes-Session-Key"] == "webui:chan-1"
+                assert started.headers["X-Aither-Session-Key"] == "webui:chan-1"
                 await async_wait_until(lambda: create.called, what="agent created")
             assert create.call_args.kwargs["gateway_session_key"] == "webui:chan-1"
 
@@ -853,9 +853,9 @@ class TestRunSessionKeyOutsideRooms:
             with patch.object(adapter, "_create_agent") as create:
                 refused = await cli.post(
                     "/v1/runs", json={"input": "hi"},
-                    headers={"Authorization": "Bearer any", "X-Hermes-Session-Key": "webui:chan-1"})
+                    headers={"Authorization": "Bearer any", "X-Aither-Session-Key": "webui:chan-1"})
                 assert refused.status == 403
-                assert "X-Hermes-Session-Key" in (await refused.json())["error"]["message"]
+                assert "X-Aither-Session-Key" in (await refused.json())["error"]["message"]
                 create.assert_not_called()
                 plain = await cli.post("/v1/runs", json={"input": "hi"})
                 assert plain.status == 202
@@ -864,11 +864,11 @@ class TestRunSessionKeyOutsideRooms:
     @pytest.mark.parametrize("authorization,authenticated", [
         ("Bearer sk-secret", True), ("Bearer  sk-secret ", True), ("sk-secret", False),
         ("bearer sk-secret", False), ("Basic sk-secret", False), ("Bearer\tsk-secret", False),
-        ("HermesRoom sk-secret", False), ("", False)])
+        ("AitherRoom sk-secret", False), ("", False)])
     def test_session_key_accepts_exactly_the_credentials_auth_accepts(
             self, auth_adapter, authorization, authenticated):
         request = make_mocked_request("POST", "/v1/runs", headers={
-            "Authorization": authorization, "X-Hermes-Session-Key": "webui:chan-1"})
+            "Authorization": authorization, "X-Aither-Session-Key": "webui:chan-1"})
         assert (auth_adapter._check_auth(request) is None) is authenticated
         key, error = auth_adapter._parse_session_key_header(request)
         assert (key == "webui:chan-1") is authenticated
@@ -889,7 +889,7 @@ class TestRunSessionKeyOutsideRooms:
                 for presented, authenticated in (
                         ("worker-profile-api-key-123456", True), ("default-listener-api-key-123456", False)):
                     request = make_mocked_request("POST", "/p/worker/v1/runs", headers={
-                        "Authorization": f"Bearer {presented}", "X-Hermes-Session-Key": "webui:chan-1"})
+                        "Authorization": f"Bearer {presented}", "X-Aither-Session-Key": "webui:chan-1"})
                     assert (adapter._check_auth(request) is None) is authenticated
                     assert (adapter._parse_session_key_header(request)[0] == "webui:chan-1") is authenticated
         finally:

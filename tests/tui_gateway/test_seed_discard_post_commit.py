@@ -17,10 +17,10 @@ from tui_gateway import server
 
 @pytest.fixture
 def db(tmp_path, monkeypatch):
-    home = tmp_path / ".hermes"
+    home = tmp_path / ".aither"
     home.mkdir()
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     with open_persistence(profile_scope(home=home)) as handle:
         seed_session(handle, "parent", "desktop", model="test-model")
         yield handle

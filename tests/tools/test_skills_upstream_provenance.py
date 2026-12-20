@@ -9,7 +9,7 @@ from rich.console import Console
 
 SAFE_SKILL_MD = "---\nname: brag\ndescription: demo\n---\n\n# Brag\n\nWrite a short brag document.\n"
 UPSTREAM_STUB_MD = (
-    "---\nname: brag\ndescription: Brag docs\nmetadata:\n  hermes:\n"
+    "---\nname: brag\ndescription: Brag docs\nmetadata:\n  aither:\n"
     "    upstream:\n      repo: example-owner/brag\n      path: skills/brag\n---\n\nStub.\n"
 )
 
@@ -49,7 +49,7 @@ def test_install_panel_names_upstream_repo_and_drops_nous_wording(monkeypatch, u
 def test_unprompted_install_still_discloses_upstream_repo(monkeypatch, tmp_path, force, skip_confirm):
     from aither_cli import skills_hub as hub_cli
 
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path / "home"))
     bundle = _upstream_bundle(monkeypatch, SAFE_SKILL_MD)
     monkeypatch.setattr("tools.skills_sync_bundled_ops.bundled_skill_for_install", lambda _ident: None)
     monkeypatch.setattr(hub_cli, "_pinned_sources", lambda *_a: [])
@@ -88,11 +88,11 @@ def test_catalog_lists_upstream_stub_with_its_upstream_repo(monkeypatch, tmp_pat
 def test_index_fallback_bundle_keeps_upstream_identity(monkeypatch):
     from tools.skills_hub_github import GitHubAuth
     from tools.skills_hub_models import SkillBundle
-    from tools.skills_hub_official import HermesIndexSource
+    from tools.skills_hub_official import AitherIndexSource
 
     fetched = SkillBundle(name="brag", files={"SKILL.md": SAFE_SKILL_MD}, source="github",
                           identifier="example-owner/brag/skills/brag", trust_level="community")
-    src = HermesIndexSource(auth=GitHubAuth())
+    src = AitherIndexSource(auth=GitHubAuth())
     src._index, src._loaded = {"skills": [
         {"name": "brag", "source": "official", "identifier": "official/creative/brag",
          "repo": "example-owner/brag", "path": "skills/brag"},
@@ -112,7 +112,7 @@ def test_headless_catalog_install_reports_upstream_repo(monkeypatch, tmp_path):
     from tools.connectors.catalog import HostInstaller, _installed_row
     from tools.skills_hub import HubLockFile
 
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path / "home"))
 
     def do_install(identifier, **_):
         HubLockFile().record_install(

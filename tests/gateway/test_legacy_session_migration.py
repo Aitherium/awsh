@@ -23,7 +23,7 @@ async def test_legacy_history_adoption_is_native_owned_atomic_and_retryable(tmp_
     from gateway.session_local_title import resolve_titled_session
     from persistence.core.errors import AuthorityRefusal
 
-    monkeypatch.setenv('HERMES_HOME', str(tmp_path))
+    monkeypatch.setenv('AITHER_HOME', str(tmp_path))
     # A code folder under focus: the row's saved cwd must not adopt it into the coding posture.
     (tmp_path / 'pyproject.toml').write_text('[project]\nname = "old"\n')
     config = {'platform_toolsets': {'cli': []}, 'agent': {'coding_context': 'focus'}}
@@ -109,7 +109,7 @@ async def test_legacy_adoption_refuses_live_owner_and_foreign_profile_without_wr
     from aither_cli.active_sessions import try_acquire_active_session, release_active_session
     from persistence.core.errors import AuthorityRefusal
 
-    monkeypatch.setenv('HERMES_HOME', str(tmp_path))
+    monkeypatch.setenv('AITHER_HOME', str(tmp_path))
     monkeypatch.setattr(run, '_load_gateway_config', lambda: {'platform_toolsets': {'cli': []}})
     store = SessionStore(tmp_path / 'sessions', GatewayConfig())
     db = store.persistence
@@ -146,7 +146,7 @@ async def test_legacy_adoption_refuses_live_owner_and_foreign_profile_without_wr
 @pytest.mark.asyncio
 async def test_upgraded_oneshot_and_tool_history_resumes_by_id_and_title_but_stays_out_of_pickers(tmp_path, monkeypatch):
     """main's `chat -q` stored ``oneshot`` rows (``--source tool`` stored ``tool``) and printed
-    `hermes --resume <id>` for each. After the upgrade, the native owner adopts them by id and by
+    `aither --resume <id>` for each. After the upgrade, the native owner adopts them by id and by
     title like ``cli`` history, and they keep their label so human pickers still hide them."""
     from gateway import run
     from gateway.config import GatewayConfig
@@ -154,7 +154,7 @@ async def test_upgraded_oneshot_and_tool_history_resumes_by_id_and_title_but_sta
     from gateway.session_authority import initialize_session_authority
     from gateway.session_controls import AuthorityConnection
 
-    monkeypatch.setenv('HERMES_HOME', str(tmp_path))
+    monkeypatch.setenv('AITHER_HOME', str(tmp_path))
     monkeypatch.setattr(run, '_load_gateway_config', lambda: {'platform_toolsets': {'cli': []}})
     store = SessionStore(tmp_path / 'sessions', GatewayConfig())
     db = store.persistence
@@ -185,7 +185,7 @@ async def test_upgraded_oneshot_and_tool_history_resumes_by_id_and_title_but_sta
 async def test_upgraded_desktop_history_resumes_by_id(tmp_path, monkeypatch):
     """main's Desktop stored its chats with ``source='desktop'``. After the upgrade the native owner
     adopts them by id like ``gui`` history, including the ones stamped with the signed-in Nous
-    account. A served remote backend's login stamp (``hermes serve`` basic auth) adopts for that same
+    account. A served remote backend's login stamp (``aither serve`` basic auth) adopts for that same
     login only. Any other identity still needs its own authority."""
     from gateway import run
     from gateway.config import GatewayConfig
@@ -193,12 +193,12 @@ async def test_upgraded_desktop_history_resumes_by_id(tmp_path, monkeypatch):
     from gateway.session_authority import initialize_session_authority
     from gateway.session_controls import AuthorityConnection
 
-    monkeypatch.setenv('HERMES_HOME', str(tmp_path))
+    monkeypatch.setenv('AITHER_HOME', str(tmp_path))
     monkeypatch.setattr(run, '_load_gateway_config', lambda: {'platform_toolsets': {'gui': []}})
     store = SessionStore(tmp_path / 'sessions', GatewayConfig())
     db = store.persistence
     for sid, user_id in (('old-desktop', None), ('old-desktop-account', 'nous:account'),
-                         ('old-desktop-remote', 'basic:hermes')):
+                         ('old-desktop-remote', 'basic:aither')):
         seed_session(db, sid, 'desktop', model='old-model', cwd=str(tmp_path), user_id=user_id)
         seed_messages(db, sid, {'role': 'user', 'content': sid.upper()})
         db.sessions.end(sid, 'session_switch')
@@ -216,7 +216,7 @@ async def test_upgraded_desktop_history_resumes_by_id(tmp_path, monkeypatch):
     stamped = await native.dispatch({'id': 2, 'method': 'session.resume', 'params': {'session_id': 'old-desktop-account'}})
     assert stamped.get('result', {}).get('session_id') == 'old-desktop-account', stamped
     assert [m['content'] for m in stamped['result']['messages']] == ['OLD-DESKTOP-ACCOUNT']
-    # A served remote backend stamped its basic-auth login on the row at creation (#139818). Hermes
+    # A served remote backend stamped its basic-auth login on the row at creation (#139818). Aither
     # is single-user and sign-in is owner-only, so that login is the machine owner: the owner's own
     # native ticket (native Desktop, the TUI) adopts it once its serve is gone (gateway.owner_identity).
     caps = ['session:create', 'session:read', 'session:submit', 'session:control', 'session:approve',

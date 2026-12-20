@@ -35,7 +35,7 @@ class Agent(StatusOutputMixin):
 @pytest.fixture
 def home(tmp_path, monkeypatch):
     from tools import schemas as tool_schemas
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path))
     monkeypatch.setattr(lcm_migrate, "_attempted", set())
     monkeypatch.setattr("aither_cli.plugins.discover_plugins", lambda: None)
     monkeypatch.setattr(tool_schemas, "get_tool_definitions", lambda **kw: [])

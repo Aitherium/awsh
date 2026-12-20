@@ -125,7 +125,7 @@ async def test_control_socket_dispatches_cancel_update_pause_and_only_if_drainin
     from gateway.control_socket import cancel_gateway_update_pause, pause_gateway_for_update
     from gateway.run_bootstrap import _start_gateway_start_control_socket
 
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path))
 
     runner = _DummyRunner(active=1)
 

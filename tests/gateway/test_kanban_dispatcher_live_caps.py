@@ -26,9 +26,9 @@ def _write(cfg_path, text):
 
 
 def _home(tmp_path, monkeypatch, text):
-    home = tmp_path / ".hermes"
+    home = tmp_path / ".aither"
     home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     cfg_path = home / "config.yaml"
     cfg_path.write_text(text, encoding="utf-8")
     return cfg_path
@@ -152,7 +152,7 @@ def test_a_managed_null_override_does_not_block_a_later_pause(tmp_path, monkeypa
     managed = tmp_path / "managed"
     managed.mkdir()
     (managed / "config.yaml").write_text("kanban:\n  max_in_progress: null\n", encoding="utf-8")
-    monkeypatch.setenv("HERMES_MANAGED_DIR", str(managed))
+    monkeypatch.setenv("AITHER_MANAGED_DIR", str(managed))
     cfg_path = _home(tmp_path, monkeypatch, "kanban:\n  max_in_progress: 3\n")
     settings = kwd._resolve_dispatcher_settings(load_config().get("kanban", {}), kb)
     dispatcher = kwd._KanbanDispatcher(MagicMock(), settings)

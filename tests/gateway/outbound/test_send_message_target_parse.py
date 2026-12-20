@@ -432,7 +432,7 @@ def test_unresolved_plugin_target_requires_explicit_parser() -> None:
     )
     platform_registry.register(entry)
     platform = Platform(platform_name)
-    # Simulate a fresh `hermes send` process: the dynamic Platform member
+    # Simulate a fresh `aither send` process: the dynamic Platform member
     # is known from config, but plugin discovery has not registered its
     # adapter entry yet.
     platform_registry.unregister(platform_name)
@@ -605,7 +605,7 @@ def test_unknown_platform_that_left_core_names_its_install_command(tmp_path, mon
     from gateway.outbound.targets import resolve_send_target
     from gateway.outbound.send import _resolve_platform_config
 
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path))
     _, _, _, err = _resolve_platform_config("homeassistant", GatewayConfig())
     assert "unregistered plugin platform: homeassistant" in err and "`awsh plugins install homeassistant`" in err
     _, _, err = resolve_send_target("homeassistant", "living room")

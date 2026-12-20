@@ -52,7 +52,7 @@ def _install_fake_tools_package(*, credential_mounts=None):
     aither_cli.__path__ = []  # type: ignore[attr-defined]
     sys.modules["aither_cli"] = aither_cli
     sys.modules["aither_cli.config"] = types.SimpleNamespace(
-        get_hermes_home=lambda: Path(tempfile.gettempdir()) / "hermes-home",
+        get_aither_home=lambda: Path(tempfile.gettempdir()) / "aither-home",
     )
 
     tools_package = types.ModuleType("tools")
@@ -150,7 +150,7 @@ def test_managed_modal_rejects_host_credential_passthrough():
     _install_fake_tools_package(
         credential_mounts=[{
             "host_path": "/tmp/token.json",
-            "container_path": "/root/.hermes/token.json",
+            "container_path": "/root/.aither/token.json",
         }]
     )
     managed_modal = _load_tool_module("terminal_backends.managed_modal", "../terminal_backends/managed_modal.py")

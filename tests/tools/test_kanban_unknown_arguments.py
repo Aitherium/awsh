@@ -6,10 +6,10 @@ from pathlib import Path
 def test_review_unknown_argument_rejects_before_handoff(tmp_path, monkeypatch):
     home = tmp_path / 'home'
     home.mkdir()
-    monkeypatch.setenv('HERMES_HOME', str(home))
-    monkeypatch.setenv('HERMES_KANBAN_HOME', str(home))
+    monkeypatch.setenv('AITHER_HOME', str(home))
+    monkeypatch.setenv('AITHER_KANBAN_HOME', str(home))
     monkeypatch.setattr(Path, 'home', lambda: tmp_path)
-    for key in ('HERMES_KANBAN_TASK', 'HERMES_KANBAN_DB', 'HERMES_KANBAN_BOARD', 'HERMES_KANBAN_RUN_ID'):
+    for key in ('AITHER_KANBAN_TASK', 'AITHER_KANBAN_DB', 'AITHER_KANBAN_BOARD', 'AITHER_KANBAN_RUN_ID'):
         monkeypatch.delenv(key, raising=False)
     from aither_cli import kanban_db as kb
     from aither_cli import kanban_db_connect as kbc

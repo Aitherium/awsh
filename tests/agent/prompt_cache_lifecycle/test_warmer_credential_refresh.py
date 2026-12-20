@@ -86,7 +86,7 @@ def _armed(agent) -> tuple[PromptCacheWarmer, _Run]:
 def bound_pool(tmp_path, monkeypatch):
     """One OAuth pool row the agent is bound to (the reporter's two-login pool, reduced to its bound row)."""
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    home = Path(os.environ["HERMES_HOME"])
+    home = Path(os.environ["AITHER_HOME"])
     (home / "config.yaml").write_text("model:\n  provider: anthropic\n", encoding="utf-8")
     row = PooledCredential(
         provider="anthropic", id="bound", label="bound", auth_type="oauth", priority=0, source="manual:hermes_pkce",

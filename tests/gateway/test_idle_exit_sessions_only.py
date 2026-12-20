@@ -1,9 +1,9 @@
 """``gateway run --sessions-only``: the dashboard relay's on-demand gateway wakes no bot and no cron.
 
-A user who only runs a standalone ``hermes dashboard``/``hermes serve`` (no gateway service) has the
+A user who only runs a standalone ``aither dashboard``/``aither serve`` (no gateway service) has the
 relay start ``gateway run --idle-exit`` for its chats. That daemon must still own sessions (control
 socket, local API, manual Run now) but must not connect messaging platforms or start the cron ticker.
-A full gateway the user starts later (Desktop, ``hermes webapp``, ``hermes gateway run``) replaces it.
+A full gateway the user starts later (Desktop, ``aither webapp``, ``aither gateway run``) replaces it.
 """
 from __future__ import annotations
 
@@ -94,7 +94,7 @@ class _Ticker:
 def _start_cron(monkeypatch, tmp_path, *, sessions_only: bool):
     from cron import scheduler_thread
     from gateway import run as gateway_run
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path))
     _Ticker.built = []
     housekeeping = []
     monkeypatch.setattr(scheduler_thread, "SupervisedTickerThread", _Ticker)
@@ -184,7 +184,7 @@ def test_endpoint_reads_sessions_only_and_defaults_it_off(tmp_path):
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
-    home = (tmp_path / ".hermes").resolve()
+    home = (tmp_path / ".aither").resolve()
     home.mkdir()
     monkeypatch.setattr(runtime, "_update_fenced", lambda homes: False)
     monkeypatch.setattr(runtime, "run_elsewhere_verdict", lambda h: None)
@@ -301,10 +301,10 @@ def test_a_hand_run_full_gateway_replaces_a_sessions_only_one(monkeypatch):
     from gateway import status
     monkeypatch.setattr(status, "get_running_pid", lambda *a, **k: 4242)
     monkeypatch.setattr(status, "_read_pid_record", lambda *a, **k: {
-        "pid": 4242, "argv": ["hermes", "gateway", "run", "--quiet", "--idle-exit", "--sessions-only"]})
+        "pid": 4242, "argv": ["aither", "gateway", "run", "--quiet", "--idle-exit", "--sessions-only"]})
     assert run_sessions_only.running_gateway_is_sessions_only() is True
     monkeypatch.setattr(status, "_read_pid_record", lambda *a, **k: {
-        "pid": 4242, "argv": ["hermes", "gateway", "run", "--replace"]})
+        "pid": 4242, "argv": ["aither", "gateway", "run", "--replace"]})
     assert run_sessions_only.running_gateway_is_sessions_only() is False
 
 
@@ -386,10 +386,10 @@ def test_retire_stops_only_a_sessions_only_owner(tmp_path, monkeypatch):
     monkeypatch.setattr(replace, "replace_incompatible_owner", lambda h, *, deadline: stopped.append(h) or None)
     monkeypatch.setattr(status, "get_running_pid", lambda *a, **k: 4242)
     monkeypatch.setattr(status, "_read_pid_record", lambda *a, **k: {
-        "pid": 4242, "argv": ["hermes", "gateway", "run", "--replace"]})
+        "pid": 4242, "argv": ["aither", "gateway", "run", "--replace"]})
     assert replace.retire_sessions_only_owner(tmp_path) is False and stopped == []
     monkeypatch.setattr(status, "_read_pid_record", lambda *a, **k: {
-        "pid": 4242, "argv": ["hermes", "gateway", "run", "--idle-exit", "--sessions-only"]})
+        "pid": 4242, "argv": ["aither", "gateway", "run", "--idle-exit", "--sessions-only"]})
     assert replace.retire_sessions_only_owner(tmp_path) is True and stopped == [tmp_path]
     monkeypatch.setattr(replace, "replace_incompatible_owner", lambda h, *, deadline: "owner_did_not_exit")
     assert replace.retire_sessions_only_owner(tmp_path) is False
@@ -399,7 +399,7 @@ def _sessions_only_owner(monkeypatch, *, busy: bool):
     from gateway import status
     monkeypatch.setattr(status, "get_running_pid", lambda *a, **k: 4242)
     monkeypatch.setattr(status, "_read_pid_record", lambda *a, **k: {
-        "pid": 4242, "argv": ["hermes", "gateway", "run", "--idle-exit", "--sessions-only"]})
+        "pid": 4242, "argv": ["aither", "gateway", "run", "--idle-exit", "--sessions-only"]})
     monkeypatch.setattr(runtime, "_owner_has_live_work", lambda control_home: busy)
 
 
@@ -439,7 +439,7 @@ def windows_start(monkeypatch):
     monkeypatch.setattr(win, "_gateway_pids", lambda: [4242])
     monkeypatch.setattr(win, "is_task_registered", lambda: False)
     monkeypatch.setattr(win, "is_startup_entry_installed", lambda: False)
-    monkeypatch.setenv("HERMES_GATEWAY_INSTALL_START_ON_LOGIN", "0")
+    monkeypatch.setenv("AITHER_GATEWAY_INSTALL_START_ON_LOGIN", "0")
     monkeypatch.setattr(win, "_spawn_detached", lambda *a, **k: spawned.append(a) or 9999)
     monkeypatch.setattr(win, "_report_gateway_start", lambda via: None)
     return win, spawned
@@ -535,7 +535,7 @@ def test_start_all_proceeds_to_the_installed_service_over_a_sessions_only_host(m
 def test_start_all_leaves_a_sessions_only_host_running_when_no_service_is_installed(monkeypatch, capsys):
     assert _start_all(monkeypatch, sessions_only=True, service=None) is False
     out = capsys.readouterr().out
-    assert "no gateway service is installed" in out and "hermes gateway install" in out
+    assert "no gateway service is installed" in out and "aither gateway install" in out
 
 
 def test_start_all_leaves_a_running_full_host_gateway(monkeypatch, capsys):
@@ -652,7 +652,7 @@ def _live_owner(monkeypatch, *flags):
     monkeypatch.setattr(status, "is_gateway_runtime_lock_active", lambda *a, **k: True)
     monkeypatch.setattr(status, "get_running_pid", lambda *a, **k: 4242)
     monkeypatch.setattr(status, "_read_pid_record", lambda *a, **k: {
-        "pid": 4242, "argv": ["hermes", "gateway", "run", "--quiet", "--idle-exit", *flags]})
+        "pid": 4242, "argv": ["aither", "gateway", "run", "--quiet", "--idle-exit", *flags]})
     monkeypatch.setattr(profiles, "_check_gateway_running", lambda home: True)
     monkeypatch.setattr(cron_cli, "_active_cron_provider_name", lambda: "builtin")
     monkeypatch.setattr(jobs, "get_ticker_heartbeat_age", lambda: None)  # nothing ticks this home
@@ -662,7 +662,7 @@ def _live_owner(monkeypatch, *flags):
 def test_a_sessions_only_gateway_is_not_a_cron_scheduler(tmp_path, monkeypatch, flags, scheduler):
     from aither_cli import cron as cron_cli, web_server
     _live_owner(monkeypatch, *flags)
-    # The cronjob tool and `hermes cron create|list` warn that a scheduled job will not fire...
+    # The cronjob tool and `aither cron create|list` warn that a scheduled job will not fire...
     assert cron_cli._builtin_gateway_liveness() is scheduler
     # ...and Desktop's in-process ticker keeps ticking beside the dashboard's gateway.
     assert web_server._gateway_owns_cron("default", tmp_path) is scheduler
@@ -677,16 +677,16 @@ def test_the_host_ticker_keeps_a_profile_whose_own_gateway_is_sessions_only(tmp_
 
 
 def test_desktop_ticks_a_satellite_that_a_sessions_only_host_serves(tmp_path, monkeypatch):
-    import hermes_constants
+    import aither_constants
     from gateway import status
     from aither_cli import profiles, web_server
     root, satellite = tmp_path, tmp_path / "profiles" / "work"
-    monkeypatch.setattr(hermes_constants, "get_default_hermes_root", lambda **k: root)
+    monkeypatch.setattr(aither_constants, "get_default_aither_root", lambda **k: root)
     monkeypatch.setattr(profiles, "_check_gateway_running", lambda home: True)  # served: reads as running
     # The satellite has no gateway.pid of its own; the host's record names the flag.
     monkeypatch.setattr(status, "get_running_pid", lambda path, **k: 4242 if path.parent == root else None)
     monkeypatch.setattr(status, "_read_pid_record", lambda path: {
-        "pid": 4242, "argv": ["hermes", "gateway", "run", "--sessions-only"]} if path.parent == root else None)
+        "pid": 4242, "argv": ["aither", "gateway", "run", "--sessions-only"]} if path.parent == root else None)
     assert web_server._gateway_owns_cron("work", satellite) is False
 
 

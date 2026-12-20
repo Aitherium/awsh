@@ -36,7 +36,7 @@ async def wired(bot, monkeypatch):
     monkeypatch.setattr(mailbox, 'authority_delivery', authority_delivery)
     monkeypatch.setattr(mailbox, 'find_canonical_live_owner', lambda home: dict(
         profile_home=str(bot.home.resolve()), session_id='', lease_id='fixture', live_session_id=''))
-    monkeypatch.delenv('_HERMES_CRON_EXTERNAL_WORKER', raising=False)
+    monkeypatch.delenv('_AITHER_CRON_EXTERNAL_WORKER', raising=False)
     monkeypatch.setattr(scheduler_delivery._sched, 'load_config', dict)
     monkeypatch.setattr(config, 'load_gateway_config', lambda: None)
     monkeypatch.setattr(jobs, 'update_job', lambda key, values: None)

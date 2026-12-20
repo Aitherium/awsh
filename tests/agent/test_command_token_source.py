@@ -15,7 +15,7 @@ behaviours that make the feature work:
 from __future__ import annotations
 
 import time
-from hermes_time import deadline_clock
+from aither_time import deadline_clock
 from types import SimpleNamespace
 
 import pytest

@@ -12,7 +12,7 @@ def init_cache(monkeypatch):
     import aither_cli.config
 
     monkeypatch.setattr(aither_cli.config, "load_config_readonly", dict)
-    for key in ("HERMES_SESSION_SOURCE", "HERMES_SESSION_SOURCE_EXPLICIT", "HERMES_SINGLE_QUERY_SESSION"):
+    for key in ("AITHER_SESSION_SOURCE", "AITHER_SESSION_SOURCE_EXPLICIT", "AITHER_SINGLE_QUERY_SESSION"):
         monkeypatch.delenv(key, raising=False)
 
     def build(**kwargs):
@@ -36,7 +36,7 @@ def test_gateway_finite_admission_keeps_5m_without_launch_env(init_cache, unatte
 
 
 def test_direct_z_launch_marker_keeps_5m(init_cache, monkeypatch):
-    monkeypatch.setenv("HERMES_SINGLE_QUERY_SESSION", "1")
+    monkeypatch.setenv("AITHER_SINGLE_QUERY_SESSION", "1")
     assert init_cache(platform="cli")._cache_ttl == "5m"
 
 
@@ -82,7 +82,7 @@ def test_bedrock_switch_at_request_time_preserves_only_explicit_pin(monkeypatch,
     cfg = {"prompt_caching": {"cache_ttl": ttl}}
     monkeypatch.setattr(aither_cli.config, "load_config_readonly", lambda: cfg)
     monkeypatch.setattr(aither_cli.config, "load_config", lambda: cfg)
-    for key in ("HERMES_SESSION_SOURCE", "HERMES_SESSION_SOURCE_EXPLICIT", "HERMES_SINGLE_QUERY_SESSION"):
+    for key in ("AITHER_SESSION_SOURCE", "AITHER_SESSION_SOURCE_EXPLICIT", "AITHER_SINGLE_QUERY_SESSION"):
         monkeypatch.delenv(key, raising=False)
     agent = AIAgent(
         platform="cli", provider="openrouter", api_key="fixture-key",
@@ -126,7 +126,7 @@ def test_unreadable_config_still_builds_an_agent_on_auto(monkeypatch):
         raise RuntimeError("config imports are broken")
 
     monkeypatch.setattr(aither_cli.config, "load_config_readonly", broken)
-    for key in ("HERMES_SESSION_SOURCE", "HERMES_SESSION_SOURCE_EXPLICIT", "HERMES_SINGLE_QUERY_SESSION"):
+    for key in ("AITHER_SESSION_SOURCE", "AITHER_SESSION_SOURCE_EXPLICIT", "AITHER_SINGLE_QUERY_SESSION"):
         monkeypatch.delenv(key, raising=False)
     agent = SimpleNamespace(_anthropic_prompt_cache_policy=lambda: (True, True), platform="cli",
                             provider="nous", base_url="https://inference-api.nousresearch.com/v1", model="claude")
@@ -139,8 +139,8 @@ def test_malformed_prompt_caching_yaml_builds_an_agent_and_sends(tmp_path, monke
     """``prompt_caching:`` as a YAML list (a real hand-edit typo) is treated as absent on init and send."""
     from agent.prompt_caching import effective_cache_ttl
 
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
-    for key in ("HERMES_SESSION_SOURCE", "HERMES_SESSION_SOURCE_EXPLICIT", "HERMES_SINGLE_QUERY_SESSION"):
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path))
+    for key in ("AITHER_SESSION_SOURCE", "AITHER_SESSION_SOURCE_EXPLICIT", "AITHER_SINGLE_QUERY_SESSION"):
         monkeypatch.delenv(key, raising=False)
     (tmp_path / "config.yaml").write_text("prompt_caching:\n  - malformed\n", encoding="utf-8")
     agent = SimpleNamespace(_anthropic_prompt_cache_policy=lambda: (True, False), platform="cli",
@@ -163,7 +163,7 @@ def test_auto_chat_started_on_a_5m_route_sends_1h_after_switching_to_openrouter(
     cfg = {"prompt_caching": {"cache_ttl": "auto", "route_ttl_ceilings": {"nous": "5m"}}}
     monkeypatch.setattr(aither_cli.config, "load_config_readonly", lambda: cfg)
     monkeypatch.setattr(aither_cli.config, "load_config", lambda: cfg)
-    for key in ("HERMES_SESSION_SOURCE", "HERMES_SESSION_SOURCE_EXPLICIT", "HERMES_SINGLE_QUERY_SESSION"):
+    for key in ("AITHER_SESSION_SOURCE", "AITHER_SESSION_SOURCE_EXPLICIT", "AITHER_SINGLE_QUERY_SESSION"):
         monkeypatch.delenv(key, raising=False)
     agent = AIAgent(
         platform="cli", provider="nous", api_key="fixture-key",

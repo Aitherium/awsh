@@ -319,15 +319,15 @@ class TestApplyYamlConfigFnDispatch:
     """End-to-end dispatch through load_gateway_config().
 
     Each test registers a temporary PlatformEntry, writes a config.yaml in
-    a tmp HERMES_HOME, calls load_gateway_config(), and asserts the hook
+    a tmp AITHER_HOME, calls load_gateway_config(), and asserts the hook
     was invoked correctly.  Cleanup unregisters the entry.
     """
 
     def _write_config(self, tmp_path, content: str):
-        hermes_home = tmp_path / ".hermes"
-        hermes_home.mkdir()
-        (hermes_home / "config.yaml").write_text(content, encoding="utf-8")
-        return hermes_home
+        aither_home = tmp_path / ".aither"
+        aither_home.mkdir()
+        (aither_home / "config.yaml").write_text(content, encoding="utf-8")
+        return aither_home
 
     def _register_hook(self, name, hook_fn):
         from gateway.platform_registry import platform_registry as _reg
@@ -380,7 +380,7 @@ class TestApplyYamlConfigFnDispatch:
                 "mybadplat:\n  k: v\n"
                 "mygoodplat:\n  k: v\n",
             )
-            monkeypatch.setenv("HERMES_HOME", str(home))
+            monkeypatch.setenv("AITHER_HOME", str(home))
 
             # Must not raise.
             from gateway.config import load_gateway_config
@@ -405,10 +405,10 @@ class TestPluginPlatformSharedKeyBridge:
     """
 
     def _write_config(self, tmp_path, content: str):
-        hermes_home = tmp_path / ".hermes"
-        hermes_home.mkdir()
-        (hermes_home / "config.yaml").write_text(content, encoding="utf-8")
-        return hermes_home
+        aither_home = tmp_path / ".aither"
+        aither_home.mkdir()
+        (aither_home / "config.yaml").write_text(content, encoding="utf-8")
+        return aither_home
 
     def test_shared_keys_bridged_for_plugin_platform(self, tmp_path, monkeypatch):
         """A plugin platform's ``require_mention``/``dm_policy``/etc. flow into
@@ -431,7 +431,7 @@ class TestPluginPlatformSharedKeyBridge:
                 "  reply_prefix: \"→ \"\n"
                 "  allow_from: [\"alice\", \"bob\"]\n",
             )
-            monkeypatch.setenv("HERMES_HOME", str(home))
+            monkeypatch.setenv("AITHER_HOME", str(home))
 
             from gateway.config import load_gateway_config, Platform
             cfg = load_gateway_config()
@@ -460,10 +460,10 @@ class TestPluginEnablementGate:
     """
 
     def _write_config(self, tmp_path, content: str = ""):
-        hermes_home = tmp_path / ".hermes"
-        hermes_home.mkdir()
-        (hermes_home / "config.yaml").write_text(content, encoding="utf-8")
-        return hermes_home
+        aither_home = tmp_path / ".aither"
+        aither_home.mkdir()
+        (aither_home / "config.yaml").write_text(content, encoding="utf-8")
+        return aither_home
 
     def test_plugin_with_is_connected_false_is_NOT_enabled(
         self, tmp_path, monkeypatch
@@ -487,7 +487,7 @@ class TestPluginEnablementGate:
         ))
         try:
             home = self._write_config(tmp_path)
-            monkeypatch.setenv("HERMES_HOME", str(home))
+            monkeypatch.setenv("AITHER_HOME", str(home))
 
             from gateway.config import load_gateway_config, Platform
             cfg = load_gateway_config()
@@ -524,7 +524,7 @@ class TestPluginEnablementGate:
         ))
         try:
             home = self._write_config(tmp_path)
-            monkeypatch.setenv("HERMES_HOME", str(home))
+            monkeypatch.setenv("AITHER_HOME", str(home))
 
             from gateway.config import load_gateway_config, Platform
             cfg = load_gateway_config()
@@ -556,7 +556,7 @@ class TestPluginEnablementGate:
         ))
         try:
             home = self._write_config(tmp_path)
-            monkeypatch.setenv("HERMES_HOME", str(home))
+            monkeypatch.setenv("AITHER_HOME", str(home))
 
             from gateway.config import load_gateway_config, Platform
             cfg = load_gateway_config()
@@ -594,7 +594,7 @@ class TestPluginEnablementGate:
         ))
         try:
             home = self._write_config(tmp_path)
-            monkeypatch.setenv("HERMES_HOME", str(home))
+            monkeypatch.setenv("AITHER_HOME", str(home))
 
             from gateway.config import load_gateway_config, Platform
             cfg = load_gateway_config()
@@ -631,7 +631,7 @@ class TestPluginEnablementGate:
         ))
         try:
             home = self._write_config(tmp_path)
-            monkeypatch.setenv("HERMES_HOME", str(home))
+            monkeypatch.setenv("AITHER_HOME", str(home))
 
             from gateway.config import load_gateway_config, Platform
             cfg = load_gateway_config()

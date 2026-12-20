@@ -5,7 +5,7 @@ import pytest
 
 from gateway.config_loader import load_yaml_layer
 from gateway.platforms._shared import bridged_env_digest, bridged_env_marker, yaml_env_setter
-from hermes_constants import hermes_home_key
+from aither_constants import aither_home_key
 
 
 @pytest.fixture(autouse=True)
@@ -45,10 +45,10 @@ def test_lazy_plugin_failure_preserves_configured_value_on_first_and_later_loads
 
 @pytest.mark.parametrize("replacement,expected", [("telegram:\n  reactions: true\n", "true"), ("{}\n", None)])
 def test_blank_real_dotenv_does_not_claim_a_later_yaml_bridge_value(tmp_path, replacement, expected):
-    from aither_cli.env_loader import load_hermes_dotenv
+    from aither_cli.env_loader import load_aither_dotenv
 
     (tmp_path / ".env").write_text("TELEGRAM_REACTIONS=\n", encoding="utf-8")
-    load_hermes_dotenv(hermes_home=tmp_path, load_external_secrets=False)
+    load_aither_dotenv(aither_home=tmp_path, load_external_secrets=False)
     (tmp_path / "config.yaml").write_text("telegram:\n  reactions: false\n", encoding="utf-8")
     load_yaml_layer(tmp_path, {})
     assert os.environ.get("TELEGRAM_REACTIONS") == "false"
@@ -91,13 +91,13 @@ def test_platform_plugin_whose_import_fails_keeps_its_bridged_value(tmp_path, mo
 @pytest.mark.platforms("windows")
 def test_lowercase_dotenv_key_is_the_operators_value_on_windows(tmp_path, monkeypatch):
     """Windows env names are case-insensitive: ``telegram_reactions`` in .env owns TELEGRAM_REACTIONS."""
-    from aither_cli.env_loader import load_hermes_dotenv
+    from aither_cli.env_loader import load_aither_dotenv
 
     # inherited from the previous generation's bridge
     monkeypatch.setenv("TELEGRAM_REACTIONS", "false")
     monkeypatch.setenv(bridged_env_marker("TELEGRAM_REACTIONS"), bridged_env_digest("false"))
     (tmp_path / ".env").write_text("telegram_reactions=false\n", encoding="utf-8")
-    load_hermes_dotenv(hermes_home=tmp_path, load_external_secrets=False)
+    load_aither_dotenv(aither_home=tmp_path, load_external_secrets=False)
     (tmp_path / "config.yaml").write_text("{}\n", encoding="utf-8")
 
     load_yaml_layer(tmp_path, {})
@@ -178,9 +178,9 @@ def test_a_value_an_external_secret_source_supplies_is_the_operators(tmp_path, m
 
 
 def _launch_home_key() -> str:
-    from hermes_constants import get_routing_process_hermes_home
+    from aither_constants import get_routing_process_aither_home
 
-    return hermes_home_key(get_routing_process_hermes_home())
+    return aither_home_key(get_routing_process_aither_home())
 
 
 @pytest.mark.parametrize("history", ["removed_mapping", "other_profile"])
@@ -194,7 +194,7 @@ def test_source_history_the_launch_home_no_longer_owns_does_not_block_a_yaml_edi
     monkeypatch.setenv(bridged_env_marker("TELEGRAM_PROXY"), bridged_env_digest(proxy))  # inherited
     monkeypatch.setattr(env_loader, "_SOURCE_SUPPLIED_NAMES", {"TELEGRAM_PROXY"})
     if history == "other_profile":
-        monkeypatch.setitem(env_loader._SECRET_SOURCE_VALUES_BY_HOME, hermes_home_key(tmp_path / "other"),
+        monkeypatch.setitem(env_loader._SECRET_SOURCE_VALUES_BY_HOME, aither_home_key(tmp_path / "other"),
                             {"TELEGRAM_PROXY": proxy})
     (tmp_path / "config.yaml").write_text("telegram:\n  proxy_url: 'http://other:3128'\n", encoding="utf-8")
 
@@ -207,14 +207,14 @@ def test_a_dotenv_value_equal_to_an_earlier_bridged_one_reaches_child_programs(t
     """Moving TELEGRAM_REACTIONS=false from config.yaml into .env: the operator's value must survive
     the child-env scrub, which drops any value still matching a bridge marker's digest."""
     from gateway.bridged_env import drop_bridge_markers
-    from aither_cli.env_loader import load_hermes_dotenv
+    from aither_cli.env_loader import load_aither_dotenv
 
     (tmp_path / "config.yaml").write_text("telegram:\n  reactions: false\n", encoding="utf-8")
     load_yaml_layer(tmp_path, {})
     assert os.environ.get(bridged_env_marker("TELEGRAM_REACTIONS")) == bridged_env_digest("false")
     (tmp_path / ".env").write_text("TELEGRAM_REACTIONS=false\n", encoding="utf-8")
     (tmp_path / "config.yaml").write_text("{}\n", encoding="utf-8")
-    load_hermes_dotenv(hermes_home=tmp_path, load_external_secrets=False)
+    load_aither_dotenv(aither_home=tmp_path, load_external_secrets=False)
     load_yaml_layer(tmp_path, {})
 
     assert drop_bridge_markers(dict(os.environ)).get("TELEGRAM_REACTIONS") == "false"
@@ -233,7 +233,7 @@ def test_a_vault_value_equal_to_an_earlier_bridged_one_reaches_child_programs(tm
     monkeypatch.setattr(env_loader, "_SECRET_SOURCE_VALUES_BY_HOME", {})
     monkeypatch.setattr(env_loader, "_SECRET_SOURCES", {})
     env_loader.reset_secret_source_cache()
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path))
     monkeypatch.setenv("BWS_ACCESS_TOKEN", "0.test-token")
     monkeypatch.setattr(bw_module, "find_bws", lambda **_kw: Path("/fake/bws"))
     monkeypatch.setattr(bw_module, "fetch_bitwarden_secrets", lambda **_kw: ({"TELEGRAM_REACTIONS": "false"}, []))

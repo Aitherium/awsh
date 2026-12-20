@@ -22,7 +22,7 @@ from gateway.run_shutdown import GatewayShutdownMixin
 from gateway.webapp_listener import WebappMount
 from aither_cli.config import load_config, load_env
 from aither_cli.pool_claim import POOL_CLAIM_SECRET_ENV, claim_marker
-from hermes_constants import get_process_hermes_home
+from aither_constants import get_process_aither_home
 
 ROUTE = "/api/pool/claim"
 SECRET = "pool-claim-secret-" + "x" * 32
@@ -33,8 +33,8 @@ APP_URL = "https://alice--app.agents.example.com"
 @pytest.fixture
 def slot(monkeypatch):
     monkeypatch.setenv(POOL_CLAIM_SECRET_ENV, SECRET)
-    home = get_process_hermes_home()
-    monkeypatch.setattr("gateway.run._hermes_home", home)  # read at import, by an earlier test's home
+    home = get_process_aither_home()
+    monkeypatch.setattr("gateway.run._aither_home", home)  # read at import, by an earlier test's home
     return home
 
 
@@ -135,7 +135,7 @@ def test_a_claim_the_gateway_does_not_apply_still_retires_the_slot(client, slot,
 
 def test_an_unclaimed_slot_leaves_the_relay_alone_and_stays_awake(slot, monkeypatch):
     monkeypatch.setenv("GATEWAY_RELAY_URL", "wss://relay.example.com/relay")
-    monkeypatch.setenv("HERMES_SCALE_TO_ZERO", "1")  # with a wake URL too, boot would arm the sleep watcher
+    monkeypatch.setenv("AITHER_SCALE_TO_ZERO", "1")  # with a wake URL too, boot would arm the sleep watcher
     monkeypatch.setenv("GATEWAY_RELAY_WAKE_URL", "https://alice.agents.example.com")
     monkeypatch.setattr(relay, "_resolve_relay_identity_token", lambda: pytest.fail("asked for a login"))
     runner = type("Runner", (GatewayPlatformReconcileMixin, GatewayShutdownMixin), {

@@ -49,7 +49,7 @@ def _full_status_body() -> dict:
                    "last_boot_suspected_oom": True, "last_boot_watchdog_exit": False,
                    "last_boot_memory_starved": False, "last_boot_oom_kill": "cgroup", "boot_id": MEMORY_BOOT_ID},
         "disk": {"pressure": "critical", "total_mb": 10240, "free_mb": 100, "used_percent": 99.0},
-        "hermes_home": "/srv/hermes",
+        "aither_home": "/srv/aither",
         "multiplex_standalone_reason": "profiles default and work share " + ERROR_TEXT,
     }
 

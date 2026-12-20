@@ -70,9 +70,9 @@ async def _gateway(monkeypatch):
     from aither_cli import web_server as web
     from aither_cli import web_server_chat
     from aither_cli import web_server_session_relay as relay_mod
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
-    home = Path(get_hermes_home()).resolve()  # the home the session store opens
+    home = Path(get_aither_home()).resolve()  # the home the session store opens
     monkeypatch.setattr(run, '_load_gateway_config', lambda *path: {'platform_toolsets': {'cli': []}})
     store = SessionStore(home / 'sessions', GatewayConfig())
     runner = SimpleNamespace(session_store=store, _session_db=store.persistence, adapters={}, _draining=False,

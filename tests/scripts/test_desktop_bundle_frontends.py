@@ -1,5 +1,5 @@
 """Every desktop bundle that carries an agent payload plants the prebuilt Webapp beside the TUI and
-the dashboard: the payload has no sources to build one from, so `hermes webapp` in the app serves it."""
+the dashboard: the payload has no sources to build one from, so `aither webapp` in the app serves it."""
 from __future__ import annotations
 
 import contextlib
@@ -33,7 +33,7 @@ def test_every_payload_bundle_plants_the_prebuilt_webapp(tmp_path, monkeypatch, 
     from scripts.build.agent import plant_surfaces
     from scripts.bundles import desktop_inputs, desktop_prepare, native
 
-    payload = tmp_path / "payload" / "hermes-agent"
+    payload = tmp_path / "payload" / "aither-agent"
     request = SimpleNamespace(source=tmp_path / "checkout", work=tmp_path / "work", target="host", channel_request=None,
                               release_epoch=None, version="1.2.3", commit="c" * 40, tag=None, workspaces=list,
                               identity_digest=lambda: "req-digest-webapp")
@@ -67,7 +67,7 @@ def test_source_bundle_staging_plants_the_prebuilt_webapp(tmp_path, monkeypatch)
     from scripts.build.agent import plant_surfaces
     from scripts.bundles import native, stage
 
-    payload = tmp_path / "out" / "hermes-agent"
+    payload = tmp_path / "out" / "aither-agent"
 
     def staged(args):
         plant_surfaces(payload, args.frontends)

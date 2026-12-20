@@ -71,9 +71,9 @@ def _run_job_patched(job, tmp_path, *, resolve=None, skill_view=None):
     Returns (success, output, final_response, error, agent_constructed).
     """
     patches = [
-        patch("cron.scheduler._hermes_home", tmp_path),
+        patch("cron.scheduler._aither_home", tmp_path),
         patch("cron.scheduler_delivery._resolve_origin", return_value=None),
-        patch("aither_cli.env_loader.load_hermes_dotenv"),
+        patch("aither_cli.env_loader.load_aither_dotenv"),
         patch("aither_cli.env_loader.reset_secret_source_cache"),
         patch("tools.mcp.manager.discover_mcp_tools", return_value=[]),
     ]
@@ -138,9 +138,9 @@ class TestMissingProviderKeyBlocks:
             cron_jobs.save_jobs([job])
             for _tick in range(2):
                 fresh = next(j for j in cron_jobs.load_jobs() if j["id"] == job["id"])
-                with patch("cron.scheduler._hermes_home", tmp_path), \
+                with patch("cron.scheduler._aither_home", tmp_path), \
                      patch("cron.scheduler_delivery._resolve_origin", return_value=None), \
-                     patch("aither_cli.env_loader.load_hermes_dotenv"), \
+                     patch("aither_cli.env_loader.load_aither_dotenv"), \
                      patch("aither_cli.env_loader.reset_secret_source_cache"), \
                      patch("tools.mcp.manager.discover_mcp_tools", return_value=[]), \
                      patch("aither_cli.runtime_provider.resolve_runtime_provider",
@@ -270,9 +270,9 @@ class TestOptOut:
             cron_jobs.save_jobs([job])
             for _tick in range(2):
                 fresh = next(j for j in cron_jobs.load_jobs() if j["id"] == job["id"])
-                with patch("cron.scheduler._hermes_home", tmp_path), \
+                with patch("cron.scheduler._aither_home", tmp_path), \
                      patch("cron.scheduler_delivery._resolve_origin", return_value=None), \
-                     patch("aither_cli.env_loader.load_hermes_dotenv"), \
+                     patch("aither_cli.env_loader.load_aither_dotenv"), \
                      patch("aither_cli.env_loader.reset_secret_source_cache"), \
                      patch("tools.mcp.manager.discover_mcp_tools", return_value=[]), \
                      patch("aither_cli.runtime_provider.resolve_runtime_provider",

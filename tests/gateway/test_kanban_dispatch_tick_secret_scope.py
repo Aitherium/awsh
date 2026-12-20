@@ -28,7 +28,7 @@ def _settings() -> kwd._DispatcherSettings:
 def test_dispatch_tick_reads_launch_profile_secrets_under_multiplex(monkeypatch, tmp_path):
     """A tick's plugin hook resolves keys from the dispatching profile's .env."""
     (tmp_path / ".env").write_text("SOME_KEY=launch-profile-value\n", encoding="utf-8")
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path))
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     monkeypatch.setattr(kwd, "_board_slugs", lambda _kb: ["default"])
     kb.init_db()
@@ -62,7 +62,7 @@ def test_tick_started_single_profile_survives_multiplex_activating_mid_dispatch(
     """A second profile switches the gateway to fail-closed while a tick that began single-profile
     is still dispatching: the hook's read resolves the launch profile's key, never raises."""
     (tmp_path / ".env").write_text("SOME_KEY=launch-profile-value\n", encoding="utf-8")
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path))
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     monkeypatch.setattr(kwd, "_board_slugs", lambda _kb: ["default"])
     kb.init_db()

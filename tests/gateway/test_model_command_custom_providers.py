@@ -3,7 +3,7 @@
 import threading
 
 import pytest
-import hermes_yaml as yaml
+import aither_yaml as yaml
 
 from gateway.config import Platform
 from gateway.platforms.event import MessageEvent, MessageType
@@ -33,16 +33,16 @@ async def test_direct_model_switch_runs_off_the_event_loop(tmp_path, monkeypatch
     blocking models.dev HTTP fetch can't freeze the gateway event loop (#20525)."""
     from aither_cli.model_switch import ModelSwitchResult
 
-    hermes_home = tmp_path / ".hermes"
-    hermes_home.mkdir()
-    (hermes_home / "config.yaml").write_text(
+    aither_home = tmp_path / ".aither"
+    aither_home.mkdir()
+    (aither_home / "config.yaml").write_text(
         yaml.safe_dump({"model": {"default": "gpt-5.4", "provider": "openrouter"}}),
         encoding="utf-8",
     )
 
     import gateway.run as gateway_run
 
-    monkeypatch.setattr(gateway_run, "_hermes_home", hermes_home)
+    monkeypatch.setattr(gateway_run, "_aither_home", aither_home)
 
     switch_threads: list[int] = []
 

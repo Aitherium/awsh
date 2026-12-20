@@ -15,12 +15,12 @@ def _write_config(home, body: str) -> None:
 
 @pytest.fixture
 def gateway_home(monkeypatch, tmp_path):
-    monkeypatch.setattr(gateway_run, "_hermes_home", tmp_path)
-    monkeypatch.delenv("HERMES_PREFILL_MESSAGES_FILE", raising=False)
-    monkeypatch.delenv("HERMES_EPHEMERAL_SYSTEM_PROMPT", raising=False)
-    monkeypatch.delenv("HERMES_GATEWAY_BUSY_INPUT_MODE", raising=False)
-    monkeypatch.delenv("HERMES_RESTART_DRAIN_TIMEOUT", raising=False)
-    monkeypatch.delenv("HERMES_BACKGROUND_NOTIFICATIONS", raising=False)
+    monkeypatch.setattr(gateway_run, "_aither_home", tmp_path)
+    monkeypatch.delenv("AITHER_PREFILL_MESSAGES_FILE", raising=False)
+    monkeypatch.delenv("AITHER_EPHEMERAL_SYSTEM_PROMPT", raising=False)
+    monkeypatch.delenv("AITHER_GATEWAY_BUSY_INPUT_MODE", raising=False)
+    monkeypatch.delenv("AITHER_RESTART_DRAIN_TIMEOUT", raising=False)
+    monkeypatch.delenv("AITHER_BACKGROUND_NOTIFICATIONS", raising=False)
     return tmp_path
 
 

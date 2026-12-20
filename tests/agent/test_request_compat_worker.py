@@ -5,7 +5,7 @@ import sys
 
 
 def _probe(tmp_path, script):
-    env = {**os.environ, "HERMES_HOME": str(tmp_path)}
+    env = {**os.environ, "AITHER_HOME": str(tmp_path)}
     result = subprocess.run([sys.executable, "-c", script], cwd=Path(__file__).resolve().parents[2],
                             env=env, capture_output=True, text=True, timeout=120, check=False)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -35,7 +35,7 @@ def test_ordinary_process_observes_config_edit(tmp_path):
     _probe(tmp_path, '''
 from pathlib import Path
 import os
-path = Path(os.environ["HERMES_HOME"]) / "config.yaml"
+path = Path(os.environ["AITHER_HOME"]) / "config.yaml"
 path.write_text("model_overrides:\\n  custom:\\n    m:\\n      stream_usage: false\\n")
 from agent.models_dev import _load_model_overrides
 assert _load_model_overrides()["custom"]["m"]["stream_usage"] is False

@@ -19,7 +19,7 @@ import types
 from typing import Any, Dict, List
 
 import pytest
-import hermes_yaml as yaml
+import aither_yaml as yaml
 
 
 @pytest.fixture(autouse=True)
@@ -32,8 +32,8 @@ def _reset_registry():
 
 @pytest.fixture
 def matrix_env(tmp_path, monkeypatch):
-    """Set up HERMES_HOME, stub fal_client + httpx, force plugin discovery."""
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    """Set up AITHER_HOME, stub fal_client + httpx, force plugin discovery."""
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path))
     monkeypatch.setenv("FAL_KEY", "test-key")
     monkeypatch.setenv("XAI_API_KEY", "test-key")
 

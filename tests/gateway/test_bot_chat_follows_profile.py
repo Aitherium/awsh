@@ -30,10 +30,10 @@ pytestmark = pytest.mark.usefixtures('authority_cwd_in_tmp')  # symbolic profile
 def home(monkeypatch):
     """The profile home the follow-profile tests write ``config.yaml`` into."""
     from gateway import run
-    from hermes_constants import get_hermes_home
-    profile = get_hermes_home()
+    from aither_constants import get_aither_home
+    profile = get_aither_home()
     profile.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setattr(run, '_hermes_home', profile)
+    monkeypatch.setattr(run, '_aither_home', profile)
     return profile
 
 

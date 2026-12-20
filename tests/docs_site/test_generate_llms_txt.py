@@ -1,7 +1,7 @@
-"""`llms.txt` is how an LLM learns what Hermes can do.
+"""`llms.txt` is how an LLM learns what Aither can do.
 
-It is the index every model reads when pointed at our docs — including Hermes
-itself, whose `hermes-agent` skill routes unknown-feature questions there.
+It is the index every model reads when pointed at our docs — including Aither
+itself, whose `aither-agent` skill routes unknown-feature questions there.
 `apps/docs/` is never packaged, so there is no shipped copy to fall back on.
 
 The index used to be a hand-written list of page paths, and it rotted to 53%
@@ -128,12 +128,12 @@ def test_h1_titles_lose_their_anchor_suffixes(gen):
     """Fumadocs moved heading anchors into the heading text (`[#id]`,
     replacing Docusaurus's `{#id}`); a title parsed from an H1 must not
     carry either form into llms.txt."""
-    assert gen.strip_anchor_suffix("Configuring Hermes [#configuration]") == "Configuring Hermes"
-    assert gen.strip_anchor_suffix("Configuring Hermes {#configuration}") == "Configuring Hermes"
+    assert gen.strip_anchor_suffix("Configuring Aither [#configuration]") == "Configuring Aither"
+    assert gen.strip_anchor_suffix("Configuring Aither {#configuration}") == "Configuring Aither"
     assert gen.strip_anchor_suffix("插件路径（推荐）[#plugin-path-recommended]") == "插件路径（推荐）"
     # Not an anchor: braces/brackets that are prose stay verbatim.
     assert gen.strip_anchor_suffix("Using `{#foo}` in prose") == "Using `{#foo}` in prose"
-    assert gen.strip_anchor_suffix("Hermes [1]") == "Hermes [1]"
+    assert gen.strip_anchor_suffix("Aither [1]") == "Aither [1]"
 
 def test_fumadocs_anchors_do_not_leak_into_index_titles(gen, index):
     """Every indexed title must be clean prose — check the emitted entries
@@ -317,7 +317,7 @@ def test_llms_full_rewrites_links_whose_text_wraps_a_line(mini_docs, tmp_path):
     )
     full = mini_docs.emit_llms_full()
 
-    assert "[multi-gateway\nguide](https://hermesagent.com/docs/user-guide/other#setup)" in full
+    assert "[multi-gateway\nguide](https://aitheragent.com/docs/user-guide/other#setup)" in full
     assert "./other.md" not in full
 
 
@@ -380,7 +380,7 @@ def test_llms_full_leaves_indented_code_blocks_alone(mini_docs, tmp_path):
     assert "    :::tip[Example]\n    [x](./installation.md)\n    :::" in full
     assert "**Tip — Example**" not in full
     assert "**Tip — Real one**" in full
-    assert "an indented [continuation](https://hermesagent.com/docs/user-guide/other)" in full
+    assert "an indented [continuation](https://aitheragent.com/docs/user-guide/other)" in full
 
 
 def test_llms_full_leaves_inline_code_link_examples_alone(mini_docs, tmp_path):
@@ -402,7 +402,7 @@ def test_llms_full_leaves_inline_code_link_examples_alone(mini_docs, tmp_path):
         "```\n"
         "\n"
         "> ```bash\n"
-        "> hermes config set x '[y](./other.md)'\n"
+        "> aither config set x '[y](./other.md)'\n"
         "> ```\n"
         "\n"
         "A span `that crosses\n"
@@ -419,7 +419,7 @@ def test_llms_full_leaves_inline_code_link_examples_alone(mini_docs, tmp_path):
     assert "`[x](./other.md)`" in full, "single-line code span was rewritten"
     assert "[the real one](" + base + "/user-guide/other)" in full
     assert "```md\n[x](./other.md)\n:::tip[fenced]\n```" in full, "fenced example was rewritten"
-    assert "> hermes config set x '[y](./other.md)'" in full
+    assert "> aither config set x '[y](./other.md)'" in full
     assert "A span `that crosses\n[x](./other.md) stays literal`" in full, (
         "cross-line code span was rewritten"
     )

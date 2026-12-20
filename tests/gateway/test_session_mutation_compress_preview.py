@@ -252,7 +252,7 @@ async def test_no_op_compress_without_a_resident_agent_estimates_the_stored_prom
                                                               model='frozen', toolsets=[]))
     seed_messages(db, ref.session_id, {'role': 'user', 'content': 'hi'})
     seed_messages(db, ref.session_id, {'role': 'assistant', 'content': 'hello'})
-    prompt = 'You are Hermes. ' * 400
+    prompt = 'You are Aither. ' * 400
     tools = [{'type': 'function', 'function': {'name': 'read_file', 'description': 'Read a file. ' * 50,
                                                'parameters': {'type': 'object', 'properties': {}}}}]
     db.sessions.update_system_prompt(ref.session_id, prompt)

@@ -19,12 +19,12 @@ import termios
 import time
 import fcntl
 sys.path.append(str(Path(__file__).resolve().parents[1]))  # this checkout's tests.fixtures
-from tests.fixtures.child_env import hermes_child_env
+from tests.fixtures.child_env import aither_child_env
 
 
 def run_case(root, output, name, behind, early=False, cancel=False):
-    with tempfile.TemporaryDirectory(prefix="hermes_test_notice_") as home:
-        hh = Path(home) / ".hermes"
+    with tempfile.TemporaryDirectory(prefix="aither_test_notice_") as home:
+        hh = Path(home) / ".aither"
         hh.mkdir()
         (hh / "config.yaml").write_text(
             "model:\n  default: test-model\n  provider: custom\n"
@@ -38,7 +38,7 @@ def run_case(root, output, name, behind, early=False, cancel=False):
             cache.write_bytes(payload)
         else:
             os.mkfifo(cache)
-        env = hermes_child_env(("PATH",), HOME=home, HERMES_HOME=str(hh),
+        env = aither_child_env(("PATH",), HOME=home, AITHER_HOME=str(hh),
                                PYTHONPATH=str(root), PYTHONUNBUFFERED="1",
                                TERM="xterm-256color", LANG="C.UTF-8",
                                OPENAI_API_KEY="local-not-used", PROMPT_TOOLKIT_NO_CPR="1")

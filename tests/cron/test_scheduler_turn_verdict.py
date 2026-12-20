@@ -50,9 +50,9 @@ def test_a_refused_run_keeps_its_token_usage_in_the_audit_row(tmp_path, monkeypa
     import run_agent
     from cron.jobs import create_job
 
-    home = tmp_path / ".hermes"
+    home = tmp_path / ".aither"
     home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     refused = {**_tally(("terminal", True, False, "policy says no")),
                "prompt_tokens": 23, "completion_tokens": 7, "total_tokens": 30}
 

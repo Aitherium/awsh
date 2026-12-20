@@ -43,9 +43,9 @@ async def test_handle_model_command_stores_request_overrides_for_named_custom_pr
     import gateway.run as gateway_run
     from aither_cli.model_switch import ModelSwitchResult
 
-    hermes_home = tmp_path / ".hermes"
-    hermes_home.mkdir()
-    (hermes_home / "config.yaml").write_text(
+    aither_home = tmp_path / ".aither"
+    aither_home.mkdir()
+    (aither_home / "config.yaml").write_text(
         """
 model:
   default: gpt-5.4
@@ -62,10 +62,10 @@ custom_providers:
         encoding="utf-8",
     )
 
-    monkeypatch.setattr(gateway_run, "_hermes_home", hermes_home)
-    # resolve_persist_behavior() reads the profile config through get_hermes_home(); without this
+    monkeypatch.setattr(gateway_run, "_aither_home", aither_home)
+    # resolve_persist_behavior() reads the profile config through get_aither_home(); without this
     # the sandbox home looks like a fresh install and the --provider switch persists globally.
-    monkeypatch.setattr("aither_cli.config.get_hermes_home", lambda: hermes_home)
+    monkeypatch.setattr("aither_cli.config.get_aither_home", lambda: aither_home)
     monkeypatch.setattr("agent.models_dev.fetch_models_dev", dict)
     monkeypatch.setattr(
         "aither_cli.model_switch.switch_model",

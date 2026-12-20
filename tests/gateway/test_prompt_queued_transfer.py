@@ -181,7 +181,7 @@ def _runner_authority(tmp_path, monkeypatch):
     from types import SimpleNamespace
     from gateway.run import GatewayRunner
     from gateway.session_authority import LiveSession, SessionAuthority
-    monkeypatch.setenv('HERMES_HOME', str(tmp_path))
+    monkeypatch.setenv('AITHER_HOME', str(tmp_path))
     db = storage_handle(tmp_path)
     seed_session(db, 's', 'gui')
     runner = object.__new__(GatewayRunner)

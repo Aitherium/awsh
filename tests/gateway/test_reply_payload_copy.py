@@ -18,7 +18,7 @@ from agent.completion_notices.rendering import TimelineNotification
 _db_error = sqlite3.OperationalError("disk I/O error")
 _db_error.sqlite_errorcode = 778
 REPLIES = [
-    FooteredReply("Here it is", "gpt-5.4 · 68% · ~/projects/hermes"),
+    FooteredReply("Here it is", "gpt-5.4 · 68% · ~/projects/aither"),
     TimelineNotification("job done", "Job finished", "background_result", "diagnostic"),
     _ConsentRefusal("dependency install declined", "deps_declined"),
     _Miss("head_moved", "head moved (3 -> 5)"),

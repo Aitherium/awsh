@@ -109,7 +109,7 @@ def adapter(monkeypatch):
         tree=FakeTree(),
         get_channel=lambda _id: None,
         fetch_channel=AsyncMock(),
-        user=SimpleNamespace(id=99999, name="HermesBot"),
+        user=SimpleNamespace(id=99999, name="AitherBot"),
     )
     adapter._text_batch_delay_seconds = 0  # disable batching for tests
     # Slash auth is exercised in test_discord_slash_auth.py — bypass it here
@@ -123,7 +123,7 @@ def test_patchable_payload_excludes_install_and_context_metadata(adapter):
     payload = {
         "type": 1,
         "name": "status",
-        "description": "Show Hermes session status",
+        "description": "Show Aither session status",
         "options": [],
         "contexts": [2, 0, 1],
         "integration_types": [1, 0],
@@ -131,7 +131,7 @@ def test_patchable_payload_excludes_install_and_context_metadata(adapter):
 
     assert adapter._patchable_app_command_payload(payload) == {
         "name": "status",
-        "description": "Show Hermes session status",
+        "description": "Show Aither session status",
         "options": [],
     }
 
@@ -469,7 +469,7 @@ async def test_rename_thread_edits_only_when_current_name_matches(adapter):
     assert result is True
     thread.edit.assert_awaited_once_with(
         name="Semantic Session Title",
-        reason="Hermes semantic session title",
+        reason="Aither semantic session title",
     )
 
 

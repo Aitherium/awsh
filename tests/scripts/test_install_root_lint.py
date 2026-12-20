@@ -98,13 +98,13 @@ def test_a_moved_file_is_judged_where_it_is_and_a_climb_to_its_old_root_blocks(t
 
 
 def test_a_file_moved_twice_is_judged_against_its_first_path(tmp_path, monkeypatch):
-    """``MOVES`` after a second move keeps both old names (``hermes_constants`` and the intermediate
-    ``aither_agent.hermes_constants``); the baseline is keyed by the first path, and so is a module that
+    """``MOVES`` after a second move keeps both old names (``aither_constants`` and the intermediate
+    ``aither_agent.aither_constants``); the baseline is keyed by the first path, and so is a module that
     moved again inside a package that had already moved."""
     lint = _load()
-    moves = PathMoves({"aither_agent.hermes_constants": "aither_agent.constants",
+    moves = PathMoves({"aither_agent.aither_constants": "aither_agent.constants",
                        "aither_agent.pkg.old": "aither_agent.pkg.new",
-                       "hermes_constants": "aither_agent.constants", "pkg": "aither_agent.pkg"})
+                       "aither_constants": "aither_agent.constants", "pkg": "aither_agent.pkg"})
     monkeypatch.setattr(lint, "original_path", moves.original)
     monkeypatch.setattr(lint, "current_path", moves.current)
     (tmp_path / "pyproject.toml").write_text(
@@ -114,7 +114,7 @@ def test_a_file_moved_twice_is_judged_against_its_first_path(tmp_path, monkeypat
     (tmp_path / "aither_agent" / "constants.py").write_text(climb.format(1), encoding="utf-8")
     (tmp_path / "aither_agent" / "pkg" / "new.py").write_text(climb.format(2), encoding="utf-8")
 
-    baseline = {"root_from_file": {"hermes_constants.py": 1, "pkg/old.py": 1}}
+    baseline = {"root_from_file": {"aither_constants.py": 1, "pkg/old.py": 1}}
     assert lint.regressions(lint.tally(lint.collect(tmp_path)), baseline) == []
 
 

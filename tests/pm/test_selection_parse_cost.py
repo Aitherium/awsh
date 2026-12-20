@@ -27,13 +27,13 @@ def _home(home: Path) -> None:
 def parses(tmp_path, monkeypatch):
     """``make(n)`` builds a default home plus *n* profiles; the returned list collects every manifest parsed. The
     timestamp clock is pinned racy, so a cache key keeps its content digest however slow the runner is."""
-    import hermes_constants
+    import aither_constants
     import utils.files
 
     monkeypatch.setattr(utils.files, "mtime_is_racy", lambda _ns: True)
 
     default_home = tmp_path / "default-home"
-    monkeypatch.setattr(hermes_constants, "get_default_hermes_root", lambda: default_home)
+    monkeypatch.setattr(aither_constants, "get_default_aither_root", lambda: default_home)
     monkeypatch.setattr(pstate, "_profiles_root", lambda: tmp_path / "profiles")
     seen: list[Path] = []
     real = declarations.read_native_manifest

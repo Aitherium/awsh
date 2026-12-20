@@ -356,9 +356,9 @@ async def test_whatsapp_group_admin_listed_by_phone_is_admin_under_any_id_form(s
     """WhatsApp sends a group sender as their LID while operators list phone numbers in
     ``group_allow_admin_from``: the slash gate resolves the bridge's ``lid-mapping`` files like
     message authorization does, so the listed admin is not refused in their own group."""
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
-    session_dir = get_hermes_home() / "whatsapp" / "session"
+    session_dir = get_aither_home() / "whatsapp" / "session"
     session_dir.mkdir(parents=True, exist_ok=True)
     (session_dir / "lid-mapping-351912345678.json").write_text(json.dumps("77214955630717"), encoding="utf-8")
     (session_dir / "lid-mapping-77214955630717_reverse.json").write_text(
@@ -391,7 +391,7 @@ def test_routed_whatsapp_admin_resolves_against_the_receiving_bridge(tmp_path, m
         bridge_dir.mkdir(parents=True)
         (bridge_dir / f"lid-mapping-{lid}_reverse.json").write_text(json.dumps(phone), encoding="utf-8")
         whatsapp_identity.register_bridge_session_dir(home, bridge_dir)
-    monkeypatch.setenv("HERMES_HOME", str(launch_home))
+    monkeypatch.setenv("AITHER_HOME", str(launch_home))
     runner = _make_runner(platform=Platform.WHATSAPP, multiplex_profiles=True, platform_extra={
         "group_allow_admin_from": [listed_phone], "group_user_allowed_commands": []})
     source = _make_source(platform=Platform.WHATSAPP, user_id=f"{lid}@lid", chat_type="group",

@@ -150,8 +150,8 @@ class TestGoalMigratesOnRotation:
         agent = _build_agent_with_db(db, parent)
 
         # Set a persistent goal on the parent via the real persistence path.
-        with patch.dict(os.environ, {"HERMES_HOME": str(tmp_path / ".hermes")}):
-            (tmp_path / ".hermes").mkdir(exist_ok=True)
+        with patch.dict(os.environ, {"AITHER_HOME": str(tmp_path / ".aither")}):
+            (tmp_path / ".aither").mkdir(exist_ok=True)
             from aither_cli import goals
             from persistence_assembly import open_persistence, profile_scope
             goals._DB_CACHE.clear()

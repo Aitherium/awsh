@@ -84,7 +84,7 @@ async def test_debug_without_upload_word_shows_notice_and_uploads_nothing(platfo
 async def test_debug_consent_replies_follow_the_display_language(monkeypatch):
     """The notice-only hint and the Nous refusal are catalog strings, not hard-coded English."""
     from agent import i18n
-    monkeypatch.setenv('HERMES_LANGUAGE', 'de')
+    monkeypatch.setenv('AITHER_LANGUAGE', 'de')
     hint = await _runner()._handle_debug_command(_event(Platform.TELEGRAM, '/debug'))
     refused = await _runner()._handle_debug_command(_event(Platform.TELEGRAM, '/debug nous upload'))
     assert hint.endswith(i18n.t('gateway.debug.upload_hint', lang='de'))
@@ -134,13 +134,13 @@ async def test_debug_nous_upload_never_publishes_to_the_public_paste(platform, t
             patch.object(socket.socket, 'connect', guard):
         out = await _runner()._handle_debug_command(_event(platform, text))
     assert guard.calls == []
-    assert 'hermes debug share --nous' in out and 'http' not in out.lower()
+    assert 'aither debug share --nous' in out and 'http' not in out.lower()
 
 
 @pytest.mark.asyncio
 async def test_local_debug_local_real_collector_opens_no_socket(tmp_path, monkeypatch):
     """The real collector, unpatched: no socket connect and no upload helper is reached."""
-    monkeypatch.setenv('HERMES_HOME', str(tmp_path))
+    monkeypatch.setenv('AITHER_HOME', str(tmp_path))
     guard = _NoNetwork()
     with patch('aither_cli.debug.upload_to_pastebin', guard), \
             patch('aither_cli.diagnostics_upload.share_to_nous', guard), \
@@ -149,4 +149,4 @@ async def test_local_debug_local_real_collector_opens_no_socket(tmp_path, monkey
             patch('socket.create_connection', guard):
         out = await _runner()._handle_debug_command(_event(Platform.LOCAL, '/debug local'))
     assert guard.calls == []
-    assert 'hermes dump' in out
+    assert 'aither dump' in out

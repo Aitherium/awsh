@@ -37,7 +37,7 @@ def portal(monkeypatch):
     monkeypatch.setattr("aither_cli.auth.get_provider_auth_state", lambda provider: state if seen.get("signed_in", True) else {})
     monkeypatch.setattr("aither_cli.auth.resolve_nous_access_token", refresh)
     monkeypatch.setattr("aither_cli.nous_account._fetch_nous_account_info", fetch)
-    monkeypatch.delenv("HERMES_DEV_CREDITS_FIXTURE", raising=False)
+    monkeypatch.delenv("AITHER_DEV_CREDITS_FIXTURE", raising=False)
     return seen, state
 
 

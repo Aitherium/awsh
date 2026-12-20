@@ -20,7 +20,7 @@ from agent.redact import redact_sensitive_text, redact_terminal_output, register
 from agent.secret_sources import registry as reg
 from agent.secret_sources.base import FetchResult, SecretSource
 from aither_cli import env_loader
-from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+from aither_constants import reset_aither_home_override, set_aither_home_override
 
 
 def _key(label: str, kind: str, lines: int) -> tuple[str, list[str]]:
@@ -55,11 +55,11 @@ def _clean(monkeypatch):
 
 @contextmanager
 def _profile(home):
-    token = set_hermes_home_override(str(home))
+    token = set_aither_home_override(str(home))
     try:
         yield
     finally:
-        reset_hermes_home_override(token)
+        reset_aither_home_override(token)
 
 
 def _home(tmp_path, name):

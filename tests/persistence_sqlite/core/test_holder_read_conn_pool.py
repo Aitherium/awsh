@@ -471,7 +471,7 @@ def test_idle_permits_are_reclaimed_from_a_peer_instance(db):
 # _READ_POOL_MAX bounds ONE file. A multiplexed gateway serves N profiles from
 # one process and each has its own state.db, so a per-file ceiling still lets
 # the cost grow with the profile count -- the per-instance bug one level out.
-# And Hermes's SQLite descriptors are only ever a share of the fd table: the
+# And Aither's SQLite descriptors are only ever a share of the fd table: the
 # #98573 report is a process where ~20 state.db handles were the share that
 # pushed httpx sockets and terminal subprocess pipes past 256, and the EMFILE
 # surfaced in tools/terminal_tool.py, not here.
@@ -661,7 +661,7 @@ def test_duplicate_handles_on_one_path_are_reported(db, caplog):
 
     extra = []
     try:
-        with caplog.at_level(logging.WARNING, logger="hermes_state"):
+        with caplog.at_level(logging.WARNING, logger="aither_state"):
             # A read-only attach is outside the count (#110934); it must be outside the list too.
             extra.append(open_read_only_attach())
             for _ in range(_HANDLES_PER_PATH_WARN + 1):
@@ -695,7 +695,7 @@ def test_read_only_handles_do_not_count_toward_the_duplicate_writer_warning(db, 
 
     extra = []
     try:
-        with caplog.at_level(logging.WARNING, logger="hermes_state"):
+        with caplog.at_level(logging.WARNING, logger="aither_state"):
             for _ in range(_HANDLES_PER_PATH_WARN + 2):
                 extra.append(StoreHolder(db.db_path, read_only=True))
         assert not any(
@@ -756,7 +756,7 @@ def test_closed_handles_do_not_count_toward_duplicate_writer_warning(db, caplog)
         handle.close()
 
     caplog.clear()
-    with caplog.at_level(logging.WARNING, logger="hermes_state"):
+    with caplog.at_level(logging.WARNING, logger="aither_state"):
         survivor = StoreHolder(db.db_path)
     try:
         assert not any(

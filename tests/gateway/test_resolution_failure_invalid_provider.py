@@ -6,14 +6,14 @@ import json
 
 import pytest
 
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 
 
 def _removed_provider_error(via_gateway: bool):
     from gateway.run import _resolve_runtime_agent_kwargs_for_provider
     from aither_cli.runtime_provider import resolve_runtime_provider
 
-    home = get_hermes_home()
+    home = get_aither_home()
     home.mkdir(parents=True, exist_ok=True)
     (home / "config.yaml").write_text(json.dumps({"model": {"provider": "openrouter", "default": "m"}}), encoding="utf-8")
     with pytest.raises(Exception) as caught:

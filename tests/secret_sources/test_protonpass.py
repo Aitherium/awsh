@@ -407,7 +407,7 @@ def test_apply_never_overwrites_protected_proton_vars_or_launch_only(monkeypatch
     monkeypatch.setenv("PROTON_PASS_PERSONAL_ACCESS_TOKEN", "orig-pat")
     monkeypatch.setenv("PROTON_PASS_ENCRYPTION_KEY", "orig-enc")
     monkeypatch.setenv("PROTON_PASS_EXTRA_PASSWORD", "orig-extra")
-    monkeypatch.setenv("HERMES_MANAGED_DIR", "/launch/admin")
+    monkeypatch.setenv("AITHER_MANAGED_DIR", "/launch/admin")
     calls = {"n": 0}
 
     def fake_run(*a, **k):
@@ -422,7 +422,7 @@ def test_apply_never_overwrites_protected_proton_vars_or_launch_only(monkeypatch
             "PROTON_PASS_PERSONAL_ACCESS_TOKEN": "pass://V/I/pat",
             "PROTON_PASS_ENCRYPTION_KEY": "pass://V/I/enc",
             "PROTON_PASS_EXTRA_PASSWORD": "pass://V/I/extra",
-            "HERMES_MANAGED_DIR": "pass://V/I/dir",
+            "AITHER_MANAGED_DIR": "pass://V/I/dir",
         },
         override_existing=True,
         cache_ttl_seconds=0,
@@ -431,12 +431,12 @@ def test_apply_never_overwrites_protected_proton_vars_or_launch_only(monkeypatch
         "PROTON_PASS_PERSONAL_ACCESS_TOKEN",
         "PROTON_PASS_ENCRYPTION_KEY",
         "PROTON_PASS_EXTRA_PASSWORD",
-        "HERMES_MANAGED_DIR",
+        "AITHER_MANAGED_DIR",
     }
     assert os.environ["PROTON_PASS_PERSONAL_ACCESS_TOKEN"] == "orig-pat"
     assert os.environ["PROTON_PASS_ENCRYPTION_KEY"] == "orig-enc"
     assert os.environ["PROTON_PASS_EXTRA_PASSWORD"] == "orig-extra"
-    assert os.environ["HERMES_MANAGED_DIR"] == "/launch/admin"
+    assert os.environ["AITHER_MANAGED_DIR"] == "/launch/admin"
     assert calls["n"] == 0
 
 
@@ -491,7 +491,7 @@ def test_cli_setup_verifies_candidate_pat_in_isolated_dir_without_argv_leak(monk
 
     home = tmp_path / "home"
     home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     monkeypatch.setenv("PROTON_PASS_PERSONAL_ACCESS_TOKEN", "working-token")
     env_file = get_env_path()
     env_file.write_text("PROTON_PASS_PERSONAL_ACCESS_TOKEN=working-token\n", encoding="utf-8")
@@ -539,7 +539,7 @@ def test_cli_setup_rejected_pat_leaves_working_token_untouched(monkeypatch, tmp_
 
     home = tmp_path / "home"
     home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     env_file = get_env_path()
     env_file.write_text("PROTON_PASS_PERSONAL_ACCESS_TOKEN=working-token\n", encoding="utf-8")
 
@@ -564,7 +564,7 @@ def test_cli_setup_rejected_pat_leaves_working_token_untouched(monkeypatch, tmp_
 def test_cli_doctor_reports_healthy_and_detects_missing_encryption_key(monkeypatch, tmp_path):
     home = tmp_path / "home"
     home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
     fake_cli = tmp_path / "pass-cli"
     fake_cli.write_text("", encoding="utf-8")
     fake_cli.chmod(0o755)
@@ -612,7 +612,7 @@ def test_cli_doctor_reports_healthy_and_detects_missing_encryption_key(monkeypat
 def test_cli_set_remove_disable_and_dispatch(monkeypatch, tmp_path):
     home = tmp_path / "home"
     home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
 
     assert pp_cli.cmd_set(argparse.Namespace(env_var="MY_KEY", reference="not-a-pass-ref")) == 1
     assert pp_cli.cmd_set(argparse.Namespace(env_var="MY_KEY", reference="pass://Vault/Item/secret")) == 0

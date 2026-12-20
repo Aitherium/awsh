@@ -14,7 +14,7 @@ REPO = Path(__file__).resolve().parents[2]
 SCRIPT = r"""
 import importlib.metadata as md, json, os, sys
 from pathlib import Path
-home = Path(os.environ["HERMES_HOME"])
+home = Path(os.environ["AITHER_HOME"])
 (home / "config.yaml").write_text("plugins:\n  enabled: [probe-ep]\n  isolation: in-process\n")
 
 class EP:
@@ -49,8 +49,8 @@ def test_registry_read_during_entry_point_discovery_keeps_the_final_winner(tmp_p
     home = tmp_path / "home"
     home.mkdir()
     env = {k: v for k, v in os.environ.items() if k in {"PATH", "LANG", "TZ", "TMPDIR", "PYTHONHASHSEED"}}
-    env.update(HOME=str(tmp_path), HERMES_HOME=str(home), PYTHONPATH=str(REPO), PYTHONDONTWRITEBYTECODE="1",
-               HERMES_CONFIG_BACKEND="file")
+    env.update(HOME=str(tmp_path), AITHER_HOME=str(home), PYTHONPATH=str(REPO), PYTHONDONTWRITEBYTECODE="1",
+               AITHER_CONFIG_BACKEND="file")
     proc = subprocess.run([sys.executable, "-c", SCRIPT], cwd=REPO, env=env, capture_output=True, text=True,
                           timeout=60, check=False)
     assert proc.returncode == 0, proc.stderr[-3000:]

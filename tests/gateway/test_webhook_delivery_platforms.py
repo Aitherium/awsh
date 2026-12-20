@@ -127,7 +127,7 @@ def test_a_non_webhook_admission_envelope_is_unchanged_by_the_slot(tmp_path, mon
     from gateway.config import GatewayConfig
     from gateway.run import GatewayRunner
     from gateway.session_envelope import _snapshot_native
-    monkeypatch.setenv('HERMES_HOME', str(tmp_path))
+    monkeypatch.setenv('AITHER_HOME', str(tmp_path))
     runner = GatewayRunner(GatewayConfig(sessions_dir=tmp_path / 'sessions'))
     try:
         event = MessageEvent(text='hi', source=_source('telegram'), message_id='m1')

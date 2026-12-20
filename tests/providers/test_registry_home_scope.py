@@ -1,6 +1,6 @@
 """Plugin-mirrored ``PROVIDER_REGISTRY`` rows are per profile home.
 
-One process serves many profiles (multiplex gateway, Desktop ``serve``). A ``$HERMES_HOME`` plugin
+One process serves many profiles (multiplex gateway, Desktop ``serve``). A ``$AITHER_HOME`` plugin
 mirrors its profile into the process-wide auth registry, so after profile A served a turn, profile B
 (no such plugin) auto-detected that provider from a stray env token and handed the raw token to the
 plugin's endpoint through the generic env ladder. A home with no profile for a slug must see the slug
@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+from aither_constants import reset_aither_home_override, set_aither_home_override
 
 SLUG = "ambient-fake"
 TOKEN = "fake-ambient-token-0123456789abcdef"
@@ -44,7 +44,7 @@ def homes(tmp_path, monkeypatch):
     plugin.mkdir(parents=True)
     (plugin / "__init__.py").write_text(_PLUGIN, encoding="utf-8")
     bare_home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(bare_home))
+    monkeypatch.setenv("AITHER_HOME", str(bare_home))
     monkeypatch.setenv("FAKE_AMBIENT_GH_TOKEN", TOKEN)
     monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-deepseek-0123456789abcdef0123456789")
     monkeypatch.setattr(providers, "_REGISTRY", dict(providers._REGISTRY))
@@ -56,18 +56,18 @@ def homes(tmp_path, monkeypatch):
     yield plugin_home, bare_home
     PROVIDER_REGISTRY.clear()
     PROVIDER_REGISTRY.update(rows)
-    for mod in [m for m in sys.modules if m.startswith("_hermes_user_provider")]:
+    for mod in [m for m in sys.modules if m.startswith("_aither_user_provider")]:
         del sys.modules[mod]
 
 
 def _bound(home: Path, fn):
-    token = set_hermes_home_override(home)
+    token = set_aither_home_override(home)
     try:
         return fn()
     except Exception as exc:  # the outcome under test may be a refusal
         return exc
     finally:
-        reset_hermes_home_override(token)
+        reset_aither_home_override(token)
 
 
 def _view(home: Path) -> dict:

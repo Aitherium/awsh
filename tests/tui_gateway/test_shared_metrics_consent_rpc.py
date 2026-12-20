@@ -7,7 +7,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-import hermes_yaml as yaml
+import aither_yaml as yaml
 
 from tui_gateway import server
 
@@ -17,8 +17,8 @@ def _bind_homes(monkeypatch, tmp_path: Path) -> tuple[Path, Path]:
     for home in (launch, worker):
         home.mkdir(parents=True)
         (home / "config.yaml").write_text(yaml.safe_dump({"model": {"provider": "nous"}}), encoding="utf-8")
-    monkeypatch.setattr(server, "_hermes_home", launch)
-    monkeypatch.setenv("HERMES_HOME", str(launch))
+    monkeypatch.setattr(server, "_aither_home", launch)
+    monkeypatch.setenv("AITHER_HOME", str(launch))
     monkeypatch.setattr(server, "_profile_home", lambda name: worker if (name or "").strip() == "code" else None)
     server._cfg_cache = server._cfg_sig = server._cfg_path = None
     return launch, worker

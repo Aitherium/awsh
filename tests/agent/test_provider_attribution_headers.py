@@ -26,8 +26,8 @@ def test_ai_gateway_base_url_applies_attribution_headers(mock_openai):
 
     headers = agent._client_kwargs["default_headers"]
     assert headers["HTTP-Referer"] == "https://awsh.aitherium.com"
-    assert headers["X-Title"] == "Hermes Agent"
-    assert headers["User-Agent"] == f"HermesAgent/{get_version_info().base_version}"
+    assert headers["X-Title"] == "Aither"
+    assert headers["User-Agent"] == f"AitherAgent/{get_version_info().base_version}"
 
 
 @patch("agent.process_bootstrap.OpenAI")
@@ -43,19 +43,19 @@ def test_nvidia_cloud_base_url_applies_billing_origin_header(mock_openai):
         skip_memory=True,
     )
 
-    assert agent._client_kwargs["default_headers"]["X-BILLING-INVOKE-ORIGIN"] == "HermesAgent"
+    assert agent._client_kwargs["default_headers"]["X-BILLING-INVOKE-ORIGIN"] == "AitherAgent"
 
     agent._apply_client_headers_for_base_url("https://integrate.api.nvidia.com/v1")
 
     headers = agent._client_kwargs["default_headers"]
-    assert headers["X-BILLING-INVOKE-ORIGIN"] == "HermesAgent"
+    assert headers["X-BILLING-INVOKE-ORIGIN"] == "AitherAgent"
 
 
 @patch("agent.process_bootstrap.OpenAI")
 def test_opencode_go_applies_attribution_via_profile_fallback(mock_openai):
     """OpenCode (Zen/Go) attributes traffic by header like OpenRouter does.
     Without profile.default_headers the relay only sees the OpenAI SDK's
-    generic User-Agent and Hermes Agent traffic shows up unattributed."""
+    generic User-Agent and Aither traffic shows up unattributed."""
     mock_openai.return_value = MagicMock()
     agent = AIAgent(
         api_key="test-key",
@@ -71,8 +71,8 @@ def test_opencode_go_applies_attribution_via_profile_fallback(mock_openai):
 
     headers = agent._client_kwargs["default_headers"]
     assert headers["HTTP-Referer"] == "https://awsh.aitherium.com"
-    assert headers["X-Title"] == "Hermes Agent"
-    assert headers["User-Agent"] == f"HermesAgent/{get_version_info().base_version}"
+    assert headers["X-Title"] == "Aither"
+    assert headers["User-Agent"] == f"AitherAgent/{get_version_info().base_version}"
 
 
 @patch("agent.process_bootstrap.OpenAI")
@@ -81,7 +81,7 @@ def test_routed_client_preserves_openai_sdk_custom_headers(mock_openai):
     routed_client = SimpleNamespace(
         api_key="test-key",
         base_url="https://integrate.api.nvidia.com/v1",
-        _custom_headers={"X-BILLING-INVOKE-ORIGIN": "HermesAgent"},
+        _custom_headers={"X-BILLING-INVOKE-ORIGIN": "AitherAgent"},
     )
 
     with patch("agent.auxiliary_client.resolve_provider_client", return_value=(
@@ -97,7 +97,7 @@ def test_routed_client_preserves_openai_sdk_custom_headers(mock_openai):
         )
 
     headers = agent._client_kwargs["default_headers"]
-    assert headers["X-BILLING-INVOKE-ORIGIN"] == "HermesAgent"
+    assert headers["X-BILLING-INVOKE-ORIGIN"] == "AitherAgent"
 
 
 @patch("agent.process_bootstrap.OpenAI")

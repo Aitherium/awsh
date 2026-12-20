@@ -10,8 +10,8 @@ from types import SimpleNamespace
 from unittest.mock import patch
 sys.path.insert(0,os.getcwd())
 home=tempfile.TemporaryDirectory(prefix='goals-probe-')
-os.environ['HERMES_HOME']=home.name
-os.environ['HERMES_TEST_MODE']='1'
+os.environ['AITHER_HOME']=home.name
+os.environ['AITHER_TEST_MODE']='1'
 from aither_cli import goals
 from agent.subagents import background as ad
 from terminal_backends import process_registry as pr

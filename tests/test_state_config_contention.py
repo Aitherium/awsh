@@ -36,7 +36,7 @@ def test_config_import_and_provider_env_catalog_never_read_config(tmp_path):
         root = Path(os.environ["STATE_CONFIG_TEST_ROOT"]) / "cold-import"
         root.mkdir()
         os.environ["HOME"] = str(root)
-        os.environ["HERMES_HOME"] = str(root / ".hermes")
+        os.environ["AITHER_HOME"] = str(root / ".aither")
         database = root / "state.db"
         with sqlite3.connect(database) as connection:
             connection.execute("CREATE TABLE retained (value TEXT)")
@@ -69,7 +69,7 @@ def test_config_import_and_provider_env_catalog_never_read_config(tmp_path):
         env={
             **os.environ,
             "HOME": str(tmp_path),
-            "HERMES_HOME": str(tmp_path / ".hermes"),
+            "AITHER_HOME": str(tmp_path / ".aither"),
             "STATE_CONFIG_TEST_ROOT": str(tmp_path),
         },
         capture_output=True,
@@ -92,7 +92,7 @@ def test_existing_database_does_not_wait_for_config_writer(
     tmp_path, monkeypatch, caplog, mode, require_wal, vulnerable
 ):
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path / ".hermes"))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path / ".aither"))
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     monkeypatch.setattr(sqlite_support, "is_sqlite_wal_reset_vulnerable", lambda: vulnerable)
     config.save_config({"database": {"journal_mode": mode}, "marker": "before"})
@@ -156,7 +156,7 @@ def test_existing_database_does_not_wait_for_config_writer(
 
 @pytest.mark.parametrize("state", ["empty", "unknown", "required_wal"])
 def test_unestablished_or_strict_modes_still_wait_for_real_policy(tmp_path, monkeypatch, state):
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path / ".hermes"))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path / ".aither"))
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     monkeypatch.setattr(sqlite_support, "is_sqlite_wal_reset_vulnerable", lambda: False)
@@ -189,7 +189,7 @@ def test_unestablished_or_strict_modes_still_wait_for_real_policy(tmp_path, monk
 
 
 def test_deferred_mode_change_is_applied_after_writer_finishes(tmp_path, monkeypatch):
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path / ".hermes"))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path / ".aither"))
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     monkeypatch.setattr(sqlite_support, "is_sqlite_wal_reset_vulnerable", lambda: False)

@@ -7,7 +7,7 @@ import threading
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-import hermes_time
+import aither_time
 import pytest
 
 from gateway.run_turn import GatewayTurnMixin
@@ -33,7 +33,7 @@ def test_agent_holding_the_primary_cooldown_is_kept(cooldown_s, pre_agent, evict
     runner = SimpleNamespace(_evict_cached_agent=MagicMock())
     ctx = TurnContext(source=SessionSource(platform=Platform.LOCAL, chat_id="c"), session_key="k")
     ctx.agent_holder[0] = _fallback_agent(_pre_agent_fallback=pre_agent)
-    ctx.agent_holder[0]._rate_limited_until = hermes_time.deadline_clock() + cooldown_s if cooldown_s else 0
+    ctx.agent_holder[0]._rate_limited_until = aither_time.deadline_clock() + cooldown_s if cooldown_s else 0
     ctx.result_holder[0] = {"final_response": "ok"}
     GatewayTurnMixin._run_agent_evict_on_fallback(runner, ctx)
     assert runner._evict_cached_agent.called is evicted

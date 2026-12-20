@@ -72,10 +72,10 @@ def test_cli_model_round_trip_between_an_entry_and_an_alias_runs_each_route_with
     from aither_cli.gateway_agent import GatewayAgent
     from aither_cli.model_switch import switch_model
 
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path))
     monkeypatch.setenv("ENTRY_A_SECRET", "sk-key-a")
     (tmp_path / "config.yaml").write_text(json.dumps(_config(pin)), encoding="utf-8")
-    monkeypatch.setattr("gateway.run._hermes_home", tmp_path, raising=False)
+    monkeypatch.setattr("gateway.run._aither_home", tmp_path, raising=False)
     with open_persistence(profile_scope(home=tmp_path)) as handle:
         authority = SimpleNamespace(instance_id="i", epoch=1, profile_id="p", persistence=handle)
         state = {}

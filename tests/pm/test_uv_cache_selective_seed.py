@@ -35,7 +35,7 @@ from pm.package import InstallError
 def _make_payload_cache(tmp_path: Path, monkeypatch, *, symlink_sdist: bool = False) -> tuple[Path, Path]:
     """Create a realistic sealed payload ``uv-cache/`` and isolated machine cache."""
     machine = tmp_path / "home" / "cache" / "uv"
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path / "home"))
     monkeypatch.setattr(packages, "uv_cache_path", lambda: machine)
     code = tmp_path / "repo"
     code.mkdir()

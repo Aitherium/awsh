@@ -39,9 +39,9 @@ def _live_count(path) -> int:
 @pytest.fixture
 def home(tmp_path, monkeypatch):
     """A gateway home under tmp_path, with path resolution going through it."""
-    root = tmp_path / "hermes"
+    root = tmp_path / "aither"
     root.mkdir(parents=True)
-    monkeypatch.setenv("HERMES_HOME", str(root))
+    monkeypatch.setenv("AITHER_HOME", str(root))
     return root
 
 

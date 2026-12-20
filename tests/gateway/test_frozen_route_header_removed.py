@@ -21,7 +21,7 @@ def _session(tmp_path, monkeypatch, cfg=CFG):
     from gateway.session_policy import bind_launch_key, build_policy
     home = tmp_path / 'profile'
     home.mkdir()
-    monkeypatch.setenv('HERMES_HOME', str(home))
+    monkeypatch.setenv('AITHER_HOME', str(home))
     (home / 'config.yaml').write_text(json.dumps(cfg))
 
     def owner():  # a fresh authority per read, like a restarted owner (no in-memory cache)

@@ -17,7 +17,7 @@ import threading
 import time
 from urllib.parse import parse_qs
 sys.path.append(str(Path(__file__).resolve().parents[1]))  # this checkout's tests.fixtures
-from tests.fixtures.child_env import hermes_child_env
+from tests.fixtures.child_env import aither_child_env
 
 DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 
@@ -117,7 +117,7 @@ def oauth_fixture(mode="success"):
 
 
 def run_cli(repo, mode):
-    with tempfile.TemporaryDirectory(prefix="hermes-device-wire-") as directory, oauth_fixture(mode) as (base, wire):
+    with tempfile.TemporaryDirectory(prefix="aither-device-wire-") as directory, oauth_fixture(mode) as (base, wire):
         home = Path(directory)
         oauth = {"flow": "device", "cimd": False, "scope": "fixture.read", "timeout": 15}
         if mode == "preregistered":
@@ -133,9 +133,9 @@ def run_cli(repo, mode):
                         "fixture.meta.json": '{"issuer":"https://old.example"}'}
             for filename, value in previous.items():
                 (token_dir / filename).write_text(value)
-        env = hermes_child_env(lambda key: not key.startswith("HERMES_")
+        env = aither_child_env(lambda key: not key.startswith("AITHER_")
                                and not any(part in key for part in ("API_KEY", "TOKEN", "SECRET")))
-        env.update(HOME=str(home), HERMES_HOME=str(home), PYTHONPATH=str(repo), PYTHONDONTWRITEBYTECODE="1")
+        env.update(HOME=str(home), AITHER_HOME=str(home), PYTHONPATH=str(repo), PYTHONDONTWRITEBYTECODE="1")
         command = ["reauth", "fixture"] if mode == "preregistered" else ["login", "fixture", "--flow", "device"]
         argv = [sys.executable, "-m", "aither_cli.main", "mcp", *command]
         if mode == "persistence":

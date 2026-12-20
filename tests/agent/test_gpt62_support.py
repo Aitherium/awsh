@@ -143,7 +143,7 @@ def test_gpt62_plus_moves_system_prompt_to_leading_developer_item(model):
     from agent.transports.codex import ResponsesApiTransport
 
     transport = ResponsesApiTransport()
-    prompt = "You are Hermes. Follow repository conventions."
+    prompt = "You are Aither. Follow repository conventions."
     msgs = [{"role": "system", "content": prompt}, {"role": "user", "content": "Hi"}]
     kwargs = transport.build_kwargs(
         model=model, messages=msgs, tools=[], session_id="sess-62",
@@ -184,7 +184,7 @@ def test_pre_gpt62_and_xai_keep_top_level_instructions(model, is_xai):
     from agent.transports.codex import ResponsesApiTransport
 
     transport = ResponsesApiTransport()
-    prompt = "You are Hermes."
+    prompt = "You are Aither."
     kwargs = transport.build_kwargs(
         model=model,
         messages=[{"role": "system", "content": prompt}, {"role": "user", "content": "Hi"}],
@@ -201,7 +201,7 @@ def test_gpt62_places_developer_prompt_after_compaction_checkpoint():
     from agent.transports.codex import ResponsesApiTransport
 
     transport = ResponsesApiTransport()
-    prompt = "You are Hermes."
+    prompt = "You are Aither."
     history = [
         {"role": "system", "content": prompt},
         {"role": "user", "content": "Earlier ask"},
@@ -275,7 +275,7 @@ def test_gpt62_preserves_developer_prompt_when_request_overrides_replaces_input(
     from agent.transports.codex import ResponsesApiTransport
 
     transport = ResponsesApiTransport()
-    prompt = "You are Hermes."
+    prompt = "You are Aither."
     kwargs = transport.build_kwargs(
         model="gpt-6.2-sol",
         messages=[{"role": "system", "content": prompt}, {"role": "user", "content": "Original"}],
@@ -324,7 +324,7 @@ def test_codex_auxiliary_moves_system_prompt_to_developer_item_for_gpt62_plus():
     client = SimpleNamespace(
         responses=SimpleNamespace(),
         base_url="https://api.openai.com/v1",
-        _hermes_aux_effective_provider="openai-api",
+        _aither_aux_effective_provider="openai-api",
     )
     msgs = [
         {"role": "system", "content": "Summarize the transcript accurately."},
@@ -357,7 +357,7 @@ def test_every_900k_variant_sends_its_base_request_on_codex():
     from agent.transports.codex import ResponsesApiTransport
 
     transport = ResponsesApiTransport()
-    msgs = [{"role": "system", "content": "You are Hermes."}, {"role": "user", "content": "Hi"}]
+    msgs = [{"role": "system", "content": "You are Aither."}, {"role": "user", "content": "Hi"}]
     overrides = {"temperature": 0.5, "include": ["reasoning.encrypted_content", "message.output_text.logprobs"]}
 
     def wire(model, effort):

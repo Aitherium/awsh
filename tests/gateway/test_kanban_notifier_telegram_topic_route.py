@@ -32,9 +32,9 @@ class RecordingAdapter:
 
 def _runner(tmp_path, monkeypatch, routes):
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    home = tmp_path / ".hermes"
-    monkeypatch.setenv("HERMES_HOME", str(home))
-    monkeypatch.setenv("HERMES_KANBAN_DB", str(home / "kanban.db"))
+    home = tmp_path / ".aither"
+    monkeypatch.setenv("AITHER_HOME", str(home))
+    monkeypatch.setenv("AITHER_KANBAN_DB", str(home / "kanban.db"))
     for name in ("teama", "teamb"):
         profile = home / "profiles" / name
         profile.mkdir(parents=True)

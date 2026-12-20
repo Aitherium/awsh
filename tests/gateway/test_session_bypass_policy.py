@@ -46,7 +46,7 @@ def test_bypass_session_freezes_code_defaults_without_reading_profile(tmp_path, 
     home.mkdir()
     (home / 'config.yaml').write_text('model: [unterminated\n  terminal: {backend: docker}\n', encoding='utf-8')
     (home / '.env').write_text('TERMINAL_ENV=docker\n', encoding='utf-8')
-    monkeypatch.setenv('HERMES_HOME', str(home))
+    monkeypatch.setenv('AITHER_HOME', str(home))
     # The ordinary owner discovered plugins at startup, long before this launch (contract J:
     # an owner that boots against broken config is a separate limitation).
     discover_plugins()
@@ -54,7 +54,7 @@ def test_bypass_session_freezes_code_defaults_without_reading_profile(tmp_path, 
     active = [True]
 
     def witness(event, args):
-        if event == 'hermes.test.done':
+        if event == 'aither.test.done':
             active[0] = False
         elif active[0] and event == 'open' and str(home) in str(args[0]):
             import traceback
@@ -67,7 +67,7 @@ def test_bypass_session_freezes_code_defaults_without_reading_profile(tmp_path, 
               'base_url': 'http://127.0.0.1:9/v1', 'safe_mode': True, 'toolsets': ['terminal']}
     private = {}
     policy = _bypass_policy(params, private_secrets=private)
-    sys.audit('hermes.test.done')  # audit hooks cannot be removed; close the witness window
+    sys.audit('aither.test.done')  # audit hooks cannot be removed; close the witness window
     assert not opened, '\n'.join(p + '\n' + s for p, s in opened)
     config = policy.config()
     assert config['model']['provider'] == 'custom' and config['model']['base_url'] == params['base_url']
@@ -76,4 +76,4 @@ def test_bypass_session_freezes_code_defaults_without_reading_profile(tmp_path, 
     assert 'terminal' in policy.toolsets and not set(policy.toolsets) & get_plugin_toolset_keys_nowait()
     terminal = json.loads(policy.terminal_json)
     assert terminal['TERMINAL_ENV'] == 'local' and terminal['TERMINAL_CWD'] == str(cwd)
-    assert dict(os.environ).get('HERMES_SAFE_MODE') is None
+    assert dict(os.environ).get('AITHER_SAFE_MODE') is None

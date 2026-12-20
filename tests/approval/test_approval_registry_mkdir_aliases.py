@@ -6,8 +6,8 @@ from approval.gate import detect_dangerous_command
 
 def test_powershell_mkdir_md_registry_paths_require_approval():
     for command in (
-        r"mkdir HKCU:\Software\HermesApprovalProbe",
-        r"md HKCU:\Software\HermesApprovalProbe",
+        r"mkdir HKCU:\Software\AitherApprovalProbe",
+        r"md HKCU:\Software\AitherApprovalProbe",
     ):
         dangerous, _key, description = detect_dangerous_command(command)
         assert dangerous, f"registry key creation must prompt: {command}"
@@ -15,7 +15,7 @@ def test_powershell_mkdir_md_registry_paths_require_approval():
         assert is_unsafe_class(description)
 
     # Filesystem mkdir is not a registry mutation, and neither is a `.md` file name before a registry path.
-    assert not detect_dangerous_command(r"mkdir C:\tmp\HermesApprovalProbe")[0]
-    assert not detect_dangerous_command(r"cat README.md HKCU:\Software\HermesApprovalProbe")[0]
+    assert not detect_dangerous_command(r"mkdir C:\tmp\AitherApprovalProbe")[0]
+    assert not detect_dangerous_command(r"cat README.md HKCU:\Software\AitherApprovalProbe")[0]
     # A `.md` argument must not end the scan for an earlier verb either.
     assert detect_dangerous_command(r"New-Item -Name README.md -Path HKCU:\Software")[0]

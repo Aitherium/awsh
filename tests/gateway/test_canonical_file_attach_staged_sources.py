@@ -27,7 +27,7 @@ async def _authority_with_old_desktop_chat(tmp_path, monkeypatch, cwd=None):
     from gateway.config import GatewayConfig
     from gateway.session import SessionStore
     from gateway.session_authority import initialize_session_authority
-    monkeypatch.setenv('HERMES_HOME', str(tmp_path))
+    monkeypatch.setenv('AITHER_HOME', str(tmp_path))
     monkeypatch.setattr(run, '_load_gateway_config', lambda: {'platform_toolsets': {'gui': []}})
     store = SessionStore(tmp_path / 'sessions', GatewayConfig())
     db = store.persistence
@@ -119,7 +119,7 @@ async def test_a_staged_pick_attaches_while_another_profile_is_starting(owner):
 async def test_a_deleted_source_profile_does_not_vouch_for_its_receipt(owner):
     """The rule every named-home write follows (``assert_named_profile_home_live``): a profile whose
     deletion is recorded, or whose home is gone, has no live uploads, even while its files remain."""
-    from hermes_constants import mark_named_profile_deleted
+    from aither_constants import mark_named_profile_deleted
     receipt = owner.upload(owner.worker)
     source = Path(receipt['path'])
     mark_named_profile_deleted(owner.worker)
@@ -166,7 +166,7 @@ async def test_a_missing_upload_never_falls_back_to_supplied_bytes(owner):
 
 @pytest.mark.asyncio
 async def test_an_upload_that_grew_past_the_browser_limit_is_not_copied(owner):
-    from hermes_constants import WEBAPP_ATTACHMENT_MAX_BYTES
+    from aither_constants import WEBAPP_ATTACHMENT_MAX_BYTES
     receipt = owner.upload()
     os.truncate(receipt['path'], WEBAPP_ATTACHMENT_MAX_BYTES + 1)
     assert isinstance(await owner.attach(receipt), str)  # refused
@@ -176,13 +176,13 @@ async def test_an_upload_that_grew_past_the_browser_limit_is_not_copied(owner):
 @pytest_asyncio.fixture(params=['home-folder', 'profile-home'])
 async def home_in_workspace(request, tmp_path, monkeypatch):
     """A chat whose workspace holds the profile home: the user's home folder (where sessions start
-    unless ``terminal.cwd`` says otherwise; a default profile home is ``~/.hermes``) or the profile
+    unless ``terminal.cwd`` says otherwise; a default profile home is ``~/.aither``) or the profile
     home itself."""
     from gateway.runtime_bootstrap import TicketStore
     from aither_cli import install_identity
 
     monkeypatch.setattr(install_identity, '_INSTALL_ID_CACHE', {'root': None, 'value': None})
-    home = tmp_path / '.hermes'
+    home = tmp_path / '.aither'
     home.mkdir()
     workspace = tmp_path if request.param == 'home-folder' else home
     authority = await _authority_with_old_desktop_chat(home, monkeypatch, cwd=workspace)

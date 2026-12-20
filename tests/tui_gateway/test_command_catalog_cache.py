@@ -42,8 +42,8 @@ def catalog_env(tmp_path, monkeypatch):
     skills_dir.mkdir(parents=True)
     (home / "config.yaml").write_text("display: {}\n", encoding="utf-8")
 
-    monkeypatch.setenv("HERMES_HOME", str(home))
-    monkeypatch.setattr(server, "_hermes_home", str(home))
+    monkeypatch.setenv("AITHER_HOME", str(home))
+    monkeypatch.setattr(server, "_aither_home", str(home))
     monkeypatch.setattr(server, "_served_profile_homes", set())
     monkeypatch.setattr(server, "_cfg_cache", None)
     monkeypatch.setattr(st, "SKILLS_DIR", skills_dir)

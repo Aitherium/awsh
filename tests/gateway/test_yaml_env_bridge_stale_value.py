@@ -51,7 +51,7 @@ def test_a_dotenv_value_still_beats_yaml(tmp_path, monkeypatch):
     monkeypatch.delenv("TELEGRAM_REACTIONS")
     monkeypatch.delenv(bridged_env_marker("TELEGRAM_REACTIONS"), raising=False)
     (tmp_path / ".env").write_text("TELEGRAM_REACTIONS=true\n", encoding="utf-8")
-    env_loader.load_hermes_dotenv(hermes_home=tmp_path, load_external_secrets=False)
+    env_loader.load_aither_dotenv(aither_home=tmp_path, load_external_secrets=False)
 
     yaml_env_setter()("TELEGRAM_REACTIONS", "false")
 
@@ -157,7 +157,7 @@ def test_the_restart_child_env_keeps_the_value_and_its_marker(monkeypatch, tmp_p
     """End-to-end over the real restart builder: the child must inherit both, or nothing refreshes.
 
     ``aither_cli/gateway_runtime_start.py`` builds the replacement daemon's environment with
-    ``served_profile_child_env``; if that step dropped or rewrote ``HERMES_BRIDGED_*``, the marker
+    ``served_profile_child_env``; if that step dropped or rewrote ``AITHER_BRIDGED_*``, the marker
     scheme would be correct in unit tests and dead in production.
     """
     from terminal_backends.local import served_profile_child_env
@@ -165,10 +165,10 @@ def test_the_restart_child_env_keeps_the_value_and_its_marker(monkeypatch, tmp_p
     monkeypatch.setenv("TELEGRAM_REACTIONS", "false")
     monkeypatch.setenv(bridged_env_marker("TELEGRAM_REACTIONS"), bridged_env_digest("false"))
 
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
     child = served_profile_child_env(  # the launch profile's own restart: same home
-        base=dict(shared.os.environ), target_home=get_hermes_home(), inherit_credentials=False
+        base=dict(shared.os.environ), target_home=get_aither_home(), inherit_credentials=False
     )
 
     assert child["TELEGRAM_REACTIONS"] == "false"

@@ -106,8 +106,8 @@ def test_smart_guard_reviews_the_command_after_a_literal_hash(tmp_path, monkeypa
     from aither_cli import config
     from approval.gate import check_all_command_guards
 
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
-    monkeypatch.setenv("HERMES_INTERACTIVE", "1")
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path))
+    monkeypatch.setenv("AITHER_INTERACTIVE", "1")
     (tmp_path / "config.yaml").write_text(
         "approvals:\n  mode: smart\nsecurity:\n  tirith_enabled: false\n",
         encoding="utf-8",

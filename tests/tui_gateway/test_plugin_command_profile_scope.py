@@ -24,13 +24,13 @@ def _plugin_pkg(home, slug: str, command: str) -> None:
     (pkg / "__init__.py").write_text(
         "def register(ctx):\n"
         "    def _handler(args):\n"
-        "        import hermes_constants\n"
+        "        import aither_constants\n"
         "        from agent.secret_scope import get_secret\n"
         "        try:\n"
         "            key = get_secret('PROBE_KEY')\n"
         "        except Exception as exc:\n"
         "            key = 'ERR:' + type(exc).__name__\n"
-        "        return 'probe@' + hermes_constants.get_hermes_home().name + ':' + str(key)\n"
+        "        return 'probe@' + aither_constants.get_aither_home().name + ':' + str(key)\n"
         f"    ctx.register_command({command!r}, handler=_handler, description='probe')\n",
         encoding="utf-8",
     )
@@ -39,7 +39,7 @@ def _plugin_pkg(home, slug: str, command: str) -> None:
 @pytest.fixture
 def plugin_homes(tmp_path, monkeypatch):
     """Launch home with a launch-only plugin; secondary profile with its own plugin + secret."""
-    launch = tmp_path / ".hermes"
+    launch = tmp_path / ".aither"
     launch.mkdir()
     (launch / "config.yaml").write_text(
         "plugins:\n  enabled:\n    - probe-launch\n", encoding="utf-8"
@@ -55,7 +55,7 @@ def plugin_homes(tmp_path, monkeypatch):
     (secondary / ".env").write_text("PROBE_KEY=infra-key\n", encoding="utf-8")
     _plugin_pkg(secondary, "probe-infra", "infraonly")
 
-    monkeypatch.setenv("HERMES_HOME", str(launch))
+    monkeypatch.setenv("AITHER_HOME", str(launch))
     monkeypatch.setenv("PROBE_KEY", "launch-key")
 
     from aither_cli import plugins as plugins_mod

@@ -25,7 +25,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import hermes_bootstrap
+import aither_bootstrap
 
 
 class RecordingAgent:
@@ -186,9 +186,9 @@ class TestPromptBackgroundClosesAgent:
 
 
 def _make_cli():
-    from cli import HermesCLI
+    from cli import AitherCLI
 
-    cli = HermesCLI.__new__(HermesCLI)
+    cli = AitherCLI.__new__(AitherCLI)
     cli._background_task_counter = 0
     cli._background_tasks = {}
     cli._agent_running = False

@@ -43,10 +43,10 @@ class _Agent:
 
 @pytest.fixture
 def chat(monkeypatch):
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
     monkeypatch.setattr(server, "_emit", lambda *a, **k: None)
-    db = open_persistence(profile_scope(home=get_hermes_home()))
+    db = open_persistence(profile_scope(home=get_aither_home()))
     monkeypatch.setattr(server, "_db", db)
     competitors = []
     sid = "idle-race"

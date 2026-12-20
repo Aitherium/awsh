@@ -52,10 +52,10 @@ def _write_plugin(root: Path, name: str, body: str) -> None:
     )
 
 
-def _run_probe(hermes_home: Path, code: str) -> subprocess.CompletedProcess:
+def _run_probe(aither_home: Path, code: str) -> subprocess.CompletedProcess:
     env = os.environ.copy()
-    env["HERMES_HOME"] = str(hermes_home)
-    env.pop("HERMES_PROFILE", None)
+    env["AITHER_HOME"] = str(aither_home)
+    env.pop("AITHER_PROFILE", None)
     env["PYTHONPATH"] = os.pathsep.join(
         [str(REPO_ROOT), env.get("PYTHONPATH", "")]
     ).rstrip(os.pathsep)
@@ -72,11 +72,11 @@ def _run_probe(hermes_home: Path, code: str) -> subprocess.CompletedProcess:
 
 
 def test_plugins_discovered_after_auth_import_resolve(tmp_path):
-    hermes_home = tmp_path / ".hermes"
+    aither_home = tmp_path / ".aither"
     # Sorted first: a plugin whose imports drag aither_cli.auth in mid-discovery
     # (any plugin importing agent.credential_pool or similar does this).
     _write_plugin(
-        hermes_home,
+        aither_home,
         "aaa-early-probe",
         "import aither_cli.auth  # noqa: F401 — simulate a core-importing plugin\n"
         + _PLAIN_PROFILE.format(
@@ -85,7 +85,7 @@ def test_plugins_discovered_after_auth_import_resolve(tmp_path):
     )
     # Sorted last: an ordinary plugin discovered after that import.
     _write_plugin(
-        hermes_home,
+        aither_home,
         "zzz-late-probe",
         _PLAIN_PROFILE.format(
             name="zzz-late-probe", alias="zzz-alias", env="ZZZ_LATE_PROBE_KEY"
@@ -93,7 +93,7 @@ def test_plugins_discovered_after_auth_import_resolve(tmp_path):
     )
 
     probe = _run_probe(
-        hermes_home,
+        aither_home,
         "import providers\n"
         "names = {p.name for p in providers.list_providers()}\n"
         "assert {'aaa-early-probe', 'zzz-late-probe'} <= names, names\n"
@@ -177,7 +177,7 @@ def test_post_discovery_registration_is_mirrored(_isolated_registries, monkeypat
 
 
 def test_user_plugin_alias_repoints_and_display_name_follows(_isolated_registries, monkeypatch, tmp_path):
-    """A $HERMES_HOME plugin owns the aliases it declares and the display name of a same-name row.
+    """A $AITHER_HOME plugin owns the aliases it declares and the display name of a same-name row.
 
     Ownership split (#116668): ``providers.get_provider_profile`` already followed the user's
     profile for the alias, while the auth registry kept the alias on whichever row got there first

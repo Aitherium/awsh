@@ -1,6 +1,6 @@
 """A stopped cron run stays stopped in every reader of the ledger.
 
-Real store, real execution ledger, real cancel markers under the test HERMES_HOME: a cancel must not
+Real store, real execution ledger, real cancel markers under the test AITHER_HOME: a cancel must not
 be replayed by receipt recovery, read as a crashed worker, counted as a failure, spend an extra
 repeat, or hide behind the due scan's ``missed`` rows.
 """
@@ -178,7 +178,7 @@ def test_a_cancelled_agent_run_names_its_reason_in_history():
 def test_a_capped_count_says_so_after_a_catch_up(store):
     job = jobs.create_job(prompt="tick", schedule="every 1m", deliver="local", catch_up=True)
     stored = jobs.load_jobs()
-    stored[0]["next_run_at"] = (jobs._hermes_now() - timedelta(minutes=1100)).isoformat()
+    stored[0]["next_run_at"] = (jobs._aither_now() - timedelta(minutes=1100)).isoformat()
     jobs.save_jobs(stored)
 
     jobs.get_due_jobs()

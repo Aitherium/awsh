@@ -176,7 +176,7 @@ def test_public_handoff_downloads_exact_staged_bytes_without_credentials(tmp_pat
         monkeypatch.delenv(key)
     r2_server.requests.clear()
     download = tmp_path / 'downloaded'
-    base = f'http://127.0.0.1:{r2_server.server_port}/hermes-releases'
+    base = f'http://127.0.0.1:{r2_server.server_port}/aither-releases'
     args = ['fetch', *identity, '--public-base', base, '--name', 'win32-x64',
             '--root', str(download), '--include', '*.msix']
     handoff.main(args)
@@ -232,7 +232,7 @@ def test_public_handoff_rejects_unsafe_origins_paths_and_redirects(tmp_path, r2_
     class Redirect(BaseHTTPRequestHandler):
         def do_GET(self):
             self.send_response(302)
-            self.send_header('Location', f'http://127.0.0.1:{r2_server.server_port}/hermes-releases/unwanted')
+            self.send_header('Location', f'http://127.0.0.1:{r2_server.server_port}/aither-releases/unwanted')
             self.send_header('Content-Length', '0')
             self.end_headers()
 
@@ -255,10 +255,10 @@ def test_public_handoff_rejects_unsafe_origins_paths_and_redirects(tmp_path, r2_
 
 
 def test_a_commit_claim_stages_under_its_claim_despite_its_commit_identity_env(tmp_path, monkeypatch):
-    # A commit claim's legs export HERMES_BUILD_COMMIT (the Commit<sha7> identity) beside the claim
+    # A commit claim's legs export AITHER_BUILD_COMMIT (the Commit<sha7> identity) beside the claim
     # tag; the handoff CLI must stage under the claim archive, never fall into tagless commit mode.
     commit, tag = "a" * 40, "commit.20261026T180000Z-v1.2.3"
-    monkeypatch.setenv("HERMES_BUILD_COMMIT", commit)
+    monkeypatch.setenv("AITHER_BUILD_COMMIT", commit)
     calls = []
     monkeypatch.setattr(handoff, "stage", lambda *args: calls.append(("tag", *args)))
     monkeypatch.setattr(handoff, "stage_commit_build", lambda *args: calls.append(("commit", *args)))
@@ -431,7 +431,7 @@ def test_fetch_propagates_outer_time_budget_to_concurrent_file_workers(tmp_path,
 
     def slow_for_second(url, timeout):
         if url.endswith("/slow.msix"):
-            return real_connection(f"http://127.0.0.1:{port}/hermes-releases/releases/tag/{tag}/slow.msix", timeout)
+            return real_connection(f"http://127.0.0.1:{port}/aither-releases/releases/tag/{tag}/slow.msix", timeout)
         return real_connection(url, timeout)
 
     monkeypatch.setattr(r2, "_connection", slow_for_second)
@@ -496,7 +496,7 @@ def test_fetch_cancels_unbudgeted_trickling_single_stream_sibling_on_failure(tmp
     def route_trickle(url, timeout):
         if url.endswith("/a-trickle.msix"):
             return real_connection(
-                f"http://127.0.0.1:{port}/hermes-releases/releases/tag/{tag}/a-trickle.msix",
+                f"http://127.0.0.1:{port}/aither-releases/releases/tag/{tag}/a-trickle.msix",
                 timeout,
             )
         return real_connection(url, timeout)
@@ -570,7 +570,7 @@ def test_fetch_completes_in_one_request_when_headers_and_body_pause_past_cancel_
     def route_paused(url, timeout):
         if url.endswith("/a-paused.msix"):
             return real_connection(
-                f"http://127.0.0.1:{port}/hermes-releases/releases/tag/{tag}/a-paused.msix",
+                f"http://127.0.0.1:{port}/aither-releases/releases/tag/{tag}/a-paused.msix",
                 timeout,
             )
         return real_connection(url, timeout)

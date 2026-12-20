@@ -72,7 +72,7 @@ class TestParseBlueprint:
 
     def test_deliver_defaults_to_origin(self):
         skill = (
-            "---\nname: r\ndescription: d\nmetadata:\n  hermes:\n"
+            "---\nname: r\ndescription: d\nmetadata:\n  aither:\n"
             '    blueprint:\n      schedule: "every 1h"\n---\n\nbody'
         )
         spec = parse_blueprint(skill)

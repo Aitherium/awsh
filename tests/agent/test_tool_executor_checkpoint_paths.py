@@ -11,7 +11,7 @@ from agent.tool_executor import _ToolCallRef, _begin_tool_execution, _ensure_fil
 from agent.turn_explainers import TurnExplainersMixin
 from agent.checkpoints.manager import CheckpointManager
 from tools.terminal_tool import _active_environments, _env_lock
-from hermes_constants import get_hermes_home
+from aither_constants import get_aither_home
 
 
 @pytest.fixture
@@ -34,14 +34,14 @@ def container_task_id(monkeypatch):
 
 def test_relative_file_checkpoint_uses_task_workspace(tmp_path, monkeypatch):
     """Checkpoint lookup must use the same cwd as a relative file mutation."""
-    process_cwd = tmp_path / "opt" / "hermes"
+    process_cwd = tmp_path / "opt" / "aither"
     workspace_cwd = tmp_path / "opt" / "data" / "workspace"
     process_cwd.mkdir(parents=True)
     workspace_cwd.mkdir(parents=True)
 
     # Both directories contain content so checkpointing the wrong one would
     # still succeed and remain observable as the regression did in Docker.
-    (process_cwd / "pyproject.toml").write_text("[project]\nname = 'hermes'\n")
+    (process_cwd / "pyproject.toml").write_text("[project]\nname = 'aither'\n")
     (workspace_cwd / "pyproject.toml").write_text("[project]\nname = 'workspace'\n")
     (workspace_cwd / "existing.txt").write_text("before\n")
 
@@ -83,7 +83,7 @@ def test_container_backend_task_leaves_host_store_untouched(tmp_path, manager, c
         json.dumps({"bytes_written": 1, "resolved_path": path}), False, task_id=container_task_id,
     )
     assert manager.list_checkpoints(str(host_file.parent)) == []
-    assert not (get_hermes_home() / "checkpoints").exists()
+    assert not (get_aither_home() / "checkpoints").exists()
 
     _ensure_file_checkpoint(agent, "write_file", {"path": path}, "local-task")
     assert len(manager.list_checkpoints(str(host_file.parent))) == 1

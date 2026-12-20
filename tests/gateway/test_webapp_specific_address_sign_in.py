@@ -43,13 +43,13 @@ def stub_sign_in(monkeypatch):
 
 def _mount(tmp_path, bind: str, public_url: str = "") -> GatewayDashboardMount:
     """The gateway's dashboard mount for a Webapp bound to *bind*, as ``start_gateway_api`` builds it."""
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
     dist = tmp_path / f"dist-{bind.replace(':', '_')}"
     dist.mkdir(parents=True, exist_ok=True)
     (dist / "index.html").write_text("<!doctype html><html><body>WEBAPP</body></html>", encoding="utf-8")
     state = types.SimpleNamespace(bound_host=bind, bound_port=PORT, loopback_companion=loopback_companion(bind),
-                                  webapp=WebappMount(dist, get_hermes_home(), public_url))
+                                  webapp=WebappMount(dist, get_aither_home(), public_url))
     return GatewayDashboardMount(types.SimpleNamespace(session_authority=None), state)
 
 
@@ -67,7 +67,7 @@ async def _gates(mount, base: str, peer) -> dict:
             "status": (await browser.get("/api/status")).status_code,
             "signed_out": (await browser.get("/api/sessions")).status_code,
             "session_token_header": (await browser.get(
-                "/api/sessions", headers={"X-Hermes-Session-Token": token})).status_code,
+                "/api/sessions", headers={"X-Aither-Session-Token": token})).status_code,
             "session_token_bearer": (await browser.get(
                 "/api/sessions", headers={"Authorization": "Bearer " + token})).status_code,
             "session_token_query": (await browser.get(f"/api/sessions?token={token}")).status_code,
@@ -111,7 +111,7 @@ def test_a_specific_address_gates_every_request_like_a_wildcard_bind(tmp_path, s
 
 
 def test_behind_its_own_public_url_a_specific_address_gates_like_a_wildcard_bind(tmp_path, stub_sign_in):
-    public = "https://hermes.example.net"
+    public = "https://aither.example.net"
     wildcard, specific = (_answers(tmp_path / bind, bind, public, REMOTE_PEER, public) for bind in BINDS)
     assert specific == wildcard
     assert specific["auth_required"] is True
@@ -130,18 +130,18 @@ def test_a_specific_address_checks_the_host_a_wildcard_bind_cannot(tmp_path, stu
         try:
             async with httpx.AsyncClient(transport=transport, base_url=f"http://{ADDRESS}:{PORT}") as client:
                 return {host: (await client.get("/api/status", headers={"Host": host})).status_code
-                        for host in ("rebound.example.net", "hermes.example.net", f"{ADDRESS}:{PORT}",
+                        for host in ("rebound.example.net", "aither.example.net", f"{ADDRESS}:{PORT}",
                                      f"127.0.0.1:{PORT}", f"localhost:{PORT}", "192.168.1.21")}
         finally:
             await mount.close()
 
     assert asyncio.run(host_answers("0.0.0.0")) == dict.fromkeys(
-        ("rebound.example.net", "hermes.example.net", f"{ADDRESS}:{PORT}", f"127.0.0.1:{PORT}",
+        ("rebound.example.net", "aither.example.net", f"{ADDRESS}:{PORT}", f"127.0.0.1:{PORT}",
          f"localhost:{PORT}", "192.168.1.21"), 200)
     assert asyncio.run(host_answers(ADDRESS)) == {
-        "rebound.example.net": 400, "hermes.example.net": 400, f"{ADDRESS}:{PORT}": 200,
+        "rebound.example.net": 400, "aither.example.net": 400, f"{ADDRESS}:{PORT}": 200,
         f"127.0.0.1:{PORT}": 200, f"localhost:{PORT}": 200, "192.168.1.21": 400}
-    assert asyncio.run(host_answers(ADDRESS, "https://hermes.example.net"))["hermes.example.net"] == 200
+    assert asyncio.run(host_answers(ADDRESS, "https://aither.example.net"))["aither.example.net"] == 200
 
 
 def test_a_dashboard_bound_to_the_address_after_the_mount_closed_refuses_a_loopback_host(tmp_path, stub_sign_in):
@@ -153,7 +153,7 @@ def test_a_dashboard_bound_to_the_address_after_the_mount_closed_refuses_a_loopb
         mount = _mount(tmp_path, ADDRESS)
         await mount.ensure()
         await mount.close()
-        web_server.app.state.bound_host = ADDRESS  # as ``hermes dashboard --host <address>`` binds it
+        web_server.app.state.bound_host = ADDRESS  # as ``aither dashboard --host <address>`` binds it
         transport = httpx.ASGITransport(app=web_server.app, client=REMOTE_PEER)
         async with httpx.AsyncClient(transport=transport, base_url=f"http://{ADDRESS}:{PORT}") as client:
             return {host: (await client.get("/api/status", headers={"Host": host})).status_code

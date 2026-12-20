@@ -356,20 +356,20 @@ class TestCoerceNumberInfNan:
         assert _coerce_number("1e3") == 1000
 
 class TestDisabledToolsetsPlatformBundle:
-    """Regression test for #33924: disabling a platform bundle (hermes-*)
+    """Regression test for #33924: disabling a platform bundle (aither-*)
     must not remove core tools from other enabled toolsets."""
 
     def test_disabling_platform_bundle_preserves_core_tools(self):
-        """Disabling hermes-dingtalk should not strip core tools from hermes-telegram."""
+        """Disabling aither-dingtalk should not strip core tools from aither-telegram."""
         from tools.schemas import get_tool_definitions
 
         tools_telegram = get_tool_definitions(
-            enabled_toolsets=["hermes-telegram"],
+            enabled_toolsets=["aither-telegram"],
             quiet_mode=True,
         )
         tools_telegram_no_dingtalk = get_tool_definitions(
-            enabled_toolsets=["hermes-telegram"],
-            disabled_toolsets=["hermes-dingtalk"],
+            enabled_toolsets=["aither-telegram"],
+            disabled_toolsets=["aither-dingtalk"],
             quiet_mode=True,
         )
         names_telegram = {t["function"]["name"] for t in tools_telegram}
@@ -377,17 +377,17 @@ class TestDisabledToolsetsPlatformBundle:
 
         # Disabling a *different* platform bundle must not remove any tools
         assert names_telegram == names_no_dingtalk, (
-            f"Tools lost after disabling hermes-dingtalk: "
+            f"Tools lost after disabling aither-dingtalk: "
             f"{names_telegram - names_no_dingtalk}"
         )
 
     def test_disabling_platform_bundle_removes_own_tools(self):
-        """Disabling hermes-discord should remove discord-specific tools."""
+        """Disabling aither-discord should remove discord-specific tools."""
         from tools.schemas import get_tool_definitions
 
         tools = get_tool_definitions(
-            enabled_toolsets=["hermes-discord"],
-            disabled_toolsets=["hermes-discord"],
+            enabled_toolsets=["aither-discord"],
+            disabled_toolsets=["aither-discord"],
             quiet_mode=True,
         )
         names = {t["function"]["name"] for t in tools}
@@ -422,13 +422,13 @@ class TestDisabledToolsetsPlatformBundle:
         """An unknown/garbage bundle name falls back to full resolution (best effort)."""
         from tools.toolsets import bundle_non_core_tools
         # A non-existent bundle resolves to an empty set (no tools), not a crash.
-        assert bundle_non_core_tools("hermes-does-not-exist") == set()
+        assert bundle_non_core_tools("aither-does-not-exist") == set()
 
 
 class TestDisabledToolsetsPostureToolset:
     """Regression test for #57315: disabling a posture toolset (`coding`,
     posture: True) must preserve the shared core tools it re-lists but does
-    not own -- same non-core-delta subtraction as hermes-* bundles (#33924) --
+    not own -- same non-core-delta subtraction as aither-* bundles (#33924) --
     while atomic toolsets stay fully removable."""
 
     def test_disabling_coding_preserves_core_but_atomic_disables_still_remove(self):
@@ -610,17 +610,17 @@ def test_tool_defs_cache_key_sees_config_replacement_with_pinned_mtime(tmp_path)
 def test_execute_code_script_imports_a_deferred_tool_its_bridge_reaches(tmp_path, monkeypatch, bridge_live):
     """#161857: the execute_code description lists deferred sandbox tools, so a script must be able
     to import them whenever the session's tool_call bridge reaches them; without the bridge it can't."""
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
     from tools import schemas as tool_schemas
 
     monkeypatch.setenv("TERMINAL_ENV", "local")
-    (get_hermes_home() / "config.yaml").write_text(
+    (get_aither_home() / "config.yaml").write_text(
         "tools:\n  tool_search:\n    enabled: 'on'\n    defer: [read_file]\n", encoding="utf-8")
     tool_schemas._clear_tool_defs_cache()
     target = tmp_path / "note.txt"
     target.write_text("deferred-ok", encoding="utf-8")
     direct = ["execute_code", "terminal"] + (["tool_search", "tool_describe", "tool_call"] if bridge_live else [])
-    code = f"from hermes_tools import read_file\nprint(read_file({str(target)!r})['content'])"
+    code = f"from aither_tools import read_file\nprint(read_file({str(target)!r})['content'])"
     try:
         result = json.loads(handle_function_call("execute_code", {"code": code}, task_id="t161857",
                                                  enabled_tools=direct))
@@ -634,7 +634,7 @@ def test_execute_code_script_imports_a_deferred_tool_its_bridge_reaches(tmp_path
 
 
 class TestNamesARunningReleaseImports:
-    """A process that started on a release up to v0.23.5 keeps its loaded modules after `hermes update`
+    """A process that started on a release up to v0.23.5 keeps its loaded modules after `aither update`
     and reads this file from the new tree. Its code imports these names from it inside functions."""
 
     def test_the_registry_of_a_release_can_bridge_an_async_handler(self):

@@ -1,4 +1,4 @@
-"""#94455: ``process(action='poll', acknowledge=true)`` on an exited process tells Hermes the agent
+"""#94455: ``process(action='poll', acknowledge=true)`` on an exited process tells Aither the agent
 handled the result inline, so the gateway watcher must not inject a stale completion turn. A plain
 poll stays read-only, so a status check still gets its autonomous turn (#10156)."""
 import asyncio

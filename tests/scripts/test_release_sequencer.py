@@ -684,7 +684,7 @@ def test_store_reconciliation_finds_the_newest_matching_published_submission(mon
     from scripts.releases import channel_releases, docker, sequencer, store
     from tests.scripts.test_release_store import STORE_FILE, _Api
 
-    newest_file = "Store-HermesBundled-2026.7000.1.0-win.msixbundle"
+    newest_file = "Store-AitherBundled-2026.7000.1.0-win.msixbundle"
     manifests = {
         f"releases/tag/rc.1-v{version}/release-candidates.json":
             json.dumps({"files": [{"path": filename}]}).encode()
@@ -731,7 +731,7 @@ def test_store_reconciliation_stops_at_a_draft_an_abandoned_earlier_attempt_owns
     from scripts.releases import channel_releases, docker, sequencer, store
     from tests.scripts.test_release_store import STORE_FILE, _Api
 
-    newest_file = "Store-HermesBundled-2026.7000.1.0-win.msixbundle"
+    newest_file = "Store-AitherBundled-2026.7000.1.0-win.msixbundle"
     manifests = {
         f"releases/tag/rc.1-v{version}/release-candidates.json":
             json.dumps({"files": [{"path": filename}]}).encode()
@@ -746,7 +746,7 @@ def test_store_reconciliation_stops_at_a_draft_an_abandoned_earlier_attempt_owns
     manifests["releases/stable/release-candidates.json"] = manifests["releases/tag/rc.1-v0.21.6/release-candidates.json"]
     for row in releases:
         row.update(draft=False, published_at="2026-09-22T01:00:00Z")
-    api = _Api(status="PendingCommit", files=["Store-HermesBundled-2026.7100.1.0-win.msixbundle"],
+    api = _Api(status="PendingCommit", files=["Store-AitherBundled-2026.7100.1.0-win.msixbundle"],
                claim_tag="rc.1-v0.21.7")
     seen = []
     release_from_env = store.release_from_env
@@ -1197,7 +1197,7 @@ def test_reconcile_linux_warns_when_a_truncated_r2_read_outlasts_the_retries(r2_
 
     sequencer._reconcile_linux([record])
 
-    assert [path for method, path, _ in r2_server.requests if method == "GET"] == [f"/hermes-releases/{key}"] * 3
+    assert [path for method, path, _ in r2_server.requests if method == "GET"] == [f"/aither-releases/{key}"] * 3
     assert "::warning title=Linux AppImage feeds::" in capsys.readouterr().err
 
 
@@ -1245,7 +1245,7 @@ def test_reconcilers_bound_r2_time_and_warn_on_stalled_endpoint(monkeypatch, cap
     monkeypatch.setenv("CLOUDFLARE_R2_ACCOUNT_ID", "loopback")
     monkeypatch.setenv("CLOUDFLARE_R2_ACCESS_KEY_ID", "test-inert")
     monkeypatch.setenv("CLOUDFLARE_R2_SECRET_ACCESS_KEY", "test-inert")
-    monkeypatch.setenv("CLOUDFLARE_R2_BUCKET", "hermes-releases")
+    monkeypatch.setenv("CLOUDFLARE_R2_BUCKET", "aither-releases")
     monkeypatch.setattr(r2, "s3_endpoint", lambda _acct: f"http://127.0.0.1:{port}")
     monkeypatch.setattr(sequencer, "RECONCILE_R2_BUDGET_SECONDS", 0.25)
     monkeypatch.setattr(sequencer, "RECONCILE_R2_REQUEST_TIMEOUT", 0.08)
@@ -1305,8 +1305,8 @@ def test_reconcile_store_reuses_token_and_pending_submission_across_published_fa
 
     records, manifests = _published_store_records([
         ("0.21.5", STORE_FILE),
-        ("0.21.6", "Store-HermesBundled-2026.7000.1.0-win.msixbundle"),
-        ("0.21.7", "Store-HermesBundled-2026.7001.1.0-win.msixbundle"),
+        ("0.21.6", "Store-AitherBundled-2026.7000.1.0-win.msixbundle"),
+        ("0.21.7", "Store-AitherBundled-2026.7001.1.0-win.msixbundle"),
     ])
     api = _Api(status="PendingCommit", files=[STORE_FILE])
     release_from_env = store.release_from_env
@@ -1327,9 +1327,9 @@ def test_reconcile_store_stops_when_pending_draft_belongs_to_an_unpublished_clai
     from tests.scripts.test_release_store import STORE_FILE, _Api
 
     records, manifests = _published_store_records([
-        ("0.21.4", "Store-HermesBundled-2026.6800.1.0-win.msixbundle"),
+        ("0.21.4", "Store-AitherBundled-2026.6800.1.0-win.msixbundle"),
         ("0.21.5", STORE_FILE),
-        ("0.21.6", "Store-HermesBundled-2026.7000.1.0-win.msixbundle"),
+        ("0.21.6", "Store-AitherBundled-2026.7000.1.0-win.msixbundle"),
     ])
     records.append({
         "state": "running",
@@ -1341,7 +1341,7 @@ def test_reconcile_store_stops_when_pending_draft_belongs_to_an_unpublished_clai
     })
     api = _Api(
         status="PendingCommit",
-        files=["Store-HermesBundled-2026.7100.1.0-win.msixbundle"],
+        files=["Store-AitherBundled-2026.7100.1.0-win.msixbundle"],
         claim_tag="rc.1-v0.21.7",
     )
     release_from_env = store.release_from_env
@@ -1370,7 +1370,7 @@ def test_reconcile_store_walks_older_published_when_pending_claim_is_also_publis
 
     records, manifests = _published_store_records([
         ("0.21.5", STORE_FILE),
-        ("0.21.6", "Store-HermesBundled-2026.7000.1.0-win.msixbundle"),
+        ("0.21.6", "Store-AitherBundled-2026.7000.1.0-win.msixbundle"),
     ])
     api = _Api(status="PendingCommit", files=[STORE_FILE], claim_tag="rc.1-v0.21.5")
     release_from_env = store.release_from_env

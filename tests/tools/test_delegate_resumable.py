@@ -3,7 +3,7 @@ rebuilds it from after the process is gone, the record says how it may resume, a
 startup sweep for the record's life.
 
 Only the model is scripted; the child build, registry, store, async dispatch, boot recovery and the worktree
-sweep are the real ones, against a temp HERMES_HOME.
+sweep are the real ones, against a temp AITHER_HOME.
 """
 
 import json
@@ -195,7 +195,7 @@ def test_crashed_childs_worktree_survives_the_sweep_until_its_record_expires(tmp
     from persistence_assembly import open_persistence, profile_scope
     from agent.subagents.background import recover_abandoned_delegations
     from agent.subagents.resumable import _upsert, _write
-    from hermes_constants import get_hermes_home
+    from aither_constants import get_aither_home
 
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -206,9 +206,9 @@ def test_crashed_childs_worktree_survives_the_sweep_until_its_record_expires(tmp
     tree = repo / ".worktrees" / "subagent-sa-crash"
     _git("worktree", "add", "-q", str(tree), "-b", "subagent-sa-crash", cwd=repo)
     (tree / "work.txt").write_text("unsaved child work")
-    open_persistence(profile_scope(home=get_hermes_home()), eager=True).close()
+    open_persistence(profile_scope(home=get_aither_home()), eager=True).close()
 
-    db = get_hermes_home() / "state.db"
+    db = get_aither_home() / "state.db"
     assert _write(db, lambda ledger: _upsert(ledger, "sa-crash", {
         "session_id": "s", "cwd": str(tree), "owner_pid": 2 ** 22 + 7, "owners": ["parent-sess"],
         "worktrees_at_start": [str(repo)]}, state="running", pinned=True, expires_at=time.time() + 3600,
@@ -231,6 +231,6 @@ def test_crashed_childs_worktree_survives_the_sweep_until_its_record_expires(tmp
     assert {d.name: d.action for d in plan_sweep(str(repo), 24)}["subagent-sa-crash"] == "archive-remove"
     run_sweep(str(repo), 24, sweep_settings())
     assert not tree.exists()
-    refs = subprocess.run(["git", "for-each-ref", "refs/hermes/archive"], cwd=repo, capture_output=True, text=True,
+    refs = subprocess.run(["git", "for-each-ref", "refs/aither/archive"], cwd=repo, capture_output=True, text=True,
                           check=True)
     assert "subagent-sa-crash" in refs.stdout

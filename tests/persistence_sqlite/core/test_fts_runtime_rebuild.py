@@ -142,50 +142,50 @@ class TestRuntimeFtsRebuild:
     @pytest.mark.parametrize(
         "argv",
         (
-            ("journalctl", "-u", "hermes-agent.service"),
-            ("grep", "hermes-agent", "/var/log/syslog"),
+            ("journalctl", "-u", "aither-agent.service"),
+            ("grep", "aither-agent", "/var/log/syslog"),
             (
                 "/usr/sbin/tailscaled",
                 "be-child",
                 "ssh",
                 "--cmd=python -m aither_cli.main gateway",
             ),
-            ("tmux", "new-session", "/opt/hermes-agent/.venv/bin/hermes gateway"),
-            ("python3", "/opt/hermes-agent/tools/check_state.py"),
-            ("hermes-monitor", "gateway"),
-            ("hermesctl", "serve"),
+            ("tmux", "new-session", "/opt/aither-agent/.venv/bin/aither gateway"),
+            ("python3", "/opt/aither-agent/tools/check_state.py"),
+            ("aither-monitor", "gateway"),
+            ("aitherctl", "serve"),
             ("python3", "worker.py", "aither_cli.main"),
             ("python3", "-m", "other.module", "aither_cli.main"),
             ("python3", "-c", "aither_cli.main"),
             ("python3", "-Icprint('aither_cli.main')", "aither_cli/main.py"),
         ),
     )
-    def test_uninspectable_non_hermes_process_is_not_a_holder(self, argv):
-        assert not state_holders._looks_like_hermes(argv)
+    def test_uninspectable_non_aither_process_is_not_a_holder(self, argv):
+        assert not state_holders._looks_like_aither(argv)
 
     @pytest.mark.parametrize(
         "argv",
         (
-            ("/usr/local/bin/hermes", "gateway"),
-            ("/usr/local/bin/hermes-agent", "serve"),
-            ("/usr/local/bin/hermes-acp", "--stdio"),
+            ("/usr/local/bin/aither", "gateway"),
+            ("/usr/local/bin/aither-agent", "serve"),
+            ("/usr/local/bin/aither-acp", "--stdio"),
             ("/usr/bin/python3", "-m", "aither_cli.main", "gateway"),
             ("/usr/bin/python3", "-m", "acp_adapter"),
             ("/usr/bin/python3", "-Im", "aither_cli.main", "gateway"),
-            ("/usr/bin/python3", "-mhermes_cli.main", "gateway"),
+            ("/usr/bin/python3", "-maither_cli.main", "gateway"),
             ("/usr/bin/python3", "-W", "ignore", "-m", "aither_cli.main"),
             ("/usr/bin/python3", "-Xdev", "-m", "aither_cli.main"),
             (
-                "/opt/hermes-agent/.venv/bin/python",
-                "/opt/hermes-agent/aither_cli/main.py",
+                "/opt/aither-agent/.venv/bin/python",
+                "/opt/aither-agent/aither_cli/main.py",
                 "gateway",
             ),
             ("python.exe", "--", "aither_cli/main.py", "gateway"),
-            ("python3", "/opt/hermes-agent/run_agent.py", "--query", "hello"),
+            ("python3", "/opt/aither-agent/run_agent.py", "--query", "hello"),
         ),
     )
-    def test_uninspectable_hermes_process_remains_a_holder(self, argv):
-        assert state_holders._looks_like_hermes(argv)
+    def test_uninspectable_aither_process_remains_a_holder(self, argv):
+        assert state_holders._looks_like_aither(argv)
 
     @pytest.mark.parametrize(
         "options",
@@ -202,9 +202,9 @@ class TestRuntimeFtsRebuild:
     )
     def test_operand_taking_interpreter_options_are_read_past_to_the_program(self, options):
         module = ("/usr/bin/python3", *options, "-m", "aither_cli.main", "gateway")
-        script = ("/usr/bin/python3", *options, "/opt/hermes-agent/run_agent.py", "--query", "hello")
+        script = ("/usr/bin/python3", *options, "/opt/aither-agent/run_agent.py", "--query", "hello")
         assert state_holders._python_execution_target(module) == ("module", "aither_cli.main")
-        assert state_holders._python_execution_target(script) == ("script", "/opt/hermes-agent/run_agent.py")
+        assert state_holders._python_execution_target(script) == ("script", "/opt/aither-agent/run_agent.py")
 
     @pytest.mark.platforms("linux")
     def test_foreign_holder_detection_proc_readlink_deleted_wal(
@@ -266,7 +266,7 @@ class TestRuntimeFtsRebuild:
         self, db, tmp_path, monkeypatch
     ):
         """A process whose fd table is unreadable (different user) is still
-        flagged when /proc/<pid>/cmdline identifies it as a Hermes process."""
+        flagged when /proc/<pid>/cmdline identifies it as a Aither process."""
         db_path = tmp_path / "state.db"
 
         proc_root = tmp_path / "proc"
@@ -274,10 +274,10 @@ class TestRuntimeFtsRebuild:
             (proc_root / str(pid) / "fd").mkdir(parents=True)
         # PID 222's fd dir is unreadable (PermissionError)
         os.chmod(proc_root / "222" / "fd", 0o000)
-        # PID 222's cmdline is world-readable and looks like Hermes
+        # PID 222's cmdline is world-readable and looks like Aither
         cmdline_path = proc_root / "222" / "cmdline"
         cmdline_path.write_bytes(
-            b"python3\x00-m\x00hermes_cli.main\x00chat\x00"
+            b"python3\x00-m\x00aither_cli.main\x00chat\x00"
         )
 
         monkeypatch.setattr(state_holders.os, "getpid", lambda: 111)
@@ -969,7 +969,7 @@ class TestPhysicalCorruptionAcceptance:
         db = StoreHolder(db_path=db_path)
         try:
             caplog.clear()
-            with caplog.at_level("WARNING", logger="hermes_state"):
+            with caplog.at_level("WARNING", logger="aither_state"):
                 with pytest.raises(sqlite3.DatabaseError) as caught:
                     append_message(db, "s1", "user", "post-corruption write")
             # The genuine structural error propagated, not an FTS retry result.
@@ -995,7 +995,7 @@ class TestPhysicalCorruptionAcceptance:
             with pytest.raises(StateDbCorruptError):
                 append_message(db, "s1", "user", "second write after corruption")
             caplog.clear()
-            with caplog.at_level("WARNING", logger="hermes_state"):
+            with caplog.at_level("WARNING", logger="aither_state"):
                 db.close()
             assert "Skipping the close-time WAL checkpoint" in caplog.text
         finally:

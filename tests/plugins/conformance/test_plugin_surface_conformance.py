@@ -1,11 +1,11 @@
 """Native plugin surface conformance: a frozen plugin keeps working through the real discovery path.
 
 ``fixtures/conformance_surface`` is written the way the plugin guide tells an external author to
-write a plugin. It is copied into a temp ``HERMES_HOME``, enabled in that home's ``config.yaml`` and
-loaded by the process plugin manager, as ``hermes`` itself loads it. The tests assert what a user
+write a plugin. It is copied into a temp ``AITHER_HOME``, enabled in that home's ``config.yaml`` and
+loaded by the process plugin manager, as ``aither`` itself loads it. The tests assert what a user
 of the plugin would see: the tool answers through ``handle_function_call``, hooks fire with the
 documented keyword fields, middleware rewrites the call, ``/conformance-ping`` and
-``hermes conformance-cli`` answer, each provider resolves by name, and unloading the plugin takes
+``aither conformance-cli`` answer, each provider resolves by name, and unloading the plugin takes
 every one of those back. See apps/docs/content/en/developer-guide/plugins/index.md § Native plugin
 compatibility contract.
 """
@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pytest
 
-import hermes_yaml as yaml
+import aither_yaml as yaml
 
 _FIXTURE = Path(__file__).parent / "fixtures" / "conformance_surface"
 _ROOT = Path(__file__).resolve().parents[3]
@@ -60,13 +60,13 @@ def surface(tmp_path, monkeypatch):
     """The process plugin manager after real discovery of a temp home holding only the fixture."""
     from aither_cli import plugins
 
-    home = tmp_path / "hermes-home"
+    home = tmp_path / "aither-home"
     home.mkdir()
     _install_fixture(home)
     bundled = tmp_path / "no-bundled-plugins"
     bundled.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
-    monkeypatch.setenv("HERMES_BUNDLED_PLUGINS", str(bundled))
+    monkeypatch.setenv("AITHER_HOME", str(home))
+    monkeypatch.setenv("AITHER_BUNDLED_PLUGINS", str(bundled))
     plugins._reset_plugin_managers_for_tests()
     plugins.discover_plugins()
     manager = plugins.get_plugin_manager()
@@ -173,14 +173,14 @@ def test_unload_disposes_every_registration(surface):
     assert _events(home, "pre_command") == []
 
 
-def test_cli_command_runs_from_the_hermes_entry_point(tmp_path):
-    """``register_cli_command`` adds ``hermes <name>``: run the real CLI in a child process."""
-    home = tmp_path / "hermes-home"
+def test_cli_command_runs_from_the_aither_entry_point(tmp_path):
+    """``register_cli_command`` adds ``aither <name>``: run the real CLI in a child process."""
+    home = tmp_path / "aither-home"
     home.mkdir()
     _install_fixture(home)
     bundled = tmp_path / "no-bundled-plugins"
     bundled.mkdir()
-    env = {**os.environ, "HERMES_HOME": str(home), "HERMES_BUNDLED_PLUGINS": str(bundled),
+    env = {**os.environ, "AITHER_HOME": str(home), "AITHER_BUNDLED_PLUGINS": str(bundled),
            "HOME": str(tmp_path / "os-home"), "PYTHONPATH": str(_ROOT)}
     proc = subprocess.run([sys.executable, "-m", "aither_cli.main", "conformance-cli", "--word", "hi"],
                           cwd=tmp_path, env=env, capture_output=True, text=True, timeout=120, check=False)

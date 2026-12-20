@@ -227,8 +227,8 @@ class TestSummarizeToolResultOutcome:
     @pytest.mark.parametrize("tool_name, args, payload, expected", [
         ("read_file", {"path": "gone.py", "offset": 1}, {"error": "File not found: gone.py"},
          "[read_file] read gone.py from line 1 (36 chars) FAILED: File not found: gone.py"),
-        ("web_search", {"query": "hermes"}, {"error": "rate limited"},
-         "[web_search] query='hermes' (25 chars result) FAILED: rate limited"),
+        ("web_search", {"query": "aither"}, {"error": "rate limited"},
+         "[web_search] query='aither' (25 chars result) FAILED: rate limited"),
         ("memory", {"action": "add", "target": "a note"}, {"error": "unknown action"},
          "[memory] add on a note FAILED: unknown action"),
         ("text_to_speech", {}, {"error": "no voice available"},
@@ -253,8 +253,8 @@ class TestSummarizeToolResultOutcome:
         assert self._stub(tool_name, args, payload) == expected
 
     @pytest.mark.parametrize("tool_name, args, payload, expected", [
-        ("web_search", {"query": "hermes"}, {"results": [{"title": "hit"}]},
-         "[web_search] query='hermes' (31 chars result)"),
+        ("web_search", {"query": "aither"}, {"results": [{"title": "hit"}]},
+         "[web_search] query='aither' (31 chars result)"),
         ("write_file", {"path": "a.md", "content": "line 1\nline 2"}, {"bytes_written": 13},
          "[write_file] wrote to a.md (2 lines)"),
         ("text_to_speech", {}, {"success": True, "path": "/tmp/out.wav"}, "[text_to_speech] generated audio (41 chars)"),
@@ -977,8 +977,8 @@ class TestAuthFailureAborts:
         # env var (#114405 / #78996) and must classify as permanent, not be retried.
         oauth_err = RuntimeError(
             "Provider 'minimax-oauth' is set in config.yaml but no credentials were found. "
-            "Run `hermes auth add minimax-oauth` to sign in, or switch to a different provider "
-            "with `hermes model`."
+            "Run `aither auth add minimax-oauth` to sign in, or switch to a different provider "
+            "with `aither model`."
         )
         assert _is_summary_access_or_quota_error(oauth_err) is True
 
@@ -1017,9 +1017,9 @@ class TestAuthFailureAborts:
         assert c._last_compress_aborted is True
         assert c._last_summary_fallback_used is False
 
-    def test_missing_provider_api_key_preserves_original_messages(self, hermes_home):
+    def test_missing_provider_api_key_preserves_original_messages(self, aither_home):
         """A configured auxiliary provider without a visible key preserves context."""
-        hermes_home.write_config({"auxiliary": {"compression": {"provider": "opencode-zen"}}})
+        aither_home.write_config({"auxiliary": {"compression": {"provider": "opencode-zen"}}})
         c = ContextCompressor(
             model="test",
             quiet_mode=True,

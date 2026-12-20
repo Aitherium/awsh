@@ -64,7 +64,7 @@ def test_the_installed_payload_has_every_tool_pm_requires_on_bionic(tmp_path, mo
     import pm.install
 
     payload, _ = _assembled_payload(tmp_path)
-    monkeypatch.setenv("HERMES_RUNTIME_DIR", str(payload / "tools"))
+    monkeypatch.setenv("AITHER_RUNTIME_DIR", str(payload / "tools"))
     monkeypatch.setattr(pm.install, "current_target", lambda: TARGET)
 
     assert pm.install.check(include_venv=False) == []

@@ -3,14 +3,14 @@
 Failure class: users and permissions. A second uid sharing an install (a root gateway whose
 workers run as other uids, #120151's topology), an admin-provisioned machine or an image leaves
 the code and PM state (checkout, tool store, ``installs/``) readable but not writable by the user
-who runs Hermes, while their own data under HERMES_HOME stays writable. On such a tree:
+who runs Aither, while their own data under AITHER_HOME stays writable. On such a tree:
 
 * a turn must work: deciding that an install is current is a read, and nothing on the launch
   path may need write access to the install, or the launch fails once saying the install is not
   writable by this user, never pointing at a remedy that needs the same access;
-* ``hermes update`` must exit non-zero with a message that names the permission problem, never
+* ``aither update`` must exit non-zero with a message that names the permission problem, never
   report success, never crash with a traceback, and leave the install on its old commit;
-* once the tree is writable again, the same ``hermes update`` succeeds: the refused attempt left
+* once the tree is writable again, the same ``aither update`` succeeds: the refused attempt left
   nothing behind that blocks the next one;
 * the sandbox shape (OpenShell/Landlock, rootless Podman, systemd ``ReadOnlyPaths=``) runs a turn:
   the dependency generations and the rest of the install read-only, write access granted only to
@@ -43,19 +43,19 @@ pytestmark = [
     pytest.mark.skipif(I.real_uv() is None, reason="uv required"),
 ]
 
-# What the install owns; HERMES_HOME itself (config, .env, sessions, logs) stays the user's.
-CODE_DIRS = ("hermes-agent", "tools", "installs")
+# What the install owns; AITHER_HOME itself (config, .env, sessions, logs) stays the user's.
+CODE_DIRS = ("aither-agent", "tools", "installs")
 ACTIONABLE = re.compile(r"(?i)permission denied|read-only|not writable|no write access|EACCES|Errno 13")
 
 
 def _chmod_code(sb: I.Sandbox, *, writable: bool) -> None:
     for name in CODE_DIRS:
-        subprocess.run(["chmod", "-R", "u+w" if writable else "a-w", str(sb.hermes_home / name)], check=True)
+        subprocess.run(["chmod", "-R", "u+w" if writable else "a-w", str(sb.aither_home / name)], check=True)
 
 
 def _sandbox_writable(sb: I.Sandbox) -> list[Path]:
     """What a sandbox policy grants: each committed install's ``leases/`` and ``locks/``."""
-    states = [s for s in (sb.hermes_home / "installs").iterdir() if (s / "facts.json").is_file()]
+    states = [s for s in (sb.aither_home / "installs").iterdir() if (s / "facts.json").is_file()]
     return [state / name for state in states for name in ("leases", "locks")]
 
 
@@ -81,7 +81,7 @@ def world(tmp_path_factory, provider):
             n = len(provider.main_requests())
             _chmod_code(sb, writable=False)
             try:
-                out["ro_turn"] = sb.run([sb.hermes, "-z", "turn on a read-only install tree"], timeout=900)
+                out["ro_turn"] = sb.run([sb.aither, "-z", "turn on a read-only install tree"], timeout=900)
                 out["ro_turn_requests"] = len(provider.main_requests()) - n
             finally:
                 _chmod_code(sb, writable=True)
@@ -92,12 +92,12 @@ def world(tmp_path_factory, provider):
                 for path in out["sandbox_writable"]:
                     if path.is_dir():
                         subprocess.run(["chmod", "-R", "u+w", str(path)], check=True)
-                out["sandbox_turn"] = sb.run([sb.hermes, "-z", "turn with only leases and locks writable"], timeout=900)
+                out["sandbox_turn"] = sb.run([sb.aither, "-z", "turn with only leases and locks writable"], timeout=900)
                 out["sandbox_turn_requests"] = len(provider.main_requests()) - n
             finally:
                 _chmod_code(sb, writable=True)
             # Only the checkout read-only: the launch path works (a read-only installs/ refuses it), so
-            # this reaches `hermes update`'s own handling of a tree it cannot write.
+            # this reaches `aither update`'s own handling of a tree it cannot write.
             subprocess.run(["chmod", "-R", "a-w", str(sb.checkout)], check=True)
             try:
                 out["ro_update"] = sb.cli("update", "--yes", "--branch", "main", timeout=X.UPDATE_TIMEOUT)
@@ -107,7 +107,7 @@ def world(tmp_path_factory, provider):
             out["rw_update"] = sb.cli("update", "--yes", "--branch", "main", timeout=X.UPDATE_TIMEOUT)
         yield out
     finally:
-        if sb.hermes_home.exists():
+        if sb.aither_home.exists():
             _chmod_code(sb, writable=True)
 
 
@@ -117,9 +117,9 @@ def test_read_only_install_tree_still_runs_a_turn(world, provider):
     err = cp.stdout + cp.stderr
     assert I.TRACEBACK not in err, "a turn crashed on a read-only install tree:\n" + I.describe(cp)
     # Either it works, or it says the install is not writable by this user without sending them
-    # to a remedy that needs the same write access (`hermes pm repair`, "finish the update").
+    # to a remedy that needs the same write access (`aither pm repair`, "finish the update").
     if cp.returncode != 0:
-        misleading = re.findall(r"run `hermes (?:pm repair|update)`[^\n]*", err)
+        misleading = re.findall(r"run `aither (?:pm repair|update)`[^\n]*", err)
         assert ACTIONABLE.search(err) and not misleading, (
             f"read-only install tree: the turn failed (rc={cp.returncode}) and pointed at remedies that need the "
             f"same write access {misleading}: {cp.stderr.strip()[-800:].replace(chr(10), ' | ')}\n" + I.describe(cp))
@@ -147,13 +147,13 @@ def test_update_on_a_read_only_tree_refuses_with_a_reason_and_recovers(world, pr
     assert world["install"].returncode == 0, "install.sh failed:\n" + I.describe(world["install"])
     up = world["ro_update"]
     out = up.stdout + up.stderr
-    assert up.returncode != 0, "hermes update reported success on an install tree it cannot write:\n" + I.describe(up)
-    assert I.TRACEBACK not in out, "hermes update crashed on a read-only install tree:\n" + I.describe(up)
-    assert ACTIONABLE.search(out), "hermes update failed on a read-only tree without saying why:\n" + I.describe(up)
+    assert up.returncode != 0, "aither update reported success on an install tree it cannot write:\n" + I.describe(up)
+    assert I.TRACEBACK not in out, "aither update crashed on a read-only install tree:\n" + I.describe(up)
+    assert ACTIONABLE.search(out), "aither update failed on a read-only tree without saying why:\n" + I.describe(up)
     assert world["ro_head"] == world["before"], "a refused update still moved the checkout"
     again = world["rw_update"]
     assert again.returncode == 0 and I.TRACEBACK not in again.stdout + again.stderr, (
-        "after the tree became writable again, hermes update still failed:\n" + I.describe(again))
+        "after the tree became writable again, aither update still failed:\n" + I.describe(again))
     assert I.git("rev-parse", "HEAD", cwd=world["sb"].checkout) == world["target"], (
         "update exited 0 but HEAD is not the new release")
     X.turn(world["sb"], provider, "turn after the recovered update")

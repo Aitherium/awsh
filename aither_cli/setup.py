@@ -598,11 +598,13 @@ from aither_cli.setup_summary import _print_setup_summary
 from aither_cli.setup_migration import _skip_configured_section
 from aither_cli.setup_agent_import import offer_agent_import
 from aither_cli.setup_quick import _run_portal_one_shot, _run_quick_setup
+from aither_cli.aithercore_docker_setup import setup_aithercore_docker
 
 
 # ── Main Wizard Orchestrator ──
 
 SETUP_SECTIONS = [
+    ("aithercore", "AitherCore Local (3B / 8B / 14B via Docker/Podman)", setup_aithercore_docker),
     ("model", "Model & Provider", setup_model_provider),
     ("connect", "Aitherium Platform Gateway & Models", setup_aither_connect),
     ("mcp", "Aitherium MCP Gateway & Tools", setup_aither_mcp),
@@ -706,6 +708,14 @@ def _run_setup_wizard_impl(args):
     config = load_config()
     hermes_home = get_hermes_home()
 
+    section = getattr(args, "section", None)
+    # `awsh setup aithercore` works both interactively AND headless/piped (`--non-interactive`)
+    if section == "aithercore":
+        non_int = bool(getattr(args, "non_interactive", False) or not is_interactive_stdin())
+        setup_aithercore_docker(config, non_interactive=non_int)
+        _record_setup_completed(config)
+        return
+
     # Non-interactive environments (headless SSH, Docker, CI/CD)
     if getattr(args, 'non_interactive', False) or not is_interactive_stdin():
         print_noninteractive_setup_guidance("Running in a non-interactive environment (no TTY detected).")
@@ -713,7 +723,6 @@ def _run_setup_wizard_impl(args):
     if getattr(args, "portal", False):  # one-shot Nous Portal setup; skips the rest
         _run_portal_one_shot(config)
         return
-    section = getattr(args, "section", None)
     if section:
         _run_setup_section(config, section)
         return

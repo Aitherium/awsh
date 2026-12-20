@@ -84,9 +84,9 @@ test('findRealAitherBinary skips self symlink and resolves native binary', () =>
   }
 });
 
-test('WHEEL_FALLBACK_URL matches package.json version 4.6.2 and forwards unified subcommands', async () => {
+test('WHEEL_FALLBACK_URL matches package.json version 4.6.6 and forwards unified subcommands', async () => {
   const pkg = JSON.parse(readFileSync(join(PKG_DIR, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '4.6.2');
+  assert.equal(pkg.version, '4.6.6');
   assert.equal(WHEEL_FALLBACK_URL.includes(`/v${pkg.version}/awsh_tui-${pkg.version}-`), true);
 
   if (process.platform === 'win32') return;

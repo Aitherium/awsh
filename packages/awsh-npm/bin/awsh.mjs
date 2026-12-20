@@ -16,7 +16,7 @@ export const RELEASES_API_URL =
   'https://api.github.com/repos/Aitherium/awsh/releases/latest';
 
 export const WHEEL_FALLBACK_URL =
-  'https://github.com/Aitherium/awsh/releases/download/v4.6.2/awsh_tui-4.6.2-py3-none-any.whl';
+  'https://github.com/Aitherium/awsh/releases/download/v4.6.6/awsh_tui-4.6.6-py3-none-any.whl';
 
 function readPackageVersion() {
   try {

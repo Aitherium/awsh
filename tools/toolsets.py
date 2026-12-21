@@ -57,6 +57,7 @@ _AITHER_CORE_TOOLS = [
     "manage_connections",
     # First-party lean AitherOS orchestration & aw* stack tools (always eager, never hidden behind tool_search).
     "aither_fusion", "aither_router", "aither_awsh", "aither_gateway", "aither_ask", "aither_aw",
+    "get_live_context",
 ]
 # An assignment and not a method call: a process that started on a release up to v0.23.5 keeps its
 # loaded registry after an update and imports this file against it.
@@ -198,6 +199,7 @@ TOOLSETS = {
         ["computer_use"],
     ),
     "terminal": _ts("Terminal/command execution and process management tools", ["terminal", "process_manage"]),
+    "live_context": _ts("Unified live browser and desktop context bus (:8362)", ["get_live_context"]),
     "skills": _ts(
         "Access, create, edit, and manage skill documents with specialized "
         "instructions and knowledge",

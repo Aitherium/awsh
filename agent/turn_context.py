@@ -1003,10 +1003,17 @@ def _merge_gateway_notes(
     tool result carried, then the surface-switch correction. Multimodal (list) content can't take the
     string sidecar — append a durable text part instead."""
     forward_lsp_verdicts(agent)  # late LSP verdicts on last turn's edits ride the plugin-notice queue
+    _live_ctx_note = ""
+    try:
+        from tools.live_context_tool import fetch_live_context_one_liner
+        _live_ctx_note = fetch_live_context_one_liner(timeout_s=0.15)
+    except Exception:
+        _live_ctx_note = ""
     _turn_notes = "\n\n".join(
         part for part in (consume_gateway_turn_context_notes(agent), pop_plugin_notices(agent),
                           consume_surface_switch_note(agent),
-                          consume_skills_index_note(agent)) if part
+                          consume_skills_index_note(agent),
+                          _live_ctx_note) if part
     )
     if not _turn_notes:
         return plugin_user_context

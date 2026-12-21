@@ -242,7 +242,7 @@ def test_8150_standby_http_fallback_in_aither_connect_and_local_discovery(monkey
     assert ep is not None
     assert ep.base_url == "http://127.0.0.1:8150/v1"
     assert ep.ssl_verify is True
-    assert ep.models == ("aitherzeal-35b",)
+    assert ep.models == ("aitherzeal-35b-v2-128e",)
 
     # 3c. plugins/aitheros._resolve_router_url strips /v1 from probe_router_8150 base_url
     aitheros_plugin._PROBE_CACHE.pop("router", None)

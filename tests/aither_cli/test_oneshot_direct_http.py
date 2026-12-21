@@ -105,12 +105,11 @@ def _isolated_env(home: Path, aither_home: Path) -> dict[str, str]:
     env = {
         k: v
         for k, v in os.environ.items()
-        if not k.startswith(("AITHER_", "AITHER", "OPENAI_", "OPENROUTER_", "ANTHROPIC_"))
+        if not k.startswith(("AITHER_", "AITHER", "AWSH_", "HERMES_", "OPENAI_", "OPENROUTER_", "ANTHROPIC_"))
     }
     env.update(
         HOME=str(aither_home),
         USERPROFILE=str(aither_home),
-        AITHER_HOME=str(home),
         AITHER_TUI_HOME=str(home),
         PYTHONPATH=str(root),
         PYTHONUNBUFFERED="1",
@@ -274,7 +273,9 @@ def test_zero_touch_config_json_skips_stale_inference_url_and_uses_live_gateway(
         dead_port = sock.getsockname()[1]
 
     monkeypatch.setattr(Path, "home", lambda: user_home)
-    monkeypatch.setenv("AITHER_HOME", str(tui_home))
+    monkeypatch.delenv("AITHER_HOME", raising=False)
+    monkeypatch.delenv("AWSH_HOME", raising=False)
+    monkeypatch.setenv("AITHER_TUI_HOME", str(tui_home))
     monkeypatch.setenv("AITHER_TEST_ISOLATION", "1")
 
     with _MockOpenAIServer(reply="GATEWAY_FALLBACK_OK") as srv:
@@ -439,3 +440,235 @@ def test_implicit_oneshot_routing_guards_synthetic_stub_and_configured_profile(t
     real_cli.__file__ = str(tmp_path / "cli.py")
     monkeypatch.setitem(sys.modules, "cli", real_cli)
     assert oneshot_http.should_use_direct_http_oneshot(no_route_q) is True
+
+
+def test_should_use_direct_http_oneshot_stream_json_guard(tmp_path, monkeypatch):
+    from aither_cli import oneshot_http
+
+    monkeypatch.delenv("AITHER_HOME", raising=False)
+    monkeypatch.delenv("AWSH_HOME", raising=False)
+    monkeypatch.setenv("AITHER_TUI_HOME", str(tmp_path))
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: False, raising=False)
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: False, raising=False)
+
+    # `chat -q hello --format stream-json` without --oneshot or explicit route stays on gateway path.
+    no_route = SimpleNamespace(
+        oneshot=None,
+        oneshot_exit=False,
+        query="hello",
+        quiet=True,
+        base_url=None,
+        api_key=None,
+        provider=None,
+        output_format="stream-json",
+    )
+    assert oneshot_http.should_use_direct_http_oneshot(no_route) is False
+
+    # Explicit --oneshot or explicit --base-url routes to direct HTTP even with stream-json.
+    with_oneshot = SimpleNamespace(**{**vars(no_route), "oneshot_exit": True})
+    with_route = SimpleNamespace(**{**vars(no_route), "base_url": "http://127.0.0.1:8200/v1"})
+    assert oneshot_http.should_use_direct_http_oneshot(with_oneshot) is True
+    assert oneshot_http.should_use_direct_http_oneshot(with_route) is True
+
+
+def test_oneshot_stream_json_direct_http_sse_and_error(tmp_path):
+    home = tmp_path / "tui_home"
+    aither_home = tmp_path / "user_home"
+    home.mkdir()
+    aither_home.mkdir()
+    env = _isolated_env(home, aither_home)
+
+    with _MockOpenAIServer(reply="STREAM_JSON_OK", stream_mode=True) as srv:
+        proc = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "aither_cli.main",
+                "chat",
+                "--oneshot",
+                "--format",
+                "stream-json",
+                "-q",
+                "ping",
+                "--base-url",
+                srv.base_url,
+                "-m",
+                "mock-m",
+            ],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        assert proc.returncode == 0, f"rc={proc.returncode} out={proc.stdout!r} err={proc.stderr!r}"
+        events = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
+        assert events[0]["type"] == "system" and events[0]["subtype"] == "init"
+        assert "".join(e["text"] for e in events if e["type"] == "text") == "STREAM_JSON_OK"
+        assert events[-1]["type"] == "result" and events[-1]["exit_code"] == 0
+        assert events[-1]["text"] == "STREAM_JSON_OK"
+
+    with _MockOpenAIServer(reply="", status_code=503) as srv_err:
+        proc_err = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "aither_cli.main",
+                "chat",
+                "--oneshot",
+                "--format",
+                "stream-json",
+                "-q",
+                "ping",
+                "--base-url",
+                srv_err.base_url,
+                "-m",
+                "mock-m",
+            ],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        assert proc_err.returncode == 1
+        err_events = [json.loads(line) for line in proc_err.stdout.splitlines() if line.strip()]
+        assert err_events[0]["type"] == "system"
+        assert err_events[-1]["type"] == "result" and err_events[-1]["exit_code"] == 1
+        assert "503" in err_events[-1].get("error", "")
+
+
+def test_oneshot_origin_matched_bearer_fallback_and_corrupt_json_resilience(tmp_path):
+    home = tmp_path / "tui_home"
+    aither_home = tmp_path / "user_home"
+    home.mkdir()
+    aither_home.mkdir()
+    env = _isolated_env(home, aither_home)
+    secret_tok = "tok_unit_origin_secret_42"
+
+    with _MockOpenAIServer(reply="ORIGIN_OK") as srv_aither, _MockOpenAIServer(reply="TP_OK") as srv_other:
+        dot_aither = aither_home / ".aither"
+        dot_aither.mkdir(parents=True, exist_ok=True)
+        (dot_aither / "auth.json").write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "active_profile": "127.0.0.1::tnt_unit",
+                    "profiles": {
+                        "127.0.0.1::tnt_unit": {
+                            "access_token": secret_tok,
+                            "api_url": srv_aither.base_url.removesuffix("/v1"),
+                            "gateway_inference_url": srv_aither.base_url,
+                        }
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        (dot_aither / "config.json").write_text(
+            json.dumps(
+                {
+                    "api_key": secret_tok,
+                    "inference_url": srv_aither.base_url,
+                    "gateway_inference_url": srv_aither.base_url,
+                }
+            ),
+            encoding="utf-8",
+        )
+        (home / "config.yaml").write_text(
+            f"model:\n  provider: custom\n  base_url: {srv_aither.base_url}\n  default: aither-orchestrator\n",
+            encoding="utf-8",
+        )
+
+        # 1. tui/config.yaml without api_key receives Bearer token
+        p1 = subprocess.run(
+            [sys.executable, "-m", "aither_cli.main", "chat", "--oneshot", "-q", "hi", "-m", "aither-orchestrator"],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        assert p1.returncode == 0, p1.stderr + p1.stdout
+        assert srv_aither.headers_seen[-1].get("authorization") == f"Bearer {secret_tok}"
+
+        # 2. Explicit --base-url matching configured origin receives Bearer token
+        p2 = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "aither_cli.main",
+                "chat",
+                "--oneshot",
+                "-q",
+                "hi",
+                "--base-url",
+                srv_aither.base_url,
+                "-m",
+                "aither-orchestrator",
+            ],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        assert p2.returncode == 0, p2.stderr + p2.stdout
+        assert srv_aither.headers_seen[-1].get("authorization") == f"Bearer {secret_tok}"
+
+        # 3. Unrelated --base-url (different port) NEVER receives Bearer token
+        p3 = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "aither_cli.main",
+                "chat",
+                "--oneshot",
+                "-q",
+                "hi",
+                "--base-url",
+                srv_other.base_url,
+                "-m",
+                "other-m",
+            ],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        assert p3.returncode == 0, p3.stderr + p3.stdout
+        assert secret_tok not in srv_other.headers_seen[-1].get("authorization", "")
+
+        # 4. Corrupt auth.json & config.json do not crash with JSONDecodeError
+        (dot_aither / "auth.json").write_text("{bad", encoding="utf-8")
+        (dot_aither / "config.json").write_text("[1,2]", encoding="utf-8")
+        p4 = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "aither_cli.main",
+                "chat",
+                "--oneshot",
+                "-q",
+                "hi",
+                "--base-url",
+                srv_other.base_url,
+                "-m",
+                "other-m",
+            ],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        assert p4.returncode == 0, p4.stderr + p4.stdout
+        assert "Traceback" not in p4.stderr
+

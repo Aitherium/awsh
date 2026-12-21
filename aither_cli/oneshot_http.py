@@ -119,7 +119,7 @@ def should_use_direct_http_oneshot(args: Any) -> bool:
             if _is_synthetic_cli_stub() or _has_configured_user_profile(args):
                 return False
 
-    if getattr(args, "output_format", "text") == "stream-json":
+    if getattr(args, "output_format", "text") == "stream-json" and not (explicit_oneshot or explicit_route):
         return False
     for flag in (
         "tui",
@@ -410,10 +410,12 @@ def resolve_oneshot_http_target(args: Any) -> dict[str, Any] | None:
 
     cfg_json = read_aither_config_json()
     auth_json = read_aither_auth_json()
+    raw_auth_tok = auth_json.get("token")
+    raw_cfg_key = cfg_json.get("api_key")
     token = (
         explicit_api_key
-        or str(auth_json.get("token") or "").strip()
-        or str(cfg_json.get("api_key") or "").strip()
+        or (raw_auth_tok.strip() if isinstance(raw_auth_tok, str) else "")
+        or (raw_cfg_key.strip() if isinstance(raw_cfg_key, str) else "")
     )
 
     candidates: list[str] = []
@@ -488,7 +490,7 @@ def _extract_reply_and_usage_from_json(payload: dict[str, Any]) -> tuple[str, di
     return text, usage
 
 
-def _read_sse_stream(resp: Any) -> tuple[str, dict[str, Any]]:
+def _read_sse_stream(resp: Any, *, on_delta: Any = None) -> tuple[str, dict[str, Any]]:
     chunks: list[str] = []
     usage: dict[str, Any] = {}
     for raw_line in resp:
@@ -509,10 +511,15 @@ def _read_sse_stream(resp: Any) -> tuple[str, dict[str, Any]]:
         choices = evt.get("choices")
         if isinstance(choices, list) and choices and isinstance(choices[0], dict):
             delta = choices[0].get("delta")
+            piece = ""
             if isinstance(delta, dict) and isinstance(delta.get("content"), str):
-                chunks.append(delta["content"])
+                piece = delta["content"]
             elif isinstance(choices[0].get("text"), str):
-                chunks.append(choices[0]["text"])
+                piece = choices[0]["text"]
+            if piece:
+                chunks.append(piece)
+                if on_delta is not None:
+                    on_delta(piece)
     return "".join(chunks), usage
 
 
@@ -536,7 +543,7 @@ def _resolve_timeout_seconds(args: Any) -> float:
     return 60.0
 
 
-def run_direct_http_oneshot(args: Any) -> int | None:
+def run_direct_http_oneshot(args: Any, *, emitter: Any = None) -> int | None:
     """Execute one-shot directly over HTTP ``/v1/chat/completions``.
 
     Returns an integer exit code when handled directly, or ``None`` to yield to the
@@ -544,6 +551,10 @@ def run_direct_http_oneshot(args: Any) -> int | None:
     """
     if not should_use_direct_http_oneshot(args):
         return None
+
+    if emitter is None and getattr(args, "output_format", "text") == "stream-json":
+        from aither_cli.stream_json import StreamJsonEmitter
+        emitter = StreamJsonEmitter(model=getattr(args, "model", None) or "")
 
     unattended = _is_unattended_oneshot(args)
     usage_file = getattr(args, "usage_file", None)
@@ -555,6 +566,8 @@ def run_direct_http_oneshot(args: Any) -> int | None:
         from aither_cli.oneshot import _write_usage_file
         _write_usage_file(usage_file, {"completed": False, "failed": True}, failure=str(exc))
         print(f"Error: {exc}", file=sys.stderr)
+        if emitter is not None:
+            return emitter.emit_result({"failed": True, "error": str(exc)}, exit_code=fail_code)
         return fail_code
 
     if target is None:
@@ -570,7 +583,7 @@ def run_direct_http_oneshot(args: Any) -> int | None:
     chat_url = target["chat_url"]
     api_key = expand_env_secret_ref(str(target.get("api_key") or ""))
     model = str(target.get("model") or "")
-    stream = bool(target.get("stream", False))
+    stream = bool(target.get("stream", False)) or (emitter is not None)
 
     body: dict[str, Any] = {
         "model": model,
@@ -584,6 +597,14 @@ def run_direct_http_oneshot(args: Any) -> int | None:
     reasoning = (getattr(args, "reasoning", None) or "").strip()
     if reasoning:
         body["reasoning_effort"] = reasoning
+
+    emitted_deltas = False
+
+    def _emit_delta(chunk: str) -> None:
+        nonlocal emitted_deltas
+        if emitter is not None and chunk:
+            emitted_deltas = True
+            emitter.on_text_delta(chunk)
 
     def _build_headers(req_url: str, req_key: str) -> dict[str, str]:
         hdrs = {
@@ -611,16 +632,20 @@ def run_direct_http_oneshot(args: Any) -> int | None:
             method="POST",
         )
         ctx = _ssl_context_for_url(req_url)
+        delta_cb = _emit_delta if emitter is not None else None
         with urllib.request.urlopen(req_obj, timeout=timeout, context=ctx) as resp:
             ctype = (resp.headers.get("Content-Type") or "").lower()
             if "text/event-stream" in ctype:
-                return _read_sse_stream(resp)
+                return _read_sse_stream(resp, on_delta=delta_cb)
             raw_text = resp.read().decode("utf-8", errors="replace")
             if raw_text.lstrip().startswith("data:"):
-                return _read_sse_stream(raw_text.encode("utf-8").splitlines(keepends=True))
+                return _read_sse_stream(raw_text.encode("utf-8").splitlines(keepends=True), on_delta=delta_cb)
             data = json.loads(raw_text) if raw_text.strip() else {}
             if isinstance(data, dict):
-                return _extract_reply_and_usage_from_json(data)
+                text, parsed_usage = _extract_reply_and_usage_from_json(data)
+                if emitter is not None and text and not emitted_deltas:
+                    _emit_delta(text)
+                return text, parsed_usage
             return "", {}
 
     def _resolve_fusion_failover_target() -> dict[str, str] | None:
@@ -668,6 +693,29 @@ def run_direct_http_oneshot(args: Any) -> int | None:
     reply = ""
     usage: dict[str, Any] = {}
     active_provider = str(target.get("provider") or "")
+
+    def _fail_request(err_detail: str) -> int:
+        _write_usage_file(
+            usage_file,
+            {"model": model, "provider": active_provider, "api_calls": 1, "completed": False, "failed": True},
+            failure=err_detail,
+        )
+        msg = f"request to {chat_url} failed ({err_detail})."
+        print(f"Error: {msg}", file=sys.stderr)
+        if emitter is not None:
+            return emitter.emit_result({"failed": True, "error": msg}, exit_code=fail_code)
+        return fail_code
+
+    def _http_err_detail(http_exc: urllib.error.HTTPError) -> str:
+        detail = f"HTTP {http_exc.code}"
+        try:
+            err_body = http_exc.read().decode("utf-8", errors="replace")[:300].strip()
+            if err_body:
+                detail = f"{detail}: {err_body}"
+        except OSError:
+            pass
+        return detail
+
     try:
         reply, usage = _send_once(chat_url, body, api_key)
     except urllib.error.HTTPError as exc:
@@ -681,44 +729,11 @@ def run_direct_http_oneshot(args: Any) -> int | None:
                 body["model"] = model
                 reply, usage = _send_once(chat_url, body, api_key)
             except urllib.error.HTTPError as fb_exc:
-                err_detail = f"HTTP {fb_exc.code}"
-                try:
-                    err_body = fb_exc.read().decode("utf-8", errors="replace")[:300].strip()
-                    if err_body:
-                        err_detail = f"{err_detail}: {err_body}"
-                except OSError:
-                    pass
-                _write_usage_file(
-                    usage_file,
-                    {"model": model, "provider": active_provider, "api_calls": 1, "completed": False, "failed": True},
-                    failure=err_detail,
-                )
-                print(f"Error: request to {chat_url} failed ({err_detail}).", file=sys.stderr)
-                return fail_code
+                return _fail_request(_http_err_detail(fb_exc))
             except (urllib.error.URLError, OSError, TimeoutError, ValueError) as fb_exc:
-                err_detail = str(fb_exc)
-                _write_usage_file(
-                    usage_file,
-                    {"model": model, "provider": active_provider, "api_calls": 1, "completed": False, "failed": True},
-                    failure=err_detail,
-                )
-                print(f"Error: request to {chat_url} failed ({err_detail}).", file=sys.stderr)
-                return fail_code
+                return _fail_request(str(fb_exc))
         else:
-            err_detail = f"HTTP {exc.code}"
-            try:
-                err_body = exc.read().decode("utf-8", errors="replace")[:300].strip()
-                if err_body:
-                    err_detail = f"{err_detail}: {err_body}"
-            except OSError:
-                pass
-            _write_usage_file(
-                usage_file,
-                {"model": model, "provider": active_provider, "api_calls": 1, "completed": False, "failed": True},
-                failure=err_detail,
-            )
-            print(f"Error: request to {chat_url} failed ({err_detail}).", file=sys.stderr)
-            return fail_code
+            return _fail_request(_http_err_detail(exc))
     except (urllib.error.URLError, OSError, TimeoutError, ValueError) as exc:
         fb_target = _resolve_fusion_failover_target() if not isinstance(exc, ValueError) else None
         if fb_target is not None:
@@ -730,38 +745,11 @@ def run_direct_http_oneshot(args: Any) -> int | None:
                 body["model"] = model
                 reply, usage = _send_once(chat_url, body, api_key)
             except urllib.error.HTTPError as fb_exc:
-                err_detail = f"HTTP {fb_exc.code}"
-                try:
-                    err_body = fb_exc.read().decode("utf-8", errors="replace")[:300].strip()
-                    if err_body:
-                        err_detail = f"{err_detail}: {err_body}"
-                except OSError:
-                    pass
-                _write_usage_file(
-                    usage_file,
-                    {"model": model, "provider": active_provider, "api_calls": 1, "completed": False, "failed": True},
-                    failure=err_detail,
-                )
-                print(f"Error: request to {chat_url} failed ({err_detail}).", file=sys.stderr)
-                return fail_code
+                return _fail_request(_http_err_detail(fb_exc))
             except (urllib.error.URLError, OSError, TimeoutError, ValueError) as fb_exc:
-                err_detail = str(fb_exc)
-                _write_usage_file(
-                    usage_file,
-                    {"model": model, "provider": active_provider, "api_calls": 1, "completed": False, "failed": True},
-                    failure=err_detail,
-                )
-                print(f"Error: request to {chat_url} failed ({err_detail}).", file=sys.stderr)
-                return fail_code
+                return _fail_request(str(fb_exc))
         else:
-            err_detail = str(exc)
-            _write_usage_file(
-                usage_file,
-                {"model": model, "provider": active_provider, "api_calls": 1, "completed": False, "failed": True},
-                failure=err_detail,
-            )
-            print(f"Error: request to {chat_url} failed ({err_detail}).", file=sys.stderr)
-            return fail_code
+            return _fail_request(str(exc))
 
     elapsed_ms = int((time.monotonic() - started) * 1000)
     in_tok = int(usage.get("prompt_tokens") or usage.get("input_tokens") or 0)
@@ -782,7 +770,30 @@ def run_direct_http_oneshot(args: Any) -> int | None:
 
     if not reply.strip():
         print("Error: provider returned an empty response.", file=sys.stderr)
+        if emitter is not None:
+            return emitter.emit_result(
+                {
+                    "final_response": "",
+                    "failed": True,
+                    "error": "provider returned an empty response.",
+                    "input_tokens": in_tok,
+                    "output_tokens": out_tok,
+                    "total_tokens": tot_tok,
+                },
+                exit_code=1,
+            )
         return 1
+
+    if emitter is not None:
+        return emitter.emit_result(
+            {
+                "final_response": reply,
+                "input_tokens": in_tok,
+                "output_tokens": out_tok,
+                "total_tokens": tot_tok,
+            },
+            exit_code=0,
+        )
 
     sys.stdout.write(reply if reply.endswith("\n") else f"{reply}\n")
     sys.stdout.flush()

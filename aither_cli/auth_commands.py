@@ -504,12 +504,18 @@ def _normalize_google_alias(provider: str) -> str:
 def _auth_add_aitherium(args) -> None:
     from aither_cli.aither_connect import AitheriumAuthError, login_and_sync_aitherium
 
+    raw_api_key = getattr(args, "api_key", None)
+    if raw_api_key is not None and not str(raw_api_key).strip():
+        raise SystemExit("Error: --api-key cannot be empty for aitherium.")
+    api_key = str(raw_api_key).strip() if raw_api_key is not None else None
+
     try:
         info = login_and_sync_aitherium(
             portal_url=getattr(args, "portal_url", None),
             inference_url=getattr(args, "inference_url", None),
             client_id=getattr(args, "client_id", None),
             scope=getattr(args, "scope", None),
+            api_key=api_key,
             no_browser=bool(getattr(args, "no_browser", False)),
             timeout=float(getattr(args, "timeout", None) or 15.0),
             ca_bundle=getattr(args, "ca_bundle", None),
@@ -548,21 +554,36 @@ def _try_install_and_dispatch_google_plugin(args, raw_provider: str, provider: s
 
 def _fallback_google_ai_plan_auth(args, provider: str) -> None:
     import asyncio
+    import sys
+
+    explicitly_poisoned = (
+        "adk.llm.google_ai_plan_auth" in sys.modules
+        and sys.modules["adk.llm.google_ai_plan_auth"] is None
+    )
+    login_google_ai_plan = None
+    source_tag = f"{SOURCE_MANUAL}:adk_google_ai_plan"
 
     try:
-        from adk.llm.google_ai_plan_auth import login_google_ai_plan
+        from adk.llm.google_ai_plan_auth import login_google_ai_plan as _adk_login
+        login_google_ai_plan = _adk_login
     except ImportError as exc:
-        try:
-            from aither_cli.aither_connect import _ensure_adk_importable
-            if _ensure_adk_importable():
-                from adk.llm.google_ai_plan_auth import login_google_ai_plan
-            else:
-                raise ImportError("adk unavailable") from exc
-        except ImportError as exc2:
-            raise SystemExit(
-                f"Could not configure '{provider}': the 'google' provider plugin is not installed "
-                "(`awsh plugins install google`), and `adk.llm.google_ai_plan_auth` is unavailable."
-            ) from exc2
+        if not explicitly_poisoned:
+            try:
+                from aither_cli.aither_connect import _ensure_adk_importable
+                if _ensure_adk_importable():
+                    from adk.llm.google_ai_plan_auth import login_google_ai_plan as _adk_login
+                    login_google_ai_plan = _adk_login
+            except ImportError:
+                login_google_ai_plan = None
+        if login_google_ai_plan is None:
+            if explicitly_poisoned:
+                raise SystemExit(
+                    f"Could not configure '{provider}': the 'google' provider plugin is not installed "
+                    "(`awsh plugins install google`), and `adk.llm.google_ai_plan_auth` is unavailable."
+                ) from exc
+            from aither_cli.auth_google_ai_plan import login_google_ai_plan as _awsh_login
+            login_google_ai_plan = _awsh_login
+            source_tag = f"{SOURCE_MANUAL}:awsh_google_ai_plan"
 
     no_browser = bool(getattr(args, "no_browser", False))
     raw_timeout = getattr(args, "timeout", None)
@@ -595,7 +616,7 @@ def _fallback_google_ai_plan_auth(args, provider: str) -> None:
         label=label,
         auth_type=AUTH_TYPE_OAUTH,
         priority=0,
-        source=f"{SOURCE_MANUAL}:adk_google_ai_plan",
+        source=source_tag,
         access_token=cred.access_token,
         refresh_token=getattr(cred, "refresh_token", None),
         expires_at_ms=expires_at_ms,
@@ -792,6 +813,20 @@ def auth_list_command(args) -> None:
         if any(_active_model_cooldowns(entry) for entry in entries):
             print(f"  Model cooldowns expire on their own; `awsh auth reset {provider}` clears them now.")
         print()
+    if not provider_filter or provider_filter in _AITHERIUM_ALIASES:
+        from aither_cli.aither_connect import read_aither_auth_json, read_aither_config_json
+        aither_info = read_aither_auth_json()
+        if aither_info.get("token"):
+            cfg_info = read_aither_config_json()
+            prof = aither_info.get("profile") or "default"
+            base = (
+                aither_info.get("base_url")
+                or str(cfg_info.get("identity_url") or cfg_info.get("api_url") or "").strip()
+                or "https://idp.aitherium.com"
+            )
+            print("aitherium (1 credential):")
+            print(f"  #1  {prof:<20} session id=aitherium priority=0 source=aither_auth base_url={base} ←")
+            print()
     if not provider_filter or provider_filter in EXTERNAL_LOGIN_PROVIDERS:
         _print_external_login_notice()
 

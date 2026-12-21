@@ -3539,6 +3539,16 @@ def _default_to_chat(args) -> None:
     cmd_chat(args)
 
 
+def _is_fast_oneshot_argv(argv: list[str] | None = None) -> bool:
+    """True when ``-z`` / ``--oneshot`` is passed before ``--`` without TUI/update flags."""
+    if argv is None:
+        argv = sys.argv[1:]
+    head = argv[: argv.index("--")] if "--" in argv else argv
+    if any(tok in ("--tui", "--native", "--tui-native", "--update", "--upgrade") for tok in head):
+        return False
+    return any(tok == "-z" or tok == "--oneshot" or tok.startswith("--oneshot=") for tok in head)
+
+
 def main():
     """Main entry point for aither CLI."""
     try:
@@ -3587,7 +3597,11 @@ def _main_entry():
 
     _recover_update_debts_on_startup()  # owed fleet restarts, gateways a killed update paused
 
-    if _first_positional_argv() not in {"update", "upgrade"} and not any(f in sys.argv[1:] for f in ("--update", "--upgrade")):
+    if (
+        _first_positional_argv() not in {"update", "upgrade"}
+        and not any(f in sys.argv[1:] for f in ("--update", "--upgrade"))
+        and not _is_fast_oneshot_argv(sys.argv[1:])
+    ):
         from aither_cli.boot_bootstrap import maybe_run_boot_bootstrap
         from pm.paths import install_root
         maybe_run_boot_bootstrap(install_root())

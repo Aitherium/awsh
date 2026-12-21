@@ -572,6 +572,20 @@ def openai_env_key_authoritative_for(base_url: str, env_openai_base: str) -> boo
     return bool(env_openai_base) and (base_url or "").strip().rstrip("/") == env_openai_base
 
 
+def _is_configured_aither_origin(base_url: str) -> bool:
+    """True when *base_url* is an official Aitherium host or shares the exact origin
+    (scheme, host, effective port) of a configured URL in ``~/.aither/config.json`` or ``auth.json``.
+    """
+    if base_url_host_matches(base_url, "aitherium.com") or base_url_host_matches(base_url, "a30.services"):
+        return True
+    try:
+        from aither_cli.aither_connect import read_aither_configured_origins
+        configured_urls = read_aither_configured_origins()
+    except Exception:
+        return False
+    return any(same_base_url_origin(base_url, cand) for cand in configured_urls)
+
+
 def _host_gated_env_key_candidates(base_url: str, *, ollama: bool) -> list:
     """Env API keys gated on their authoritative hosts, then the host-derived ``<VENDOR>_API_KEY``.
     Sending OPENAI/OPENROUTER/OLLAMA keys to an unrelated endpoint leaks credentials
@@ -580,7 +594,7 @@ def _host_gated_env_key_candidates(base_url: str, *, ollama: bool) -> list:
     is_openai = openai_env_key_authoritative_for(base_url, get_secret_str("OPENAI_BASE_URL", ""))
     candidates = [get_secret_str("OLLAMA_API_KEY", "").strip() if base_url_host_matches(base_url, "ollama.com") else ""] if ollama else []
     aither_tok = ""
-    if base_url_host_matches(base_url, "aitherium.com") or base_url_host_matches(base_url, "a30.services"):
+    if _is_configured_aither_origin(base_url):
         aither_tok = (
             get_secret_str("AITHER_API_KEY", "").strip()
             or get_secret_str("AITHER_AUTH_TOKEN", "").strip()
@@ -588,9 +602,10 @@ def _host_gated_env_key_candidates(base_url: str, *, ollama: bool) -> list:
         if not aither_tok:
             try:
                 from aither_cli.aither_connect import _discover_aither_bearer_token, read_aither_config_json
+                cfg_key = read_aither_config_json().get("api_key")
                 aither_tok = (
                     _discover_aither_bearer_token()
-                    or str(read_aither_config_json().get("api_key") or "").strip()
+                    or (cfg_key.strip() if isinstance(cfg_key, str) else "")
                 )
             except Exception:
                 aither_tok = ""

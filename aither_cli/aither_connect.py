@@ -119,37 +119,128 @@ def read_aither_auth_json(path: Path | None = None) -> dict[str, str]:
     if not isinstance(data, dict):
         return empty
 
-    flat_tok = str(data.get("access_token") or data.get("token") or "").strip()
+    raw_flat_tok = data.get("access_token") if isinstance(data.get("access_token"), str) else data.get("token")
+    flat_tok = raw_flat_tok.strip() if isinstance(raw_flat_tok, str) else ""
     if flat_tok:
+        raw_base = (
+            data.get("base_url")
+            or data.get("api_url")
+            or data.get("gateway_inference_url")
+            or data.get("inference_url")
+            or data.get("identity_url")
+            or ""
+        )
+        raw_prof = data.get("active_profile")
         return {
             "token": flat_tok,
-            "base_url": str(data.get("base_url") or data.get("api_url") or "").strip(),
-            "profile": str(data.get("active_profile") or "default").strip(),
+            "base_url": raw_base.strip() if isinstance(raw_base, str) else "",
+            "profile": raw_prof.strip() if isinstance(raw_prof, str) and raw_prof.strip() else "default",
         }
 
     profiles = data.get("profiles")
     if isinstance(profiles, dict):
-        active = str(data.get("active_profile") or "").strip()
+        active_raw = data.get("active_profile")
+        active = active_raw.strip() if isinstance(active_raw, str) else ""
         order = ([active] if active in profiles else []) + [
             k for k in ("idp.aitherium.com", "gateway.aitherium.com", "api.aitherium.com", "cloud", "local")
             if k in profiles
         ] + list(profiles.keys())
         seen: set[str] = set()
         for name in order:
-            if name in seen:
+            if name in seen or not isinstance(name, str):
                 continue
             seen.add(name)
             prof = profiles.get(name)
             if not isinstance(prof, dict):
                 continue
-            tok = str(prof.get("access_token") or prof.get("token") or "").strip()
+            raw_tok = prof.get("access_token") if isinstance(prof.get("access_token"), str) else prof.get("token")
+            tok = raw_tok.strip() if isinstance(raw_tok, str) else ""
             if tok:
+                raw_base = (
+                    prof.get("base_url")
+                    or prof.get("api_url")
+                    or prof.get("gateway_inference_url")
+                    or prof.get("inference_url")
+                    or prof.get("genesis_url")
+                    or prof.get("endpoint")
+                    or prof.get("issuer")
+                    or prof.get("identity_url")
+                    or ""
+                )
                 return {
                     "token": tok,
-                    "base_url": str(prof.get("base_url") or prof.get("api_url") or "").strip(),
+                    "base_url": raw_base.strip() if isinstance(raw_base, str) else "",
                     "profile": name,
                 }
     return empty
+
+
+def read_aither_configured_origins(aither_dir: Path | None = None) -> list[str]:
+    """Return all configured Aither endpoint URLs from ``config.json`` and ``auth.json``."""
+    base_dir = _aither_dir(aither_dir)
+    urls: list[str] = []
+
+    def _add(val: Any) -> None:
+        if isinstance(val, str):
+            cleaned = val.strip()
+            if cleaned and cleaned not in urls:
+                urls.append(cleaned)
+
+    cfg = read_aither_config_json(base_dir / "config.json")
+    for key in (
+        "inference_url",
+        "gateway_inference_url",
+        "local_inference_url",
+        "api_url",
+        "identity_url",
+        "mcp_url",
+    ):
+        _add(cfg.get(key))
+    failovers = cfg.get("failover_inference_urls")
+    if isinstance(failovers, list):
+        for item in failovers:
+            _add(item)
+
+    auth_path = base_dir / "auth.json"
+    if auth_path.is_file():
+        try:
+            auth_raw: Any = json.loads(auth_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            auth_raw = None
+        if isinstance(auth_raw, dict):
+            for key in (
+                "base_url",
+                "api_url",
+                "gateway_inference_url",
+                "inference_url",
+                "identity_url",
+                "genesis_url",
+                "endpoint",
+                "issuer",
+                "mcp_url",
+            ):
+                _add(auth_raw.get(key))
+            profiles = auth_raw.get("profiles")
+            if isinstance(profiles, dict):
+                active = auth_raw.get("active_profile")
+                ordered_keys = ([active] if isinstance(active, str) and active in profiles else []) + list(profiles.keys())
+                for pname in ordered_keys:
+                    prof = profiles.get(pname)
+                    if not isinstance(prof, dict):
+                        continue
+                    for key in (
+                        "base_url",
+                        "api_url",
+                        "gateway_inference_url",
+                        "inference_url",
+                        "identity_url",
+                        "genesis_url",
+                        "endpoint",
+                        "issuer",
+                        "mcp_url",
+                    ):
+                        _add(prof.get(key))
+    return urls
 
 
 def read_aither_config_json(path: Path | None = None) -> dict[str, Any]:
@@ -2447,6 +2538,7 @@ def login_and_sync_aitherium(
     identity_url: str | None = None,
     client_id: str | None = None,
     scope: str | None = None,
+    api_key: str | None = None,
     no_browser: bool = False,
     timeout: float = 15.0,
     ca_bundle: str | None = None,
@@ -2454,19 +2546,30 @@ def login_and_sync_aitherium(
     no_sync: bool = False,
     aither_dir: Path | None = None,
 ) -> dict[str, Any]:
-    """Run RFC 8628 device flow, persist ``~/.aither/`` state, and sync settings."""
-    result = login_aitherium_device_flow(
-        identity_url=identity_url,
-        portal_url=portal_url,
-        client_id=client_id,
-        scope=scope,
-        no_browser=no_browser,
-        timeout=timeout,
-        ca_bundle=ca_bundle,
-        insecure=insecure,
-    )
-    eff_idp = str(result.get("identity_url") or AITHERIUM_IDENTITY_URL)
-    eff_portal = str(result.get("portal_url") or portal_url or "")
+    """Run RFC 8628 device flow (or persist ``api_key``), save ``~/.aither/`` state, and sync settings."""
+    clean_api_key = (api_key or "").strip()
+    if clean_api_key:
+        eff_idp, eff_portal = _resolve_aitherium_urls(identity_url=identity_url, portal_url=portal_url)
+        result: dict[str, Any] = {
+            "access_token": clean_api_key,
+            "token_type": "api_key",
+            "identity_url": eff_idp,
+            "portal_url": eff_portal,
+            "user": {},
+        }
+    else:
+        result = login_aitherium_device_flow(
+            identity_url=identity_url,
+            portal_url=portal_url,
+            client_id=client_id,
+            scope=scope,
+            no_browser=no_browser,
+            timeout=timeout,
+            ca_bundle=ca_bundle,
+            insecure=insecure,
+        )
+        eff_idp = str(result.get("identity_url") or AITHERIUM_IDENTITY_URL)
+        eff_portal = str(result.get("portal_url") or portal_url or "")
     auth_path = persist_aitherium_login(
         eff_idp,
         result,

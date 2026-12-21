@@ -68,6 +68,21 @@ def test_cli_main_skips_boot_bootstrap_during_update(aither_home, boot_probe):
     assert boot_probe == [], "the update flow owns its own maintenance pass"
 
 
+def test_cli_main_skips_boot_bootstrap_on_fast_oneshot(aither_home, boot_probe, monkeypatch):
+    from aither_cli import main as cli_main
+
+    assert cli_main._is_fast_oneshot_argv(["-z", "hi"]) is True
+    assert cli_main._is_fast_oneshot_argv(["chat", "--oneshot", "-q", "hi"]) is True
+    assert cli_main._is_fast_oneshot_argv(["--oneshot=hi"]) is True
+    assert cli_main._is_fast_oneshot_argv(["-z", "hi", "--tui"]) is False
+    assert cli_main._is_fast_oneshot_argv(["--", "-z", "hi"]) is False
+
+    monkeypatch.setattr(cli_main, "_try_fast_chat_launch", lambda: True)
+    _run_cli_main(["awsh", "-z", "hi"])
+    _run_cli_main(["awsh", "chat", "--oneshot", "-q", "hi"])
+    assert boot_probe == [], "fast direct oneshot must skip boot bootstrap"
+
+
 # ── gateway entry point reaches the registry ─────────────────────────
 # (the gr.main() contract is tests/gateway/test_pm_activation.py; here we
 # prove the wiring call exists on the real function's module)

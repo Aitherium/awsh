@@ -164,7 +164,8 @@ def _read_tui_plugin_cfg() -> dict[str, Any]:
         v = os.environ.get(env_k, "").strip()
         if v:
             homes.append(v)
-    homes.extend(["~/.aither/tui", "~/.aither"])
+    if not homes:
+        homes.extend(["~/.aither/tui", "~/.aither"])
     for h in homes:
         cfg_p = os.path.join(os.path.expanduser(h), "config.yaml")
         if not os.path.isfile(cfg_p):

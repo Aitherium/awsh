@@ -332,13 +332,22 @@ def _base_kwargs(model: str, sanitized: list, tools: Any, params: dict, profile:
 
 
 def _finish_kwargs(api_kwargs: dict[str, Any], sanitized: list, params: dict, compat) -> dict[str, Any]:
-    """Tail shared by both build paths: content-addressed prompt_cache_key, then return."""
+    """Tail shared by both build paths: content-addressed prompt_cache_key, local awzeal guard, then return."""
+    from agent.awzeal_repetition_guard import apply_local_awzeal_repetition_guard
+
     _add_prompt_cache_key(
         api_kwargs, messages=sanitized, tools=api_kwargs.get("tools"), supports_prompt_cache_key=compat.prompt_cache_key,
         session_id=params.get("session_id"), cache_scope_id=params.get("cache_scope_id"),
     )
     for name in compat.unsupported_params:
         api_kwargs.pop(name, None)
+    apply_local_awzeal_repetition_guard(
+        api_kwargs,
+        base_url=params.get("base_url"),
+        model=api_kwargs.get("model"),
+        provider=params.get("provider_name") or getattr(params.get("provider_profile"), "name", None),
+        unsupported_params=compat.unsupported_params,
+    )
     return api_kwargs
 
 

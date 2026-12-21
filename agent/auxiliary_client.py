@@ -6520,6 +6520,13 @@ def _build_call_kwargs(
         merged_extra = without_unsupported_response_format(merged_extra, provider_norm, effective_base, model, task)
     if merged_extra:
         kwargs["extra_body"] = merged_extra
+    from agent.awzeal_repetition_guard import apply_local_awzeal_repetition_guard
+    apply_local_awzeal_repetition_guard(
+        kwargs,
+        base_url=effective_base,
+        model=model,
+        provider=provider_norm,
+    )
     # Anthropic Messages adapters take reasoning via a private kwarg that plain OpenAI SDK clients
     # would reject; Portal Claude is dual-wire, so include it only when the catalog id selects
     # /v1/messages. A profile declaring api_mode=anthropic_messages (commandcode-anthropic) is on

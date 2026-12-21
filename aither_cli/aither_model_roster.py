@@ -475,7 +475,7 @@ FUSION_MODEL_TO_PRESET: dict[str, str] = {
 
 # Matches the trailing "  [...]" or " [...]" picker badge emitted by this module.
 _PICKER_BADGE_RE = re.compile(
-    r"\s+\[(?:loaded|on disk|installable|local \$0|local fast|local 4b|frontier|cpu \$0|cloud byok)[^\]]*\]\s*$",
+    r"\s+\[(?:loaded|on disk|installable|local \$0|local fast|local 4b|1m auto|frontier|cpu \$0|cloud byok)[^\]]*\]\s*$",
     re.IGNORECASE,
 )
 

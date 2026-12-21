@@ -388,10 +388,11 @@ def test_build_models_payload_complete_roster_and_clean_fusion_presets(tmp_path:
     assert any(m.startswith("aithercore-3b-mixed  [on disk") for m in local_models)
     assert any(m.startswith("aithercore-8b-mixed  [on disk") for m in local_models)
     assert any(m.startswith("aithercore-14b-mixed  [on disk") for m in local_models)
-    assert any(m.startswith("aithergale-95b-mixedv3  [on disk") for m in local_models)
+    assert any(m.startswith("aithergale-95b-mixedv3  [on disk") and "nemochonk" in m for m in local_models)
     assert any(m.startswith("aitherzeal-35b-lb2  [installable") and "fits GPU" in m for m in local_models)
-    assert any(m.startswith("aitherapex-284b  [installable") for m in local_models)
-    assert any(m.startswith("aitherapex-552b  [installable") for m in local_models)
+    # 284B/552B are hidden from clickable local pulls on <=32G laptop hosts (shown on 96GB+/DGX)
+    assert not any(m.startswith("aitherapex-284b  [installable") for m in local_models)
+    assert not any(m.startswith("aitherapex-552b  [installable") for m in local_models)
     # Capabilities populated cleanly for badged & clean keys
     assert local_row["capabilities"][local_models[0]]["context_window"] == 262144
     assert local_row["capabilities"][local_models[0]]["kv_quant"] == "tq2"
@@ -1477,6 +1478,278 @@ def test_google_ai_ultra_dict_accounts_detected_and_fusion_setup_wizard(tmp_path
     assert "sk-or-test-wizard-key" not in "\n".join(wiz_out)
 
 
+# ---------------------------------------------------------------------------
+# 8. Wave 10 #168: Bug #1 (Spine v2.1 Precedence), Bug #3 (Unbootable On-Disk
+#    & Honest Host Memory), and Honest 12 GiB GPU Context Badges (#5)
+# ---------------------------------------------------------------------------
 
 
+def _make_gguf_header_with_arch(arch: str) -> bytes:
+    """Build a minimal valid GGUF header containing ``general.architecture = arch``."""
+    import struct
+
+    enc = arch.encode("utf-8")
+    return (
+        b"GGUF"
+        + struct.pack("<IQQ", 3, 0, 1)
+        + struct.pack("<Q", len(b"general.architecture"))
+        + b"general.architecture"
+        + struct.pack("<IQ", 8, len(enc))
+        + enc
+        + b"\x00" * 32
+    )
+
+
+def test_bug1_scan_local_aither_ggufs_prefers_canonical_filename_over_alt_filenames(tmp_path: Path):
+    """Canonical ``entry.gguf_filename`` (Spine-v2.1) must always beat legacy ``alt_filenames``
+    (Spine-v2), even though ``'-' (45) < '.' (46)`` sorts Spine-v2 alphabetically first."""
+    awnix_dir = tmp_path / ".local" / "share" / "awnix" / "models"
+    aither_dir = tmp_path / ".aither" / "models"
+    audit_dir = tmp_path / ".cache" / "aither-audit-models"
+    for d in (awnix_dir, aither_dir, audit_dir):
+        d.mkdir(parents=True, exist_ok=True)
+
+    # Case 1: Both Spine-v2 (alt) and Spine-v2.1 (canonical) in the same dir.
+    legacy_spine = awnix_dir / "AitherCore-14B-Spine-v2-Hadamard-Mixed.gguf"
+    canon_spine = awnix_dir / "AitherCore-14B-Spine-v2.1-Hadamard-Mixed.gguf"
+    legacy_spine.write_bytes(b"GGUF" + b"\0" * 64)
+    canon_spine.write_bytes(b"GGUF" + b"\0" * 64)
+
+    # Case 2: Equal-rank canonical duplicates across dirs still prefer the earlier dir.
+    (awnix_dir / "AitherCore-14B-Hadamard-Mixed.gguf").write_bytes(b"GGUF" + b"\0" * 64)
+    (audit_dir / "AitherCore-14B-Hadamard-Mixed.gguf").write_bytes(b"GGUF" + b"\0" * 64)
+
+    by_id, extras = scan_local_aither_ggufs(extra_dirs=[awnix_dir, aither_dir, audit_dir])
+    assert extras == []
+    assert by_id["aithercore-14b-spine-v2.1-mixed"] == canon_spine
+    assert by_id["aithercore-14b-mixed"].parent == awnix_dir
+
+    # Case 3: Legacy alt in higher-priority dir vs canonical in lower-priority dir -> canonical STILL wins!
+    canon_spine.unlink()
+    canon_in_aither = aither_dir / "AitherCore-14B-Spine-v2.1-Hadamard-Mixed.gguf"
+    canon_in_aither.write_bytes(b"GGUF" + b"\0" * 64)
+    by_id_cross, _ = scan_local_aither_ggufs(extra_dirs=[awnix_dir, aither_dir])
+    assert by_id_cross["aithercore-14b-spine-v2.1-mixed"] == canon_in_aither
+
+    # Case 4: Only legacy alt exists -> still discovered as fallback.
+    canon_in_aither.unlink()
+    by_id_fallback, _ = scan_local_aither_ggufs(extra_dirs=[awnix_dir, aither_dir])
+    assert by_id_fallback["aithercore-14b-spine-v2.1-mixed"] == legacy_spine
+
+
+def test_bug3_model_exceeds_host_memory_and_unbootable_on_disk_badges_and_fail_fast(tmp_path: Path):
+    """Non-PLE models must not pool discrete VRAM + RAM; unbootable on-disk models (nemochonk /
+    AitherGale-95B or oversized Apex) must never show ``select to switch`` and must fail fast
+    before draining :10000 or restarting awzeal-local-gpu.service."""
+    from aither_cli.aither_model_roster import (
+        detect_gguf_architecture,
+        model_exceeds_host_memory,
+        unsupported_local_runtime_reason,
+    )
+
+    clear_roster_caches()
+
+    gale_mix = find_roster_entry("aithergale-95b-mixedv3")
+    gale_ptq1 = find_roster_entry("aithergale-95b-ptq1")
+    zeal_128e = find_roster_entry("aitherzeal-35b-128e")
+    zeal_orch = find_roster_entry("aitherzeal-35b-orchestrator")
+    apex_284 = find_roster_entry("aitherapex-284b")
+    assert all(e is not None for e in (gale_mix, gale_ptq1, zeal_128e, zeal_orch, apex_284))
+
+    # 1. model_exceeds_host_memory must NOT blindly sum 12G VRAM + 30.6G RAM (= 42.6G) to claim 40G fits!
+    assert model_exceeds_host_memory(gale_mix, vram_mb=12231, ram_mb=31358) is True
+    assert model_exceeds_host_memory(gale_ptq1, vram_mb=12231, ram_mb=31358) is True
+    assert model_exceeds_host_memory(gale_ptq1, vram_mb=12231, ram_mb=32768) is True
+    assert model_exceeds_host_memory(apex_284, vram_mb=12231, ram_mb=31358) is True
+    # PLE AitherZeal models DO fit 12G RTX 5070 VRAM!
+    assert model_exceeds_host_memory(zeal_128e, vram_mb=12231, ram_mb=31358) is False
+    assert model_exceeds_host_memory(zeal_orch, vram_mb=12231, ram_mb=31358) is False
+    # On 32G RTX 5090 / 128G DGX Spark unified, memory fits (even though nemochonk runtime is still unsupported).
+    assert model_exceeds_host_memory(gale_mix, vram_mb=32768, ram_mb=65536) is False
+    assert model_exceeds_host_memory(gale_mix, vram_mb=0, ram_mb=131072) is False
+    assert model_exceeds_host_memory(apex_284, vram_mb=0, ram_mb=131072) is False
+
+    # 2. GGUF header architecture detection (nemochonk vs qwen4exp)
+    gale_mix_gguf = tmp_path / "AitherGale-95B-MixedV3-Hadamard.gguf"
+    gale_ptq1_gguf = tmp_path / "AitherGale-95B-PTQ1_0.gguf"
+    custom_nemo_gguf = tmp_path / "Custom-NemoChonk-Preview.gguf"
+    zeal_gguf = tmp_path / "AitherZeal-35B-v2-128E-PTQ1_0-MoTE.gguf"
+    apex_gguf = tmp_path / "AitherApex-284B-PTQ1_0-MoTE.gguf"
+
+    gale_mix_gguf.write_bytes(_make_gguf_header_with_arch("nemochonk"))
+    gale_ptq1_gguf.write_bytes(_make_gguf_header_with_arch("nemochonk"))
+    custom_nemo_gguf.write_bytes(_make_gguf_header_with_arch("nemochonk"))
+    zeal_gguf.write_bytes(_make_gguf_header_with_arch("qwen4exp"))
+    apex_gguf.write_bytes(_make_gguf_header_with_arch("qwen4exp"))
+
+    assert detect_gguf_architecture(gale_mix_gguf) == "nemochonk"
+    assert detect_gguf_architecture(zeal_gguf) == "qwen4exp"
+    assert unsupported_local_runtime_reason(None, gguf_path=custom_nemo_gguf) == "nemochonk runtime"
+    assert unsupported_local_runtime_reason(zeal_128e, gguf_path=zeal_gguf) is None
+
+    # 3. On-disk picker badges on 12 GiB RTX 5070 + 30.6 GiB RAM
+    on_disk = {
+        "aithergale-95b-mixedv3": gale_mix_gguf,
+        "aithergale-95b-ptq1": gale_ptq1_gguf,
+        "aitherzeal-35b-128e": zeal_gguf,
+    }
+    models_5070, meta_5070 = build_local_aither_roster_models(
+        [],
+        health=None,
+        on_disk_map=on_disk,
+        extra_ggufs=[custom_nemo_gguf],
+        vram_mb=12231,
+        ram_mb=31358,
+        include_extras=True,
+    )
+    row_mix = next(m for m in models_5070 if m.startswith("aithergale-95b-mixedv3  [on disk"))
+    row_ptq = next(m for m in models_5070 if m.startswith("aithergale-95b-ptq1  [on disk"))
+    row_custom = next(m for m in models_5070 if m.startswith("Custom-NemoChonk-Preview  [on disk"))
+
+    assert "needs 40 GB+ / nemochonk runtime · cannot run on this box" in row_mix
+    assert "select to switch" not in row_mix
+    assert "1M tq2" not in row_mix
+    assert meta_5070[row_mix]["compatible"] is False
+    assert meta_5070[row_mix]["too_large_for_host"] is True
+    assert strip_picker_badge(row_mix) == "aithergale-95b-mixedv3"
+
+    assert "needs 32 GB+ / nemochonk runtime · cannot run on this box" in row_ptq
+    assert "select to switch" not in row_ptq
+    assert meta_5070[row_ptq]["compatible"] is False
+    assert meta_5070[row_ptq]["too_large_for_host"] is True
+
+    assert "nemochonk runtime" in row_custom
+    assert "select to switch" not in row_custom
+    assert meta_5070[row_custom]["compatible"] is False
+
+    # On a 32G RTX 5090 host, memory fits but nemochonk is still flagged unsupported locally.
+    models_5090, meta_5090 = build_local_aither_roster_models(
+        [],
+        health=None,
+        on_disk_map=on_disk,
+        extra_ggufs=[],
+        vram_mb=32768,
+        ram_mb=65536,
+    )
+    row_mix_5090 = next(m for m in models_5090 if m.startswith("aithergale-95b-mixedv3  [on disk"))
+    assert "needs nemochonk runtime · unsupported locally" in row_mix_5090
+    assert "select to switch" not in row_mix_5090
+    assert meta_5090[row_mix_5090]["compatible"] is False
+
+    # 4. activate_local_aither_model() fails fast BEFORE draining :10000 or running systemctl/adk!
+    cmds: list[list[str]] = []
+
+    def _forbid_run(cmd, **_kw):
+        cmds.append(list(cmd))
+        raise AssertionError(f"Must never invoke subprocess for unbootable model: {cmd}")
+
+    with (
+        patch("aither_cli.aither_model_roster._drain_awzeal_gpu") as drain_mock,
+        patch("aither_cli.aither_model_roster.probe_host_memory_mb", return_value=(12231, 31358, "RTX 5070")),
+    ):
+        res_mix = activate_local_aither_model(
+            row_mix,
+            base_url="http://127.0.0.1:10000/v1",
+            run_cmd=_forbid_run,
+            probe_health_fn=lambda _u: {"status": "ok", "model": "aitherzeal-35b-v2-128e"},
+            scan_ggufs_fn=lambda: (on_disk, [custom_nemo_gguf]),
+        )
+        res_ptq = activate_local_aither_model(
+            "aithergale-95b-ptq1",
+            base_url="http://127.0.0.1:10000/v1",
+            run_cmd=_forbid_run,
+            probe_health_fn=lambda _u: {"status": "ok", "model": "aitherzeal-35b-v2-128e"},
+            scan_ggufs_fn=lambda: (on_disk, [custom_nemo_gguf]),
+        )
+        res_custom = activate_local_aither_model(
+            "Custom-NemoChonk-Preview",
+            base_url="http://127.0.0.1:10000/v1",
+            run_cmd=_forbid_run,
+            probe_health_fn=lambda _u: {"status": "ok", "model": "aitherzeal-35b-v2-128e"},
+            scan_ggufs_fn=lambda: (on_disk, [custom_nemo_gguf]),
+        )
+        res_apex = activate_local_aither_model(
+            "aitherapex-284b",
+            base_url="http://127.0.0.1:10000/v1",
+            run_cmd=_forbid_run,
+            probe_health_fn=lambda _u: {"status": "ok", "model": "aitherzeal-35b-v2-128e"},
+            scan_ggufs_fn=lambda: ({"aitherapex-284b": apex_gguf}, []),
+        )
+
+    for res in (res_mix, res_ptq, res_custom, res_apex):
+        assert res.ok is False
+        assert res.error_message
+    assert "nemochonk" in res_mix.error_message and "40 GB+" in res_mix.error_message
+    assert "nemochonk" in res_ptq.error_message and "32 GB+" in res_ptq.error_message
+    assert "nemochonk" in res_custom.error_message
+    assert "96GB+" in res_apex.error_message or "too large" in res_apex.error_message
+    drain_mock.assert_not_called()
+    assert cmds == []
+
+
+def test_honest_12g_gpu_context_badges_vs_24g_and_dgx(tmp_path: Path):
+    """On <=14 GiB GPUs (e.g. RTX 5070 12 GiB), [on disk] rows advertise realistic achievable
+    context (128e=1M, orchestrator=256K tq2 on 12G GPU, 14b=104K, 8b=180K), while >=24 GiB
+    GPUs and DGX unified hosts keep full 1M / 256K badges."""
+    on_disk: dict[str, Path] = {}
+    for mid, fname in (
+        ("aitherzeal-35b-128e", "AitherZeal-35B-v2-128E-PTQ1_0-MoTE.gguf"),
+        ("aitherzeal-35b-orchestrator", "AitherZeal-35B-v2-PTQ1_0-MoTE.gguf"),
+        ("aithercore-14b-mixed", "AitherCore-14B-Hadamard-Mixed.gguf"),
+        ("aithercore-14b-spine-v2.1-mixed", "AitherCore-14B-Spine-v2.1-Hadamard-Mixed.gguf"),
+        ("aithercore-8b-mixed", "AitherCore-8B-Hadamard-Mixed.gguf"),
+        ("aithercore-3b-mixed", "AitherCore-3B-Hadamard-Mixed.gguf"),
+        ("aitherbits-4b-v3-omni", "AitherBits-4B-v3-Hadamard-PTQ2_A32.gguf"),
+    ):
+        p = tmp_path / fname
+        p.write_bytes(b"GGUF" + b"\0" * 64)
+        on_disk[mid] = p
+
+    # 1. RTX 5070 12 GiB (<= 14 GiB VRAM)
+    models_12g, meta_12g = build_local_aither_roster_models(
+        [],
+        health=None,
+        on_disk_map=on_disk,
+        extra_ggufs=[],
+        vram_mb=12231,
+        ram_mb=31358,
+    )
+    by_id_12g = {strip_picker_badge(m): m for m in models_12g}
+    assert "1M tq2" in by_id_12g["aitherzeal-35b-128e"]
+    assert "on 12G GPU" not in by_id_12g["aitherzeal-35b-128e"]
+    assert meta_12g["aitherzeal-35b-128e"]["context_length"] == 1048576
+
+    assert "256K tq2 on 12G GPU" in by_id_12g["aitherzeal-35b-orchestrator"]
+    assert meta_12g["aitherzeal-35b-orchestrator"]["context_length"] == 262144
+
+    assert "104K tq2" in by_id_12g["aithercore-14b-mixed"]
+    assert meta_12g["aithercore-14b-mixed"]["context_length"] == 106496
+
+    assert "104K tq2" in by_id_12g["aithercore-14b-spine-v2.1-mixed"]
+    assert meta_12g["aithercore-14b-spine-v2.1-mixed"]["context_length"] == 106496
+
+    assert "180K tq2" in by_id_12g["aithercore-8b-mixed"]
+    assert meta_12g["aithercore-8b-mixed"]["context_length"] == 184320
+
+    assert "256K tq2" in by_id_12g["aithercore-3b-mixed"]
+    assert "256K tq2" in by_id_12g["aitherbits-4b-v3-omni"]
+
+    # 2. 24 GiB GPU & 128 GiB DGX Spark keep full 1M tq2 / 256K tq2!
+    for vram, ram in ((24576, 65536), (0, 131072)):
+        models_hi, meta_hi = build_local_aither_roster_models(
+            [],
+            health=None,
+            on_disk_map=on_disk,
+            extra_ggufs=[],
+            vram_mb=vram,
+            ram_mb=ram,
+        )
+        by_id_hi = {strip_picker_badge(m): m for m in models_hi}
+        assert "1M tq2" in by_id_hi["aitherzeal-35b-128e"]
+        assert "1M tq2" in by_id_hi["aitherzeal-35b-orchestrator"]
+        assert "on 12G GPU" not in by_id_hi["aitherzeal-35b-orchestrator"]
+        assert meta_hi["aitherzeal-35b-orchestrator"]["context_length"] == 1048576
+        assert "256K tq2" in by_id_hi["aithercore-14b-mixed"]
+        assert "256K tq2" in by_id_hi["aithercore-14b-spine-v2.1-mixed"]
+        assert "256K tq2" in by_id_hi["aithercore-8b-mixed"]
 

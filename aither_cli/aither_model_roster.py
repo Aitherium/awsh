@@ -12,6 +12,7 @@ import logging
 import os
 import re
 import shutil
+import struct
 import subprocess
 import time
 import urllib.error
@@ -560,17 +561,23 @@ def format_on_disk_entry(
     kv_quant: str | None = "tq2",
     vision: bool = False,
     audio: bool = False,
+    incompatible_reason: str = "",
+    ctx_suffix: str = "",
 ) -> str:
     parts = ["on disk"]
     sz = format_size_gib(size_bytes)
     if sz:
         parts.append(sz)
+    if incompatible_reason:
+        parts.append(incompatible_reason)
+        return f"{model_id}  [{' · '.join(parts)}]"
     ctx_s = format_ctx_short(ctx)
     q = str(kv_quant or "").strip().lower()
+    suffix = f" {ctx_suffix.strip()}" if str(ctx_suffix or "").strip() else ""
     if ctx_s and q:
-        parts.append(f"{ctx_s} {q}")
+        parts.append(f"{ctx_s} {q}{suffix}")
     elif ctx_s:
-        parts.append(ctx_s)
+        parts.append(f"{ctx_s}{suffix}")
     if audio and vision:
         parts.append("audio+vision")
     elif vision:
@@ -710,12 +717,19 @@ def match_gguf_to_roster(gguf_path: Path | str) -> AitherRosterEntry | None:
     """Match an on-disk GGUF file path or filename to its canonical 5-family roster entry."""
     name = Path(str(gguf_path)).name
     low = name.lower()
+    # Canonical filename match takes highest precedence over alt_filenames.
+    for entry in AITHER_5_FAMILY_ROSTER:
+        if entry.gguf_filename and low == entry.gguf_filename.lower():
+            return entry
     for entry in AITHER_5_FAMILY_ROSTER:
         if low in entry.all_filenames_lower:
             return entry
     stem = Path(name).stem.lower()
     for entry in AITHER_5_FAMILY_ROSTER:
-        if stem in {Path(f).stem.lower() for f in (entry.gguf_filename, *entry.alt_filenames)}:
+        if entry.gguf_filename and stem == Path(entry.gguf_filename).stem.lower():
+            return entry
+    for entry in AITHER_5_FAMILY_ROSTER:
+        if stem in {Path(f).stem.lower() for f in (entry.gguf_filename, *entry.alt_filenames) if f}:
             return entry
     return None
 
@@ -983,37 +997,78 @@ def probe_host_memory_mb() -> tuple[int, int, str]:
     return result
 
 
+def _entry_has_ple_offload(entry: AitherRosterEntry) -> bool:
+    """True when *entry* streams Per-Layer Embeddings (PLE) from SSD/RAM so VRAM < GGUF file size."""
+    return entry.family == "AitherZeal" and entry.moe
+
+
 def model_exceeds_host_memory(entry: AitherRosterEntry, *, vram_mb: int, ram_mb: int) -> bool:
-    """True when *entry* physically exceeds this host's combined RAM + VRAM."""
-    host_total_mb = max(0, int(vram_mb or 0)) + max(0, int(ram_mb or 0))
-    if host_total_mb <= 0:
+    """True when *entry* physically exceeds this host's VRAM and RAM capacities.
+
+    Does NOT blindly sum discrete ``vram_mb + ram_mb`` into a single memory pool: a non-PLE
+    model cannot span discrete GPU VRAM + host RAM (e.g. a 40 GB non-PLE model does NOT fit
+    on a 12 GiB VRAM + 30.6 GiB RAM laptop).
+    """
+    vram = max(0, int(vram_mb or 0))
+    ram = max(0, int(ram_mb or 0))
+    if vram <= 0 and ram <= 0:
         return False
+
     size_mb = (entry.size_bytes // _MIB) if entry.size_bytes > 0 else 0
-    required_mb = max(int(entry.min_ram_mb or 0), int(entry.min_vram_mb or 0), size_mb)
-    return required_mb > host_total_mb
+    has_ple = _entry_has_ple_offload(entry)
+
+    # Discrete GPU VRAM path: PLE models keep only non-PLE body + KV in VRAM (min_vram_mb);
+    # non-PLE models must fit at least max(min_vram_mb, size_mb) in VRAM alone.
+    req_vram_mb = int(entry.min_vram_mb or 0) if has_ple else max(int(entry.min_vram_mb or 0), size_mb)
+    if vram > 0 and (req_vram_mb <= 0 or vram >= req_vram_mb):
+        return False
+
+    # Host RAM / unified-memory path:
+    # - CPU-capable models (cpu_ok=True) can run in host RAM alone.
+    # - Unified-memory hosts (vram_mb == 0, e.g. DGX Spark / UMA) share host RAM as GPU memory.
+    # - Discrete-GPU hosts (vram_mb > 0) cannot run GPU-only (cpu_ok=False) models in host RAM.
+    req_ram_mb = int(entry.min_ram_mb or 0) if has_ple else max(int(entry.min_ram_mb or 0), size_mb)
+    if (entry.cpu_ok or vram <= 0) and ram > 0 and (req_ram_mb <= 0 or ram >= req_ram_mb):
+        return False
+
+    return True
 
 
 def hardware_fit_label(entry: AitherRosterEntry, *, vram_mb: int, ram_mb: int) -> tuple[bool, str]:
-    """Compute ``(compatible_on_host, fit_badge_text)`` for an installable roster entry."""
-    fits_gpu = vram_mb > 0 and (entry.min_vram_mb <= 0 or vram_mb >= entry.min_vram_mb)
-    fits_ram = ram_mb > 0 and (entry.min_ram_mb <= 0 or ram_mb >= entry.min_ram_mb)
+    """Compute ``(compatible_on_host, fit_badge_text)`` for a roster entry."""
+    vram = max(0, int(vram_mb or 0))
+    ram = max(0, int(ram_mb or 0))
+    has_ple = _entry_has_ple_offload(entry)
+    size_mb = (entry.size_bytes // _MIB) if entry.size_bytes > 0 else 0
+
+    req_vram_mb = int(entry.min_vram_mb or 0) if has_ple else max(int(entry.min_vram_mb or 0), size_mb)
+    req_ram_mb = int(entry.min_ram_mb or 0) if has_ple else max(int(entry.min_ram_mb or 0), size_mb)
+
+    fits_gpu = vram > 0 and (req_vram_mb <= 0 or vram >= req_vram_mb)
+    fits_ram = ram > 0 and (req_ram_mb <= 0 or ram >= req_ram_mb)
 
     if fits_gpu and entry.cpu_ok:
         return True, "fits GPU/CPU"
     if fits_gpu:
         return True, "fits GPU"
-    if entry.cpu_ok and (fits_ram or ram_mb <= 0):
+    if entry.cpu_ok and (fits_ram or ram <= 0):
         return True, "fits CPU"
-    if fits_ram and entry.moe:
-        return True, "fits RAM/PLE"
-    if fits_ram:
+    if fits_ram and vram <= 0 and entry.moe:
+        return True, "fits RAM/PLE" if (has_ple or entry.family == "AitherApex") else "fits unified RAM"
+    if fits_ram and vram <= 0:
         return True, "fits RAM"
+    if vram <= 0 and ram <= 0:
+        return True, "fits GPU/CPU" if entry.cpu_ok else "fits GPU"
+
     req_gb = max(1, round(max(entry.min_ram_mb, entry.min_vram_mb) / 1024))
-    exceeds = model_exceeds_host_memory(entry, vram_mb=vram_mb, ram_mb=ram_mb)
+    exceeds = model_exceeds_host_memory(entry, vram_mb=vram, ram_mb=ram)
     if entry.family == "AitherApex":
         if exceeds:
             return False, f"needs {req_gb}GB+ / DGX · too large for this box"
         return False, f"needs {req_gb}GB+ unified / DGX"
+    if has_ple and not entry.cpu_ok and vram > 0 and req_vram_mb > vram:
+        vram_req_gb = max(1, round(req_vram_mb / 1024))
+        return False, f"needs {vram_req_gb} GB+ VRAM"
     if exceeds:
         return False, f"needs {req_gb}GB+ VRAM/RAM · too large for this box"
     return False, f"needs {req_gb} GB+ VRAM/RAM"
@@ -1043,12 +1098,31 @@ def _in_unisolated_home_test() -> bool:
         return True
 
 
+def _gguf_filename_priority(entry: AitherRosterEntry, path: Path) -> int:
+    """Match rank for *path* against *entry*: ``0`` for canonical ``gguf_filename``,
+    ``1..N`` for ``alt_filenames`` in declared order."""
+    name_low = path.name.lower()
+    stem_low = path.stem.lower()
+    if entry.gguf_filename:
+        if name_low == entry.gguf_filename.lower() or stem_low == Path(entry.gguf_filename).stem.lower():
+            return 0
+    for idx, alt in enumerate(entry.alt_filenames, start=1):
+        if not alt:
+            continue
+        if name_low == alt.lower() or stem_low == Path(alt).stem.lower():
+            return idx
+    return len(entry.alt_filenames) + 1
+
+
 def scan_local_aither_ggufs(
     extra_dirs: list[Path] | tuple[Path, ...] | None = None,
 ) -> tuple[dict[str, Path], list[Path]]:
     """Scan local model directories for servable GGUFs.
 
     Returns ``(roster_paths_by_id, extra_non_roster_ggufs)``.
+    Prefers canonical ``entry.gguf_filename`` over ``entry.alt_filenames`` (never letting an
+    alphabetically earlier legacy filename like ``Spine-v2`` shadow ``Spine-v2.1``), while
+    preserving directory scan priority among equal-rank matches.
     Directories scanned (when available):
       - ``~/.local/share/awnix/models/`` (including non-source subdirectories)
       - ``~/.aither/models/``
@@ -1091,14 +1165,17 @@ def scan_local_aither_ggufs(
         paths = staged_models()
 
     by_roster_id: dict[str, Path] = {}
+    by_roster_rank: dict[str, int] = {}
     extras: list[Path] = []
     seen_extra_stems: set[str] = set()
 
     for p in paths:
         entry = match_gguf_to_roster(p)
         if entry is not None:
-            if entry.id not in by_roster_id:
+            rank = _gguf_filename_priority(entry, p)
+            if entry.id not in by_roster_id or rank < by_roster_rank[entry.id]:
                 by_roster_id[entry.id] = p
+                by_roster_rank[entry.id] = rank
             continue
         stem_low = p.stem.lower()
         if stem_low not in seen_extra_stems:
@@ -1114,11 +1191,13 @@ def scan_local_aither_ggufs(
 
 _HEALTH_CACHE: dict[str, tuple[float, dict[str, Any] | None]] = {}
 _HEALTH_CACHE_TTL_S = 5.0
+_GGUF_ARCH_CACHE: dict[tuple[str, int, int], str] = {}
 
 
 def clear_roster_caches() -> None:
     global _HW_CACHE
     _HEALTH_CACHE.clear()
+    _GGUF_ARCH_CACHE.clear()
     _HW_CACHE = None
 
 
@@ -1386,6 +1465,93 @@ def is_local_awzeal_row(name: str = "", api_url: str = "", slug: str = "") -> bo
     return port in {10000, 8126, 8124}
 
 
+_UNSUPPORTED_LOCAL_GGUF_ARCHS: frozenset[str] = frozenset({"nemochonk"})
+
+# Realistic VRAM-bounded achievable context lengths on <=14 GiB GPUs (e.g. RTX 5070 12 GiB)
+# verified empirically against live awzeal auto-sizing (256K for 35B-256E, 104K for 14B, 180K for 8B;
+# 35B-128E genuinely fits full 1M tq2 on 12 GiB VRAM!).
+_LOW_VRAM_12G_CAP_MB = 14336
+_LOW_VRAM_12G_ACHIEVABLE_CTX: dict[str, int] = {
+    "aitherzeal-35b-orchestrator": 262144,  # 256K tq2 on 12G GPU (8.81 GiB non-PLE weights)
+    "aitherzeal-35b-v2.1": 262144,          # 256K tq2 on 12G GPU (identical 256E geometry)
+    "aithercore-14b-mixed": 106496,         # 104K tq2 on 12G GPU (6.03 GiB dense + 21,760 B/tok)
+    "aithercore-14b-spine-v2.1-mixed": 106496,  # 104K tq2 on 12G GPU
+    "aithercore-14b-ptq2": 106496,
+    "aithercore-8b-mixed": 184320,          # 180K tq2 on 12G GPU (3.98 GiB dense + 18,496 B/tok)
+    "aithercore-8b-ptq2": 184320,
+}
+
+
+def detect_gguf_architecture(gguf_path: Path | str | None) -> str:
+    """Read ``general.architecture`` from a GGUF header (fast 64 KiB peek, fails soft to ``''``)."""
+    if not gguf_path:
+        return ""
+    try:
+        p = Path(gguf_path)
+        st = p.stat()
+        if not p.is_file() or st.st_size < 24:
+            return ""
+        cache_key = (str(p), st.st_mtime_ns, st.st_size)
+        cached = _GGUF_ARCH_CACHE.get(cache_key)
+        if cached is not None:
+            return cached
+        with p.open("rb") as fh:
+            head = fh.read(65536)
+        arch = ""
+        if head.startswith(b"GGUF"):
+            key = b"general.architecture"
+            idx = head.find(key)
+            if idx != -1:
+                off = idx + len(key)
+                if off + 12 <= len(head):
+                    vtype = struct.unpack_from("<I", head, off)[0]
+                    if vtype == 8:  # GGUF_TYPE_STRING
+                        slen = struct.unpack_from("<Q", head, off + 4)[0]
+                        if 0 < slen < 128 and off + 12 + slen <= len(head):
+                            arch = head[off + 12 : off + 12 + slen].decode("utf-8", "replace").strip().lower()
+        _GGUF_ARCH_CACHE[cache_key] = arch
+        return arch
+    except Exception:
+        return ""
+
+
+def unsupported_local_runtime_reason(
+    entry: AitherRosterEntry | None,
+    *,
+    gguf_path: Path | str | None = None,
+) -> str | None:
+    """Return an explicit reason if ``entry`` or ``gguf_path`` cannot run on the local awzeal runtime."""
+    arch = detect_gguf_architecture(gguf_path) if gguf_path else ""
+    if arch in _UNSUPPORTED_LOCAL_GGUF_ARCHS:
+        return f"{arch} runtime"
+    if entry is not None and entry.id.startswith("aithergale-95b"):
+        return "nemochonk runtime"
+    return None
+
+
+def achievable_local_context_length(
+    entry: AitherRosterEntry,
+    *,
+    vram_mb: int,
+    ram_mb: int,
+    with_vision: bool = True,
+) -> int:
+    """Return the honest achievable local context length on this host's VRAM/RAM.
+
+    Rule: never claim 1M / 256K on a <=14 GiB GPU (e.g. RTX 5070 12 GiB) when GPU weights +
+    mmproj physically cap the VRAM KV cache lower. On >=16 GiB / >=24 GiB GPUs and unified
+    DGX/CPU hosts (``vram_mb == 0``), preserves the full native context window. Live
+    ``/health`` ``max_ctx`` always overrides this once loaded.
+    """
+    _ = ram_mb, with_vision
+    vram = max(0, int(vram_mb or 0))
+    if 0 < vram <= _LOW_VRAM_12G_CAP_MB:
+        capped = _LOW_VRAM_12G_ACHIEVABLE_CTX.get(entry.id)
+        if capped is not None:
+            return min(entry.context_length, capped)
+    return entry.context_length
+
+
 def build_local_aither_roster_models(
     raw_models: list[str] | tuple[str, ...] = (),
     *,
@@ -1395,6 +1561,7 @@ def build_local_aither_roster_models(
     vram_mb: int | None = None,
     ram_mb: int | None = None,
     include_extras: bool = True,
+    include_oversized: bool = False,
 ) -> tuple[list[str], dict[str, dict[str, Any]]]:
     """Build the full deduplicated 5-family local Aither picker model list and per-model metadata.
 
@@ -1520,13 +1687,40 @@ def build_local_aither_roster_models(
             actual_size = gguf_path.stat().st_size
         except OSError:
             actual_size = entry.size_bytes
+        compatible, fit_text = hardware_fit_label(entry, vram_mb=vram_mb, ram_mb=ram_mb)
+        too_large = (not compatible) and model_exceeds_host_memory(entry, vram_mb=vram_mb, ram_mb=ram_mb)
+        unsupported_reason = unsupported_local_runtime_reason(entry, gguf_path=gguf_path)
+        incompatible_reason = ""
+        if unsupported_reason:
+            if not compatible:
+                req_gb = max(1, round(max(entry.min_ram_mb, entry.min_vram_mb) / 1024))
+                incompatible_reason = f"needs {req_gb} GB+ / {unsupported_reason} · cannot run on this box"
+            else:
+                incompatible_reason = f"needs {unsupported_reason} · unsupported locally"
+        elif not compatible:
+            if "too large" in fit_text or "cannot run" in fit_text:
+                incompatible_reason = fit_text
+            else:
+                incompatible_reason = f"{fit_text} · cannot run on this box"
+        eff_ctx = achievable_local_context_length(entry, vram_mb=vram_mb, ram_mb=ram_mb)
+        ctx_suffix = ""
+        if (
+            not incompatible_reason
+            and vram_mb > 0
+            and vram_mb <= _LOW_VRAM_12G_CAP_MB
+            and eff_ctx < entry.context_length
+            and entry.context_length >= 1048576
+        ):
+            ctx_suffix = f"on {max(1, round(vram_mb / 1024))}G GPU"
         label = format_on_disk_entry(
             entry.id,
             size_bytes=actual_size or entry.size_bytes,
-            ctx=entry.context_length,
+            ctx=eff_ctx,
             kv_quant=entry.kv_quant,
             vision=entry.supports_vision,
             audio=entry.supports_audio,
+            incompatible_reason=incompatible_reason,
+            ctx_suffix=ctx_suffix,
         )
         display_models.append(label)
         info = {
@@ -1536,27 +1730,42 @@ def build_local_aither_roster_models(
             "status": "on_disk",
             "gguf_path": str(gguf_path),
             "size_bytes": actual_size or entry.size_bytes,
-            "context_length": entry.context_length,
+            "context_length": eff_ctx,
             "kv_quant": entry.kv_quant,
             "aitherkvcache": True,
             "vision": entry.supports_vision,
             "audio": entry.supports_audio,
             "reasoning": True,
+            "compatible": compatible and not bool(unsupported_reason),
+            "too_large_for_host": too_large,
+            "unsupported_reason": unsupported_reason or "",
+            "incompatible_reason": incompatible_reason,
         }
         meta_by_key[label] = info
         meta_by_key[entry.id] = info
         placed_roster_ids.add(entry.id)
 
     # 3. Installable 5-family Aither models (not yet on disk; skip deprecated entries)
+    show_oversized = include_oversized or os.environ.get("AITHER_SHOW_OVERSIZED_LOCAL_MODELS", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+    }
     for entry in AITHER_5_FAMILY_ROSTER:
         if entry.deprecated or entry.id in placed_roster_ids:
             continue
         compatible, fit_text = hardware_fit_label(entry, vram_mb=vram_mb, ram_mb=ram_mb)
         too_large = (not compatible) and model_exceeds_host_memory(entry, vram_mb=vram_mb, ram_mb=ram_mb)
+        unsupported_reason = unsupported_local_runtime_reason(entry)
+        if too_large and not show_oversized:
+            # Never advertise oversized models as clickable local pulls on hosts without enough RAM/VRAM.
+            placed_roster_ids.add(entry.id)
+            continue
+        eff_fit_text = f"{fit_text} · needs {unsupported_reason}" if unsupported_reason else fit_text
         label = format_installable_entry(
             entry.id,
             size_bytes=entry.size_bytes,
-            fit_label=fit_text,
+            fit_label=eff_fit_text,
         )
         display_models.append(label)
         info = {
@@ -1564,11 +1773,12 @@ def build_local_aither_roster_models(
             "canonical_id": entry.id,
             "family": entry.family,
             "status": "installable",
-            "compatible": compatible,
+            "compatible": compatible and not bool(unsupported_reason),
             "too_large_for_host": too_large,
-            "fit_label": fit_text,
+            "unsupported_reason": unsupported_reason or "",
+            "fit_label": eff_fit_text,
             "size_bytes": entry.size_bytes,
-            "context_length": entry.context_length,
+            "context_length": achievable_local_context_length(entry, vram_mb=vram_mb, ram_mb=ram_mb),
             "kv_quant": entry.kv_quant,
             "aitherkvcache": True,
             "vision": entry.supports_vision,
@@ -1589,7 +1799,15 @@ def build_local_aither_roster_models(
                 actual_size = gguf_path.stat().st_size
             except OSError:
                 actual_size = 0
-            label = format_on_disk_entry(stem, size_bytes=actual_size, ctx=None, kv_quant=None)
+            extra_unsupported = unsupported_local_runtime_reason(None, gguf_path=gguf_path)
+            extra_incompat = f"needs {extra_unsupported} · unsupported locally" if extra_unsupported else ""
+            label = format_on_disk_entry(
+                stem,
+                size_bytes=actual_size,
+                ctx=None,
+                kv_quant=None,
+                incompatible_reason=extra_incompat,
+            )
             display_models.append(label)
             info = {
                 "id": stem,
@@ -1599,6 +1817,8 @@ def build_local_aither_roster_models(
                 "gguf_path": str(gguf_path),
                 "size_bytes": actual_size,
                 "reasoning": True,
+                "compatible": not bool(extra_unsupported),
+                "unsupported_reason": extra_unsupported or "",
             }
             meta_by_key[label] = info
             meta_by_key[stem] = info
@@ -2159,6 +2379,23 @@ def activate_local_aither_model(
                 gguf_path = p
                 break
 
+    # Fail fast BEFORE any pull, VRAM drain on :10000, or systemd restart for unsupported local GGUF archs.
+    unsupported_reason = unsupported_local_runtime_reason(entry, gguf_path=gguf_path)
+    if unsupported_reason:
+        target_name = entry.id if entry is not None else clean_id
+        req_gb = max(1, round(max(entry.min_ram_mb, entry.min_vram_mb) / 1024)) if entry is not None else 40
+        return LocalActivationResult(
+            ok=False,
+            model_id=target_name,
+            base_url=target_url,
+            error_message=(
+                f"Cannot activate `{target_name}` locally: requires `{unsupported_reason}` "
+                f"(not supported by local awzeal) and {req_gb} GB+ VRAM/unified memory (no PLE offload). "
+                f"Skipped draining :10000. Use a supported local model such as `aitherzeal-35b-128e` "
+                f"(1M tq2), `aitherzeal-35b-orchestrator`, or `aithercore-14b-spine-v2.1-mixed`."
+            ),
+        )
+
     pulled = False
     if gguf_path is None:
         if not allow_pull or entry is None:
@@ -2236,6 +2473,37 @@ def activate_local_aither_model(
         gguf_path = on_disk_map.get(entry.id)
 
     # 3. Switch / launch the local runtime onto the on-disk model.
+    # Re-check GGUF architecture after pull and enforce hardware fit BEFORE draining :10000 or restarting units.
+    post_unsupported = unsupported_local_runtime_reason(entry, gguf_path=gguf_path)
+    if post_unsupported:
+        target_name = entry.id if entry is not None else clean_id
+        return LocalActivationResult(
+            ok=False,
+            model_id=target_name,
+            base_url=target_url,
+            pulled=pulled,
+            error_message=(
+                f"Cannot activate `{target_name}` locally: GGUF requires `{post_unsupported}`, "
+                f"which is not supported by the local awzeal runtime. Skipped draining :10000."
+            ),
+        )
+    if entry is not None and gguf_path is not None:
+        _vram_check, _ram_check, _ = probe_host_memory_mb()
+        if _vram_check > 0 or _ram_check > 0:
+            _compat_check, _fit_check = hardware_fit_label(entry, vram_mb=_vram_check, ram_mb=_ram_check)
+            if not _compat_check:
+                return LocalActivationResult(
+                    ok=False,
+                    model_id=entry.id,
+                    base_url=target_url,
+                    pulled=pulled,
+                    error_message=(
+                        f"Cannot activate `{entry.id}` on this box ({_fit_check}; "
+                        f"host has {_vram_check / 1024.0:.1f} GiB VRAM, {_ram_check / 1024.0:.1f} GiB RAM). "
+                        f"Skipped draining :10000 to avoid crashing awzeal-local-gpu.service."
+                    ),
+                )
+
     parsed = urllib.parse.urlparse(target_url)
     target_port = parsed.port or 10000
 
@@ -2276,30 +2544,44 @@ def activate_local_aither_model(
             if getattr(res, "returncode", 1) == 0:
                 clear_roster_caches()
                 h = _wait_for_health(target_url, expected_entry=entry, timeout_s=wait_s, probe_fn=probe)
-                ctx, kv_q, _cap, akv = extract_health_ctx_and_kv(h)
-                backend_badge = format_local_backend_badge(h)
-                _invalidate_local_endpoint_caches(target_url, target_alias)
-                _sync_system_local_model_state(
-                    target_alias,
-                    gguf_path,
-                    base_url=target_url,
-                    engine=str((h or {}).get("engine") or "awzeal-core"),
-                    unit="awzeal-local-gpu.service",
-                    backend="cuda",
-                    ctx=ctx or (entry.context_length if entry else None),
-                    kv_quant=kv_q or target_kv,
-                )
-                return LocalActivationResult(
-                    ok=True,
-                    model_id=target_alias,
-                    base_url=target_url,
-                    context_length=ctx or (entry.context_length if entry else None),
-                    kv_quant=kv_q or target_kv,
-                    aitherkvcache=bool(akv or kv_q or target_kv),
-                    pulled=pulled,
-                    backend_badge=backend_badge,
-                    status_message=f"Loaded {target_alias} on :10000 via awzeal-local-gpu.service (GPU)",
-                )
+                if h is None and run_cmd is None:
+                    # Live GPU service failed to come healthy (e.g. CUDA Xid 154 / driver fault).
+                    # Never fabricate ok=True; if cpu_ok, fall through cleanly to CPU unit 3c.
+                    if not (entry is not None and entry.cpu_ok):
+                        return LocalActivationResult(
+                            ok=False,
+                            model_id=target_alias,
+                            base_url=target_url,
+                            error_message=(
+                                f"awzeal-local-gpu.service did not become healthy on {target_url} "
+                                f"for `{target_alias}` within {wait_s:.0f}s (check CUDA / `journalctl --user -u awzeal-local-gpu.service`)."
+                            ),
+                        )
+                else:
+                    ctx, kv_q, _cap, akv = extract_health_ctx_and_kv(h)
+                    backend_badge = format_local_backend_badge(h)
+                    _invalidate_local_endpoint_caches(target_url, target_alias)
+                    _sync_system_local_model_state(
+                        target_alias,
+                        gguf_path,
+                        base_url=target_url,
+                        engine=str((h or {}).get("engine") or "awzeal-core"),
+                        unit="awzeal-local-gpu.service",
+                        backend="cuda",
+                        ctx=ctx or (entry.context_length if entry else None),
+                        kv_quant=kv_q or target_kv,
+                    )
+                    return LocalActivationResult(
+                        ok=True,
+                        model_id=target_alias,
+                        base_url=target_url,
+                        context_length=ctx or (entry.context_length if entry else None),
+                        kv_quant=kv_q or target_kv,
+                        aitherkvcache=bool(akv or kv_q or target_kv),
+                        pulled=pulled,
+                        backend_badge=backend_badge,
+                        status_message=f"Loaded {target_alias} on :10000 via awzeal-local-gpu.service (GPU)",
+                    )
 
     # 3b. Dedicated systemd user unit fallback on :10000 (e.g. audio-omni or hosts without awzeal-local-gpu.service)
     if entry is not None and target_port == 10000 and entry.systemd_units:

@@ -300,6 +300,11 @@ def _apply_model_switch(
     if persist_global:  # refused before switch_model() touches the live session
         _refuse_managed_model_pick(reasoning_effort)
     agent = session.get("agent")
+    old_reasoning = (
+        getattr(agent, "reasoning_config", None)
+        if getattr(agent, "reasoning_config", None) is not None
+        else (session.get("create_reasoning_override") if isinstance(session, dict) else None)
+    )
     if one_turn and not agent:
         raise ValueError("/model --once requires a live session")
     current_provider, current_model, current_base_url, current_api_key = _current_model_runtime(
@@ -358,8 +363,40 @@ def _apply_model_switch(
     if persist_global:
         from aither_cli.model_switch import persist_model_selection
         persist_model_selection(result)
+    warning_msg = result.warning_message or ""
     if reasoning_effort:
         _apply_switch_reasoning(sid, session, agent, reasoning_effort, persist_global=persist_global, one_turn=one_turn)
+    else:
+        from aither_cli.model_switch import (
+            LOCAL_AUTOTUNE_REASONING_NOTE,
+            resolve_local_auto_tuned_reasoning,
+        )
+        post_reasoning = getattr(agent, "reasoning_config", None)
+        auto_effort = resolve_local_auto_tuned_reasoning(
+            model=result.new_model,
+            base_url=result.base_url or current_base_url or "",
+            provider=result.target_provider or "",
+            explicit_reasoning="",
+            current_reasoning_config=old_reasoning,
+            post_switch_reasoning_config=post_reasoning,
+        )
+        if (
+            auto_effort is None
+            and isinstance(session, dict)
+            and session.get("create_reasoning_override") is not None
+            and not (isinstance(post_reasoning, dict) and post_reasoning.get("enabled") is False)
+        ):
+            auto_effort = resolve_local_auto_tuned_reasoning(
+                model=result.new_model,
+                base_url=result.base_url or current_base_url or "",
+                provider=result.target_provider or "",
+                explicit_reasoning="",
+                current_reasoning_config=old_reasoning,
+                post_switch_reasoning_config=session.get("create_reasoning_override"),
+            )
+        if auto_effort:
+            _apply_switch_reasoning(sid, session, agent, auto_effort, persist_global=False, one_turn=one_turn)
+            warning_msg = f"{warning_msg}\n{LOCAL_AUTOTUNE_REASONING_NOTE}" if warning_msg else LOCAL_AUTOTUNE_REASONING_NOTE
     if count_switch:
         from aither_cli.observability.shared_metrics_events import record_model_switch
 
@@ -368,7 +405,7 @@ def _apply_model_switch(
             to_provider=result.target_provider, surface=_session_source(session), from_model=current_model,
             session_id=getattr(agent, "session_id", None))
     return {
-        "value": result.new_model, "warning": result.warning_message or "",
+        "value": result.new_model, "warning": warning_msg,
         "confirm_required": False,
         "scope": "once" if one_turn else ("global" if persist_global else "session")}
 

@@ -110,6 +110,20 @@ async def prepare_model(authority, live, payload, prepared):
         # The level picked with the model lands in the same commit (as prepare_reasoning writes it).
         from gateway.session_policy import pin_reasoning_effort
         pin_reasoning_effort(frozen, payload['reasoning'], session=True)
+    elif not reset:
+        from aither_constants import resolve_reasoning_config
+        from aither_cli.model_switch import resolve_local_auto_tuned_reasoning
+        auto_effort = resolve_local_auto_tuned_reasoning(
+            model=result.new_model,
+            base_url=result.base_url or "",
+            provider=result.target_provider or "",
+            explicit_reasoning="",
+            current_reasoning_config=resolve_reasoning_config(config, current.model),
+            post_switch_reasoning_config=resolve_reasoning_config(config, result.new_model),
+        )
+        if auto_effort:
+            from gateway.session_policy import pin_reasoning_effort
+            pin_reasoning_effort(frozen, auto_effort, session=True)
     if old.follows_profile:
         # A committed /model holds while the profile still targets what it targets now (main's
         # composer_override_profile); a later profile edit supersedes it.

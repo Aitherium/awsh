@@ -34,6 +34,7 @@ from agent.sdk_transform_bypass import bypass_chat_sdk_request_transform
 from agent.errors import EmptyStreamError
 from agent.chat_completion_local import _streams_llamacpp, stale_giveup
 from agent.chat_completion_headers import _chat_completion_capturing_headers
+from agent import chat_completion_wait_notice as _wait_notice
 from agent.chat_completion_stream_monitor import StreamingWaitMonitor, StreamLifetimeExceeded
 from agent.transports.chat_completions import is_router_timeout_shim, router_timeout_shim_may_follow
 from agent.fast_mode import effective_request_overrides
@@ -2659,6 +2660,8 @@ class _StreamingCall(StreamingWaitMonitor):
         # Last REAL chunk; the monitor detects SSE-ping-only connections with it.
         self.last_chunk_time = {"t": time.time()}
         self.prompt_progress: dict[str, Any] = {"progress": None, "t": 0.0}  # latest llama-server prompt progress
+        self.aither_progress: dict[str, Any] = {"progress": None, "t": 0.0}  # latest awzeal SSE aither_progress
+        self._aither_progress_shown: bool = False
         # Shared by the socket read timeout (``_stream_timeouts``) and the stale
         # detector (``_resolve_stale_timeout``); None until resolved.
         self._stream_stale_timeout = None
@@ -2719,6 +2722,8 @@ class _StreamingCall(StreamingWaitMonitor):
         # Attempt-local: a dead attempt's prompt progress must not mask the next load notice, and
         # its tool name (died before any text) must not label a later partial stub or retry.
         self.provider_tool_in_flight["yes"], self.prompt_progress["progress"] = False, None
+        self.aither_progress["progress"] = None
+        self._aither_progress_shown = False
         self.result["partial_tool_names"] = []
         return attempt_id
 
@@ -2796,6 +2801,14 @@ class _StreamingCall(StreamingWaitMonitor):
     def _count_chunk(self, diag, chunk) -> None:
         """Stamp liveness for a real chunk; diagnostics are best-effort."""
         self.last_chunk_time["t"] = time.time()
+        if getattr(self, "_aither_progress_shown", False):
+            self._aither_progress_shown = False
+            mon = getattr(self, "_mon", None)
+            if mon is not None:
+                mon.load_notice_shown = False
+                mon.load_notice_misses = 0
+                mon.health_notice_active = False
+            self._quiet(self.agent._emit_wait_notice, "")
         self.agent._touch_activity("receiving stream response")
         with contextlib.suppress(Exception):
             diag["chunks"] = int(diag.get("chunks", 0)) + 1
@@ -2805,7 +2818,24 @@ class _StreamingCall(StreamingWaitMonitor):
             diag["bytes"] = int(diag.get("bytes", 0)) + _estimate_chunk_bytes(chunk)
 
     def _take_chunk(self, diag, chunk, llamacpp: bool) -> bool:
-        """Count a real chunk; a llama-server prompt-progress chunk (True) is liveness, no first token."""
+        """Count a real chunk; an ``aither_progress`` or llama-server prompt-progress chunk
+        (True) refreshes liveness and updates prefill status without counting as a first token."""
+        aither_prog = _wait_notice.extract_aither_progress(chunk)
+        if aither_prog is not None:
+            self.last_chunk_time["t"] = now = time.time()
+            self.aither_progress["progress"], self.aither_progress["t"] = aither_prog, now
+            self.agent._touch_activity("model prefilling prompt")
+            formatted = _wait_notice.format_aither_progress(aither_prog)
+            if formatted:
+                mon = getattr(self, "_mon", None)
+                if mon is not None:
+                    mon.wait_notice_started_ts = None
+                    mon.wait_notice.reset()
+                    mon.load_notice_shown, mon.load_notice_misses, mon.last_heartbeat = True, 0, now
+                    mon.health_notice_active = False
+                self._aither_progress_shown = True
+                self._quiet(self.agent._emit_wait_notice, f"⚙ {formatted}")
+            return True
         progress = prompt_progress(chunk) if llamacpp else None
         if progress is None:
             self._count_chunk(diag, chunk)

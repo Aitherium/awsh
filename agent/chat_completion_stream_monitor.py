@@ -134,30 +134,72 @@ class StreamingWaitMonitor:
             self.agent._emit_wait_notice(_load_notice)
             self.agent._touch_activity("local model loading")
             m.load_notice_shown, m.load_notice_misses, m.last_heartbeat = True, 0, now  # loading IS liveness
+            m.health_notice_active = False
             return True
+        diag = getattr(getattr(self, "clients", None), "diag", None)
+        first_token = isinstance(diag, dict) and bool(diag.get("first_chunk_at"))
+        base_url = getattr(self.agent, "base_url", None)
+        silence = now - self.last_chunk_time["t"]
+        if (
+            not first_token
+            and silence >= wn.LOCAL_HEALTH_PROBE_MIN_WAIT_SECS
+            and wn.is_loopback_base_url(base_url)
+        ):
+            if now - getattr(m, "last_health_poll", 0.0) >= wn.LOCAL_HEALTH_PROBE_INTERVAL_SECS:
+                m.last_health_poll = now
+                health_status = wn.probe_local_prefill_status(base_url)
+                if health_status is not None:
+                    m.wait_notice_started_ts = None
+                    m.wait_notice.reset()
+                    self.agent._emit_wait_notice(f"⚙ {health_status}")
+                    self.agent._touch_activity("local model prefilling")
+                    m.load_notice_shown, m.load_notice_misses, m.last_heartbeat = True, 0, now
+                    m.health_notice_active = True
+                    return True
+                m.health_notice_active = False
+            elif getattr(m, "health_notice_active", False):
+                # Still inside the throttle window after a live /health hit; do not count as a miss.
+                return False
         if m.load_notice_shown:
             # One missed sample is routine (probe timeout under load); clearing on it strobed the line.
             m.load_notice_misses += 1
-            if m.load_notice_misses >= 3:
+            if first_token or m.load_notice_misses >= 3:
                 m.load_notice_shown, m.load_notice_misses = False, 0
+                m.health_notice_active = False
                 self.agent._emit_wait_notice("")
         return False
 
     def _show_prompt_progress(self, now: float) -> bool:
-        """Prompt progress straight from the stream's own progress chunks (llama-server with
-        ``return_progress``), at most once a second until the first token. Clears the line
-        when the first token arrives. True when it showed progress."""
+        """Prompt progress straight from the stream's own progress chunks (awzeal
+        ``aither_progress`` or llama-server ``return_progress``), at most once a second until
+        the first token. Clears the line when the first token arrives. True when it showed progress."""
         from agent.local_prompt_progress import prompt_progress_percent
 
         m = self._mon
-        state = getattr(self, "prompt_progress", None)
         diag = getattr(getattr(self, "clients", None), "diag", None)
         first_token = isinstance(diag, dict) and bool(diag.get("first_chunk_at"))
+        aither_state = getattr(self, "aither_progress", None)
+        if aither_state and aither_state.get("progress") is not None:
+            if first_token:
+                if m.load_notice_shown:
+                    m.load_notice_shown, m.load_notice_misses = False, 0
+                    m.health_notice_active = False
+                    self.agent._emit_wait_notice("")
+                return False
+            if now - aither_state["t"] <= 10.0:
+                # Live SSE aither_progress chunks own the display and liveness; throttle monitor
+                # returns so _poll_until_done still checks _interrupt_requested within 0.3s.
+                if now - m.last_load_poll < 1.0:
+                    return False
+                m.last_load_poll = now
+                return True
+        state = getattr(self, "prompt_progress", None)
         if not state or state["progress"] is None:
             return False
         if first_token:
             if m.load_notice_shown:
                 m.load_notice_shown, m.load_notice_misses = False, 0
+                m.health_notice_active = False
                 self.agent._emit_wait_notice("")
             return False
         if now - state["t"] > 60.0 or now - m.last_load_poll < 1.0:
@@ -200,7 +242,8 @@ class StreamingWaitMonitor:
                 return
             self._mon.wait_notice_started_ts = self._mon.last_heartbeat
             self.agent._emit_wait_notice(wn.wait_notice_text(
-                self.api_kwargs.get('model', 'the provider'), waiting_secs, phase, watchdog))
+                self.api_kwargs.get('model', 'the provider'), waiting_secs, phase, watchdog,
+                base_url=getattr(self.agent, "base_url", None)))
         else:
             # Chunks are flowing — keep the tracker fresh, leave the display alone.
             self.agent._touch_activity(f"waiting for stream response ({waiting_secs}s, no chunks yet)")
@@ -262,9 +305,9 @@ class StreamingWaitMonitor:
     def _poll_until_done(self) -> None:
         _HEARTBEAT_INTERVAL = 30.0  # seconds between gateway activity touches
         self._mon = SimpleNamespace(
-            last_heartbeat=time.time(), last_load_poll=0.0,
-            load_notice_shown=False, load_notice_misses=0, wait_notice_started_ts=None,
-            wait_notice=wn.WaitNoticeState(),
+            last_heartbeat=time.time(), last_load_poll=0.0, last_health_poll=0.0,
+            load_notice_shown=False, load_notice_misses=0, health_notice_active=False,
+            wait_notice_started_ts=None, wait_notice=wn.WaitNoticeState(),
         )
         _is_local_base = is_local_server(self.agent.base_url, self.agent.provider)
         # Only a server on this machine sleeps with it; a remote one kept working (or died).

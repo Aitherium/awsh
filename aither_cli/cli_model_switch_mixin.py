@@ -384,10 +384,13 @@ def _launch_fusion_configure(cli) -> None:
         _cprint("  Run `/fusion` to configure Copilot Fusion tiers (Local / DeepSeek Flash / Neon).")
 
 
-def _apply_reasoning_after_switch(cli, effort: str, *, persist_global: bool, one_turn: bool = False) -> None:
-    """Apply a ``--reasoning <level>`` that rode along with a model pick. Runs AFTER the swap: the
-    agent's ``switch_model`` re-resolves ``reasoning_config`` from config.yaml, so an earlier write
-    would be clobbered. Session-scoped unless the pick itself persists (``--global``).
+def _apply_reasoning_after_switch(
+    cli, effort: str, *, persist_global: bool, one_turn: bool = False, note: str = ""
+) -> None:
+    """Apply a ``--reasoning <level>`` (or local auto-tuned effort) that rode along with a model
+    pick. Runs AFTER the swap: the agent's ``switch_model`` re-resolves ``reasoning_config`` from
+    config.yaml, so an earlier write would be clobbered. Session-scoped unless the pick itself
+    persists (``--global``).
 
     ``one_turn`` (``--once``): the level rides the one-turn admission (``model_override.reasoning``)
     and the restore snapshot puts the CLI's own level back. It is never a session pin."""
@@ -405,7 +408,7 @@ def _apply_reasoning_after_switch(cli, effort: str, *, persist_global: bool, one
             cli.agent.stage_turn_reasoning(parsed)
         elif cli.agent is not None:
             cli.agent.reasoning_config = parsed
-        _cprint(f"    {t('cli.model.reasoning_effort', effort=effort)}")
+        _cprint(f"    {note or t('cli.model.reasoning_effort', effort=effort)}")
         return
     cli._reasoning_user_set = True
     if cli.agent is not None:
@@ -418,7 +421,10 @@ def _apply_reasoning_after_switch(cli, effort: str, *, persist_global: bool, one
     saved = persist_global and save_config_value("agent.reasoning_effort", effort)
     if saved:
         CLI_CONFIG.setdefault("agent", {})["reasoning_effort"] = effort
-    _cprint(f"    {t('cli.model.reasoning_effort_saved' if saved else 'cli.model.reasoning_effort', effort=effort)}")
+    if note:
+        _cprint(f"    {note}")
+    else:
+        _cprint(f"    {t('cli.model.reasoning_effort_saved' if saved else 'cli.model.reasoning_effort', effort=effort)}")
 
 
 def _commit_model_switch(
@@ -434,6 +440,9 @@ def _commit_model_switch(
         _cprint(f"    {ConfigIgnoredError()}")
         persist_global = False
     old_model, old_provider = cli.model, getattr(cli, "provider", None)
+    was_reasoning_user_set = bool(getattr(cli, "_reasoning_user_set", False))
+    old_agent_reasoning = getattr(getattr(cli, "agent", None), "reasoning_config", None)
+    old_reasoning = old_agent_reasoning if old_agent_reasoning is not None else getattr(cli, "reasoning_config", None)
     # Staging moves cli.base_url even for a keyless switch, leaving the old key beside the new host.
     probe_key = switch_probe_key(result, getattr(cli, "api_key", None), getattr(cli, "base_url", None))
     # A second ``--once`` before the turn restores to the route before the first one.
@@ -466,6 +475,50 @@ def _commit_model_switch(
     if reasoning_effort:
         _apply_reasoning_after_switch(cli, reasoning_effort, persist_global=persist_global and not one_turn,
                                       one_turn=one_turn)
+    else:
+        from aither_cli.model_switch import (
+            LOCAL_AUTOTUNE_REASONING_NOTE,
+            resolve_local_auto_tuned_reasoning,
+        )
+        cli_post_reasoning = getattr(cli, "reasoning_config", None)
+        agent_post_reasoning = getattr(getattr(cli, "agent", None), "reasoning_config", None)
+        post_reasoning = cli_post_reasoning if cli_post_reasoning is not None else agent_post_reasoning
+        auto_effort = resolve_local_auto_tuned_reasoning(
+            model=result.new_model,
+            base_url=result.base_url or getattr(cli, "base_url", "") or "",
+            provider=result.target_provider or getattr(cli, "provider", "") or "",
+            explicit_reasoning=reasoning_effort,
+            current_reasoning_config=old_reasoning,
+            post_switch_reasoning_config=post_reasoning,
+        )
+        if (
+            auto_effort is None
+            and was_reasoning_user_set
+            and not (isinstance(post_reasoning, dict) and post_reasoning.get("enabled") is False)
+        ):
+            # A session-pinned effort (e.g. /reasoning ultra before switching) may exceed global config.
+            auto_effort = resolve_local_auto_tuned_reasoning(
+                model=result.new_model,
+                base_url=result.base_url or getattr(cli, "base_url", "") or "",
+                provider=result.target_provider or getattr(cli, "provider", "") or "",
+                explicit_reasoning=reasoning_effort,
+                current_reasoning_config=old_reasoning,
+                post_switch_reasoning_config=old_reasoning,
+            )
+        if auto_effort is None and agent_post_reasoning is not None and agent_post_reasoning != post_reasoning:
+            auto_effort = resolve_local_auto_tuned_reasoning(
+                model=result.new_model,
+                base_url=result.base_url or getattr(cli, "base_url", "") or "",
+                provider=result.target_provider or getattr(cli, "provider", "") or "",
+                explicit_reasoning=reasoning_effort,
+                current_reasoning_config=old_reasoning,
+                post_switch_reasoning_config=agent_post_reasoning,
+            )
+        if auto_effort:
+            _apply_reasoning_after_switch(
+                cli, auto_effort, persist_global=False, one_turn=one_turn,
+                note=LOCAL_AUTOTUNE_REASONING_NOTE,
+            )
     if persist_global:
         from aither_cli.model_switch import persist_model_selection
         persist_model_selection(result)

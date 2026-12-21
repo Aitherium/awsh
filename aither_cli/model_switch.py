@@ -322,6 +322,96 @@ def direct_alias_runtime_request(alias: DirectAlias) -> tuple[str, Optional[str]
 # Hosts where plaintext HTTP is not a downgrade — no network hop to intercept.
 _LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "0.0.0.0"})
 
+# High-latency reasoning levels stepped down to ``low`` when switching to a local model
+# without an explicit ``--reasoning`` flag (avoids burning 30-60s of hidden <think> tokens).
+LOCAL_AUTOTUNE_FROM_EFFORTS = frozenset({"high", "xhigh", "ultra", "max"})
+LOCAL_AUTOTUNE_REASONING_EFFORT = "low"
+LOCAL_AUTOTUNE_REASONING_NOTE = (
+    "Reasoning effort: low (auto-tuned for fast local turns — /reasoning medium|high to override)"
+)
+_LOCAL_ROSTER_PREFIXES = (
+    "aitherbits", "aither-bits",
+    "aithercore", "aither-core",
+    "aitherzeal", "aither-zeal",
+    "aithergale", "aither-gale",
+    "aitherapex", "aither-apex",
+    "awzeal",
+)
+_LOCAL_PROVIDER_MARKERS = (
+    "awzeal", "local-awzeal", "llamacpp", "llama.cpp", "llama-cpp", "ollama", "lmstudio",
+)
+
+
+def _extract_reasoning_effort_word(reasoning_config: Any) -> str:
+    """Return lowercase reasoning effort word ('low', 'high', 'ultra', ...) or '' if unset/disabled."""
+    if isinstance(reasoning_config, dict):
+        if reasoning_config.get("enabled") is False:
+            return ""
+        return str(reasoning_config.get("effort") or "").strip().lower()
+    if isinstance(reasoning_config, str):
+        word = reasoning_config.strip().lower()
+        return "" if word in ("", "none", "false", "disabled") else word
+    return ""
+
+
+def is_local_reasoning_autotune_target(
+    model: str = "", *, base_url: str = "", provider: str = ""
+) -> bool:
+    """True when the switch target is a local loopback, awzeal, or local Aither-roster model."""
+    url = _clean(base_url)
+    if url:
+        try:
+            from urllib.parse import urlsplit
+            from agent.proxy_bypass import is_loopback_host
+            parts = urlsplit(url)
+            if parts.scheme.lower() in ("http", "https") and is_loopback_host(parts.hostname):
+                return True
+        except Exception:
+            pass
+    prov_low = _clean(provider).lower()
+    if prov_low and any(marker in prov_low for marker in _LOCAL_PROVIDER_MARKERS):
+        return True
+    raw_model = _clean(model)
+    if not raw_model:
+        return False
+    try:
+        from aither_cli.aither_model_roster import find_roster_entry, strip_picker_badge
+        clean_model = strip_picker_badge(raw_model)
+        if find_roster_entry(clean_model) is not None:
+            return True
+    except Exception:
+        clean_model = raw_model
+    low = clean_model.lower()
+    bare = low.rsplit("/", 1)[-1]
+    return low.startswith(_LOCAL_ROSTER_PREFIXES) or bare.startswith(_LOCAL_ROSTER_PREFIXES)
+
+
+def resolve_local_auto_tuned_reasoning(
+    *,
+    model: str = "",
+    base_url: str = "",
+    provider: str = "",
+    explicit_reasoning: str = "",
+    current_reasoning_config: Any = None,
+    post_switch_reasoning_config: Any = None,
+) -> Optional[str]:
+    """Return ``"low"`` when switching to a local model without an explicit ``--reasoning`` flag
+    while the active reasoning effort is ``high``/``xhigh``/``ultra``/``max``; else ``None``."""
+    if _clean(explicit_reasoning):
+        return None
+    if not is_local_reasoning_autotune_target(model, base_url=base_url, provider=provider):
+        return None
+    if isinstance(post_switch_reasoning_config, dict) and post_switch_reasoning_config.get("enabled") is False:
+        return None
+    post_eff = _extract_reasoning_effort_word(post_switch_reasoning_config)
+    if post_eff in LOCAL_AUTOTUNE_FROM_EFFORTS:
+        return LOCAL_AUTOTUNE_REASONING_EFFORT
+    if post_switch_reasoning_config is None:
+        cur_eff = _extract_reasoning_effort_word(current_reasoning_config)
+        if cur_eff in LOCAL_AUTOTUNE_FROM_EFFORTS:
+            return LOCAL_AUTOTUNE_REASONING_EFFORT
+    return None
+
 
 def _may_reuse_session_credential(session_base_url: str, alias_base_url: str) -> bool:
     """Whether the session's key may follow a switch to *alias_base_url*.

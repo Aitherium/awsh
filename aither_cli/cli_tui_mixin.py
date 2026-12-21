@@ -376,6 +376,7 @@ class CLITuiMixin:
         spinner_widget=None,
         spacer,
         status_bar,
+        tab_bar=None,
         input_rule_top,
         image_bar,
         input_area,
@@ -401,6 +402,7 @@ class CLITuiMixin:
             getattr(self, "_stash_panel_widget", None),
             getattr(self, "_subagent_dock_widget", None),
             status_bar,
+            tab_bar,
             input_rule_top,
             image_bar,
             input_area,
@@ -1961,6 +1963,40 @@ class CLITuiMixin:
         for key in ('c-o', 'f8'):
             kb.add(key, eager=True, filter=Condition(lambda: not modal_prompt_active(self)))(
                 lambda event: open_cockpit(self))
+        # In-session multi-tab & awcopilot controls (Alt+T new tab, Alt+W close, Alt+Left/Right cycle,
+        # Alt+1..9 jump directly to tab, Alt+C cycle Copilot Fusion preset synced with :8150 + awcopilot).
+        _tab_kb_filter = Condition(
+            lambda: not modal_prompt_active(self)
+            and not getattr(self, "_model_picker_state", None)
+            and not getattr(self, "_command_palette_state", None)
+        )
+        from aither_cli.cli_tabs import _dispatch_tab_action, get_tab_manager
+        from aither_cli.awcopilot_bridge import cycle_copilot_preset
+
+        kb.add('escape', 't', filter=_tab_kb_filter)(
+            lambda event: _dispatch_tab_action(self, lambda: get_tab_manager(self).new_tab()))
+        kb.add('escape', 'w', filter=_tab_kb_filter)(
+            lambda event: _dispatch_tab_action(self, lambda: get_tab_manager(self).close_tab()))
+        kb.add('escape', 'left', filter=_tab_kb_filter)(
+            lambda event: _dispatch_tab_action(self, lambda: get_tab_manager(self).cycle_tab(-1)))
+        kb.add('escape', 'right', filter=_tab_kb_filter)(
+            lambda event: _dispatch_tab_action(self, lambda: get_tab_manager(self).cycle_tab(1)))
+        kb.add('c-pageup', filter=_tab_kb_filter)(
+            lambda event: _dispatch_tab_action(self, lambda: get_tab_manager(self).cycle_tab(-1)))
+        kb.add('c-pagedown', filter=_tab_kb_filter)(
+            lambda event: _dispatch_tab_action(self, lambda: get_tab_manager(self).cycle_tab(1)))
+        for _tab_num in range(1, 10):
+            kb.add('escape', str(_tab_num), filter=_tab_kb_filter)(
+                lambda event, n=_tab_num: _dispatch_tab_action(self, lambda n=n: get_tab_manager(self).switch_tab(n)))
+
+        def _cycle_copilot_preset_kb(event):
+            def _do():
+                ok, _, msg = cycle_copilot_preset()
+                get_tab_manager(self).publish_heartbeat(force=True)
+                return ok, msg
+            _dispatch_tab_action(self, _do)
+
+        kb.add('escape', 'c', filter=_tab_kb_filter)(_cycle_copilot_preset_kb)
         # F7 is retained for terminals that forward the function-key sequence;
         # Ctrl+R is the portable fallback because macOS often reserves F7 for
         # a hardware control unless Fn/globe is held.
@@ -2177,6 +2213,17 @@ class CLITuiMixin:
             filter=Condition(
                 lambda: cli_ref._status_bar_visible
                 and not getattr(cli_ref, "_status_bar_suppressed_after_resize", False)))
+        # In-session multi-tab & awcopilot bar — sits directly above the composer rule.
+        from aither_cli.cli_tabs import get_tab_manager, tab_bar_fragments
+        tab_bar = ConditionalContainer(
+            Window(
+                content=FormattedTextControl(lambda: tab_bar_fragments(cli_ref)),
+                height=1,
+                wrap_lines=False),
+            filter=Condition(
+                lambda: cli_ref._status_bar_visible
+                and not getattr(cli_ref, "_status_bar_suppressed_after_resize", False)
+                and get_tab_manager(cli_ref).bar_visible))
         # Stash browse panel — just above the status bar, Ctrl+S on an empty composer with 2+ drafts.
         self._stash_panel_widget = ConditionalContainer(
             Window(FormattedTextControl(self._get_stash_panel_display_fragments), wrap_lines=False),
@@ -2195,6 +2242,7 @@ class CLITuiMixin:
             spinner_widget=spinner_widget,
             spacer=spacer,
             status_bar=status_bar,
+            tab_bar=tab_bar,
             input_rule_top=input_rule_top,
             image_bar=image_bar,
             input_area=input_area,
@@ -2301,6 +2349,14 @@ class CLITuiMixin:
             'status-bar-critical': 'bg:#1a1a2e #FF6B6B bold',
             'status-bar-yolo': 'bg:#1a1a2e #FF4444 bold',
             'status-bar-session-title': 'bg:#FFD700 #1a1a2e bold',
+            'tab-bar': 'bg:#0C0E13 #94A3B8',
+            'tab-bar-dim': 'bg:#0C0E13 #64748B',
+            'tab-active': 'bg:#0E2A38 #00E5FF bold',
+            'tab-busy': 'bg:#2A1E08 #FFD700 bold',
+            'tab-inactive': 'bg:#131722 #CBD5E1',
+            'tab-new': 'bg:#0C0E13 #38D39F bold',
+            'tab-copilot': 'bg:#0B231D #38D39F bold',
+            'tab-fleet': 'bg:#131722 #5FA8FF bold',
             'input-rule': '#CD7F32',
             'image-badge': '#87CEEB bold',
             'completion-menu': 'bg:#1a1a2e #FFF8DC',

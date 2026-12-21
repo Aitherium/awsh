@@ -34,6 +34,9 @@ class CLITuiRuntimeMixin:
         self._program_resume_interactive = True
         self._sync_program_status()
         self._sync_program_resume()
+        with suppress(Exception):
+            from aither_cli.cli_tabs import get_tab_manager
+            get_tab_manager(self).publish_heartbeat(force=True)
         while not self._should_exit:
             try:
                 if held is not None:
@@ -81,9 +84,16 @@ class CLITuiRuntimeMixin:
             lambda: self._drain_process_notifications("cli-idle"),
             self._maybe_fire_loop_tick,
             self._maybe_resume_parked_goal,
+            self._tick_tabs_and_copilot_bridge,
         ):
             with suppress(Exception):
                 step()
+
+    def _tick_tabs_and_copilot_bridge(self):
+        from aither_cli.cli_tabs import get_tab_manager
+        mgr = get_tab_manager(self)
+        mgr.publish_heartbeat(force=False)
+        mgr.poll_inbox()
 
     def _tui_dock_drop_dequeued(self):
         """Re-read the live-work dock once an input has left ``_pending_input``.
@@ -629,6 +639,9 @@ class CLITuiRuntimeMixin:
                 apply_exit_choice(_cli_mod._active_worktree, _cprint)
         _run_cleanup()
         self._print_exit_summary()
+        with suppress(Exception):
+            from aither_cli.cli_tabs import get_tab_manager
+            get_tab_manager(self).cleanup()
         self._release_active_session()
         from aither_cli.cli_single_query import install_clean_shutdown_sigint_guard
         install_clean_shutdown_sigint_guard()

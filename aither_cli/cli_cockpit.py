@@ -95,6 +95,8 @@ class CockpitState:
         self.selected_card_idx: int = 0
         self.harness_tails: dict[str, list[str]] = {}
         self.harness_traces: dict[str, list[Any]] = {}
+        from aither_cli.awcopilot_bridge import get_cached_copilot_snapshot
+        self.copilot_snapshot = get_cached_copilot_snapshot(trigger_refresh=False)
         self._lock = threading.Lock()
         self.refresh_local_items()
 
@@ -225,6 +227,8 @@ class CockpitState:
             }
         fleet = fetch_unified_sessions(limit=40, include_remote=True) if (hstat.get("online") or online_n) else []
         cards = fetch_decisions(limit=8) if hstat.get("online") else []
+        from aither_cli.awcopilot_bridge import fetch_copilot_snapshot
+        cp_snap = fetch_copilot_snapshot(timeout=0.8, include_harness=False)
         sel = self.selected
         tail: list[str] = []
         ftraces: list[Any] = []
@@ -237,6 +241,7 @@ class CockpitState:
             self.fleet_nodes = nodes
             self.fleet_sessions = fleet
             self.decisions = cards
+            self.copilot_snapshot = cp_snap
             if cards:
                 self.selected_card_idx = self.selected_card_idx % len(cards)
             else:
@@ -359,6 +364,7 @@ def build_cockpit_application(state: CockpitState, **kwargs):
             h_on = bool(state.harness_info.get("online"))
             n_online_nodes = sum(1 for n in state.fleet_nodes if n.online)
             n_cards = len(state.decisions)
+            cp = state.copilot_snapshot
         desk_badge = ("class:cockpit-ok", "awdesk ●") if desk_on else ("class:cockpit-dim", "awdesk ○")
         tn = state.target_node
         t_label = tn.label if tn else "Local"
@@ -367,10 +373,14 @@ def build_cockpit_application(state: CockpitState, **kwargs):
             if (h_on or n_online_nodes > 0)
             else ("class:cockpit-dim", "fleet ○")
         )
+        cp_style = "class:cockpit-ok" if cp.router_online else "class:cockpit-dim"
+        cp_badge = (cp_style, f"⚡ {cp.preset_label}·{cp.mode_label}·{cp.workflow_id}")
         card_style = "class:cockpit-warn" if n_cards else "class:cockpit-dim"
         frags = [
             ("class:cockpit-header-brand", " ◈ AITHER WORKSTATION "),
             ("class:cockpit-header", f"· {model} · "),
+            cp_badge,
+            ("class:cockpit-header", " · "),
             desk_badge,
             ("class:cockpit-header", " · "),
             h_badge,
@@ -470,12 +480,17 @@ def build_cockpit_application(state: CockpitState, **kwargs):
                 if ev.detail:
                     frags.append(("class:cockpit-dim", f"   {_clip(ev.detail, tw - 4)}\n"))
 
-        frags.append(("class:cockpit-pane-sub", "\n ── AitherOS · awdesk ──\n"))
+        frags.append(("class:cockpit-pane-sub", "\n ── awcopilot · Fusion (:8150) ──\n"))
         with state._lock:
             desk = dict(state.awdesk_info)
             hstat = dict(state.harness_info)
             cards = list(state.decisions)
             cidx = state.selected_card_idx
+            cp = state.copilot_snapshot
+        cp_st = "class:cockpit-ok" if cp.router_online else "class:cockpit-dim"
+        frags.append((cp_st, f" copilot {'●' if cp.router_online else '○'} {cp.preset_label} · {cp.mode_label}\n"))
+        frags.append(("class:cockpit-dim", f" wf:{cp.workflow_id} · ${cp.saved_vs_copilot_usd:.2f} saved (p/m)\n"))
+        frags.append(("class:cockpit-pane-sub", "\n ── AitherOS · awdesk ──\n"))
         d_st = "class:cockpit-ok" if desk.get("online") else "class:cockpit-dim"
         frags.append((d_st, f" awdesk  {'● online' if desk.get('online') else '○ offline'} (:47931)\n"))
         h_st = "class:cockpit-ok" if hstat.get("online") else "class:cockpit-dim"
@@ -506,7 +521,7 @@ def build_cockpit_application(state: CockpitState, **kwargs):
         cols = _term_cols()
         mode = state.composer_mode.upper() if state.focus_pane == "composer" else state.focus_pane.upper()
         notice = f" · {state.notice}" if state.notice else ""
-        bar = f" [{mode}] ↑↓ sel · Enter steer · N node · H harness · s spawn · B broadcast · M swarm · I int · K kill · 1-4 card · r ref · q exit{notice}"
+        bar = f" [{mode}] ↑↓ sel · Enter steer · p preset · m mode · N node · H harness · s spawn · B bcast · M swarm · 1-4 card · r ref · q exit{notice}"
         return [("class:cockpit-footer", _clip(bar, cols).ljust(cols))]
 
     rail_win = Window(FormattedTextControl(_rail_fragments), width=30, style="class:cockpit-rail")
@@ -682,6 +697,26 @@ def build_cockpit_application(state: CockpitState, **kwargs):
             if not app.is_done:
                 app.invalidate()
         threading.Thread(target=_bg, daemon=True).start()
+        event.app.invalidate()
+
+    @kb.add("p", filter=not_composer)
+    def _cycle_copilot_preset(event):
+        from aither_cli.awcopilot_bridge import cycle_copilot_preset
+        with state._lock:
+            cur = state.copilot_snapshot.preset
+        _ok, _, msg = cycle_copilot_preset(cur)
+        state.notice = msg
+        threading.Thread(target=state.poll_remote_once, daemon=True).start()
+        event.app.invalidate()
+
+    @kb.add("m", filter=not_composer)
+    def _cycle_copilot_mode(event):
+        from aither_cli.awcopilot_bridge import cycle_copilot_exec_mode
+        with state._lock:
+            cur = state.copilot_snapshot.exec_mode
+        _ok, _, msg = cycle_copilot_exec_mode(cur)
+        state.notice = msg
+        threading.Thread(target=state.poll_remote_once, daemon=True).start()
         event.app.invalidate()
 
     @kb.add("N", filter=not_composer)
@@ -908,6 +943,11 @@ def open_cockpit(cli: Any, *, pinned_ids: list[str] | None = None, focus_traces:
         elif target_id and target_id != str(getattr(cli, "session_id", "") or ""):
             if hasattr(cli, "_handle_resume_command"):
                 cli._handle_resume_command(f"/resume {target_id}")
+        try:
+            from aither_cli.cli_tabs import get_tab_manager
+            get_tab_manager(cli).register_pinned(state.pinned_ids)
+        except Exception:
+            pass
         if prompt_text:
             # Execute immediately in the target session when the REPL queue is live; else prefill.
             try:

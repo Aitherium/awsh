@@ -296,11 +296,11 @@ def hint_pairs(cli) -> list[tuple[str, str]]:
         pairs = [("enter", t(f"cli.modern.hint_{enter}"))]
         if enter != "queue":
             pairs.append(("tab", t("cli.modern.hint_queue")))
-        return pairs + [("ctrl+c", t("cli.modern.hint_stop"))]
+        return pairs + [("ctrl+c", t("cli.modern.hint_stop")), ("ctrl+o", "cockpit")]
     return [
         ("/", t("cli.modern.hint_commands")),
         ("@", t("cli.modern.hint_files")),
-        ("!", t("cli.modern.hint_shell")),
+        ("Alt+T", "tab"),
         ("Ctrl+O", "cockpit"),
     ]
 

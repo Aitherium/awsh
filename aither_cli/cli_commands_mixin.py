@@ -746,6 +746,18 @@ class CLICommandsMixin(CLICommandsSessionToolsMixin, CLIHandoffMixin):
         from aither_cli.cli_cockpit import open_cockpit
         open_cockpit(self, focus_traces=(verb == "traces"))
 
+    def _handle_tab_command(self, cmd_original: str) -> None:
+        from aither_cli.cli_tabs import handle_tab_command
+        handle_tab_command(self, cmd_original)
+
+    def _handle_sessions_command(self, cmd_original: str) -> None:
+        from aither_cli.cli_tabs import handle_sessions_command
+        handle_sessions_command(self, cmd_original)
+
+    def _handle_copilot_command(self, cmd_original: str) -> None:
+        from aither_cli.cli_tabs import handle_copilot_command
+        handle_copilot_command(self, cmd_original)
+
     # ---- /resume, /branch ------------------------------------------------------
     def _handle_resume_command(self, cmd_original: str) -> None:
         """Handle /resume <session_id_or_title> — switch to a previous session mid-conversation."""
@@ -829,7 +841,12 @@ class CLICommandsMixin(CLICommandsSessionToolsMixin, CLIHandoffMixin):
                     if sid not in existing:
                         existing.append(sid)
                 self._cockpit_pinned_ids = existing
-                _cp(f"  ◈ Pinned {len(pinned_ids)} sessions in single-tab Cockpit (press Ctrl+O / F8 to switch anytime; use --tabs for separate OS tabs)")
+                try:
+                    from aither_cli.cli_tabs import get_tab_manager
+                    get_tab_manager(self).register_pinned(pinned_ids)
+                except Exception:
+                    pass
+                _cp(f"  ◈ Pinned {len(pinned_ids)} sessions in multi-tab bar & Cockpit (Alt+1..9 to switch, Ctrl+O / F8 for Cockpit; use --tabs for separate OS tabs)")
                 from aither_cli.cli_cockpit import open_cockpit
                 open_cockpit(self, pinned_ids=pinned_ids)
                 return
@@ -887,6 +904,11 @@ class CLICommandsMixin(CLICommandsSessionToolsMixin, CLIHandoffMixin):
         self._restore_session_cwd(session_meta)
         self._restore_session_yolo(session_meta)
         self._restore_session_model(session_meta)
+        with suppress(Exception):
+            from aither_cli.cli_tabs import get_tab_manager
+            mgr = get_tab_manager(self)
+            mgr.register_pinned([old_session_id, target_id])
+            mgr.publish_heartbeat(force=True)
 
     def _resolve_resume_target(self, target: str):
         """``(session_id, meta)`` for a numbered selection, title, or id (an empty compression-chain head

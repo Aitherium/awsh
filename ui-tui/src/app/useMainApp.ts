@@ -1390,6 +1390,10 @@ export function useMainApp(gw: GatewayClient) {
 
   const onModelSelect = useCallback((value: string) => {
     patchOverlayState({ modelPicker: false })
+    if (value.trim().toLowerCase().startsWith('+ configure fusion tiers')) {
+      slashRef.current('/fusion setup', undefined, false)
+      return
+    }
     slashRef.current(`/model ${value}`, undefined, false) // the typed /model that opened the picker already counted
   }, [])
 

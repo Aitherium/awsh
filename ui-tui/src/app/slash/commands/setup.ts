@@ -70,5 +70,25 @@ export const setupCommands: SlashCommand[] = [
         suspend: withInkSuspended
       })
     }
+  },
+  {
+    help: 'interactive Fusion tier & BYOK key wizard (`/fusion`, `/fusion key deepseek`, `/fusion status`)',
+    name: 'fusion',
+    run: (arg, ctx) => {
+      const parts = arg.trim().split(/\s+/).filter(Boolean)
+      const first = (parts[0] ?? '').toLowerCase()
+      const args =
+        parts.length === 0 || first === 'setup' || first === 'config' || first === 'wizard'
+          ? ['fusion', 'setup']
+          : ['fusion', ...parts]
+
+      return void runExternalSetup({
+        args,
+        ctx,
+        done: t('slashCmd.setup.setup.done'),
+        launcher: launchAitherCommand,
+        suspend: withInkSuspended
+      })
+    }
   }
 ]

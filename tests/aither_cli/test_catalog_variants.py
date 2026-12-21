@@ -26,6 +26,20 @@ def budget(vram_gib: float, ram_gib: float = 64) -> HardwareBudget:
 # community 2-bit quant of a 4-bit model still never ships.
 _MAKER_COMPRESSED = {
     "nemotron-3.5-bolt-74b-a9b": "NVIDIA ships Bolt only as its own 2-bit compression of Super",
+    "aitherbits-4b-v3-omni": "Aitherium maker-compressed Hadamard PTQ2_A32 omni build",
+    "aitherbits-4b-v2": "Aitherium maker-compressed PTQ1_0 ternary build",
+    "aithercore-3b-mixed": "Aitherium maker-compressed Hadamard-Mixed build",
+    "aithercore-8b-mixed": "Aitherium maker-compressed Hadamard-Mixed build",
+    "aithercore-14b-mixed": "Aitherium maker-compressed Hadamard-Mixed build",
+    "aithercore-14b-spine-v2.1-mixed": "Aitherium maker-compressed Hadamard-Mixed Spine v2.1 build",
+    "aitherzeal-35b-lb2": "Aitherium maker-compressed LB2 build",
+    "aitherzeal-35b-128e": "Aitherium maker-compressed PTQ1_0-MoTE ternary build",
+    "aitherzeal-35b-v2.1": "Aitherium maker-compressed PTQ1_0-MoTE ternary build",
+    "aitherzeal-35b-orchestrator": "Aitherium maker-compressed PTQ1_0-MoTE ternary build",
+    "aithergale-95b-mixedv3": "Aitherium maker-compressed MixedV3-Hadamard build",
+    "aithergale-95b-ptq1": "Aitherium maker-compressed PTQ1_0 ternary build",
+    "aitherapex-284b": "Aitherium maker-compressed PTQ1_0-MoTE ternary build",
+    "aitherapex-552b": "Aitherium maker-compressed PTQ1_0-MoTE ternary build",
 }
 
 

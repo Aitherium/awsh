@@ -630,3 +630,5 @@ class CLITuiRuntimeMixin:
         _run_cleanup()
         self._print_exit_summary()
         self._release_active_session()
+        from aither_cli.cli_single_query import install_clean_shutdown_sigint_guard
+        install_clean_shutdown_sigint_guard()

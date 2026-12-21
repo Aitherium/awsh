@@ -1833,7 +1833,6 @@ def main(
         sys.exit(0)
 
     atexit.register(_run_cleanup)  # interactive mode registers again in run() (idempotent)
-    _install_single_query_signal_handlers(cli)
 
     if query or image:
         _run_single_query_mode(cli, query, image, quiet, oneshot, stream_json=output_format == "stream-json")
@@ -1847,4 +1846,9 @@ def main(
 if __name__ == "__main__":
     import fire
 
-    fire.Fire(main)
+    try:
+        fire.Fire(main)
+    except KeyboardInterrupt:
+        from aither_cli.cli_single_query import install_clean_shutdown_sigint_guard
+        install_clean_shutdown_sigint_guard()
+        sys.exit(130)

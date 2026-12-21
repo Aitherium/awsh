@@ -3541,6 +3541,16 @@ def _default_to_chat(args) -> None:
 
 def main():
     """Main entry point for aither CLI."""
+    try:
+        _main_entry()
+    except KeyboardInterrupt:
+        from aither_cli.cli_single_query import install_clean_shutdown_sigint_guard
+        install_clean_shutdown_sigint_guard()
+        sys.exit(130)
+
+
+def _main_entry():
+    """Inner body of ``main()`` wrapped with clean KeyboardInterrupt exit handling."""
     _set_process_title()
     _warn_if_unsupervised_pid1()
     _advertise_agent_env()

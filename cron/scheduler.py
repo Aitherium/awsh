@@ -1217,7 +1217,18 @@ def discard_parallel_pools(home_keys) -> None:
 def _shutdown_parallel_pool() -> None:
     """Shut down every profile's persistent pool on process exit."""
     for pool in list(_parallel_pools.values()):
-        pool.shutdown(wait=True, cancel_futures=False)
+        try:
+            pool.shutdown(wait=True, cancel_futures=False)
+        except KeyboardInterrupt:
+            try:
+                pool.shutdown(wait=False, cancel_futures=True)
+            except BaseException:
+                pass
+        except Exception:
+            try:
+                pool.shutdown(wait=False, cancel_futures=True)
+            except BaseException:
+                pass
     _parallel_pools.clear()
     _parallel_pool_max_workers.clear()
 

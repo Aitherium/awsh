@@ -46,8 +46,31 @@ def _interrupt_agent_for_signal(agent, signum) -> None:
             _grace = _float_env("AITHER_SIGTERM_GRACE", 1.5)
             if _grace > 0:
                 time.sleep(_grace)
-    except Exception:
-        pass  # never block signal handling
+    except BaseException:
+        pass  # never block or leak KeyboardInterrupt out of signal handling
+
+
+def install_clean_shutdown_sigint_guard():
+    """Install a clean teardown SIGINT guard before Python enters ``atexit``.
+
+    First ``^C`` is ignored so fast cleanup completes without dumping tracebacks;
+    second ``^C`` (``^C^C``) exits cleanly via ``os._exit(128 + signum)``.
+    Returns the installed handler (or None if unsupported).
+    """
+    import signal as _signal
+
+    sigint_count = [0]
+
+    def _clean_shutdown_sigint(signum, frame):
+        sigint_count[0] += 1
+        if sigint_count[0] >= 2:
+            os._exit(128 + int(signum))
+
+    with suppress(Exception):
+        if hasattr(_signal, "SIGINT"):
+            _signal.signal(_signal.SIGINT, _clean_shutdown_sigint)
+            return _clean_shutdown_sigint
+    return None
 
 
 def _run_kanban_goal_loop_q(cli: AitherCLI, first_response: str, run_turn=None, log=None) -> None:
@@ -436,9 +459,13 @@ def _install_single_query_signal_handlers(cli):
 
     A plain KeyboardInterrupt only unwinds the main thread, so tool worker threads
     would orphan the setsid child; the interrupt + grace window lets them kill it.
+    Returns an idempotent disarm/restore callback to invoke in ``finally:`` before ``atexit``.
     """
     from cli import _arm_exit_watchdog_on_shutdown_signal, _flush_logging_and_stdio, _flush_one_shot_session_store, _interrupt_agent_for_signal
     import signal as _signal
+
+    state = {"handling": False, "finalizing_sigints": 0, "restored": False}
+    previous: dict[int, Any] = {}
 
     def _kill_foreground_and_exit(*_):
         # The worker's command runs in its own process group: SIGKILL it or it outlives os._exit.
@@ -448,43 +475,63 @@ def _install_single_query_signal_handlers(cli):
         os._exit(0)
 
     def _signal_handler_q(signum, frame):
-        logger.debug("Received signal %s in single-query mode", signum)
-        _arm_exit_watchdog_on_shutdown_signal()  # covers wedges in the unwind below
-        _interrupt_agent_for_signal(getattr(cli, "agent", None), signum)
-        # Kanban: a non-daemon worker blocked in _wait_for_process survives KeyboardInterrupt
-        # and the dispatcher sees 'running' forever, so os._exit(0) (SIGALRM deadman guards
-        # a blocking flush). That skips atexit + the token-drain hook, hence the explicit flush.
-        # Kanban worker exit path (#28181): SIGTERM hits a dispatcher-spawned worker that's likely in a
-        # non-daemon thread waiting on a child subprocess in _wait_for_process. Raising KeyboardInterrupt
-        # only unwinds the main thread; the worker thread keeps running, the process gets reparented to
-        # init, and the dispatcher's _pid_alive check returns True forever — task stuck in 'running'
-        # indefinitely. Skip the controlled-unwind dance and call os._exit(0) so the kernel reclaims the PID
-        # immediately and detect_crashed_workers can reclaim the stale claim on the next tick. Flush logging
-        # + stdout/stderr first so the final debug trace isn't lost; SIGALRM deadman guards the flush
-        # against any rare blocking-I/O case (the reporter measured flush in <1ms; the alarm is a failsafe,
-        # not the common path).
-        if os.environ.get("AITHER_KANBAN_TASK"):
-            with suppress(Exception):
-                if hasattr(_signal, "SIGALRM"):
-                    _signal.signal(_signal.SIGALRM, _kill_foreground_and_exit)
-                    _signal.alarm(5)
-            with suppress(Exception):
-                # Durable flush FIRST: memory-provider shutdown inside _run_cleanup can issue aux-LLM calls,
-                # and nothing after it may fail in a way that loses the turn (#88583).
-                # os._exit(0) skips atexit AND SessionDB's token-drain hook, so flush + finalize the session
-                # store here or the worker's turn (and its usage deltas) never become durable (#88583 /
-                # #50881 class). Best-effort under the SIGALRM deadman above.
-                _flush_one_shot_session_store(cli)
-            # The one-shot exit's shared_metrics shutdown_runtimes is skipped too: bounded inside the deadman.
-            from aither_cli.observability.shared_metrics_process import flush_before_hard_exit
-            flush_before_hard_exit()
-            _flush_logging_and_stdio()
-            _kill_foreground_and_exit()
+        if sys.is_finalizing():
+            # Interpreter is already running atexit / shutdown: never sleep or raise
+            # KeyboardInterrupt (which prints "Exception ignored in atexit callback").
+            state["finalizing_sigints"] += 1
+            if signum == getattr(_signal, "SIGINT", 2) and state["finalizing_sigints"] == 1:
+                return
+            os._exit(128 + int(signum))
+            return
+        if state["handling"]:
+            # Re-entrant signal (^C^C during the grace sleep): skip sleeping and unwind cleanly.
+            if os.environ.get("AITHER_KANBAN_TASK"):
+                _kill_foreground_and_exit()
+                return
+            raise KeyboardInterrupt()
+        state["handling"] = True
+        try:
+            logger.debug("Received signal %s in single-query mode", signum)
+            _arm_exit_watchdog_on_shutdown_signal()  # covers wedges in the unwind below
+            _interrupt_agent_for_signal(getattr(cli, "agent", None), signum)
+            # Kanban: a non-daemon worker blocked in _wait_for_process survives KeyboardInterrupt
+            # and the dispatcher sees 'running' forever, so os._exit(0) (SIGALRM deadman guards
+            # a blocking flush). That skips atexit + the token-drain hook, hence the explicit flush.
+            if os.environ.get("AITHER_KANBAN_TASK"):
+                with suppress(Exception):
+                    if hasattr(_signal, "SIGALRM"):
+                        _signal.signal(_signal.SIGALRM, _kill_foreground_and_exit)
+                        _signal.alarm(5)
+                with suppress(Exception):
+                    # Durable flush FIRST: memory-provider shutdown inside _run_cleanup can issue aux-LLM calls,
+                    # and nothing after it may fail in a way that loses the turn (#88583).
+                    _flush_one_shot_session_store(cli)
+                # The one-shot exit's shared_metrics shutdown_runtimes is skipped too: bounded inside the deadman.
+                from aither_cli.observability.shared_metrics_process import flush_before_hard_exit
+                flush_before_hard_exit()
+                _flush_logging_and_stdio()
+                _kill_foreground_and_exit()
+        finally:
+            state["handling"] = False
         raise KeyboardInterrupt()
+
     with suppress(Exception):  # restricted environments
         for _name in ("SIGINT", "SIGTERM", "SIGHUP"):
             if hasattr(_signal, _name):
-                _signal.signal(getattr(_signal, _name), _signal_handler_q)
+                _sig = getattr(_signal, _name)
+                previous[_sig] = _signal.getsignal(_sig)
+                _signal.signal(_sig, _signal_handler_q)
+
+    def _restore_signal_handlers() -> None:
+        if state["restored"]:
+            return
+        state["restored"] = True
+        with suppress(Exception):
+            for _sig, _prev in previous.items():
+                if _prev is not None:
+                    _signal.signal(_sig, _prev)
+
+    return _restore_signal_handlers
 
 
 def _configure_quiet_agent(agent) -> None:
@@ -527,15 +574,17 @@ def _run_single_query_mode(cli, query, image, quiet, oneshot, stream_json: bool 
     # full timeout. See #86878.
     os.environ["AITHER_SINGLE_QUERY_SESSION"] = "1"
     from aither_cli.quiet_single_query import exit_single_query
-    if os.environ.get("AITHER_KANBAN_TASK"):
-        from tools.kanban_tools import register_current_worker_from_env
-        if not register_current_worker_from_env():
-            # No exit trailer: the task log now belongs to the run that replaced this one.
-            print(t("cli.single_query.kanban_run_reclaimed"), file=sys.stderr)
-            sys.exit(0)
-    if not cli._claim_active_session("cli", stderr=bool(quiet)):
-        exit_single_query(1)
+    from cli import _install_single_query_signal_handlers
+    _disarm_signals = _install_single_query_signal_handlers(cli)
     try:
+        if os.environ.get("AITHER_KANBAN_TASK"):
+            from tools.kanban_tools import register_current_worker_from_env
+            if not register_current_worker_from_env():
+                # No exit trailer: the task log now belongs to the run that replaced this one.
+                print(t("cli.single_query.kanban_run_reclaimed"), file=sys.stderr)
+                sys.exit(0)
+        if not cli._claim_active_session("cli", stderr=bool(quiet)):
+            exit_single_query(1)
         query, single_query_images = _collect_query_images(query, image)
         single_query_image_urls = _collect_kanban_task_images(single_query_images)
         from aither_cli.observability.shared_metrics_startup import record_cli_one_shot_ready
@@ -641,4 +690,6 @@ def _run_single_query_mode(cli, query, image, quiet, oneshot, stream_json: bool 
             credentials_rate_limited=getattr(cli, "_credentials_rate_limited", False),
             credentials_terminal=getattr(cli, "_credentials_terminal", False)))
     finally:
+        if callable(_disarm_signals):
+            _disarm_signals()
         _finalize_single_query(cli)

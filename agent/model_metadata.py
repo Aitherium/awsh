@@ -751,11 +751,24 @@ def detect_local_server_type(base_url: str, api_key: object = "") -> Optional[st
         return disk_hit
     # Most specific first: (name, paths tried until one answers 200, body check). LM Studio answers /api/tags
     # with {"error": ...} and 200, so Ollama's body must carry "models"; older llama.cpp builds have no /v1 prefix.
+    def _is_awzeal_health(resp: Any) -> bool:
+        try:
+            body = resp.json()
+        except Exception:
+            return False
+        if not isinstance(body, dict):
+            return False
+        return (
+            "awzeal" in str(body.get("engine") or "").lower()
+            or "awzeal" in str(body.get("runtime") or "").lower()
+        )
+
     waterfall = (
         ("lm-studio", (f"{lmstudio_url}/api/v1/models",), lambda r: True),
         ("ollama", (f"{server_url}/api/tags",), lambda r: "models" in r.json()),
         ("llamacpp", (f"{server_url}/v1/props", f"{server_url}/props"), lambda r: "default_generation_settings" in r.text),
         ("vllm", (f"{server_url}/version",), lambda r: "version" in r.json()),
+        ("awzeal", (f"{server_url}/health",), _is_awzeal_health),
     )
     result: Optional[str] = None
     try:
@@ -1433,6 +1446,106 @@ def query_ollama_supports_vision(model: str, base_url: str, api_key: str = "") -
     if isinstance(model_info, dict) and any("vision.block_count" in str(key).lower() for key in model_info):
         return True
     return None
+
+
+_LOCAL_VISION_PROBE_CACHE: dict[tuple[str, str], tuple[Optional[bool], float]] = {}
+_LOCAL_VISION_PROBE_TTL_SECONDS = 30.0
+
+
+def _local_vision_model_matches(bare_model: str, payload: dict[str, Any]) -> bool:
+    """True when *payload* from ``/health`` or ``/props`` describes *bare_model* (or names no specific model)."""
+    wanted = bare_model.strip().lower()
+    if not wanted or wanted == "default":
+        return True
+    loaded_candidates: list[str] = []
+    for key in ("model", "model_id", "model_alias"):
+        val = payload.get(key)
+        if isinstance(val, str) and val.strip():
+            loaded_candidates.append(val.strip().lower())
+    for key in ("aliases", "extra_aliases"):
+        vals = payload.get(key)
+        if isinstance(vals, (list, tuple)):
+            loaded_candidates.extend(str(v).strip().lower() for v in vals if str(v).strip())
+        elif isinstance(vals, str) and vals.strip():
+            loaded_candidates.extend(v.strip().lower() for v in vals.split(",") if v.strip())
+    if not loaded_candidates:
+        return True
+    for candidate in loaded_candidates:
+        if wanted == candidate or wanted.startswith(f"{candidate}:"):
+            return True
+    return False
+
+
+def _extract_local_vision_verdict(payload: Any, bare_model: str) -> Optional[bool]:
+    """Extract a boolean vision verdict from an ``awzeal`` ``/health`` or ``llama-server`` ``/props`` dict."""
+    if not isinstance(payload, dict) or not _local_vision_model_matches(bare_model, payload):
+        return None
+    modalities = payload.get("modalities")
+    if isinstance(modalities, dict) and isinstance(modalities.get("vision"), bool):
+        return modalities["vision"]
+    if isinstance(payload.get("vision"), bool):
+        return payload["vision"]
+    mmproj = payload.get("mmproj")
+    if isinstance(mmproj, str) and mmproj.strip():
+        return True
+    return None
+
+
+@model_metadata_http.offline_skip()
+def query_local_openai_supports_vision(model: str, base_url: str, api_key: str = "") -> Optional[bool]:
+    """True/False when a local ``awzeal-d`` (``/health``) or ``llama-server`` (``/props``) reports
+    native vision support (``vision: true``, ``mmproj``, or ``modalities.vision``); None otherwise."""
+    import httpx
+
+    bare_model = _strip_provider_prefix(model)
+    if not bare_model or not base_url:
+        return None
+    normalized = _localhost_to_ipv4(_normalize_base_url(base_url))
+    if _infer_provider_from_url(normalized) is not None:
+        return None
+    server_url = _server_root(normalized)
+    if _endpoint_blackholed(server_url):
+        return None
+    cache_key = (server_url, bare_model.lower())
+    now = time.monotonic()
+    cached = _LOCAL_VISION_PROBE_CACHE.get(cache_key)
+    if cached is not None and (now - cached[1]) < _LOCAL_VISION_PROBE_TTL_SECONDS:
+        return cached[0]
+
+    server_type = detect_local_server_type(base_url, api_key=api_key)
+    if server_type not in ("awzeal", "llamacpp"):
+        return None
+
+    verdict: Optional[bool] = None
+    try:
+        with httpx.Client(
+            timeout=1.5,
+            headers=_auth_headers(api_key, base_url),
+            verify=model_metadata_http.resolve_verify(base_url),
+        ) as client:
+            for url in (f"{server_url}/health", f"{server_url}/props", f"{server_url}/v1/props"):
+                try:
+                    resp = client.get(url)
+                except Exception as exc:
+                    if _is_connect_timeout(exc):
+                        _note_endpoint_blackholed(server_url)
+                        break
+                    continue
+                if resp.status_code != 200:
+                    continue
+                try:
+                    payload = resp.json()
+                except Exception:
+                    continue
+                verdict = _extract_local_vision_verdict(payload, bare_model)
+                if verdict is not None:
+                    break
+    except Exception:
+        verdict = None
+
+    if verdict is not None:
+        _LOCAL_VISION_PROBE_CACHE[cache_key] = (verdict, now)
+    return verdict
 
 
 def _memo_local_probe(cache_key: tuple, probe: Callable[[], Optional[int]]) -> Optional[int]:

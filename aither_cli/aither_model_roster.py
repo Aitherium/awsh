@@ -635,6 +635,23 @@ def _fusion_preset_readiness_suffix(
     return "✓ ready" if not missing else "needs " + " + ".join(missing)
 
 
+def _probe_live_fusion_router_models(timeout: float = 0.45) -> dict[str, dict[str, Any]]:
+    """Fast loopback probe of ``:8150/v1/models`` so picker badges reflect live DGX Spark/mesh state."""
+    import urllib.request
+
+    base = (os.environ.get("AITHER_ROUTER_URL") or "http://127.0.0.1:8150").strip().rstrip("/")
+    try:
+        req = urllib.request.Request(f"{base}/v1/models", headers={"Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            payload = json.loads(resp.read().decode("utf-8", errors="replace"))
+        rows = payload.get("data") if isinstance(payload, dict) else None
+        if not isinstance(rows, list):
+            return {}
+        return {str(r.get("id") or ""): r for r in rows if isinstance(r, dict) and r.get("id")}
+    except Exception:
+        return {}
+
+
 def build_copilot_fusion_picker_models() -> tuple[list[str], dict[str, dict[str, Any]]]:
     """Return ``(display_entries, metadata_by_entry)`` for Aither Copilot Fusion in ``/model``."""
     try:
@@ -644,17 +661,32 @@ def build_copilot_fusion_picker_models() -> tuple[list[str], dict[str, dict[str,
     except Exception:
         statuses = {}
 
+    live_router = _probe_live_fusion_router_models()
+    has_dgx_apex = any(k in live_router for k in ("aitherapex-284b", "aitherapex-284b-ptq1", "deepseek-v4-flash-ptq1"))
+
     entries: list[str] = []
     meta: dict[str, dict[str, Any]] = {}
     for mid, preset_name, badge in COPILOT_FUSION_PRESET_SPECS:
-        readiness = _fusion_preset_readiness_suffix(preset_name, statuses, model_id=mid)
-        full_badge = f"{badge} · {readiness}" if readiness else badge
+        live_row = live_router.get(mid) or {}
+        live_aither = live_row.get("aither") if isinstance(live_row.get("aither"), dict) else {}
+        eff_badge = badge
+        if mid == "aither-fusion-sovereign" and has_dgx_apex:
+            eff_badge = "Local $0 · AitherBits + AitherZeal 35B + Apex 284B (DGX Spark)"
+        elif mid == "aither-fusion-hybrid-deepseek" and live_aither.get("backend") == "standby-apex":
+            eff_badge = "Local 4B · DGX Spark DeepSeek V4 Flash 284B ($0)"
+
+        if live_aither.get("available") is True:
+            readiness = "✓ ready"
+        else:
+            readiness = _fusion_preset_readiness_suffix(preset_name, statuses, model_id=mid)
+        full_badge = f"{eff_badge} · {readiness}" if readiness else eff_badge
         label = f"{mid}  [{full_badge}]"
         entries.append(label)
+        ctx_len = int(live_row.get("context_length") or live_row.get("max_model_len") or 262144)
         info = {
             "id": mid,
             "fusion_preset": preset_name,
-            "context_length": 262144,
+            "context_length": ctx_len,
             "kv_quant": "tq2",
             "aitherkvcache": True,
             "reasoning": True,

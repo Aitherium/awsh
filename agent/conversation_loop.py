@@ -20,7 +20,7 @@ from agent.codex_responses_adapter import _summarize_user_message_for_log, extra
 from agent.fast_mode import begin_turn as begin_fast_mode_turn
 from agent.message_metadata import append_message, without_persistence_fields
 from agent.message_sanitization import _repair_tool_call_arguments, _sanitize_surrogates
-from agent.model_metadata import MINIMUM_CONTEXT_LENGTH, _estimate_tools_tokens_rough
+from agent.model_metadata import _estimate_tools_tokens_rough
 from agent.process_bootstrap import _install_safe_stdio
 from agent.prompt_builder import RUNTIME_ENVIRONMENT_END, RUNTIME_ENVIRONMENT_HEADING
 from agent.prompt_refresh import rebuild_for_refresh, requested_epoch, stamp_prompt_epoch, stored_prompt_refresh_epoch
@@ -418,11 +418,18 @@ def _pressure_with_real_floor(compressor: Any, rough_tokens: int) -> int:
 
 def _ollama_context_limit_error(agent: Any, request_tokens: int) -> Optional[str]:
     """Return a user-facing error when Ollama is loaded with too little context."""
+    from agent.model_metadata import effective_minimum_context_length
     runtime_ctx = getattr(agent, "_ollama_num_ctx", None)
+    min_ctx = effective_minimum_context_length(
+        getattr(agent, "model", "") or "",
+        base_url=getattr(agent, "base_url", "") or "",
+        provider=getattr(agent, "provider", "") or "",
+        config_context_length=getattr(agent, "_config_context_length", None),
+    )
     if (
         not getattr(agent, "tools", None)
         or not isinstance(runtime_ctx, int)
-        or not 0 < runtime_ctx < MINIMUM_CONTEXT_LENGTH
+        or not 0 < runtime_ctx < min_ctx
     ):
         return None
 
@@ -431,13 +438,13 @@ def _ollama_context_limit_error(agent: Any, request_tokens: int) -> Optional[str
         "Ollama runtime context too small for Aither tool use: model=%s provider=%s base_url=%s "
         "runtime_context=%d minimum_context=%d estimated_request_tokens=%d tool_count=%d session=%s",
         model, getattr(agent, "provider", "") or "unknown",
-        getattr(agent, "base_url", "") or "unknown base URL", runtime_ctx, MINIMUM_CONTEXT_LENGTH,
+        getattr(agent, "base_url", "") or "unknown base URL", runtime_ctx, min_ctx,
         request_tokens, len(getattr(agent, "tools", None) or []),
         getattr(agent, "session_id", None) or "none",
     )
     return (
         f"Ollama loaded `{model}` with only {runtime_ctx:,} tokens of runtime context, but Aither "
-        f"needs at least {MINIMUM_CONTEXT_LENGTH:,} tokens for reliable tool use.\n\n"
+        f"needs at least {min_ctx:,} tokens for reliable tool use.\n\n"
         "Increase the Ollama context for this model and restart/reload the model before trying "
         "again. A known-good starting point is 65,536 tokens. In Aither config, set "
         "`model.ollama_num_ctx: 65536` (and `model.context_length: 65536` if you also override the "

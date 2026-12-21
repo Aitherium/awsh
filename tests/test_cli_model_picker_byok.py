@@ -321,14 +321,40 @@ def test_oversized_apex_models_marked_too_large_and_gated_before_pull(monkeypatc
         vram_mb=12231,
         ram_mb=31358,
     )
-    row_284 = next(m for m in models if m.startswith("aitherapex-284b  [installable"))
-    row_552 = next(m for m in models if m.startswith("aitherapex-552b  [installable"))
+    # Oversized 284B/552B tiers are hidden from default clickable local rows on a 30.6 GiB RAM box:
+    assert not any(m.startswith("aitherapex-284b") for m in models)
+    assert not any(m.startswith("aitherapex-552b") for m in models)
+
+    # When explicitly included (include_oversized=True), they carry the too-large badge and metadata:
+    models_all, meta_all = build_local_aither_roster_models(
+        ["aitherzeal-35b-orchestrator"],
+        health={"status": "ok", "model": "aitherzeal-35b-orchestrator", "max_ctx": 262144, "kv_quant": "tq2"},
+        on_disk_map={},
+        extra_ggufs=[],
+        vram_mb=12231,
+        ram_mb=31358,
+        include_oversized=True,
+    )
+    row_284 = next(m for m in models_all if m.startswith("aitherapex-284b  [installable"))
+    row_552 = next(m for m in models_all if m.startswith("aitherapex-552b  [installable"))
     assert "needs 96GB+ / DGX · too large for this box" in row_284
     assert "needs 120GB+ / DGX · too large for this box" in row_552
-    assert meta[row_284]["too_large_for_host"] is True
-    assert meta[row_552]["too_large_for_host"] is True
+    assert meta_all[row_284]["too_large_for_host"] is True
+    assert meta_all[row_552]["too_large_for_host"] is True
     assert strip_picker_badge(row_284) == "aitherapex-284b"
     assert strip_picker_badge(row_552) == "aitherapex-552b"
+
+    # On a 128 GiB DGX Spark they DO appear as clickable installable pulls by default:
+    models_dgx, _ = build_local_aither_roster_models(
+        [],
+        health=None,
+        on_disk_map={},
+        extra_ggufs=[],
+        vram_mb=0,
+        ram_mb=131072,
+    )
+    assert any(m.startswith("aitherapex-284b  [installable") for m in models_dgx)
+    assert any(m.startswith("aitherapex-552b  [installable") for m in models_dgx)
 
     # Attempting to activate/pull aitherapex-284b on this 30.6 GiB RAM laptop is GATED before `adk models pull`!
     subprocess_called: list = []

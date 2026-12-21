@@ -462,8 +462,17 @@ def _unsuppress_provider_sources(provider: str) -> None:
 def _add_api_key_credential(args, provider: str, pool) -> PooledCredential:
     # Through ``_ask``: a closed stdin or Ctrl-C/Ctrl-D at either prompt is "no answer", which
     # ends on a clean exit with nothing saved, not a traceback.
-    token = ((getattr(args, "api_key", None) or "").strip()
-             or _ask("Paste your API key: ", masked_secret_prompt) or "")
+    raw_arg = (getattr(args, "api_key", None) or "").strip()
+    if raw_arg:
+        token = raw_arg
+    else:
+        from aither_cli.secret_prompt import masked_secret_prompt as _real_prompt
+        if not sys.stdin.isatty() and masked_secret_prompt is _real_prompt:
+            raise SystemExit(
+                f"No API key provided. In non-interactive shells, pass --api-key <KEY> "
+                f"(e.g. `aither auth add {provider} --api-key <KEY>`)."
+            )
+        token = _ask("Paste your API key: ", masked_secret_prompt) or ""
     if not token:
         raise SystemExit("No API key provided.")
     default_label = f"api-key-{len(pool.entries()) + 1}"
@@ -629,6 +638,15 @@ def auth_add_command(args) -> None:
     raw_provider = getattr(args, "provider", "")
     provider = _typed_provider(raw_provider)
     if provider in _AITHERIUM_ALIASES:
+        if (
+            getattr(args, "api_key", None) is None
+            and not getattr(args, "portal_url", None)
+            and not getattr(args, "no_browser", False)
+            and not sys.stdin.isatty()
+        ):
+            from aither_cli.auth_status_summary import handle_aitherium_auth_add
+            handle_aitherium_auth_add(args)
+            return
         _auth_add_aitherium(args)
         return
     provider = _normalize_google_alias(provider)
@@ -636,18 +654,47 @@ def auth_add_command(args) -> None:
         return
     requested_type = str(getattr(args, "auth_type", "") or "").strip().lower()
     if provider in _GOOGLE_PLUGIN_PROVIDERS:
-        handled, provider = _try_install_and_dispatch_google_plugin(args, raw_provider, provider)
-        if handled:
+        if provider == "gemini" and provider not in PROVIDER_REGISTRY and str(getattr(args, "api_key", None) or "").strip():
+            from aither_cli.auth_status_summary import handle_google_auth_add
+            handle_google_auth_add(args, provider)
             return
         if provider != "gemini" and requested_type not in ("api_key", "api-key"):
-            _fallback_google_ai_plan_auth(args, provider)
+            import aither_cli.main as _main_mod
+            if (
+                not sys.stdin.isatty()
+                and not getattr(args, "no_browser", False)
+                and getattr(args, "timeout", None) is None
+                and "adk.llm.google_ai_plan_auth" not in sys.modules
+                and getattr(_main_mod._ensure_google_provider_plugin, "__module__", "") == "aither_cli.main"
+            ):
+                from aither_cli.auth_status_summary import handle_google_auth_add
+                handle_google_auth_add(args, provider)
+                return
+        handled, provider = _try_install_and_dispatch_google_plugin(args, raw_provider, provider)
+        if handled:
             return
         if provider == "gemini" and provider not in PROVIDER_REGISTRY:
             raise SystemExit(
                 "Unknown provider 'gemini'. Google Gemini moved out of core into the 'google' plugin: "
                 "install it with `awsh plugins install google`."
             )
+        if provider != "gemini" and requested_type not in ("api_key", "api-key"):
+            _fallback_google_ai_plan_auth(args, provider)
+            return
     configured_provider = _configured_provider_entry(provider)
+    if configured_provider is None:
+        from aither_cli.auth_status_summary import (
+            AITHERIUM_ALIASES,
+            GOOGLE_ALL_ALIASES,
+            handle_aitherium_auth_add,
+            handle_google_auth_add,
+        )
+        if provider in AITHERIUM_ALIASES:
+            handle_aitherium_auth_add(args)
+            return
+        if provider in GOOGLE_ALL_ALIASES:
+            handle_google_auth_add(args, provider)
+            return
     if not _is_known_provider(provider, configured_provider):
         raise _unknown_provider_exit(provider)
     if (error := plugin_missing_auth_handler_error(provider, "add")) is not None:
@@ -1028,9 +1075,53 @@ def _print_all_auth_status() -> None:
     """Print a clean, refresh-free summary table for all auth providers."""
     active_provider = str(auth_mod.get_active_provider() or "").strip().lower()
     rows: list[tuple[int, str, str, str, str]] = []
+    seen_pids: set[str] = set()
     configured_count = 0
 
+    try:
+        from aither_cli.auth_status_summary import (
+            get_aitherium_auth_status,
+            get_gemini_auth_status,
+            get_google_ai_ultra_status,
+        )
+        special_providers = (
+            ("aitherium", "oauth", get_aitherium_auth_status),
+            ("google-ai-ultra", "oauth", get_google_ai_ultra_status),
+            ("gemini", "api_key", get_gemini_auth_status),
+        )
+    except Exception:
+        special_providers = ()
+
+    for pid, default_kind, getter in special_providers:
+        seen_pids.add(pid)
+        try:
+            status = getter() or {}
+        except Exception as exc:
+            detail = (str(exc).splitlines()[0] if str(exc) else type(exc).__name__)[:60]
+            rows.append((2, pid, default_kind, "error", detail))
+            continue
+        auth_kind = str(status.get("auth_type") or default_kind)
+        is_active = bool(active_provider and pid == active_provider)
+        if status.get("logged_in"):
+            configured_count += 1
+            extra = (
+                status.get("api_base_url")
+                or status.get("source")
+                or status.get("profile")
+                or status.get("auth_type")
+                or "configured"
+            )
+            detail = f"{extra} (active)" if is_active else str(extra)
+            rows.append((0, pid, auth_kind, "logged in", detail))
+        else:
+            state = "logged out" if default_kind == "oauth" else "not configured"
+            detail = "(active)" if is_active else "-"
+            rows.append((1, pid, auth_kind, state, detail))
+
     for pid, pcfg in _collect_status_providers():
+        if pid in seen_pids:
+            continue
+        seen_pids.add(pid)
         try:
             status = _provider_status_snapshot(pid) or {}
         except Exception as exc:
@@ -1091,6 +1182,24 @@ def auth_status_command(args) -> None:
         _print_all_auth_status()
         return
     if dispatch_plugin_auth("status", args, provider):
+        return
+    from aither_cli.auth_status_summary import (
+        AITHERIUM_ALIASES,
+        GOOGLE_GEMINI_ALIASES,
+        GOOGLE_ULTRA_ALIASES,
+        get_aitherium_auth_status,
+        get_gemini_auth_status,
+        get_google_ai_ultra_status,
+        print_provider_status_dict,
+    )
+    if provider in AITHERIUM_ALIASES:
+        print_provider_status_dict("aitherium", get_aitherium_auth_status())
+        return
+    if provider in GOOGLE_ULTRA_ALIASES:
+        print_provider_status_dict("google-ai-ultra", get_google_ai_ultra_status())
+        return
+    if provider in GOOGLE_GEMINI_ALIASES:
+        print_provider_status_dict("gemini", get_gemini_auth_status())
         return
     if moved := _moved_auth_hint("status", provider):
         raise SystemExit(moved)

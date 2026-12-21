@@ -334,6 +334,7 @@ from aither_cli.subcommands.router import build_router_parser
 from aither_cli.subcommands.fusion import build_fusion_parser
 from aither_cli.subcommands.solve import build_solve_parser
 from aither_cli.subcommands.bricks import build_bricks_parser
+from aither_cli.subcommands.copilot import build_copilot_parser
 
 
 def _require_tty(command_name: str) -> None:
@@ -1467,9 +1468,31 @@ _CHAT_PASSTHROUGH = (
 )
 
 
+def _apply_copilot_workflow_startup(args) -> None:
+    """Resolve and export the unified Aither + OpenCopilot + aither-fusion workflow on startup.
+
+    Defaults to free ``coding`` when ``--workflow`` is omitted; fails closed (exit 2)
+    when an unentitled paid workflow (e.g. ``--workflow deep-research``) or unknown ID is requested.
+    """
+    from aither_cli.copilot_runtime import (
+        WorkflowEntitlementError,
+        WorkflowNotFoundError,
+        apply_startup_workflow,
+    )
+
+    workflow_arg = getattr(args, "workflow", None)
+    try:
+        apply_startup_workflow(workflow_arg, persist=False)
+    except (WorkflowEntitlementError, WorkflowNotFoundError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        sys.exit(2)
+
+
 def cmd_chat(args):
     """Run interactive chat CLI."""
     from aither_cli.stream_json import stream_json_requested
+    if getattr(args, "workflow", None) or not _bypass_chat_launch(args):
+        _apply_copilot_workflow_startup(args)
     # stream-json and the --safe-mode / --ignore-user-config bypass keep the transport client; the
     # classic CLI (interactive, -q/-Q) is main's AitherCLI with a gateway-backed agent (gateway_agent.py).
     if stream_json_requested(args) or _bypass_chat_launch(args):
@@ -1512,24 +1535,20 @@ def cmd_chat(args):
 
     # The TUI owns its first-run state: it renders "Setup Required" with in-place /setup.
     # The classic prompt only fronts the classic CLI.
-    explicit_provider = (getattr(args, "provider", None) or "").strip().lower()
-    has_explicit_route = bool(
-        getattr(args, "base_url", None)
-        or getattr(args, "api_key", None)
-        or (explicit_provider and explicit_provider != "auto")
-    )
-    provider_configured = _has_any_provider_configured()
-    if not provider_configured and not has_explicit_route and not user_config_ignored():
+    from aither_cli.gateway_chat_startup import has_explicit_cli_provider
+    explicit_cli_provider = has_explicit_cli_provider(args)
+    provider_configured = explicit_cli_provider or _has_any_provider_configured()
+    if not provider_configured and not user_config_ignored():
         # Zero-touch: a signed-in ~/.aither/auth.json (adk login) wires the Aitherium gateway directly.
         try:
             from aither_cli.aither_connect import auto_connect_from_aither_auth
-            if auto_connect_from_aither_auth():
+            if auto_connect_from_aither_auth(quiet=bool(getattr(args, "quiet", False))):
                 provider_configured = _has_any_provider_configured()
         except Exception:
-            pass
+            logger.debug("auto_connect_from_aither_auth skipped in cmd_chat", exc_info=True)
     elif (
         provider_configured
-        and not has_explicit_route
+        and not explicit_cli_provider
         and not user_config_ignored()
         and not getattr(args, "model", None)
     ):
@@ -1539,13 +1558,8 @@ def cmd_chat(args):
             from aither_cli.aither_connect import reconcile_unavailable_default_model
             reconcile_unavailable_default_model(quiet=bool(getattr(args, "quiet", False)))
         except Exception:
-            pass
-    if (
-        not use_tui
-        and not provider_configured
-        and not has_explicit_route
-        and not user_config_ignored()
-    ):  # setup is refused under the flag
+            logger.debug("reconcile_unavailable_default_model skipped in cmd_chat", exc_info=True)
+    if not use_tui and not provider_configured and not user_config_ignored():  # setup is refused under the flag
         _first_run_setup_guard(args)
         return
 
@@ -1708,6 +1722,7 @@ cmd_router = _forward_command("cmd_router", "aither_cli.cognitive_cli", "cmd_rou
 cmd_fusion = _forward_command("cmd_fusion", "aither_cli.cognitive_cli", "cmd_fusion", forward_return=True, doc="AitherOS Fusion presets, policy, usage & runs.")
 cmd_solve = _forward_command("cmd_solve", "aither_cli.cognitive_cli", "cmd_solve", forward_return=True, doc="Task solver via :8362 /solve or adk solve.")
 cmd_bricks = _forward_command("cmd_bricks", "aither_cli.cognitive_cli", "cmd_bricks", forward_return=True, doc="Unified cognitive stack & brick management.")
+cmd_copilot = _forward_command("cmd_copilot", "aither_cli.copilot_runtime", "cmd_copilot", forward_return=True, doc="OpenCopilot default runtime & multi-agent workflow plugins.")
 
 
 def cmd_model(args):
@@ -2518,7 +2533,7 @@ def _coalesce_session_name_args(argv: list) -> list:
         "sessions", "insights", "update", "uninstall", "profile", "dashboard", "serve", "webapp",
         "desktop", "gui", "claw", "plugins", "security", "acp", "webhook", "peer",
         "memory", "dump", "debug", "backup", "import", "completion", "logs", "usage",
-        "guard", "shield", "router", "fusion", "solve", "bricks",
+        "guard", "shield", "router", "fusion", "solve", "bricks", "copilot",
     }
     _SESSION_FLAGS = {"-c", "--continue", "-r", "--resume"}
     if _SESSION_FLAGS.intersection(argv):  # the active memory provider registers ``aither <name>``
@@ -2839,7 +2854,7 @@ _BUILTIN_SUBCOMMANDS = frozenset(
         "webhook", "whatsapp", "whatsapp-cloud", "worktree", "chat", "secrets", "security",
         "browser",
         "verify",
-        "guard", "shield", "router", "fusion", "solve", "bricks",
+        "guard", "shield", "router", "fusion", "solve", "bricks", "copilot",
         # Plugin commands missing from top-level --help is an accepted trade-off.
         "help",
     }
@@ -3083,6 +3098,7 @@ def _set_chat_arg_defaults(args) -> None:
         ("resume", None),
         ("continue_last", None),
         ("worktree", False),
+        ("workflow", None),
     ]:
         if not hasattr(args, attr):
             setattr(args, attr, default)
@@ -3097,6 +3113,7 @@ def _run_oneshot_from_args(args) -> None:
     if oneshot_val is not None and not str(oneshot_val).strip():
         print("Error: -z/--oneshot requires a non-empty prompt.", file=sys.stderr)
         sys.exit(2)
+    _apply_copilot_workflow_startup(args)
     from aither_cli.gateway_chat_startup import launch_gateway_chat
     sys.exit(launch_gateway_chat(args))
 
@@ -3438,6 +3455,7 @@ def _build_cli_parser():
     build_fusion_parser(subparsers, cmd_fusion=cmd_fusion)
     build_solve_parser(subparsers, cmd_solve=cmd_solve)
     build_bricks_parser(subparsers, cmd_bricks=cmd_bricks)
+    build_copilot_parser(subparsers, cmd_copilot=cmd_copilot)
     build_approvals_parser(subparsers, cmd_approvals=cmd_approvals)
     build_dump_parser(subparsers, cmd_dump=cmd_dump)
     build_debug_parser(subparsers, cmd_debug=cmd_debug)

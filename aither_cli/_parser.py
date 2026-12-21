@@ -44,7 +44,7 @@ PRE_ARGPARSE_INHERITED_FLAGS: list[tuple[str, bool]] = [("--profile", True), ("-
 _VALUE_FLAGS_FALLBACK: frozenset[str] = frozenset({
     "-z", "--oneshot", "-m", "--model", "--provider", "--base-url", "--api-key",
     "--reasoning", "-t", "--toolsets", "-r", "--resume", "-s", "--skills",
-    "--usage-file", "--in", "--cpu-profile",
+    "--usage-file", "--in", "--cpu-profile", "--workflow",
 })
 _OPTIONAL_VALUE_FLAGS_FALLBACK: frozenset[str] = frozenset({"-c", "--continue"})
 
@@ -200,15 +200,19 @@ def _add_top_level_flags(parser: argparse.ArgumentParser) -> None:
         "Applies to -z/--oneshot and --tui. The persistent provider lives in config.yaml "
         "under model.provider — use `aither setup` or edit the file to change it."))
     inherited(parser, "--base-url", dest="base_url", default=None, metavar="URL", help=(
-        "OpenAI-compatible endpoint for --provider custom or one-shot runs "
-        "(e.g. http://127.0.0.1:8200/v1)."))
+        "OpenAI-compatible endpoint override for --provider custom or one-shot runs "
+        "(e.g. http://127.0.0.1:8000/v1). Applies to -z/--oneshot and chat."))
     inherited(parser, "--api-key", dest="api_key", default=None, metavar="KEY", help=(
-        "API key for this invocation only; not persisted."))
+        "API key override for this invocation only; not persisted."))
     inherited(parser, "--reasoning", default=None, metavar="LEVEL", help=(
         "Reasoning effort for this invocation: none, minimal, low, medium, "
         "high, xhigh, max, or ultra. Overrides agent.reasoning_effort in "
         "config.yaml for this run only; the persistent level lives there "
         "(or per-model under agent.reasoning_overrides)."))
+    inherited(parser, "--workflow", default=None, metavar="WORKFLOW_ID", help=(
+        "OpenCopilot multi-agent workflow plugin for this run (defaults to free 'coding'; "
+        "installed/entitled task-engineering plugins include 'deep-research', 'business-ops', "
+        "'creative-studio', 'security-soc')."))
     add("-t", "--toolsets", default=None,
         help="Comma-separated toolsets to enable for this invocation. Applies to -z/--oneshot and --tui.")
     add("--resume", "-r", metavar="SESSION", default=None, help=(
@@ -301,6 +305,9 @@ def _build_chat_parser(subparsers) -> argparse.ArgumentParser:
         "Reasoning effort for this session: none, minimal, low, medium, "
         "high, xhigh, max, or ultra. Overrides agent.reasoning_effort for "
         "this run only (same levels as the /reasoning slash command)."))
+    inherited(chat_parser, "--workflow", default=SUPPRESS, metavar="WORKFLOW_ID", help=(
+        "OpenCopilot multi-agent workflow plugin for this session (defaults to free 'coding'; "
+        "e.g. deep-research, business-ops, creative-studio, security-soc)."))
     inherited(chat_parser, "-s", "--skills", action="append", default=SUPPRESS,
               help="Preload one or more skills for the session (repeat flag or comma-separate)")
     # No `choices=` on --provider: user-defined providers from config.yaml `providers:` are valid

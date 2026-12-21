@@ -334,6 +334,7 @@ def is_nix_install_method(method: str) -> bool:
 
 _UPDATE_COMMAND_BY_METHOD = {
     "docker": "docker pull Aitherium/awsh-tui:latest",
+    "uv": "uv tool upgrade awsh-tui",
     "apt": "pkg upgrade aither-agent",  # "apt" == Termux APT by contract; uses Termux's `pkg`.
 }
 

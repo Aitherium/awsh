@@ -36,8 +36,8 @@ def _python_repair_hint() -> str:
     if method == "uv":
         return "Run `uv tool install --reinstall awsh-tui` (or reinstall from your awsh checkout)"
     if method == "pip":
-        return "Run `pip install --force-reinstall awsh-tui`"
-    return "Run `awsh pm repair`, then restart awsh"
+        return "Reinstall `awsh-tui` in your Python environment"
+    return "Run `aither pm repair`, then restart awsh"
 
 
 def _system_package_install_cmd(pkg: str) -> str:
@@ -578,7 +578,7 @@ def _check_web_dashboard_import(should_fix: bool, f: Finding) -> None:
         _fail_and_issue(
             "Dashboard web surface",
             "(import probe timed out)",
-            "Repair the dashboard dependencies: `awsh pm repair`, then restart awsh",
+            "Repair the dashboard dependencies: `aither pm repair`, then restart awsh",
             f.issues,
         )
         return
@@ -595,7 +595,7 @@ def _check_web_dashboard_import(should_fix: bool, f: Finding) -> None:
     _fail_and_issue(
         "Dashboard web surface",
         detail,
-        "Repair the dashboard dependencies: `awsh pm repair`, then restart awsh",
+        "Repair the dashboard dependencies: `aither pm repair`, then restart awsh",
         f.issues,
     )
 
@@ -952,7 +952,7 @@ def _resolve_command_entry_point(project_root: Path, f: Finding) -> tuple[Path, 
     pm_launcher = selected != base_venv(project_root) or resolve_store_python(project_root) is not None
     if pm_launcher:
         return project_root / "aither", "aither", False, True
-    for candidate in ("awsh", "aither", "aither"):
+    for candidate in ("awsh", "aither"):
         candidate_path = selected / "bin" / candidate
         if candidate_path.is_file():
             return candidate_path, candidate, False, False
@@ -1007,13 +1007,28 @@ def _check_command_installation(should_fix: bool, f: Finding) -> None:
     from aither_cli.config import detect_install_method
 
     method = detect_install_method(PROJECT_ROOT)
-    if is_nix_install_method(method) or method in ("docker", "apt", "uv", "pip"):
+    if is_nix_install_method(method) or method in ("docker", "apt"):
         cmd_label, command = _find_managed_cli_command()
         if command:
             check_ok(f"{cmd_label} command managed by {method} ({command})")
         else:
             check_warn(f"awsh command not on PATH ({method}-managed)")
             f.manual_issues.append(_python_repair_hint())
+        return
+    if method in ("uv", "pip"):
+        cmd_label, command = _find_managed_cli_command()
+        if command:
+            check_ok(f"{cmd_label} command managed by {method} ({command})")
+            return
+        exe_bin = Path(sys.executable).parent
+        local_entry = next((exe_bin / name for name in ("awsh", "aither") if (exe_bin / name).is_file()), None)
+        if local_entry is not None:
+            hint = "run `uv tool update-shell` or add ~/.local/bin to PATH" if method == "uv" else f"add {exe_bin} to PATH"
+            check_warn(f"awsh command installed ({local_entry}) but not on PATH", f"({hint})")
+            f.manual_issues.append(f"Add awsh CLI to PATH ({hint})")
+            return
+        check_warn(f"awsh command not found on PATH ({method}-managed)")
+        f.manual_issues.append(_python_repair_hint())
         return
     resolved = _resolve_command_entry_point(PROJECT_ROOT, f)
     if resolved is None:

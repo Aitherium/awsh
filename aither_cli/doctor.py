@@ -70,6 +70,19 @@ from aither_cli.doctor_state import (
 @doctor_check()
 def _check_auth_providers(should_fix: bool, f: Finding) -> None:
     """Refresh-free OAuth status snapshot (doctor must never trigger a token refresh)."""
+    with warn_on_error("Aitherium & Google auth status", "(could not check: {e})"):
+        from aither_cli.auth_status_summary import (
+            get_aitherium_auth_status,
+            get_gemini_auth_status,
+            get_google_ai_ultra_status,
+        )
+        aither_st = get_aitherium_auth_status()
+        _login_row("Aitherium account", aither_st, f"(signed in, profile={aither_st.get('profile', 'default')})")
+        ultra_st = get_google_ai_ultra_status()
+        ultra_detail = f"({ultra_st.get('auth_type')}, {ultra_st['api_base_url']})" if ultra_st.get("api_base_url") else "(logged in)"
+        _login_row("Google AI Ultra / Antigravity", ultra_st, ultra_detail)
+        gemini_st = get_gemini_auth_status()
+        _login_row("Google Gemini API", gemini_st, f"(configured via {gemini_st.get('source', 'key')})")
     with warn_on_error("Auth provider status", "(could not check: {e})"):
         from aither_cli.auth import get_nous_auth_status_local, get_codex_auth_status, get_minimax_oauth_auth_status
         _login_row("Nous Portal auth", get_nous_auth_status_local())

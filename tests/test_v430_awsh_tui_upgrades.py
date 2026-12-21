@@ -538,33 +538,38 @@ class TestStreamlinedAitherFirstProviderPicker:
         from aither_cli.main_provider_setup import _build_quick_provider_picker_rows
 
         rows = _build_quick_provider_picker_rows()
-        assert len(rows) == 5
-        assert rows[0][0] == "aither-router" and ":8150" in rows[0][1] and "Spark" in rows[0][1]
-        assert rows[1][0] == "aitherium-account" and "OAuth" in rows[1][1]
-        assert rows[2][0] == "frontier-subs" and "Claude" in rows[2][1] and "Gemini" in rows[2][1]
-        assert rows[3][0] == "openrouter-deepseek-custom" and "DeepSeek" in rows[3][1]
-        assert rows[4][0] == "show-all" and "40+" in rows[4][1]
+        assert len(rows) == 6
+        assert rows[0][0] == "aithercore-local" and "AitherCore" in rows[0][1]
+        assert rows[1][0] == "aither-router" and ":8150" in rows[1][1] and "Spark" in rows[1][1]
+        assert rows[2][0] == "aitherium-account" and "OAuth" in rows[2][1]
+        assert rows[3][0] == "frontier-subs" and "Claude" in rows[3][1] and "Gemini" in rows[3][1]
+        assert rows[4][0] == "openrouter-deepseek-custom" and "DeepSeek" in rows[4][1]
+        assert rows[5][0] == "show-all" and "40+" in rows[5][1]
 
-        # Choice 1 -> aither-router directly
+        # Choice 1 -> aithercore-local directly
         monkeypatch.setattr(main_mod, "_prompt_provider_choice", lambda choices, **kw: 0)
+        assert main_mod._pick_provider({}, "", {}, {}) == "aithercore-local"
+
+        # Choice 2 -> aither-router directly
+        monkeypatch.setattr(main_mod, "_prompt_provider_choice", lambda choices, **kw: 1)
         assert main_mod._pick_provider({}, "", {}, {}) == "aither-router"
 
-        # Choice 2 -> aitherium-account directly
-        monkeypatch.setattr(main_mod, "_prompt_provider_choice", lambda choices, **kw: 1)
+        # Choice 3 -> aitherium-account directly
+        monkeypatch.setattr(main_mod, "_prompt_provider_choice", lambda choices, **kw: 2)
         assert main_mod._pick_provider({}, "", {}, {}) == "aitherium-account"
 
-        # Choice 3 -> Frontier sub-picker -> pick Back (4) -> then pick Choice 4 -> DeepSeek (1)
-        picks = iter([2, 4, 3, 1])
+        # Choice 4 -> Frontier sub-picker -> pick Back (4) -> then pick Choice 5 -> DeepSeek (1)
+        picks = iter([3, 4, 4, 1])
         monkeypatch.setattr(main_mod, "_prompt_provider_choice", lambda choices, **kw: next(picks))
         assert main_mod._pick_provider({}, "", {"deepseek": "DeepSeek"}, {}) == "deepseek"
 
-        # Choice 5 -> opens full _build_provider_picker_rows list
+        # Choice 6 -> opens full _build_provider_picker_rows list
         monkeypatch.setattr(
             main_mod,
             "_build_provider_picker_rows",
             lambda *a, **k: ([("bedrock", "AWS Bedrock", []), ("cancel", "Leave unchanged", [])], 0),
         )
-        picks2 = iter([4, 0])
+        picks2 = iter([5, 0])
         monkeypatch.setattr(main_mod, "_prompt_provider_choice", lambda choices, **kw: next(picks2))
         assert main_mod._pick_provider({}, "", {}, {}) == "bedrock"
 
@@ -573,17 +578,17 @@ class TestStreamlinedAitherFirstProviderPicker:
 
         err = auth.AuthError("Token expired.", code="expired", relogin_required=True)
         formatted = auth.format_auth_error(err)
-        assert "aither " in formatted and "aither " not in formatted
+        assert "aither " in formatted and "hermes " not in formatted
 
-        assert all(cmd != "aither" for cmd, _ in setup_summary._READY_ROWS)
+        assert all(cmd != "hermes" for cmd, _ in setup_summary._READY_ROWS)
         assert any(cmd == "aither" for cmd, _ in setup_summary._READY_ROWS)
 
         auth_src = (ROOT / "aither_cli/auth.py").read_text(encoding="utf-8")
-        assert "Aither is not connected to any AI provider yet" not in auth_src
+        assert "Hermes is not connected to any AI provider yet" not in auth_src
         assert "Aither Router / Local GPU" in auth_src
 
         mps_src = (ROOT / "aither_cli/main_provider_setup.py").read_text(encoding="utf-8")
-        assert "Aither only falls back to a lightweight backend" not in mps_src
+        assert "Hermes only falls back to a lightweight backend" not in mps_src
 
         meta = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         assert tuple(int(x) for x in meta["project"]["version"].split(".")[:3]) >= (4, 3, 0)

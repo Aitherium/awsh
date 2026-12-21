@@ -22,6 +22,8 @@ import time
 import urllib.request
 from typing import Any, Dict, List, Optional
 
+from agent.model_metadata import SMALL_MODEL_MINIMUM_CONTEXT_LENGTH
+
 GHCR_IMAGE_CUDA = "ghcr.io/aitherium/aithercore:latest"
 GHCR_IMAGE_CPU = "ghcr.io/aitherium/aithercore:cpu"
 DEFAULT_PORT = 8000
@@ -415,6 +417,10 @@ def _persist_awsh_aithercore_config(
         "context_length": ctx,
         "kv_quant": (kv_quant or DEFAULT_KV_QUANT).strip().lower() or DEFAULT_KV_QUANT,
     }
+    skills_cfg = config.get("skills")
+    if not isinstance(skills_cfg, dict):
+        skills_cfg = config["skills"] = {}
+    skills_cfg.setdefault("index_mode", "lazy")
     save_config(config)
 
 

@@ -280,7 +280,7 @@ def _warn_context_length_fallback(model: str, base_url: str) -> None:
 
 
 # Sessions, model switches and cron jobs reject models below this (too little working memory).
-MINIMUM_CONTEXT_LENGTH = 64_000
+from agent.small_context import AITHER_DEFAULT_CONTEXT_LENGTHS, MINIMUM_CONTEXT_LENGTH, SMALL_MODEL_MINIMUM_CONTEXT_LENGTH, effective_minimum_context_length, is_small_context_aither_model
 # In-process (model, base_url) -> (result, monotonic_ts) memo for local probes: one
 # startup resolves the same model several times (banner, /model, compressor). Never persisted.
 _LOCAL_CTX_PROBE_TTL_SECONDS = 30.0
@@ -298,7 +298,7 @@ _BEDROCK_PROBE_FAILURE_CACHE: dict[tuple, float] = {}
 # Family-pattern fallbacks, used only when provider-aware sources all miss.
 # Lookups are longest-key-first substring matches, so dict order is cosmetic
 # and a specific key must be STRICTLY longer than its catch-all.
-DEFAULT_CONTEXT_LENGTHS = {
+DEFAULT_CONTEXT_LENGTHS = {**AITHER_DEFAULT_CONTEXT_LENGTHS,
     # Anthropic — bare ids only (prefixed ids resolve via OpenRouter/models.dev
     # and would collide: "anthropic/claude-sonnet-4" ⊂ "anthropic/claude-sonnet-4.6").
     "claude-fable-5": 1000000, "claude-fable": 1000000, "claude-mythos": 1000000, "claude-opus-5": 1000000, "claude-sonnet-5": 1000000, "claude-haiku-5": 1000000,
@@ -652,10 +652,10 @@ def _save_unless_skipped(model: str, base_url: str, ctx: int, provider: str) -> 
         save_context_length(model, base_url, ctx)
 
 
-def _maybe_cache_local_context_length(model: str, base_url: str, length: int) -> None:
-    """Persist a probed local window only at/above MINIMUM_CONTEXT_LENGTH: sub-minimum windows are
+def _maybe_cache_local_context_length(model: str, base_url: str, length: int, provider: str = "") -> None:
+    """Persist a probed local window only at/above the model's effective minimum: sub-minimum windows are
     still returned so agent_init can reject them, but must not be blessed into the disk cache."""
-    if length >= MINIMUM_CONTEXT_LENGTH:
+    if length >= effective_minimum_context_length(model, base_url=base_url, provider=provider):
         save_context_length(model, base_url, length)
 
 
@@ -666,7 +666,7 @@ def _probe_local_context_length(model: str, base_url: str, api_key: str, provide
     if not (local_ctx and local_ctx > 0):
         return None
     if not _skip_persistent_context_cache(base_url, provider):
-        _maybe_cache_local_context_length(model, base_url, local_ctx)
+        _maybe_cache_local_context_length(model, base_url, local_ctx, provider=provider)
     return local_ctx
 
 
@@ -678,12 +678,12 @@ def _reconcile_local_cached_context_length(model: str, base_url: str, cached: in
     live_ctx = _query_local_context_length(model, base_url, api_key=api_key)
     if not (live_ctx and live_ctx > 0 and live_ctx != cached):
         return cached
-    if live_ctx < MINIMUM_CONTEXT_LENGTH:
-        logger.info("Live local probe for %s@%s reports %s (< minimum %s); invalidating stale cache — agent init should reject", model, base_url, f"{live_ctx:,}", f"{MINIMUM_CONTEXT_LENGTH:,}")
+    if (min_ctx := effective_minimum_context_length(model, base_url=base_url)) and live_ctx < min_ctx:
+        logger.info("Live local probe for %s@%s reports %s (< minimum %s); invalidating stale cache — agent init should reject", model, base_url, f"{live_ctx:,}", f"{min_ctx:,}")
     else:
         logger.info("Reconciling stale local cache entry %s@%s: %s -> %s (live probe)", model, base_url, f"{cached:,}", f"{live_ctx:,}")
     _invalidate_cached_context_length(model, base_url)
-    if live_ctx >= MINIMUM_CONTEXT_LENGTH:
+    if live_ctx >= min_ctx:
         _maybe_cache_local_context_length(model, base_url, live_ctx)
     return live_ctx
 

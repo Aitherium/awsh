@@ -685,7 +685,13 @@ def build_copilot_fusion_picker_models() -> tuple[list[str], dict[str, dict[str,
         live_aither = live_row.get("aither") if isinstance(live_row.get("aither"), dict) else {}
         eff_badge = badge
         if mid == "aither-fusion-sovereign" and has_dgx_apex:
-            eff_badge = "Local $0 · AitherBits + AitherZeal 35B + Apex 284B (DGX Spark)"
+            eff_badge = (
+                "1M auto · DGX Spark $0 + closer overflow"
+                if int(live_row.get("context_length") or 0) >= 1000000
+                else "Local $0 · AitherBits + AitherZeal 35B + Apex 284B (DGX Spark)"
+            )
+        elif mid == "aither-fusion-balanced" and int(live_row.get("context_length") or 0) >= 1000000 and has_dgx_apex:
+            eff_badge = "1M auto · DGX Spark $0 + DeepSeek/Neon closer"
         elif mid == "aither-fusion-hybrid-deepseek" and live_aither.get("backend") == "standby-apex":
             eff_badge = "Local 4B · DGX Spark DeepSeek V4 Flash 284B ($0)"
 

@@ -983,6 +983,16 @@ def probe_host_memory_mb() -> tuple[int, int, str]:
     return result
 
 
+def model_exceeds_host_memory(entry: AitherRosterEntry, *, vram_mb: int, ram_mb: int) -> bool:
+    """True when *entry* physically exceeds this host's combined RAM + VRAM."""
+    host_total_mb = max(0, int(vram_mb or 0)) + max(0, int(ram_mb or 0))
+    if host_total_mb <= 0:
+        return False
+    size_mb = (entry.size_bytes // _MIB) if entry.size_bytes > 0 else 0
+    required_mb = max(int(entry.min_ram_mb or 0), int(entry.min_vram_mb or 0), size_mb)
+    return required_mb > host_total_mb
+
+
 def hardware_fit_label(entry: AitherRosterEntry, *, vram_mb: int, ram_mb: int) -> tuple[bool, str]:
     """Compute ``(compatible_on_host, fit_badge_text)`` for an installable roster entry."""
     fits_gpu = vram_mb > 0 and (entry.min_vram_mb <= 0 or vram_mb >= entry.min_vram_mb)
@@ -999,8 +1009,13 @@ def hardware_fit_label(entry: AitherRosterEntry, *, vram_mb: int, ram_mb: int) -
     if fits_ram:
         return True, "fits RAM"
     req_gb = max(1, round(max(entry.min_ram_mb, entry.min_vram_mb) / 1024))
+    exceeds = model_exceeds_host_memory(entry, vram_mb=vram_mb, ram_mb=ram_mb)
     if entry.family == "AitherApex":
-        return False, f"{req_gb} GB+ unified / DGX"
+        if exceeds:
+            return False, f"needs {req_gb}GB+ / DGX · too large for this box"
+        return False, f"needs {req_gb}GB+ unified / DGX"
+    if exceeds:
+        return False, f"needs {req_gb}GB+ VRAM/RAM · too large for this box"
     return False, f"needs {req_gb} GB+ VRAM/RAM"
 
 
@@ -1537,6 +1552,7 @@ def build_local_aither_roster_models(
         if entry.deprecated or entry.id in placed_roster_ids:
             continue
         compatible, fit_text = hardware_fit_label(entry, vram_mb=vram_mb, ram_mb=ram_mb)
+        too_large = (not compatible) and model_exceeds_host_memory(entry, vram_mb=vram_mb, ram_mb=ram_mb)
         label = format_installable_entry(
             entry.id,
             size_bytes=entry.size_bytes,
@@ -1549,6 +1565,7 @@ def build_local_aither_roster_models(
             "family": entry.family,
             "status": "installable",
             "compatible": compatible,
+            "too_large_for_host": too_large,
             "fit_label": fit_text,
             "size_bytes": entry.size_bytes,
             "context_length": entry.context_length,
@@ -2067,6 +2084,7 @@ def activate_local_aither_model(
     *,
     base_url: str = "http://127.0.0.1:10000/v1",
     allow_pull: bool = True,
+    allow_oversized_pull: bool = False,
     wait_s: float = 45.0,
     run_cmd: Callable[..., Any] | None = None,
     probe_health_fn: Callable[[str], dict[str, Any] | None] | None = None,
@@ -2153,6 +2171,31 @@ def activate_local_aither_model(
                     f"Download it first with: adk models pull {entry.effective_adk_id if entry else clean_id}"
                 ),
             )
+        if (
+            not allow_oversized_pull
+            and os.environ.get("AITHER_ALLOW_OVERSIZED_PULL", "").strip().lower() not in {"1", "true", "yes"}
+        ):
+            vram_mb, ram_mb, _gpu_name = probe_host_memory_mb()
+            compatible, fit_text = hardware_fit_label(entry, vram_mb=vram_mb, ram_mb=ram_mb)
+            if not compatible and model_exceeds_host_memory(entry, vram_mb=vram_mb, ram_mb=ram_mb):
+                host_ram_gib = ram_mb / 1024.0
+                host_vram_gib = vram_mb / 1024.0
+                host_desc = (
+                    f"{host_ram_gib:.1f} GiB RAM + {host_vram_gib:.1f} GiB VRAM"
+                    if vram_mb > 0
+                    else f"{host_ram_gib:.1f} GiB RAM"
+                )
+                sz = format_size_gib(entry.size_bytes) or "oversized"
+                return LocalActivationResult(
+                    ok=False,
+                    model_id=clean_id,
+                    base_url=target_url,
+                    error_message=(
+                        f"Model `{entry.id}` ({sz}, {fit_text}) exceeds this machine's memory ({host_desc}) — "
+                        f"skipped download to avoid a failed {sz} pull. "
+                        f"Use a 96GB+ / DGX host or force manually with: adk models pull {entry.effective_adk_id}"
+                    ),
+                )
         adk_bin = shutil.which("adk") if run_cmd is None else "adk"
         if not adk_bin:
             return LocalActivationResult(

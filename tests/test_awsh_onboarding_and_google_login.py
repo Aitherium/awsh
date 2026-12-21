@@ -55,19 +55,32 @@ def test_login_help_and_tutorial_output():
 
 def test_model_picker_connect_row_prints_guide_and_closes():
     import cli as cli_mod
+    from aither_cli.cli_model_switch_mixin import _picker_provider_stage_rows
 
     printed: list[str] = []
     closed = MagicMock()
+    providers = [{"slug": "custom", "name": "Custom endpoint", "models": ["aitherzeal-35b"]}]
+    connect_idx = next(i for i, r in enumerate(_picker_provider_stage_rows(providers)) if r["kind"] == "connect")
     self_ = SimpleNamespace(
         _model_picker_state={
             "stage": "provider",
-            "providers": [{"slug": "custom", "name": "Custom endpoint", "models": ["aitherzeal-35b"]}],
-            "selected": 1,  # len(providers) -> Connect/Sign-in row
+            "providers": providers,
+            "selected": connect_idx,
         },
         _close_model_picker=closed,
         _invalidate=MagicMock(),
     )
     with patch.object(cli_mod, "_cprint", side_effect=lambda msg="": printed.append(str(msg))):
+        # Selecting "+ Connect / Add API Key (...)" opens the interactive connect stage.
+        cli_mod.AitherCLI._handle_model_picker_selection.__get__(self_, SimpleNamespace)()
+        assert self_._model_picker_state["stage"] == "connect"
+        closed.assert_not_called()
+
+        # Selecting the OAuth / Device Flow row closes the picker and prints the login guide.
+        oauth_idx = next(
+            i for i, r in enumerate(self_._model_picker_state["connect_rows"]) if r["kind"] == "oauth_guide"
+        )
+        self_._model_picker_state["selected"] = oauth_idx
         cli_mod.AitherCLI._handle_model_picker_selection.__get__(self_, SimpleNamespace)()
 
     closed.assert_called_once()

@@ -577,21 +577,33 @@ class CLITuiMixin:
         if not state:
             return []
         if state.get("stage", "provider") == "provider":
+            from aither_cli.cli_model_switch_mixin import _picker_provider_stage_rows
             title = t("cli.tui.picker_title_provider")
             choices = []
             _providers = state.get("providers")
-            for p in _providers if isinstance(_providers, list) else []:
-                count = p.get("total_models", len(p.get("models", [])))
-                label = _tn("cli.tui.picker_provider_row", count, name=p['name'])
-                if p.get("is_current"):
-                    label += t("cli.tui.picker_current_marker")
-                choices.append(label)
-            choices.append("+ Connect / Sign in to a provider (Google AI Ultra, Claude, Codex…)")
-            choices.append(t("cli.shared.cancel"))
+            for row in _picker_provider_stage_rows(_providers if isinstance(_providers, list) else []):
+                if row["kind"] == "provider":
+                    p = row["provider"]
+                    count = p.get("total_models", len(p.get("models", [])))
+                    label = _tn("cli.tui.picker_provider_row", count, name=p['name'])
+                    if p.get("is_current"):
+                        label += t("cli.tui.picker_current_marker")
+                    choices.append(label)
+                else:
+                    choices.append(row["label"])
             _unknown = t("cli.shared.unknown")
             hint = t("cli.tui.picker_current_hint",
                      model=state.get('current_model', _unknown),
                      provider=state.get('current_provider', _unknown))
+        elif state.get("stage") == "connect":
+            from aither_cli.cli_model_switch_mixin import _picker_connect_rows
+            connect_rows = state.get("connect_rows")
+            if not isinstance(connect_rows, list) or not connect_rows:
+                connect_rows = _picker_connect_rows()
+                state["connect_rows"] = connect_rows
+            title = "Connect Provider / Add API Key"
+            choices = [row["label"] for row in connect_rows]
+            hint = "↑/↓ select · Enter paste masked API key (never echoed) · Esc back"
         elif state.get("stage") == "reasoning":
             from aither_cli.cli_model_switch_mixin import _picker_reasoning_rows
             result = state.get("switch_result")
@@ -628,7 +640,7 @@ class CLITuiMixin:
             if limit_line:
                 hint = [limit_line, hint]
         return self._render_scroll_list_panel(
-            state, title, hint, choices, min_width=46, max_width=84, indent='  ')
+            state, title, hint, choices, min_width=46, max_width=96, indent='  ')
 
     def _get_command_palette_display_fragments(self):
         state = self._command_palette_state
@@ -1223,7 +1235,15 @@ class CLITuiMixin:
         if not state:
             return
         if state.get("stage") == "provider":
-            max_idx = len(state.get("providers") or []) + 1  # + Connect/Sign-in + Cancel
+            from aither_cli.cli_model_switch_mixin import _picker_provider_stage_rows
+            max_idx = max(0, len(_picker_provider_stage_rows(state.get("providers") or [])) - 1)
+        elif state.get("stage") == "connect":
+            from aither_cli.cli_model_switch_mixin import _picker_connect_rows
+            connect_rows = state.get("connect_rows")
+            if not isinstance(connect_rows, list) or not connect_rows:
+                connect_rows = _picker_connect_rows()
+                state["connect_rows"] = connect_rows
+            max_idx = max(0, len(connect_rows) - 1)
         elif state.get("stage") == "reasoning":
             from aither_cli.cli_model_switch_mixin import _picker_reasoning_rows
             max_idx = len(_picker_reasoning_rows()) + 1  # + Back + Cancel
@@ -1247,10 +1267,17 @@ class CLITuiMixin:
         st["_scroll_offset"] = 0
 
     def _tui_model_picker_escape(self, event):
-        """ESC clears an active filter first, else steps back from the effort stage, else closes."""
+        """ESC clears an active filter first, else steps back from effort/connect stages, else closes."""
         st = self._model_picker_state
         if st and st.get("stage") == "model" and (st.get("filter") or ""):
             self._tui_set_filter(st, "")
+            event.app.invalidate()
+            return
+        if st and st.get("stage") == "connect":
+            from aither_cli.cli_model_switch_mixin import _picker_provider_stage_rows
+            prov_rows = _picker_provider_stage_rows(st.get("providers") or [])
+            connect_idx = next((i for i, r in enumerate(prov_rows) if r["kind"] == "connect"), 0)
+            st.update(stage="provider", selected=connect_idx, _scroll_offset=0, connect_rows=None)
             event.app.invalidate()
             return
         if st and st.get("stage") == "reasoning":
@@ -1671,7 +1698,11 @@ class CLITuiMixin:
         pasted_text, _had_mouse_reports = _strip_leaked_terminal_responses_with_meta(pasted_text)
         if _had_mouse_reports:
             self._recover_terminal_input_modes(reason="mouse reports leaked into bracketed paste payload")
-        if _should_auto_attach_clipboard_image_on_paste(pasted_text) and self._try_attach_clipboard_image():
+        if (
+            not (self._secret_state or self._sudo_state)
+            and _should_auto_attach_clipboard_image_on_paste(pasted_text)
+            and self._try_attach_clipboard_image()
+        ):
             event.app.invalidate()
         if pasted_text:
             # Sanitize surrogates (Word/Google Docs paste) before writing.
@@ -1680,7 +1711,8 @@ class CLITuiMixin:
             line_count = pasted_text.count('\n')
             buf = event.current_buffer
             if (
-                self._tui_paste_over_threshold(pasted_text, line_count, "paste_collapse_threshold")
+                not (self._secret_state or self._sudo_state)
+                and self._tui_paste_over_threshold(pasted_text, line_count, "paste_collapse_threshold")
                 and not buf.text.strip().startswith('/')):
                 placeholder = self._tui_collapse_paste(pasted_text, line_count, fallback=False)
                 prefix = "\n" if buf.cursor_position > 0 and buf.text[buf.cursor_position - 1] != '\n' else ""
@@ -1731,7 +1763,8 @@ class CLITuiMixin:
         self._tui_prev_newline_count = line_count
         is_paste = chars_added > 1 or newlines_added >= 4
         if (
-            self._tui_paste_over_threshold(text, line_count, "paste_collapse_threshold_fallback")
+            not (self._secret_state or self._sudo_state)
+            and self._tui_paste_over_threshold(text, line_count, "paste_collapse_threshold_fallback")
             and is_paste
             and not text.startswith('/')):
             buf.text = self._tui_collapse_paste(text, line_count, fallback=True)

@@ -12,8 +12,12 @@ from __future__ import annotations
 
 import copy
 import logging
+import os
+import queue
 import sys
 import threading
+import time as _time
+from dataclasses import dataclass
 
 from rich.markup import escape as _escape
 from agent.i18n import t
@@ -429,6 +433,332 @@ def _launch_fusion_configure(cli) -> None:
         _cprint("  Run `/fusion` to configure Copilot Fusion tiers (Local / DeepSeek Flash / Neon).")
 
 
+MODEL_PICKER_CONNECT_LABEL = (
+    "+ Connect / Add API Key (DeepSeek V4.1, OpenRouter, Gemini, Claude, OpenAI, Fusion…)"
+)
+MODEL_PICKER_FUSION_CONFIGURE_LABEL = "+ Configure Copilot Fusion tiers & API keys"
+
+
+@dataclass(frozen=True)
+class _ConnectKeyProviderSpec:
+    slug: str
+    fusion_slug: str
+    label: str
+    env_var: str
+    status_slug: str
+    example_model: str
+    extra_env_vars: tuple[str, ...] = ()
+
+
+_CONNECT_KEY_PROVIDERS: tuple[_ConnectKeyProviderSpec, ...] = (
+    _ConnectKeyProviderSpec(
+        slug="deepseek",
+        fusion_slug="deepseek",
+        label="DeepSeek (V4.1 Flash / V4 Pro)",
+        env_var="DEEPSEEK_API_KEY",
+        status_slug="deepseek",
+        example_model="deepseek-v4.1-flash",
+    ),
+    _ConnectKeyProviderSpec(
+        slug="openrouter",
+        fusion_slug="openrouter",
+        label="OpenRouter (DeepSeek V4.1, Claude, Gemini, GPT)",
+        env_var="OPENROUTER_API_KEY",
+        status_slug="openrouter",
+        example_model="deepseek/deepseek-v4.1-flash",
+    ),
+    _ConnectKeyProviderSpec(
+        slug="gemini",
+        fusion_slug="google",
+        label="Gemini API key (Gemini 4 Neon / Hydrogen)",
+        env_var="GEMINI_API_KEY",
+        status_slug="google",
+        example_model="gemini-4-neon",
+        extra_env_vars=("GOOGLE_API_KEY",),
+    ),
+    _ConnectKeyProviderSpec(
+        slug="anthropic",
+        fusion_slug="anthropic",
+        label="Anthropic (Claude Opus 5.5 / Sonnet 5.5)",
+        env_var="ANTHROPIC_API_KEY",
+        status_slug="anthropic",
+        example_model="claude-opus-5-5",
+        extra_env_vars=("ANTHROPIC_TOKEN",),
+    ),
+    _ConnectKeyProviderSpec(
+        slug="openai-api",
+        fusion_slug="openai",
+        label="OpenAI API (GPT-6.2 / GPT-5.4)",
+        env_var="OPENAI_API_KEY",
+        status_slug="openai",
+        example_model="gpt-6.2-sol",
+    ),
+    _ConnectKeyProviderSpec(
+        slug="xai",
+        fusion_slug="xai",
+        label="xAI (Grok)",
+        env_var="XAI_API_KEY",
+        status_slug="xai",
+        example_model="grok-4",
+    ),
+)
+
+
+def _is_fusion_provider_row(provider: dict) -> bool:
+    if not isinstance(provider, dict):
+        return False
+    if provider.get("fusion_presets"):
+        return True
+    try:
+        from aither_cli.aither_model_roster import is_copilot_fusion_row
+
+        return is_copilot_fusion_row(
+            name=str(provider.get("name") or ""),
+            api_url=str(provider.get("api_url") or ""),
+            slug=str(provider.get("slug") or ""),
+        )
+    except Exception:
+        name_low = str(provider.get("name") or "").lower()
+        slug_low = str(provider.get("slug") or "").lower()
+        return "copilot fusion" in name_low or "copilot-fusion" in slug_low
+
+
+def _picker_provider_stage_rows(providers: list) -> list[dict]:
+    """Single source of truth for Screen-1 rows in the prompt_toolkit ``/model`` picker.
+
+    Places ``+ Configure Copilot Fusion tiers & API keys`` immediately under
+    ``Aither Copilot Fusion`` (or just above ``+ Connect / Add API Key`` when
+    Fusion isn't listed yet), followed by ``+ Connect / Add API Key (...)`` and ``Cancel``.
+    """
+    rows: list[dict] = []
+    fusion_row_inserted = False
+    for p in providers if isinstance(providers, list) else []:
+        rows.append({"kind": "provider", "provider": p})
+        if not fusion_row_inserted and _is_fusion_provider_row(p):
+            rows.append({"kind": "fusion_configure", "label": MODEL_PICKER_FUSION_CONFIGURE_LABEL})
+            fusion_row_inserted = True
+    if not fusion_row_inserted:
+        rows.append({"kind": "fusion_configure", "label": MODEL_PICKER_FUSION_CONFIGURE_LABEL})
+    rows.append({"kind": "connect", "label": MODEL_PICKER_CONNECT_LABEL})
+    rows.append({"kind": "cancel", "label": t("cli.shared.cancel")})
+    return rows
+
+
+def _picker_connect_rows() -> list[dict]:
+    """Build interactive rows for ``/model`` → ``+ Connect / Add API Key`` (masked booleans only)."""
+    statuses: dict[str, dict] = {}
+    try:
+        from aither_cli.aither_connect import get_fusion_provider_status
+
+        statuses = get_fusion_provider_status() or {}
+    except Exception:
+        statuses = {}
+    env_map: dict[str, str] = {}
+    try:
+        from aither_cli.config import load_env
+
+        env_map = load_env() or {}
+    except Exception:
+        env_map = {}
+
+    rows: list[dict] = []
+    for spec in _CONNECT_KEY_PROVIDERS:
+        configured = bool((statuses.get(spec.status_slug) or {}).get("configured"))
+        if not configured:
+            for var in (spec.env_var, *spec.extra_env_vars):
+                if (os.environ.get(var) or env_map.get(var) or "").strip():
+                    configured = True
+                    break
+        chip = "✓ configured · update" if configured else "+ add key"
+        rows.append({
+            "kind": "api_key",
+            "spec": spec,
+            "configured": configured,
+            "label": f"{spec.label}  [{spec.env_var} · {chip}]",
+        })
+    rows.append({
+        "kind": "fusion_configure",
+        "label": "+ Configure Copilot Fusion tiers & API keys (/fusion)",
+    })
+    rows.append({
+        "kind": "oauth_guide",
+        "label": "+ Sign in via OAuth / Device Flow (Google AI Ultra, Codex, Claude, Aitherium)",
+    })
+    rows.append({"kind": "back", "label": t("cli.shared.back")})
+    rows.append({"kind": "cancel", "label": t("cli.shared.cancel")})
+    return rows
+
+
+def _print_connect_oauth_guide() -> None:
+    from cli import _cprint
+
+    _cprint("")
+    _cprint("  ◈ Connect a provider via OAuth / Device Flow or interactive wizard:")
+    _cprint("    /login google      — Google AI Ultra plan (Google Account OAuth)")
+    _cprint("    /login codex       — OpenAI Codex (ChatGPT Plus/Pro OAuth)")
+    _cprint("    /login claude      — Anthropic (Claude subscription / API key)")
+    _cprint("    /login aitherium   — Aitherium Account (RFC 8628 device flow)")
+    _cprint("    /fusion            — Configure Copilot Fusion tiers & check BYOK readiness")
+    _cprint("    aither fusion setup — Full interactive terminal wizard (API keys + tiers)")
+    _cprint("    awsh model         — Full interactive setup wizard (Aither Router, Local GPU, 40+ providers)")
+    _cprint("    /tutorial          — Step-by-step awsh-tui quickstart guide")
+    _cprint("")
+
+
+def _save_provider_api_key(spec: _ConnectKeyProviderSpec, raw_secret: str) -> dict:
+    """Persist *raw_secret* with ``0600`` permissions to ``<aither_home>/.env`` + ``~/.aither/provider_keys.json``.
+
+    Never returns, logs, or echoes the secret value.
+    """
+    secret_val = str(raw_secret or "").strip()
+    if not secret_val:
+        return {"ok": False, "cancelled": True, "error": "cancelled"}
+
+    from aither_cli.aither_connect import _aither_dir
+    from aither_cli.cli_fusion_command import _write_provider_keys_json
+    from aither_cli.config import get_env_path
+    from aither_cli.credential_lifecycle import save_provider_env_credential
+
+    # 1. Unified credential store (<aither_home>/.env + os.environ + auth.json pool + mirror rotation).
+    save_provider_env_credential(spec.env_var, secret_val)
+    try:
+        env_path = get_env_path()
+        if env_path.is_file():
+            os.chmod(env_path, 0o600)
+    except OSError:
+        pass
+
+    # 2. Copilot Fusion / Aither Router provider_keys.json (atomic 0600).
+    pk_path = _aither_dir() / "provider_keys.json"
+    _write_provider_keys_json(pk_path, spec.fusion_slug, secret_val)
+    os.environ[spec.env_var] = secret_val
+
+    # 3. Bust provider model cache so `/model` immediately lists the provider & flagship models.
+    try:
+        from aither_cli.models import clear_provider_models_cache
+
+        clear_provider_models_cache(spec.slug)
+    except Exception:
+        pass
+
+    return {
+        "ok": True,
+        "provider": spec.slug,
+        "fusion_slug": spec.fusion_slug,
+        "env_var": spec.env_var,
+        "example_model": spec.example_model,
+    }
+
+
+def _save_and_announce_provider_api_key(cli, spec: _ConnectKeyProviderSpec, raw_secret: str) -> dict:
+    """Save a masked API key and print confirmation (never echoing any characters of the key)."""
+    from cli import _cprint
+
+    cleaned = str(raw_secret or "").strip()
+    if not cleaned:
+        _cprint("  ⏭ Cancelled — no API key saved.")
+        return {"ok": False, "cancelled": True}
+    try:
+        res = _save_provider_api_key(spec, cleaned)
+    except Exception as exc:
+        err_text = str(exc).replace(cleaned, "[REDACTED]")
+        _cprint(f"  ✗ Could not save {spec.env_var}: {err_text}")
+        return {"ok": False, "error": err_text}
+    if not res.get("ok"):
+        _cprint("  ⏭ Cancelled — no API key saved.")
+        return res
+    _cprint("")
+    _cprint(f"  ✓ Saved {spec.label} API key ({spec.env_var}, mode 0600).")
+    _cprint(
+        f"    Run `/model` to select {spec.slug} (e.g. `{spec.example_model}`), "
+        f"or switch directly: `/model {spec.example_model} --provider {spec.slug}`"
+    )
+    if spec.fusion_slug in ("deepseek", "openrouter", "google", "anthropic", "openai"):
+        _cprint(f"    Copilot Fusion tiers using `{spec.fusion_slug}` are now ready (`/fusion`).")
+    _cprint("")
+    return res
+
+
+def _start_provider_api_key_prompt(cli, spec: _ConnectKeyProviderSpec, *, configured: bool = False) -> None:
+    """Prompt for an API key with masked input (never echoed or recorded in chat history).
+
+    Uses prompt_toolkit's masked ``_secret_state`` (``PasswordProcessor``) when a live TUI app
+    is running, or ``masked_secret_prompt`` / ``getpass`` in non-TUI / headless mode.
+    """
+    action = "update" if configured else "paste"
+    prompt_text = f"Paste {spec.label} API key ({spec.env_var})"
+    help_text = (
+        f"Masked input (*) — never echoed or stored in chat history. "
+        f"Press Enter to save (0600) or Esc to cancel ({action})."
+    )
+
+    if not getattr(cli, "_app", None):
+        from aither_cli.secret_prompt import masked_secret_prompt
+
+        try:
+            value = masked_secret_prompt(f"  {prompt_text} (hidden, Enter to cancel): ")
+        except (EOFError, KeyboardInterrupt):
+            value = ""
+        _save_and_announce_provider_api_key(cli, spec, value)
+        return
+
+    if hasattr(cli, "_capture_modal_input_snapshot"):
+        cli._capture_modal_input_snapshot()
+    response_queue: queue.Queue = queue.Queue()
+    secret_state = {
+        "var_name": spec.env_var,
+        "prompt": prompt_text,
+        "metadata": {"help": help_text},
+        "response_queue": response_queue,
+    }
+    cli._secret_state = secret_state
+    cli._secret_deadline = _time.monotonic() + 180
+    if hasattr(cli, "_clear_secret_input_buffer"):
+        cli._clear_secret_input_buffer()
+    else:
+        try:
+            cli._app.current_buffer.reset()
+        except Exception:
+            pass
+    if hasattr(cli, "_ring_bell"):
+        cli._ring_bell(prompt=True, context=f"API key needed ({spec.env_var})")
+    paint = getattr(cli, "_paint_now", None) or (lambda: cli._invalidate(min_interval=0.0))
+    paint()
+
+    def _wait_for_secret() -> None:
+        from cli import _cprint
+
+        value: str | None = None
+        while True:
+            try:
+                value = response_queue.get(timeout=1.0)
+                break
+            except queue.Empty:
+                if getattr(cli, "_secret_state", None) is not secret_state:
+                    return
+                if getattr(cli, "_secret_deadline", 0) - _time.monotonic() <= 0:
+                    cli._secret_state = None
+                    cli._secret_deadline = 0
+                    if hasattr(cli, "_clear_secret_input_buffer"):
+                        cli._clear_secret_input_buffer()
+                    if hasattr(cli, "_restore_modal_input_snapshot"):
+                        cli._restore_modal_input_snapshot()
+                    paint()
+                    _cprint("  ⏱ Timed out — API key entry cancelled.")
+                    return
+                paint()
+
+        if getattr(cli, "_secret_state", None) is secret_state:
+            cli._secret_state = None
+            cli._secret_deadline = 0
+        if hasattr(cli, "_restore_modal_input_snapshot"):
+            cli._restore_modal_input_snapshot()
+        paint()
+        _save_and_announce_provider_api_key(cli, spec, value or "")
+
+    threading.Thread(target=_wait_for_secret, name="aither-picker-api-key", daemon=True).start()
+
+
 def _apply_reasoning_after_switch(
     cli, effort: str, *, persist_global: bool, one_turn: bool = False, note: str = ""
 ) -> None:
@@ -837,10 +1167,15 @@ class CLIModelSwitchMixin:
     def _open_model_picker(self, providers: list, current_model: str, current_provider: str, user_provs=None, custom_provs=None) -> None:
         """Open prompt_toolkit-native /model picker modal."""
         self._capture_modal_input_snapshot()
+        rows = _picker_provider_stage_rows(providers)
+        initial_selected = next(
+            (i for i, r in enumerate(rows) if r["kind"] == "provider" and r["provider"].get("is_current")),
+            0,
+        )
         self._model_picker_state = {
             "stage": "provider",
             "providers": providers,
-            "selected": next((i for i, p in enumerate(providers) if p.get("is_current")), 0),
+            "selected": initial_selected,
             "current_model": current_model,
             "current_provider": current_provider,
             "user_provs": user_provs,
@@ -1083,23 +1418,29 @@ class CLIModelSwitchMixin:
             providers = state.get("providers")
             if not isinstance(providers, list):
                 providers = []
-            if selected == len(providers):
-                self._close_model_picker()
-                from cli import _cprint
-                _cprint("")
-                _cprint("  ◈ Connect a new provider or AI subscription:")
-                _cprint("    /login google      — Google AI Ultra plan (Google Account OAuth)")
-                _cprint("    /login codex       — OpenAI Codex (ChatGPT Plus/Pro OAuth)")
-                _cprint("    /login claude      — Anthropic (Claude subscription / API key)")
-                _cprint("    /login aitherium   — Aitherium Account (RFC 8628 device flow)")
-                _cprint("    awsh model         — Full interactive setup wizard (Aither Router, Local GPU, 40+ providers)")
-                _cprint("    /tutorial          — Step-by-step awsh-tui quickstart guide")
-                _cprint("")
-                return
-            if selected > len(providers):
+            rows = _picker_provider_stage_rows(providers)
+            if not (0 <= selected < len(rows)):
                 self._close_model_picker()
                 return
-            provider_data = providers[selected]
+            row = rows[selected]
+            kind = row.get("kind")
+            if kind == "fusion_configure":
+                self._close_model_picker()
+                _launch_fusion_configure(self)
+                return
+            if kind == "connect":
+                state.update(
+                    stage="connect",
+                    connect_rows=_picker_connect_rows(),
+                    selected=0,
+                    _scroll_offset=0,
+                )
+                self._invalidate(min_interval=0.0)
+                return
+            if kind != "provider":
+                self._close_model_picker()
+                return
+            provider_data = row["provider"]
             # Curated list (same as `aither model` / gateway pickers); live catalog only when
             # it is empty (user-defined endpoints, per-resource providers such as azure-foundry).
             # Disk-cached like the gateway pickers: the live probe can walk several api-version
@@ -1120,6 +1461,38 @@ class CLIModelSwitchMixin:
                 selected=0, filter="", _filtered_pairs=None)
             self._invalidate(min_interval=0.0)
             return
+        if stage == "connect":
+            connect_rows = state.get("connect_rows")
+            if not isinstance(connect_rows, list) or not connect_rows:
+                connect_rows = _picker_connect_rows()
+                state["connect_rows"] = connect_rows
+            if not (0 <= selected < len(connect_rows)):
+                self._close_model_picker()
+                return
+            row = connect_rows[selected]
+            kind = row.get("kind")
+            if kind == "api_key":
+                spec = row["spec"]
+                configured = bool(row.get("configured"))
+                self._close_model_picker()
+                _start_provider_api_key_prompt(self, spec, configured=configured)
+                return
+            if kind == "fusion_configure":
+                self._close_model_picker()
+                _launch_fusion_configure(self)
+                return
+            if kind == "oauth_guide":
+                self._close_model_picker()
+                _print_connect_oauth_guide()
+                return
+            if kind == "back":
+                prov_rows = _picker_provider_stage_rows(state.get("providers") or [])
+                connect_idx = next((i for i, r in enumerate(prov_rows) if r["kind"] == "connect"), 0)
+                state.update(stage="provider", selected=connect_idx, _scroll_offset=0, connect_rows=None)
+                self._invalidate(min_interval=0.0)
+                return
+            self._close_model_picker()
+            return
         if stage == "model":
             provider_data = state.get("provider_data") or {}
             model_list = state.get("model_list") or []
@@ -1130,10 +1503,12 @@ class CLIModelSwitchMixin:
             visible_labels = [e for (_i, e) in filtered_pairs]
             back_idx = len(visible_labels)
             if selected == back_idx:
+                prov_rows = _picker_provider_stage_rows(state.get("providers") or [])
                 state.update(
                     stage="provider", filter="", _filtered_pairs=None,
-                    selected=next((i for i, p in enumerate(state.get("providers") or [])
-                                   if p.get("slug") == provider_data.get("slug")), 0))
+                    selected=next((i for i, r in enumerate(prov_rows)
+                                   if r["kind"] == "provider"
+                                   and r["provider"].get("slug") == provider_data.get("slug")), 0))
                 self._invalidate(min_interval=0.0)
                 return
             if selected > back_idx:  # cancel row (and anything past it)

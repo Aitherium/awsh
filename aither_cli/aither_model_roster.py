@@ -663,6 +663,20 @@ def build_copilot_fusion_picker_models() -> tuple[list[str], dict[str, dict[str,
 
     live_router = _probe_live_fusion_router_models()
     has_dgx_apex = any(k in live_router for k in ("aitherapex-284b", "aitherapex-284b-ptq1", "deepseek-v4-flash-ptq1"))
+    saved_preset = ""
+    saved_tiers: dict[str, str] = {}
+    try:
+        from aither_cli.config import load_config
+
+        cfg = load_config() or {}
+        fcfg = cfg.get("fusion") if isinstance(cfg, dict) else None
+        if isinstance(fcfg, dict):
+            saved_preset = str(fcfg.get("preset") or "").strip().lower()
+            raw_tiers = fcfg.get("tiers")
+            if isinstance(raw_tiers, dict):
+                saved_tiers = {str(k): str(v) for k, v in raw_tiers.items() if v}
+    except Exception:
+        pass
 
     entries: list[str] = []
     meta: dict[str, dict[str, Any]] = {}
@@ -674,6 +688,11 @@ def build_copilot_fusion_picker_models() -> tuple[list[str], dict[str, dict[str,
             eff_badge = "Local $0 · AitherBits + AitherZeal 35B + Apex 284B (DGX Spark)"
         elif mid == "aither-fusion-hybrid-deepseek" and live_aither.get("backend") == "standby-apex":
             eff_badge = "Local 4B · DGX Spark DeepSeek V4 Flash 284B ($0)"
+
+        if saved_preset and preset_name == saved_preset and saved_tiers.get("closer"):
+            closer_model = saved_tiers["closer"].split(":", 1)[-1]
+            if closer_model and closer_model.lower() not in eff_badge.lower():
+                eff_badge = f"{eff_badge} · closer: {closer_model}"
 
         if live_aither.get("available") is True:
             readiness = "✓ ready"

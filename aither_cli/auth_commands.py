@@ -636,7 +636,13 @@ def _fallback_google_ai_plan_auth(args, provider: str) -> None:
 
 def auth_add_command(args) -> None:
     raw_provider = getattr(args, "provider", "")
-    provider = _typed_provider(raw_provider)
+    raw_low = (raw_provider or "").strip().lower()
+    requested_type = str(getattr(args, "auth_type", "") or "").strip().lower()
+    has_api_key = bool(str(getattr(args, "api_key", None) or "").strip())
+    if raw_low in _GOOGLE_ULTRA_ALIASES and requested_type not in ("api_key", "api-key") and not has_api_key:
+        provider = "google-ai-ultra"
+    else:
+        provider = _typed_provider(raw_provider)
     if provider in _AITHERIUM_ALIASES:
         if (
             getattr(args, "api_key", None) is None
@@ -652,9 +658,8 @@ def auth_add_command(args) -> None:
     provider = _normalize_google_alias(provider)
     if dispatch_plugin_auth("add", args, provider):
         return
-    requested_type = str(getattr(args, "auth_type", "") or "").strip().lower()
-    if provider in _GOOGLE_PLUGIN_PROVIDERS:
-        if provider == "gemini" and provider not in PROVIDER_REGISTRY and str(getattr(args, "api_key", None) or "").strip():
+    if provider in _GOOGLE_PLUGIN_PROVIDERS and provider not in PROVIDER_REGISTRY:
+        if provider == "gemini" and has_api_key:
             from aither_cli.auth_status_summary import handle_google_auth_add
             handle_google_auth_add(args, provider)
             return
@@ -1387,7 +1392,12 @@ def _interactive_auth() -> None:
         handler()
 
 
-def _pick_provider(prompt: str = "Provider", *, prefer_stored_pool: bool = False) -> str:
+def _pick_provider(
+    prompt: str = "Provider",
+    *,
+    prefer_stored_pool: bool = False,
+    google_oauth_alias: bool = False,
+) -> str:
     """Prompt for a provider name with auto-complete hints."""
     from providers import unlisted_provider_names
     known = sorted(({pid for pid, _ in canonical_registry_rows()} - unlisted_provider_names()) | {"openrouter"})
@@ -1398,11 +1408,13 @@ def _pick_provider(prompt: str = "Provider", *, prefer_stored_pool: bool = False
     raw = _ask(f"{prompt}: ", line_input)
     if raw is None:
         raise SystemExit()
+    if google_oauth_alias and raw.strip().lower() in _GOOGLE_ULTRA_ALIASES:
+        return "google-ai-ultra"
     return _resolve_listed_pool(raw) if prefer_stored_pool else _normalize_provider(raw)
 
 
 def _interactive_add() -> None:
-    raw_provider = _pick_provider("Provider to add credential for")
+    raw_provider = _pick_provider("Provider to add credential for", google_oauth_alias=True)
     if raw_provider in _AITHERIUM_ALIASES:
         _auth_add_aitherium(SimpleNamespace(
             provider="aitherium", portal_url=None, inference_url=None, client_id=None,
@@ -1411,7 +1423,7 @@ def _interactive_add() -> None:
     provider = _normalize_google_alias(raw_provider)
     if dispatch_plugin_auth("add", SimpleNamespace(provider=provider), provider):
         return
-    if provider in _GOOGLE_PLUGIN_PROVIDERS:
+    if provider in _GOOGLE_PLUGIN_PROVIDERS and provider not in PROVIDER_REGISTRY:
         handled, provider = _try_install_and_dispatch_google_plugin(
             SimpleNamespace(provider=provider, no_browser=False, timeout=None), raw_provider, provider)
         if handled:

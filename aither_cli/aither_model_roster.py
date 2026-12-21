@@ -719,6 +719,37 @@ def build_copilot_fusion_picker_models() -> tuple[list[str], dict[str, dict[str,
         }
         meta[label] = info
         meta[mid] = info
+
+    # Append live local, DGX Spark, and mesh models advertised by :8150/v1/models
+    # so users can also pick any concrete mesh model directly under Copilot Fusion.
+    _backend_labels = {
+        "standby-awzeal": "DGX Spark",
+        "standby-apex": "DGX Spark",
+        "standby-fast": "local",
+    }
+    _seen_ids = set(meta.keys())
+    for raw_mid, live_row in live_router.items():
+        if not raw_mid or raw_mid in _seen_ids or raw_mid == "default":
+            continue
+        live_aither = live_row.get("aither") if isinstance(live_row.get("aither"), dict) else {}
+        if live_aither.get("fusion_virtual"):
+            continue
+        raw_backend = str(live_aither.get("backend") or "").strip()
+        backend_tag = _backend_labels.get(raw_backend) or ("mesh" if raw_backend.startswith("standby-mesh") else raw_backend or "mesh")
+        ctx_val = int(live_row.get("context_length") or live_row.get("max_model_len") or 0) or None
+        label = format_loaded_entry(raw_mid, ctx=ctx_val, backend=backend_tag)
+        entries.append(label)
+        info = {
+            "id": raw_mid,
+            "context_length": ctx_val or 131072,
+            "reasoning": True,
+            "status": "loaded",
+            "backend": backend_tag,
+        }
+        meta[label] = info
+        meta[raw_mid] = info
+        _seen_ids.add(raw_mid)
+
     entries.append(FUSION_CONFIGURE_ACTION)
     action_info = {
         "id": FUSION_CONFIGURE_ACTION,

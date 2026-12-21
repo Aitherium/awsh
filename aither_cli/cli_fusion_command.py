@@ -179,6 +179,74 @@ def _fusion_router_policy_urls() -> tuple[str, ...]:
     )
 
 
+def _fusion_router_byok_urls() -> tuple[str, ...]:
+    urls: list[str] = []
+    for env_var in ("AWROUTER_URL", "AITHER_ROUTER_URL"):
+        raw = (os.environ.get(env_var) or "").strip().rstrip("/")
+        if not raw:
+            continue
+        raw = raw.removesuffix("/v1")
+        byok_url = f"{raw}/v1/fusion/byok"
+        if byok_url not in urls:
+            urls.append(byok_url)
+    if urls:
+        return tuple(urls)
+    if os.environ.get("PYTEST_CURRENT_TEST") or os.environ.get("AITHER_TEST_ISOLATION") == "1":
+        return ()
+    return (
+        "https://127.0.0.1:8150/v1/fusion/byok",
+        "http://127.0.0.1:8150/v1/fusion/byok",
+    )
+
+
+def sync_byok_key_to_router(provider_slug: str, api_key: str, *, timeout: float = 0.8) -> bool:
+    """Best-effort sync of a BYOK API key to local Aither Router ``:8150/v1/fusion/byok``.
+
+    Never logs or returns the secret value. Skips host loopback probes during isolated
+    pytest runs unless ``AWROUTER_URL`` / ``AITHER_ROUTER_URL`` is explicitly configured.
+    """
+    clean_prov = str(provider_slug or "").strip().lower()
+    if clean_prov in ("google", "gemini"):
+        router_prov = "gemini"
+    elif clean_prov in ("openai-api", "openai"):
+        router_prov = "openai"
+    elif clean_prov in ("claude", "anthropic"):
+        router_prov = "anthropic"
+    elif clean_prov in ("deepseek", "openrouter"):
+        router_prov = clean_prov
+    else:
+        return False
+    secret_val = str(api_key or "").strip()
+    if not secret_val:
+        return False
+    urls = _fusion_router_byok_urls()
+    if not urls:
+        return False
+
+    from aither_cli.aither_connect import _discover_aither_bearer_token, _ssl_context_for_url
+
+    tok = _discover_aither_bearer_token()
+    body = json.dumps({"provider": router_prov, "api_key": secret_val}).encode("utf-8")
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "User-Agent": "awsh-fusion/1.0.0",
+    }
+    if tok:
+        headers["Authorization"] = f"Bearer {tok}"
+
+    for url in urls:
+        req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+        ctx = _ssl_context_for_url(url)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
+                if 200 <= resp.status < 300:
+                    return True
+        except Exception:
+            continue
+    return False
+
+
 def _sync_fusion_policy_to_router(fusion_cfg: dict[str, Any], *, timeout: float = 0.8) -> bool:
     """Best-effort sync of ``fusion:`` policy to local Aither Router ``:8150/v1/fusion/policy``."""
     from aither_cli.aither_connect import _discover_aither_bearer_token, _ssl_context_for_url
@@ -626,9 +694,18 @@ def run_fusion_command(
         _write_dotenv_key(env_path, env_var, secret_val)
         _write_provider_keys_json(pk_path, json_slug, secret_val)
         os.environ[env_var] = secret_val
-        msg = f"Configured {json_slug} credential ({env_var}; saved with 0600 permissions)."
+        router_synced = sync_byok_key_to_router(json_slug, secret_val)
+        sync_note = " + synced to :8150" if router_synced else ""
+        msg = f"Configured {json_slug} credential ({env_var}; saved with 0600 permissions{sync_note})."
         out_fn(f"  {msg}")
-        return {"ok": True, "action": "key", "provider": json_slug, "env_var": env_var, "message": msg}
+        return {
+            "ok": True,
+            "action": "key",
+            "provider": json_slug,
+            "env_var": env_var,
+            "router_synced": router_synced,
+            "message": msg,
+        }
 
     msg = f"Unknown /fusion subcommand '{sub}'. Run /fusion help for usage."
     out_fn(f"  {msg}")

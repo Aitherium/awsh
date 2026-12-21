@@ -383,6 +383,26 @@ def _(rid, params: dict) -> dict:
     # Under the profile scope the save publishes into the addressed profile's secret scope (and the
     # shared os.environ only for the launch profile), so the refreshed inventory below sees it.
     save_provider_env_credential(env_var, api_key)
+    # Mirror Fusion BYOK keys into ~/.aither/provider_keys.json (0600) and sync to local :8150.
+    _fusion_slug_map = {
+        "deepseek": "deepseek",
+        "openrouter": "openrouter",
+        "gemini": "google",
+        "google": "google",
+        "anthropic": "anthropic",
+        "openai": "openai",
+        "openai-api": "openai",
+    }
+    _fslug = _fusion_slug_map.get(slug.lower())
+    if _fslug:
+        try:
+            from aither_cli.aither_connect import _aither_dir
+            from aither_cli.cli_fusion_command import _write_provider_keys_json, sync_byok_key_to_router
+
+            _write_provider_keys_json(_aither_dir() / "provider_keys.json", _fslug, api_key)
+            sync_byok_key_to_router(_fslug, api_key)
+        except Exception:
+            pass
     if api_key != previous:  # a same-key re-save connects nothing new
         from aither_cli.observability.shared_metrics_setup import record_provider_setup_done
         record_provider_setup_done(_resolve_session_platform(), slug, background=True)

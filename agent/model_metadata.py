@@ -1751,7 +1751,9 @@ def _memo_local_probe(cache_key: tuple, probe: Callable[[], Optional[int]]) -> O
     if cached is not None and (now - cached[1]) < _LOCAL_CTX_PROBE_TTL_SECONDS:
         return cached[0]
     result = probe()
-    if result:
+    # Never memoize sub-64K local windows: they trigger minimum-context rejection, so
+    # restarting the local server with >=64K must take effect immediately without waiting out TTL.
+    if result and result >= 64_000:
         _LOCAL_CTX_PROBE_CACHE[cache_key] = (result, now)
     return result
 

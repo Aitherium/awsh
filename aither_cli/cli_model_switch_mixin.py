@@ -615,7 +615,7 @@ def _save_provider_api_key(spec: _ConnectKeyProviderSpec, raw_secret: str) -> di
         return {"ok": False, "cancelled": True, "error": "cancelled"}
 
     from aither_cli.aither_connect import _aither_dir
-    from aither_cli.cli_fusion_command import _write_provider_keys_json
+    from aither_cli.cli_fusion_command import _write_provider_keys_json, sync_byok_key_to_router
     from aither_cli.config import get_env_path
     from aither_cli.credential_lifecycle import save_provider_env_credential
 
@@ -628,10 +628,11 @@ def _save_provider_api_key(spec: _ConnectKeyProviderSpec, raw_secret: str) -> di
     except OSError:
         pass
 
-    # 2. Copilot Fusion / Aither Router provider_keys.json (atomic 0600).
+    # 2. Copilot Fusion / Aither Router provider_keys.json (atomic 0600) + live :8150 sync.
     pk_path = _aither_dir() / "provider_keys.json"
     _write_provider_keys_json(pk_path, spec.fusion_slug, secret_val)
     os.environ[spec.env_var] = secret_val
+    router_synced = sync_byok_key_to_router(spec.fusion_slug, secret_val)
 
     # 3. Bust provider model cache so `/model` immediately lists the provider & flagship models.
     try:
@@ -647,6 +648,7 @@ def _save_provider_api_key(spec: _ConnectKeyProviderSpec, raw_secret: str) -> di
         "fusion_slug": spec.fusion_slug,
         "env_var": spec.env_var,
         "example_model": spec.example_model,
+        "router_synced": router_synced,
     }
 
 

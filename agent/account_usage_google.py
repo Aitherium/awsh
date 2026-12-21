@@ -11,11 +11,15 @@ and quota-aware ``balanced`` pool selection (``credential_pool_selection``).
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import os
+import shutil
+import subprocess
 import threading
 import time
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any, Optional
 
 import httpx
@@ -291,93 +295,224 @@ def _cloud_post(client: httpx.Client, base: str, method: str, token: str, payloa
     return data if isinstance(data, dict) else None
 
 
+def _read_google_accounts_summary() -> tuple[Optional[str], list[str]]:
+    """Read active and all signed-in Google account emails from ``$AITHER_HOME/credentials/google_accounts.json``.
+
+    Never reads or returns OAuth tokens or DPoP private keys.
+    """
+    try:
+        from aither_constants import get_aither_home
+
+        store_path = Path(get_aither_home()) / "credentials" / "google_accounts.json"
+        if not store_path.is_file():
+            return None, []
+        data = json.loads(store_path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return None, []
+        active_sub = str(data.get("active_sub") or data.get("active_account_sub") or "").strip()
+        raw_accounts = data.get("accounts")
+        if not isinstance(raw_accounts, dict):
+            return None, []
+        active_email: Optional[str] = None
+        all_emails: list[str] = []
+        for sub, rec in raw_accounts.items():
+            if not isinstance(rec, dict):
+                continue
+            email = str(rec.get("email") or "").strip()
+            if not email:
+                continue
+            if str(sub) == active_sub or str(rec.get("sub") or "") == active_sub:
+                active_email = email
+                all_emails.insert(0, f"{email} (active)")
+            else:
+                all_emails.append(email)
+        return active_email, all_emails
+    except Exception:
+        logger.debug("Could not read google_accounts.json summary", exc_info=True)
+        return None, []
+
+
+def _fetch_agy_swap_quota_windows(active_email: Optional[str]) -> tuple[Optional[str], list[Any]]:
+    """Query ``agy-swap-rs limits --json`` when installed and populated, matching *active_email*."""
+    from agent.account_usage import AccountUsageWindow
+
+    exe = shutil.which("agy-swap-rs")
+    if not exe:
+        cand = Path.home() / ".cargo" / "bin" / "agy-swap-rs"
+        exe = str(cand) if cand.is_file() else None
+    if not exe:
+        return None, []
+    try:
+        proc = subprocess.run(
+            [exe, "limits", "--json"],
+            capture_output=True,
+            text=True,
+            timeout=6.0,
+            check=False,
+        )
+        if proc.returncode != 0 or not proc.stdout.strip():
+            return None, []
+        envelope = json.loads(proc.stdout)
+        data = envelope.get("data") if isinstance(envelope, dict) else None
+        accounts = data.get("accounts") if isinstance(data, dict) else None
+        if not isinstance(accounts, list) or not accounts:
+            return None, []
+        target = None
+        if active_email:
+            low = active_email.strip().lower()
+            target = next((a for a in accounts if isinstance(a, dict) and str(a.get("email") or "").strip().lower() == low), None)
+        if target is None:
+            target = next((a for a in accounts if isinstance(a, dict) and a.get("active")), None) or accounts[0]
+        if not isinstance(target, dict):
+            return None, []
+        quota = target.get("quota")
+        if not isinstance(quota, dict):
+            return None, []
+        plan = str(quota.get("plan_tier") or "").strip() or None
+        windows: list[AccountUsageWindow] = []
+        for pool_key, label_prefix, scope in (("gemini", "Gemini", "account"), ("claude_gpt", "Claude/GPT", "model")):
+            pool_obj = quota.get(pool_key)
+            if not isinstance(pool_obj, dict):
+                continue
+            for win_key, win_label in (("five_hour", "5h"), ("weekly", "weekly")):
+                win_obj = pool_obj.get(win_key)
+                if not isinstance(win_obj, dict):
+                    continue
+                rem = win_obj.get("remaining_pct")
+                if not isinstance(rem, (int, float)) or isinstance(rem, bool):
+                    continue
+                reset_unix = win_obj.get("reset_at_unix")
+                reset_at = (
+                    datetime.fromtimestamp(int(reset_unix), tz=UTC)
+                    if isinstance(reset_unix, (int, float)) and int(reset_unix) > 0
+                    else None
+                )
+                windows.append(AccountUsageWindow(
+                    label=f"{label_prefix} {win_label}",
+                    used_percent=max(0.0, min(100.0, 100.0 - float(rem))),
+                    reset_at=reset_at,
+                    scope=scope,
+                ))
+        return plan, windows
+    except Exception:
+        logger.debug("agy-swap-rs limits --json probe failed", exc_info=True)
+        return None, []
+
+
 def fetch_google_ultra_account_usage(
     base_url: Optional[str] = None,
     api_key: Optional[str] = None,
     *,
     read_only: bool = False,
 ) -> Optional[Any]:
-    """Fetch Google AI Ultra / Cloud Code Assist quota windows as an ``AccountUsageSnapshot``."""
+    """Fetch Google AI Ultra active account + Cloud Code Assist / ``agy-swap-rs`` quota windows."""
     from agent.account_usage import AccountUsageWindow, _snapshot
 
     del read_only  # Quota reads never mutate or rotate stored OAuth credentials.
+    active_email, all_emails = _read_google_accounts_summary()
     token = _resolve_google_access_token(api_key)
-    if not token:
-        return None
 
-    base = _cloud_base_url(base_url)
-    fp = _token_fp(token)
-    now_mono = time.monotonic()
+    details: list[str] = []
+    if active_email:
+        details.append(f"Active account: {active_email}")
+    if len(all_emails) > 1:
+        details.append(f"Signed-in accounts ({len(all_emails)}): {', '.join(all_emails)}")
+    elif all_emails and not active_email:
+        details.append(f"Signed-in account: {all_emails[0]}")
 
-    project_id = ""
     plan_tier: Optional[str] = None
-    with _project_lock:
-        cached = _project_memo.get(fp)
-        if cached and (now_mono - cached[2]) < PROJECT_MEMO_TTL_S:
-            project_id, plan_tier, _ = cached
+    windows: list[AccountUsageWindow] = []
+    fp = _token_fp(token) if token else ""
+    source = "google_accounts"
 
-    with httpx.Client() as client:
-        if not project_id:
-            info = _cloud_post(client, base, "loadCodeAssist", token, {"metadata": {"ideType": "ANTIGRAVITY"}})
-            if not info:
-                return None
-            project_id = _extract_project(info.get("cloudaicompanionProject"))
-            plan_tier = _extract_plan_tier(info)
-            if not project_id:
-                return None
-            with _project_lock:
-                _project_memo[fp] = (project_id, plan_tier, now_mono)
+    if token:
+        base = _cloud_base_url(base_url)
+        now_mono = time.monotonic()
+        project_id = ""
+        with _project_lock:
+            cached = _project_memo.get(fp)
+            if cached and (now_mono - cached[2]) < PROJECT_MEMO_TTL_S:
+                project_id, plan_tier, _ = cached
 
-        proj_body = {"project": project_id}
-        payloads: list[dict[str, Any]] = []
-        summary = _cloud_post(client, base, "retrieveUserQuotaSummary", token, proj_body)
-        if summary:
-            payloads.append(summary)
+        try:
+            with httpx.Client() as client:
+                if not project_id:
+                    info = _cloud_post(client, base, "loadCodeAssist", token, {"metadata": {"ideType": "ANTIGRAVITY"}})
+                    if info:
+                        project_id = _extract_project(info.get("cloudaicompanionProject"))
+                        plan_tier = _extract_plan_tier(info)
+                        if project_id:
+                            with _project_lock:
+                                _project_memo[fp] = (project_id, plan_tier, now_mono)
 
-        slots = parse_google_quota_payloads(payloads)
-        if not any(k[0] == "Gemini" for k in slots):
-            flat = _cloud_post(client, base, "retrieveUserQuota", token, proj_body)
-            if flat:
-                payloads.append(flat)
-                slots = parse_google_quota_payloads(payloads)
+                if project_id:
+                    proj_body = {"project": project_id}
+                    payloads: list[dict[str, Any]] = []
+                    summary = _cloud_post(client, base, "retrieveUserQuotaSummary", token, proj_body)
+                    if summary:
+                        payloads.append(summary)
 
-        models_payload: Optional[dict[str, Any]] = None
-        if not any(k[0] == "Gemini" for k in slots):
-            models_payload = _cloud_post(client, base, "fetchAvailableModels", token, proj_body)
-            if models_payload:
-                slots = parse_google_quota_payloads(payloads, models_payload=models_payload)
+                    slots = parse_google_quota_payloads(payloads)
+                    if not any(k[0] == "Gemini" for k in slots):
+                        flat = _cloud_post(client, base, "retrieveUserQuota", token, proj_body)
+                        if flat:
+                            payloads.append(flat)
+                            slots = parse_google_quota_payloads(payloads)
 
-    if not slots:
+                    if not any(k[0] == "Gemini" for k in slots):
+                        models_payload = _cloud_post(client, base, "fetchAvailableModels", token, proj_body)
+                        if models_payload:
+                            slots = parse_google_quota_payloads(payloads, models_payload=models_payload)
+
+                    if slots:
+                        source = "cloudcode"
+                        order = [
+                            ("Gemini", "5h"),
+                            ("Gemini", "weekly"),
+                            ("Claude/GPT", "5h"),
+                            ("Claude/GPT", "weekly"),
+                            ("Argon", "5h"),
+                            ("Argon", "weekly"),
+                        ]
+                        ordered_keys = [k for k in order if k in slots] + [k for k in sorted(slots) if k not in order]
+                        for pool_name, win_kind in ordered_keys:
+                            remaining_pct, reset_at = slots[(pool_name, win_kind)]
+                            used_pct = max(0.0, min(100.0, 100.0 - remaining_pct))
+                            scope = "account" if pool_name == "Gemini" else "model"
+                            windows.append(AccountUsageWindow(
+                                label=f"{pool_name} {win_kind}",
+                                used_percent=used_pct,
+                                reset_at=reset_at,
+                                scope=scope,
+                            ))
+        except httpx.HTTPStatusError as exc:
+            # Per-user-quota tokens (generative-language.peruserquota) cannot call Cloud Code Assist;
+            # fall through cleanly to agy-swap-rs + google_accounts.json summary.
+            if exc.response.status_code not in (401, 403):
+                logger.debug("Cloud Code Assist quota call failed: HTTP %s", exc.response.status_code)
+        except Exception:
+            logger.debug("Cloud Code Assist quota call failed", exc_info=True)
+
+    if not windows:
+        agy_plan, agy_windows = _fetch_agy_swap_quota_windows(active_email)
+        if agy_windows:
+            windows = agy_windows
+            plan_tier = plan_tier or agy_plan
+            source = "agy-swap-rs"
+
+    if not windows and not details:
         return None
 
-    order = [
-        ("Gemini", "5h"),
-        ("Gemini", "weekly"),
-        ("Claude/GPT", "5h"),
-        ("Claude/GPT", "weekly"),
-        ("Argon", "5h"),
-        ("Argon", "weekly"),
-    ]
-    ordered_keys = [k for k in order if k in slots] + [k for k in sorted(slots) if k not in order]
-    windows: list[AccountUsageWindow] = []
-    for pool_name, win_kind in ordered_keys:
-        remaining_pct, reset_at = slots[(pool_name, win_kind)]
-        used_pct = max(0.0, min(100.0, 100.0 - remaining_pct))
-        scope = "account" if pool_name == "Gemini" else "model"
-        windows.append(AccountUsageWindow(
-            label=f"{pool_name} {win_kind}",
-            used_percent=used_pct,
-            reset_at=reset_at,
-            scope=scope,
-        ))
+    if not windows and details:
+        details.append("Quota meters: run `agy-swap-rs import-current` (or `agy-swap-rs add`) for live 5h/weekly bars")
 
     return _snapshot(
         "google-ai-ultra",
-        "cloudcode",
+        source,
         windows,
-        [],
+        details,
         title="Google AI Ultra limits",
         plan=plan_tier or "Google AI Ultra",
-        identity=f"fp:{fp}",
-        usage_window=True,
+        identity=(f"google:{active_email.lower()}" if active_email else (f"fp:{fp}" if fp else None)),
+        usage_window=bool(windows),
     )

@@ -342,6 +342,7 @@ class CLIChatTurnMixin:
             return message
         text = message if isinstance(message, str) else ""
         try:
+            from agent.auxiliary_client import scoped_runtime_main
             from agent.image_routing import build_native_content_parts, decide_image_input_mode
             from aither_cli.config import load_config
 
@@ -349,10 +350,13 @@ class CLIChatTurnMixin:
                           if isinstance(self.model, dict) else str(self.model or ""))
             _img_provider = (_split_model_config_default(self.provider)[1]
                              if isinstance(self.provider, dict) else str(self.provider or ""))
-            _img_mode = decide_image_input_mode(
-                _img_provider.strip(), _img_model.strip(), load_config(),
-                requested_provider=(self.requested_provider or "").strip(),
-            )
+            _runtime_fn = getattr(self, "_active_cli_main_runtime", None)
+            _active_runtime = _runtime_fn() if callable(_runtime_fn) else None
+            with scoped_runtime_main(_active_runtime or None):
+                _img_mode = decide_image_input_mode(
+                    _img_provider.strip(), _img_model.strip(), load_config(),
+                    requested_provider=(self.requested_provider or "").strip(),
+                )
         except Exception as _img_exc:
             logging.debug("image_routing decision failed, defaulting to text: %s", _img_exc)
             _img_mode = "text"

@@ -279,6 +279,8 @@ class ACPClient:
     # already a complete client (never re-dispatch through a wire adapter) and async-safe as-is.
     AITHER_SKIP_TRANSPORT_WRAP = True
     AITHER_SKIP_ASYNC_WRAP = True
+    HERMES_SKIP_TRANSPORT_WRAP = True
+    HERMES_SKIP_ASYNC_WRAP = True
 
     #: Binary and argv tail used when the caller passes no command/args; env vars win, in order.
     default_command: str = ""

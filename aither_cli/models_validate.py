@@ -355,6 +355,80 @@ def _validate_ollama_native(req: _Request) -> Optional[dict[str, Any]]:
     )
 
 
+def _local_single_model_server_reject(req: _Request, api_models: list[str], match: _Match) -> Optional[dict[str, Any]]:
+    """Fail closed when switching to an unloaded model on a local single-model ``awzeal`` /
+    ``llama-server`` endpoint: those servers ignore the request's ``model`` string and silently
+    keep running whichever checkpoint is loaded in VRAM, making the UI lie that the model changed."""
+    if not api_models or not req.base_url:
+        return None
+    lookup_low = req.lookup.strip().lower()
+    if lookup_low == "default" or any(lookup_low.startswith(f"{m.strip().lower()}:") for m in api_models if m):
+        return None
+    from utils import base_url_hostname
+    if not _non_public_host(base_url_hostname(req.base_url)):
+        return None
+    try:
+        from agent.model_metadata import detect_local_server_type
+        server_type = detect_local_server_type(req.base_url, api_key=req.api_key or "")
+    except Exception:
+        return None
+    if server_type not in ("awzeal", "llamacpp"):
+        return None
+    loaded = ", ".join(f"`{m}`" for m in api_models[:5])
+    return _reject(
+        f"Model `{req.requested}` is not loaded on `{req.base_url}` (currently serving: {loaded}). "
+        f"A local `{server_type}` server ignores unknown model names and would keep running {loaded} — "
+        f"pick another provider/endpoint (e.g. `/model <provider>:<model>`) or start the server for `{req.requested}`."
+        f"{match.suggestion_text}"
+    )
+
+
+def _probe_local_health_models(req: _Request) -> Optional[list[str]]:
+    """Fast non-blocking ``/health`` model fallback for local ``awzeal``/``llamacpp`` servers when
+    ``/v1/models`` times out during active generation."""
+    if not req.base_url:
+        return None
+    from utils import base_url_hostname
+    if not _non_public_host(base_url_hostname(req.base_url)):
+        return None
+    try:
+        import httpx
+        from agent.model_metadata import (
+            _auth_headers, _localhost_to_ipv4, _normalize_base_url, _server_root, model_metadata_http,
+        )
+        root = _server_root(_localhost_to_ipv4(_normalize_base_url(req.base_url)))
+        with httpx.Client(
+            timeout=1.5,
+            headers=_auth_headers(req.api_key or "", req.base_url),
+            verify=model_metadata_http.resolve_verify(req.base_url),
+        ) as client:
+            resp = client.get(f"{root}/health")
+        if resp.status_code != 200:
+            return None
+        payload = resp.json()
+        if not isinstance(payload, dict):
+            return None
+        is_awzeal = (
+            "awzeal" in str(payload.get("engine") or "").lower()
+            or "awzeal" in str(payload.get("runtime") or "").lower()
+        )
+        if not is_awzeal:
+            return None
+        loaded = str(payload.get("model") or payload.get("model_id") or "").strip()
+        if not loaded:
+            return None
+        models = [loaded]
+        for key in ("aliases", "extra_aliases"):
+            vals = payload.get(key)
+            if isinstance(vals, (list, tuple)):
+                models.extend(str(v).strip() for v in vals if str(v).strip())
+            elif isinstance(vals, str) and vals.strip():
+                models.extend(v.strip() for v in vals.split(",") if v.strip())
+        return list(dict.fromkeys(models))
+    except Exception:
+        return None
+
+
 def _validate_custom(req: _Request) -> dict[str, Any]:
     from aither_cli import models as _m
 
@@ -363,11 +437,16 @@ def _validate_custom(req: _Request) -> dict[str, Any]:
     probe_kwargs = {"api_mode": req.api_mode} if anthropic_style else {}
     probe = _m.probe_api_models(req.api_key, req.base_url, request_headers=req.headers, **probe_kwargs)
     api_models = probe.get("models")
+    if api_models is None:
+        api_models = _probe_local_health_models(req)
     if api_models is not None:
         match = _match_in_catalog(req.lookup, api_models, suggest_query=req.requested)
         verdict = match.verdict(req)
         if verdict is not None:
             return verdict
+        single_model_reject = _local_single_model_server_reject(req, api_models, match)
+        if single_model_reject is not None:
+            return single_model_reject
         message = (
             f"Note: `{req.requested}` was not found in this custom endpoint's model listing "
             f"({probe.get('probed_url')}). It may still work if the server supports hidden or aliased models."

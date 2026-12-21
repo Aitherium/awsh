@@ -392,14 +392,18 @@ def _route_single_query_images(cli, query, effective_query, single_query_images,
     _img_mode = "text"
     _build_parts = None
     try:
+        from agent.auxiliary_client import scoped_runtime_main
         from agent.image_routing import build_native_content_parts as _build_parts
         from agent.image_routing import decide_image_input_mode
         from aither_cli.config import load_config
 
-        _img_mode = decide_image_input_mode(
-            (cli.provider or "").strip(), (cli.model or "").strip(), load_config(),
-            requested_provider=(cli.requested_provider or "").strip(),
-        )
+        _runtime_fn = getattr(cli, "_active_cli_main_runtime", None)
+        _active_runtime = _runtime_fn() if callable(_runtime_fn) else None
+        with scoped_runtime_main(_active_runtime or None):
+            _img_mode = decide_image_input_mode(
+                (cli.provider or "").strip(), (cli.model or "").strip(), load_config(),
+                requested_provider=(cli.requested_provider or "").strip(),
+            )
     except Exception:
         _img_mode = "text"
 

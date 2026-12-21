@@ -244,12 +244,25 @@ def _route_turn_images(agent, prompt: Any, images: list[str]) -> Any:
     references the agent analyzes in-loop (never blocking submit on vision calls).
     Decision table: agent/image_routing.py."""
     try:
+        from agent.auxiliary_client import scoped_runtime_main
         from agent.image_routing import build_native_content_parts, decide_image_input_mode
         from aither_cli.config import load_config as _tui_load_config
         _provider, _model = _active_image_routing_identity(agent)
-        mode = decide_image_input_mode(
-            _provider, _model, _tui_load_config(),
-            requested_provider=getattr(agent, "requested_provider", ""))
+        _req_provider = str(getattr(agent, "requested_provider", "") or "").strip()
+        _agent_runtime = {
+            k: v for k, v in {
+                "provider": _provider,
+                "requested_provider": _req_provider,
+                "model": _model,
+                "base_url": str(getattr(agent, "_base_url", None) or getattr(agent, "base_url", None) or "").strip(),
+                "api_key": getattr(agent, "api_key", None),
+                "api_mode": str(getattr(agent, "api_mode", None) or "").strip(),
+            }.items() if v
+        }
+        with scoped_runtime_main(_agent_runtime or None):
+            mode = decide_image_input_mode(
+                _provider, _model, _tui_load_config(),
+                requested_provider=_req_provider)
         if getattr(agent, "api_mode", "") == "codex_app_server":
             mode = "text"
     except Exception as _img_exc:

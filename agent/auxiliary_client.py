@@ -1835,12 +1835,14 @@ def _maybe_wrap_anthropic(
     ``api_mode``, or missing ``anthropic`` SDK.
     """
     # Anthropic/Bedrock/Codex wrappers, plus any client declaring AITHER_SKIP_TRANSPORT_WRAP
-    # (native/ACP shims, in-tree or plugin), must never be re-dispatched through a wire adapter —
-    # a class-attribute declaration rather than isinstance so this hot path never imports them.
+    # or HERMES_SKIP_TRANSPORT_WRAP (native/ACP shims, in-tree or third-party plugin), must never
+    # be re-dispatched through a wire adapter — a class-attribute declaration rather than isinstance
+    # so this hot path never imports them.
     if (
         isinstance(client_obj, _AuxProbeClientStub)
         or _safe_isinstance(client_obj, (AnthropicAuxiliaryClient, BedrockAuxiliaryClient, CodexAuxiliaryClient))
         or _client_declares(client_obj, "AITHER_SKIP_TRANSPORT_WRAP")
+        or _client_declares(client_obj, "HERMES_SKIP_TRANSPORT_WRAP")
     ):
         return client_obj
     # Explicit non-anthropic api_mode wins over URL heuristics.
@@ -3243,17 +3245,38 @@ def _is_reasoning_required_rejection(exc: Exception) -> bool:
     return is_reasoning_required_rejection(str(exc))
 
 
+def _strip_reasoning_from_mapping(mapping: dict) -> tuple[dict, bool]:
+    """Recursively remove ``PROFILE_REASONING_KEYS`` from *mapping* (incl. nested vendor blocks
+    like ``extra_body.google.thinking_config``), dropping any nested dict emptied by removal."""
+    cleaned: dict[str, Any] = {}
+    changed = False
+    for key, value in mapping.items():
+        if str(key).strip().lower() in PROFILE_REASONING_KEYS:
+            changed = True
+            continue
+        if isinstance(value, dict):
+            nested, nested_changed = _strip_reasoning_from_mapping(value)
+            if nested_changed:
+                changed = True
+                if nested:
+                    cleaned[key] = nested
+                continue
+        cleaned[key] = value
+    return cleaned, changed
+
+
 def _without_reasoning_fields(kwargs: dict) -> Optional[dict]:
     """Copy *kwargs* without reasoning wire controls (top-level ``reasoning_effort``, the adapter's
-    private ``_reasoning_config`` and every ``extra_body`` reasoning key); None when nothing was
-    removed, so call sites don't retry an unchanged request."""
+    private ``_reasoning_config`` and every ``extra_body`` reasoning key, including nested vendor
+    containers like ``extra_body.google.thinking_config``); None when nothing was removed, so call
+    sites don't retry an unchanged request."""
     retry_kwargs = dict(kwargs)
     changed = retry_kwargs.pop("reasoning_effort", None) is not None
     changed = retry_kwargs.pop("_reasoning_config", None) is not None or changed
     extra_body = retry_kwargs.get("extra_body")
     if isinstance(extra_body, dict):
-        remaining = {k: v for k, v in extra_body.items() if str(k).strip().lower() not in PROFILE_REASONING_KEYS}
-        if len(remaining) != len(extra_body):
+        remaining, extra_changed = _strip_reasoning_from_mapping(extra_body)
+        if extra_changed:
             if remaining:
                 retry_kwargs["extra_body"] = remaining
             else:
@@ -4468,11 +4491,19 @@ def _to_async_client(sync_client, model: str, is_vision: bool = False):
         return AsyncAnthropicAuxiliaryClient(sync_client), model
     if isinstance(sync_client, BedrockAuxiliaryClient):
         return AsyncBedrockAuxiliaryClient(sync_client), model
-    async_cls = getattr(type(sync_client), "AITHER_ASYNC_CLIENT", None)
+    # Accept both Aither-native and Hermes-ecosystem plugin sentinels so out-of-tree native clients
+    # (e.g. GoogleAccountClient / GeminiNativeClient) never downgrade silently to raw AsyncOpenAI.
+    async_cls = (
+        getattr(type(sync_client), "AITHER_ASYNC_CLIENT", None)
+        or getattr(type(sync_client), "HERMES_ASYNC_CLIENT", None)
+    )
     if callable(async_cls):
         return async_cls(sync_client), model
     # ACP shims (subprocess, not an HTTP pool) are already async-safe and opt out of the wrapper.
-    if _client_declares(sync_client, "AITHER_SKIP_ASYNC_WRAP"):
+    if (
+        _client_declares(sync_client, "AITHER_SKIP_ASYNC_WRAP")
+        or _client_declares(sync_client, "HERMES_SKIP_ASYNC_WRAP")
+    ):
         return sync_client, model
     sync_base_url = str(sync_client.base_url)
     # A key_cmd/Entra client keeps its credential in the SDK's per-request provider slot, not in

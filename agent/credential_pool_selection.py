@@ -498,10 +498,39 @@ class CredentialPoolSelectionMixin:
             return None
         return frozenset(), None
 
+    def _cached_remaining_pct(self, entry: PooledCredential) -> Optional[float]:
+        """Return the minimum remaining quota % from a fresh cached usage snapshot, if known."""
+        try:
+            from agent.account_usage_cache import _identity_id_for, cached_account_usage, snapshot_is_stale
+
+            snap = cached_account_usage(self.provider, identity_id=_identity_id_for(self.provider, entry))
+            if snap is None or snapshot_is_stale(snap) or not snap.windows:
+                return None
+            account_pcts = [
+                max(0.0, min(100.0, 100.0 - float(w.used_percent)))
+                for w in snap.windows
+                if w.used_percent is not None and getattr(w, "scope", "account") == "account"
+            ]
+            pcts = account_pcts or [
+                max(0.0, min(100.0, 100.0 - float(w.used_percent)))
+                for w in snap.windows
+                if w.used_percent is not None
+            ]
+            return min(pcts) if pcts else None
+        except Exception:
+            return None
+
     def _strategy_pick(self, available: list[PooledCredential]) -> PooledCredential:
-        from agent.credential_pool import STRATEGY_LEAST_USED, STRATEGY_RANDOM
+        from agent.credential_pool import STRATEGY_BALANCED, STRATEGY_LEAST_USED, STRATEGY_RANDOM
         if self._strategy == STRATEGY_RANDOM:
             return random.choice(available)
+        if self._strategy == STRATEGY_BALANCED and len(available) > 1:
+            def _rank(entry: PooledCredential) -> tuple[int, float, int, int]:
+                rem = self._cached_remaining_pct(entry)
+                if rem is None:
+                    return (1, 0.0, entry.request_count, entry.priority)
+                return (0, -rem, entry.request_count, entry.priority)
+            return min(available, key=_rank)
         if self._strategy == STRATEGY_LEAST_USED and len(available) > 1:
             return min(available, key=lambda e: e.request_count)
         return available[0]

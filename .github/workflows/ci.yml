@@ -91,14 +91,14 @@ jobs:
             help_out="$(/tmp/smoke-venv/bin/${bin_name} --help)"
             echo "${help_out}" | head -n 3
             echo "${help_out}" | grep -q "^usage: ${bin_name} "
-            if echo "${help_out}" | grep -q "^usage: aither "; then
-              echo "ERROR: ${bin_name} --help still reports 'usage: aither'" >&2
+            if echo "${help_out}" | grep -q "^usage: hermes "; then
+              echo "ERROR: ${bin_name} --help still reports 'usage: hermes'" >&2
               exit 1
             fi
           done
           test -x /tmp/smoke-venv/bin/aither-acp
-          if [ -e /tmp/smoke-venv/bin/aither ]; then
-            echo "ERROR: legacy 'aither' binary must not be installed" >&2
+          if [ -e /tmp/smoke-venv/bin/hermes ]; then
+            echo "ERROR: legacy 'hermes' binary must not be installed" >&2
             exit 1
           fi
       - name: Run core Python unit tests

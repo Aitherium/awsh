@@ -1509,7 +1509,22 @@ def _build_api_kwargs_for_mode(agent, api_messages: list, tools_for_api: list | 
     # (memoized on the agent); anthropic/bedrock above don't use it.
     cache_scope_id = _prompt_cache_scope_for_agent(agent)
     builder = _build_codex_kwargs if agent.api_mode == "codex_responses" else _build_chat_completions_kwargs
-    return builder(agent, api_messages, tools_for_api, reasoning_config, request_overrides, cache_scope_id)
+    kwargs = builder(agent, api_messages, tools_for_api, reasoning_config, request_overrides, cache_scope_id)
+    # DeepSeek direct API only accepts ``deepseek-flash`` and ``deepseek-v4-pro`` (plus legacy
+    # ``deepseek-chat``/``deepseek-reasoner``); normalize stale marketing aliases before wire send
+    # so old configs, presets, or resumed sessions can never hit HTTP 400.
+    _prov = str(getattr(agent, "provider", "") or "").strip().lower()
+    _base = str(getattr(agent, "base_url", "") or "").strip().lower()
+    if _prov == "deepseek" or "api.deepseek.com" in _base:
+        _wire_model = str(kwargs.get("model") or "").strip().lower()
+        if _wire_model in (
+            "deepseek-v4.1-flash",
+            "deepseek-v4-flash",
+            "deepseek/deepseek-v4.1-flash",
+            "deepseek/deepseek-v4-flash",
+        ):
+            kwargs["model"] = "deepseek-flash"
+    return kwargs
 
 
 def _model_dump_safe(obj):

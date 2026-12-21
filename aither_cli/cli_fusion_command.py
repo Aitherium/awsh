@@ -20,12 +20,12 @@ FUSION_PRESETS: dict[str, dict[str, str]] = {
     },
     "balanced": {
         "fast": "local:aitherbits-4b-v3-omni",
-        "architect": "deepseek:deepseek-v4-flash",
-        "builder": "deepseek:deepseek-v4-flash",
+        "architect": "deepseek:deepseek-flash",
+        "builder": "deepseek:deepseek-flash",
         "closer": "google-ai-ultra:gemini-4-neon",
     },
     "max": {
-        "fast": "deepseek:deepseek-v4-flash",
+        "fast": "deepseek:deepseek-flash",
         "architect": "google-ai-ultra:gemini-4-neon",
         "builder": "anthropic:claude-opus-5-5",
         "closer": "google-ai-ultra:gemini-4-hydrogen",
@@ -44,14 +44,14 @@ FUSION_PRESETS: dict[str, dict[str, str]] = {
     },
     "hybrid-deepseek-neon": {
         "fast": "local:aitherbits-4b-v3-omni",
-        "architect": "deepseek:deepseek-v4-flash",
-        "builder": "deepseek:deepseek-v4-flash",
+        "architect": "deepseek:deepseek-flash",
+        "builder": "deepseek:deepseek-flash",
         "closer": "google-ai-ultra:gemini-4-neon",
     },
     "cloud-byok": {
-        "fast": "deepseek:deepseek-v4-flash",
+        "fast": "deepseek:deepseek-flash",
         "architect": "deepseek:deepseek-v4-pro",
-        "builder": "deepseek:deepseek-v4-flash",
+        "builder": "deepseek:deepseek-flash",
         "closer": "google:gemini-4-neon",
     },
 }

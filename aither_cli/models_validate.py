@@ -457,6 +457,18 @@ def _validate_custom(req: _Request) -> dict[str, Any]:
                         "Consider saving that as your base URL.")
         return _soft_accept(message)
 
+    # A transport-level unreachable endpoint (timeout, refused connection, mesh peer offline)
+    # must fail clearly instead of silently accepting or giving misleading `/v1` advice.
+    if probe.get("unreachable"):
+        detail = str(probe.get("error") or "connection failed").strip()
+        message = (
+            f"Cannot reach custom endpoint `{req.base_url}` ({detail}). "
+            f"`{req.requested}` was not saved — check that the server or mesh peer is online."
+        )
+        verdict = _verdict(False, False, False, message)
+        verdict["unreachable"] = True
+        return verdict
+
     # Many OpenAI-compatible and Anthropic-compatible proxies (DashScope coding plan, Cline,
     # MiniMax) never implement GET /models; /chat/completions works fine. Rejecting the switch
     # here bricked `/model` for them (#12220), so both chat modes persist the name unverified.
@@ -467,8 +479,12 @@ def _validate_custom(req: _Request) -> dict[str, Any]:
                     "serve it, inference will fail; check the provider's model catalog or the model name.")
     else:
         message += f"`{req.requested}` was not saved; the endpoint should expose `/models` for verification."
-    if probe.get("suggested_base_url"):
-        message += f"\n  If this server expects `/v1`, try base URL: `{probe.get('suggested_base_url')}`"
+    suggested = probe.get("suggested_base_url")
+    if suggested:
+        if str(suggested).rstrip("/").endswith("/v1"):
+            message += f"\n  If this server expects `/v1`, try base URL: `{suggested}`"
+        else:
+            message += f"\n  Try base URL: `{suggested}`"
     return _verdict(accepted, True, False, message)
 
 

@@ -420,7 +420,7 @@ def test_gemini_4_neon_is_pickable_and_priced(monkeypatch):
     vertex_cost = estimate_usage_cost("google/gemini-4-neon", usage, provider="vertex")
     gemini_catalog = static_catalog("gemini")
     if gemini_catalog:
-        assert "gemini-4-neon" in gemini_catalog and gemini_catalog[0] == "gemini-3.8-flash"
+        assert "gemini-4-neon" in gemini_catalog and gemini_catalog[0] == "gemini-3.5-flash-lite"
     assert (cost.status, cost.source) == ("estimated", "official_docs_snapshot")
     assert str(cost.amount_usd) == "18.15"  # 3.00 + 15.00 + 0.15
     assert vertex_cost.amount_usd == cost.amount_usd
@@ -434,7 +434,7 @@ def test_gemini_4_hydrogen_is_pickable_and_priced(monkeypatch):
     cost = estimate_usage_cost("gemini-4-hydrogen", usage, provider="gemini")
     gemini_catalog = static_catalog("gemini")
     if gemini_catalog:
-        assert "gemini-4-hydrogen" in gemini_catalog and gemini_catalog[0] == "gemini-3.8-flash"
+        assert "gemini-4-hydrogen" in gemini_catalog and gemini_catalog[0] == "gemini-3.5-flash-lite"
     assert (cost.status, cost.source) == ("estimated", "official_docs_snapshot")
     assert str(cost.amount_usd) == "9.075"  # 1.50 + 7.50 + 0.075
 

@@ -374,6 +374,11 @@ def _default_verify() -> bool | ssl.SSLContext:
     return True if certifi_bundle_path() else _shared_context(None)
 
 
+def _is_plain_http_url(url: Any) -> bool:
+    """True when *url* explicitly uses plaintext ``http://`` (where TLS is not used)."""
+    return isinstance(url, str) and url.strip().lower().startswith("http://")
+
+
 def resolve_httpx_verify(
     *,
     ca_bundle: Optional[str] = None,
@@ -398,12 +403,13 @@ def resolve_httpx_verify(
     install_truststore()
 
     if _coerce_insecure(ssl_verify):
-        logger.warning(
-            "TLS certificate verification DISABLED (ssl_verify: false) for %s — "
-            "this is intended for local development only and is unsafe on any "
-            "network you do not fully control.",
-            base_url or "a custom provider endpoint",
-        )
+        if not _is_plain_http_url(base_url):
+            logger.warning(
+                "TLS certificate verification DISABLED (ssl_verify: false) for %s — "
+                "this is intended for local development only and is unsafe on any "
+                "network you do not fully control.",
+                base_url or "a custom provider endpoint",
+            )
         return False
 
     effective_ca = (ca_bundle or "").strip()
@@ -460,12 +466,13 @@ def build_client_ssl_context(
 
     install_truststore()
     if _coerce_insecure(ssl_verify):
-        logger.warning(
-            "TLS certificate verification DISABLED (ssl_verify: false) for %s — "
-            "this is intended for local development only and is unsafe on any "
-            "network you do not fully control.",
-            base_url or "a custom client endpoint",
-        )
+        if not _is_plain_http_url(base_url):
+            logger.warning(
+                "TLS certificate verification DISABLED (ssl_verify: false) for %s — "
+                "this is intended for local development only and is unsafe on any "
+                "network you do not fully control.",
+                base_url or "a custom client endpoint",
+            )
         ctx = _stdlib_ssl_context_class()(ssl.PROTOCOL_TLS_CLIENT)
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE

@@ -27,14 +27,14 @@ FUSION_PRESETS: dict[str, dict[str, str]] = {
     "max": {
         "fast": "deepseek:deepseek-v4-flash",
         "architect": "google-ai-ultra:gemini-4-neon",
-        "builder": "anthropic:claude-opus-4-7",
+        "builder": "anthropic:claude-opus-5-5",
         "closer": "google-ai-ultra:gemini-4-hydrogen",
     },
     "fast": {
-        "fast": "local:aitherbits-4b-v2",
-        "architect": "local:aitherbits-4b-v2",
-        "builder": "local:aitherbits-4b-v2",
-        "closer": "local:aitherbits-4b-v2",
+        "fast": "local:aitherbits-4b-v3-omni",
+        "architect": "local:aitherbits-4b-v3-omni",
+        "builder": "local:aitherbits-4b-v3-omni",
+        "closer": "local:aitherbits-4b-v3-omni",
     },
     "local-cpu": {
         "fast": "local:aitherbits-4b-v3-omni",

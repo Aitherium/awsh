@@ -649,6 +649,38 @@
       "decode_fraction": 1.0
     },
     {
+      "id": "aithercore-14b-spine-v2.1-mixed",
+      "family": "AitherCore",
+      "display_name": "AitherCore 14B Spine v2.1 Mixed",
+      "description": "6.04 GiB dense Hadamard Spine v2.1 reasoning and tool-use flagship (CPU or 8 GB+ GPU, 256K tq2)",
+      "repo": "Aitherium/AitherCore-14B-Spine-v2.1-Hadamard-Mixed",
+      "adk_id": "aithercore-14b-spine-v2.1-mixed",
+      "variants": [
+        {
+          "quant": "Hadamard-Mixed",
+          "files": [
+            {
+              "path": "AitherCore-14B-Spine-v2.1-Hadamard-Mixed.gguf",
+              "size_bytes": 6484511712
+            }
+          ]
+        }
+      ],
+      "n_ctx_train": 262144,
+      "kv_quant": "tq2",
+      "full_layers": 40,
+      "recurrent_layers": 0,
+      "per_layer_f16": 5120,
+      "n_vocab": 131072,
+      "architecture": "mistral3",
+      "cpu_ok": true,
+      "min_vram_mb": 7200,
+      "min_ram_mb": 9000,
+      "recommend": false,
+      "quality": 84,
+      "decode_fraction": 1.0
+    },
+    {
       "id": "aithercore-14b-ptq2",
       "family": "AitherCore",
       "display_name": "AitherCore 14B PTQ2",

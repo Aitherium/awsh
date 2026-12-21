@@ -449,13 +449,13 @@ def test_fusion_sync_router_uses_put_flat_payload_and_user_agent(isolated_env, m
         assert p4["preset"] == "fast"
         assert p4["allow_cloud_egress"] is False
         assert p4["tier0_fast_provider"] == "local"
-        assert p4["tier0_fast_model"] == "aitherbits-4b-v2"
+        assert p4["tier0_fast_model"] == "aitherbits-4b-v3-omni"
         assert p4["tier0_architect_provider"] == "local"
-        assert p4["tier0_architect_model"] == "aitherbits-4b-v2"
+        assert p4["tier0_architect_model"] == "aitherbits-4b-v3-omni"
         assert p4["tier1_builder_provider"] == "local"
-        assert p4["tier1_builder_model"] == "aitherbits-4b-v2"
+        assert p4["tier1_builder_model"] == "aitherbits-4b-v3-omni"
         assert p4["tier2_provider"] == "local"
-        assert p4["tier2_closer_model"] == "aitherbits-4b-v2"
+        assert p4["tier2_closer_model"] == "aitherbits-4b-v3-omni"
 
         res_local_cpu = run_fusion_command("preset local-cpu", emit=lambda _m: None, sync_router=True)
         assert res_local_cpu["ok"] is True
@@ -493,10 +493,10 @@ def test_fusion_presets_parity_all_seven():
             assert payload["allow_cloud_egress"] is True
 
     assert FUSION_PRESETS["fast"] == {
-        "fast": "local:aitherbits-4b-v2",
-        "architect": "local:aitherbits-4b-v2",
-        "builder": "local:aitherbits-4b-v2",
-        "closer": "local:aitherbits-4b-v2",
+        "fast": "local:aitherbits-4b-v3-omni",
+        "architect": "local:aitherbits-4b-v3-omni",
+        "builder": "local:aitherbits-4b-v3-omni",
+        "closer": "local:aitherbits-4b-v3-omni",
     }
     assert FUSION_PRESETS["local-cpu"] == {
         "fast": "local:aitherbits-4b-v3-omni",
@@ -717,9 +717,9 @@ def test_catalog_and_picker_surface_5_aither_families_and_frontier_cloud(isolate
         "AitherGale",
         "AitherApex",
     }
-    for mid in ("deepseek-v4-flash", "deepseek-flash", "deepseek-v4-pro", "deepseek-chat", "deepseek-reasoner"):
+    for mid in ("deepseek-v4-flash", "deepseek-flash", "deepseek-v4-pro"):
         assert mid in _PROVIDER_MODELS["deepseek"]
-    for mid in ("gemini-4-neon", "gemini-4-hydrogen", "gemini-2.5-pro"):
+    for mid in ("gemini-4-neon", "gemini-4-hydrogen", "gemini-4-carbon", "gemini-3.5-flash-lite"):
         assert mid in _PROVIDER_MODELS["gemini"]
 
     monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-ds-test")

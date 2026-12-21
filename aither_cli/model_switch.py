@@ -1980,8 +1980,13 @@ def _validate_switch(st: _Switch) -> Optional[ModelSwitchResult]:
                 validation = {"accepted": True, "persist": True, "recognized": True, "message": ""}
     if not validation.get("accepted"):
         accepted_local_roster = bool(st.local_activation_note or st.local_context_length)
-        if not accepted_local_roster and not _config_declares_model(
-                st.new_model, st.target_provider, st.base_url, st.user_providers, st.custom_providers):
+        is_unreachable_endpoint = bool(validation.get("unreachable"))
+        if is_unreachable_endpoint or (
+            not accepted_local_roster
+            and not _config_declares_model(
+                st.new_model, st.target_provider, st.base_url, st.user_providers, st.custom_providers
+            )
+        ):
             return st.fail(
                 validation.get("message", "Invalid model"),
                 new_model=st.new_model, target_provider=st.target_provider, provider_label=st.provider_label)

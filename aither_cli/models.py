@@ -15,6 +15,7 @@ import json
 import logging
 import os
 import re
+import ssl
 import sys
 import threading
 import urllib.parse
@@ -122,6 +123,8 @@ def _merge_unique(primary: list[str], secondary: list[str], key=lambda m: str(m)
 
 def _custom_provider_ssl_context(base_url: str):
     """Use the same trust decision for urllib catalogs and HTTPX metadata/chat."""
+    if str(base_url or "").strip().lower().startswith("http://"):
+        return None
     from agent.model_metadata_http import resolve_verify
 
     verify = resolve_verify(base_url)
@@ -2283,15 +2286,31 @@ def _probe_neg_key(base_url: str) -> Optional[str]:
     return f"{host}:{port}" if host else None
 
 
+def is_endpoint_recently_unreachable(base_url: str) -> bool:
+    """True when *base_url*'s host:port recently failed a live probe with a transport error."""
+    key = _probe_neg_key(str(base_url or "").strip())
+    if key is None:
+        return False
+    seen = _probe_neg_cache.get(key)
+    return seen is not None and (time.monotonic() - seen) < _PROBE_NEG_TTL
+
+
 def _probe_result(
-    models, probed_url, resolved_base_url, suggested_base_url=None, used_fallback=False
+    models, probed_url, resolved_base_url, suggested_base_url=None, used_fallback=False,
+    *, unreachable: bool = False, error: str = "",
 ) -> dict[str, Any]:
-    return {
+    out: dict[str, Any] = {
         "models": models,
         "probed_url": probed_url,
         "resolved_base_url": resolved_base_url,
         "suggested_base_url": suggested_base_url,
-        "used_fallback": used_fallback}
+        "used_fallback": used_fallback,
+    }
+    if unreachable:
+        out["unreachable"] = True
+        if error:
+            out["error"] = error
+    return out
 
 
 def probe_api_models(
@@ -2322,8 +2341,8 @@ def probe_api_models(
         _neg_seen = _probe_neg_cache.get(_neg_key)
         if _neg_seen is not None and (time.monotonic() - _neg_seen) < _PROBE_NEG_TTL:
             return _probe_result(
-                None, normalized.rstrip("/") + "/models", normalized,
-                alternate_base if alternate_base != normalized else None)
+                None, normalized.rstrip("/") + "/models", normalized, None,
+                unreachable=True, error="endpoint recently unreachable")
     from aither_cli.local_discovery import is_placeholder_local_key
     headers: dict[str, str] = {"User-Agent": aither_user_agent()}
     parsed_host = urllib.parse.urlparse(normalized).hostname
@@ -2343,16 +2362,28 @@ def probe_api_models(
     _ssl_context = _custom_provider_ssl_context(normalized)
     if _ssl_context is not None:
         _open_kwargs["ssl_context"] = _ssl_context
-    all_timed_out = True
     for candidate_base, is_fallback in candidates:
         url = candidate_base.rstrip("/") + "/models"
         tried.append(url)
         try:
             data = _get_json(url, timeout=timeout, headers=headers, **_open_kwargs)
+        except urllib.error.HTTPError:
+            # Server answered HTTP (e.g. 404 on /models without /v1): try the alternate path.
+            continue
         except Exception as exc:
-            # TLS, authentication and parsing failures must not hide corrected settings.
+            # Transport failure (timeout, connection refused, no route, DNS) means the host:port
+            # itself is unreachable — do not burn another full timeout on the alternate path, and
+            # never emit a misleading `/v1` base-URL hint.
             cause = exc.reason if isinstance(exc, urllib.error.URLError) else exc
-            all_timed_out = all_timed_out and isinstance(cause, TimeoutError)
+            is_transport_unreachable = isinstance(
+                cause, (TimeoutError, ConnectionError, OSError)
+            ) or isinstance(exc, (urllib.error.URLError, TimeoutError, ConnectionError, OSError))
+            if is_transport_unreachable and not isinstance(cause, ssl.SSLError):
+                if _neg_key is not None:
+                    _probe_neg_cache[_neg_key] = time.monotonic()
+                return _probe_result(
+                    None, url, normalized, None,
+                    unreachable=True, error=str(cause or exc))
             continue
         if _neg_key is not None:
             _probe_neg_cache.pop(_neg_key, None)
@@ -2376,11 +2407,15 @@ def probe_api_models(
             probed, url, candidate_base.rstrip("/"),
             alternate_base if alternate_base != candidate_base else normalized, is_fallback)
 
-    if _neg_key is not None and all_timed_out:
-        _probe_neg_cache[_neg_key] = time.monotonic()
+    # All candidates answered HTTP errors (server reachable, no /models listing). Only suggest
+    # adding `/v1` when the configured URL does not already end with `/v1`.
+    suggested = (
+        alternate_base
+        if alternate_base and alternate_base != normalized and alternate_base.endswith("/v1")
+        else None
+    )
     return _probe_result(
-        None, tried[0] if tried else normalized.rstrip("/") + "/models", normalized,
-        alternate_base if alternate_base != normalized else None)
+        None, tried[0] if tried else normalized.rstrip("/") + "/models", normalized, suggested)
 
 
 # Legacy id-regex filter for items with no surface tag; unreachable (deletable) once every catalog

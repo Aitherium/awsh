@@ -302,12 +302,25 @@ def _iter_builtin_candidates(models_dev_data: dict, excluded: set, seen: set):
 
 
 def _auth_store_has_provider(*keys: str) -> bool:
-    """True when ``auth.json`` has a ``providers`` entry under any of *keys*."""
+    """True when ``auth.json`` has an authenticated ``providers`` entry under any of *keys*.
+
+    A connector-only Nous guest (``guest_without_free_tier``) carries no inference entitlement
+    and is treated as not signed in so logged-out profiles never render a ghost Nous Portal row."""
     try:
+        from aither_cli import anon_auth
         from aither_cli.auth import _load_auth_store
         store = _load_auth_store()
-        providers_store = store.get("providers", {})
-        return bool(store and any(k in providers_store for k in keys))
+        providers_store = store.get("providers", {}) if isinstance(store, dict) else {}
+        if not isinstance(providers_store, dict):
+            return False
+        for k in keys:
+            if k not in providers_store:
+                continue
+            entry = providers_store.get(k)
+            if str(k).strip().lower() == "nous" and anon_auth.guest_without_free_tier(entry):
+                continue
+            return True
+        return False
     except Exception as exc:
         logger.debug("Auth store check failed for %s: %s", keys[0] if keys else "", exc)
         return False
@@ -489,14 +502,35 @@ def _nous_picker_model_ids(curated: dict, force_fresh_nous_tier: bool) -> list:
     return model_ids
 
 
+def _has_real_nous_credentials() -> bool:
+    """True when a non-guest Nous Portal credential (env key or non-anonymous pool entry) exists."""
+    try:
+        from aither_cli.model_switch import _scoped_key_env
+        if _scoped_key_env("NOUS_API_KEY"):
+            return True
+    except Exception:
+        pass
+    try:
+        from aither_cli import anon_auth
+        from aither_cli.auth import read_credential_pool
+        for entry in read_credential_pool("nous") or ():
+            if isinstance(entry, dict) and not anon_auth.is_guest_state(entry):
+                if str(entry.get("access_token") or entry.get("api_key") or "").strip():
+                    return True
+    except Exception:
+        pass
+    return False
+
+
 def _free_tier_nous_row(row: dict) -> dict | None:
     """The one free-tier rule for a Nous picker row, shared by every row builder.
 
     ``row`` carries at least ``name`` and ``models``. A guest identity carrying inference turns
     it into "Nous · free tier" with the single model ``nous/welcome`` (the welcome host serves
-    nothing else). A guest that ``nous.guest: false`` has switched off yields ``None``: no Nous
-    row at all, since there is nothing selectable. A real account (or no Nous state) passes the
-    row through untouched. Builders that compute the full catalog lazily should pass
+    nothing else). A guest that ``nous.guest: false`` has switched off — or a connector-only guest
+    without an active welcome trial and with no real Nous Portal credential — yields ``None``: no
+    Nous row at all, since there is nothing selectable. A real account (or no Nous state) passes
+    the row through untouched. Builders that compute the full catalog lazily should pass
     ``models=[]`` and only compute when the returned row still has no models."""
     from aither_cli import anon_auth
     if not anon_auth.has_guest():
@@ -504,7 +538,9 @@ def _free_tier_nous_row(row: dict) -> dict | None:
     if not anon_auth.guest_allowed():
         return None
     if not anon_auth.free_inference_active():
-        return row  # a guest without the welcome trial here: the row is whatever real Nous login exists
+        # A connector-only guest carries no inference entitlement; only pass through if a
+        # real non-guest Nous credential (NOUS_API_KEY or paid pool entry) exists alongside it.
+        return row if _has_real_nous_credentials() else None
     out = dict(row)
     out["name"] = anon_auth.FREE_TIER_LABEL
     out["models"] = [anon_auth.GUEST_MODEL]
@@ -617,11 +653,11 @@ def _discover_endpoint_models(
     declare a catalog), never the cache read — applying it to the read re-pins the endpoint to
     its declared subset. Returns ``(None, False)`` when nothing usable was found.
 
-    ``fast_custom_probe`` picks the discovery budget (1.5s fast / 5s full) independently of the
+    ``fast_custom_probe`` picks the discovery budget (1.0s fast / 3.0s full) independently of the
     caller's exhausted-pool visibility flag: a picker that keeps cooldown providers visible
     still deserves the full budget when it is the one surface that live-probes the current
     custom endpoint."""
-    timeout = 1.5 if fast_custom_probe else 5.0
+    timeout = 1.0 if fast_custom_probe else 3.0
     if probe_live:
         try:
             live_models = _fetch_picker_live_models(
@@ -775,12 +811,17 @@ class _PickerBuild:
 
     def add_endpoint_row(
         self, slug: str, name: str, api_url: str, models: list, is_current: bool, native_catalog_empty: bool,
-        *, source: str = "user-config", shown: list | None = None) -> None:
+        *, source: str = "user-config", shown: list | None = None, unreachable: bool = False) -> None:
         """Append a user-defined endpoint row (sections 3, 3b, 4)."""
-        self.results.append({
+        row: dict[str, Any] = {
             "slug": slug, "name": name, "is_current": is_current, "is_user_defined": True,
             "models": models if shown is None else shown, "total_models": len(models), "source": source,
-            "api_url": api_url, "native_catalog_empty": native_catalog_empty})
+            "api_url": api_url, "native_catalog_empty": native_catalog_empty}
+        if unreachable:
+            row["unreachable"] = True
+            row["status"] = "offline"
+            row["warning"] = f"Endpoint unreachable ({api_url})"
+        self.results.append(row)
         self.seen_slugs.add(slug.lower())
 
     def record_section3_pair(self, name: str, url_norm: str) -> bool:
@@ -1032,15 +1073,21 @@ def _lap_user_provider_rows(b: _PickerBuild, user_providers: dict) -> None:
         ep_url_norm = _norm_url(api_url)
         ep_aliases = {str(alias).lower() for alias in grp["aliases"]}
         is_current = b.endpoint_is_current(ep_name, ep_aliases, ep_url_norm)
-        discovered, native_catalog_empty, _ = b.discover_endpoint(
+        discovered, native_catalog_empty, probe_live = b.discover_endpoint(
             grp["api_key"], api_url,
             ep_name if str(ep_name).strip().lower() in {"ollama", "custom:ollama"} else "custom",
             grp["has_explicit_models"], headers=grp["headers"] or None, api_mode=grp["api_mode"],
             discovery_allowed=grp["discovery_allowed"], is_current=is_current)
+        unreachable = False
         if discovered is not None:
             models_list = discovered
+        elif probe_live and api_url:
+            from aither_cli.models import is_endpoint_recently_unreachable
+            unreachable = is_endpoint_recently_unreachable(api_url)
 
-        b.add_endpoint_row(ep_name, display_name, api_url, models_list, is_current, native_catalog_empty)
+        b.add_endpoint_row(
+            ep_name, display_name, api_url, models_list, is_current, native_catalog_empty,
+            unreachable=unreachable)
         b.seen_slugs.update(ep_aliases)
         # Record every raw member name so section 4 can match per-model custom_providers rows
         # even though the group label was collapsed.
@@ -1088,6 +1135,8 @@ def _lap_bare_custom_row(b: _PickerBuild, custom_providers: list | None) -> None
     is_current = b.current_provider_norm == "custom" and b.current_base_url_norm == _norm_url(api_url)
     models = [default_model] if default_model else []
     native_catalog_empty = False
+    unreachable = False
+    bare_probe_live = bool(b.refresh or (b.probe_current_custom_provider and is_current))
     try:
         from aither_cli.auth_declared_providers import custom_catalog_probe_api_key
         from aither_cli.config import load_config
@@ -1095,11 +1144,14 @@ def _lap_bare_custom_row(b: _PickerBuild, custom_providers: list | None) -> None
         probe_key = custom_catalog_probe_api_key(cfg_model if isinstance(cfg_model, dict) else {}, api_url, minted=False)
         discovered, native_catalog_empty = _discover_endpoint_models(
             probe_key, api_url, "custom", False, headers=None, api_mode=None,
-            probe_live=bool(b.refresh or (b.probe_current_custom_provider and is_current)),
+            probe_live=bare_probe_live,
             discovery_allowed=True,
             fast_custom_probe=b.resolved_fast_custom_probe)
         if discovered is not None:
             models = discovered
+        elif bare_probe_live and api_url:
+            from aither_cli.models import is_endpoint_recently_unreachable
+            unreachable = is_endpoint_recently_unreachable(api_url)
     except Exception:
         pass
     row_name = (
@@ -1109,7 +1161,7 @@ def _lap_bare_custom_row(b: _PickerBuild, custom_providers: list | None) -> None
     )
     b.add_endpoint_row(
         "custom", row_name, api_url, models, is_current, native_catalog_empty,
-        source="model-config", shown=_cap_models(models, b.max_models))
+        source="model-config", shown=_cap_models(models, b.max_models), unreachable=unreachable)
 
 
 def _lap_custom_provider_rows(b: _PickerBuild, custom_providers: list) -> None:
@@ -1180,6 +1232,7 @@ def _lap_custom_provider_rows(b: _PickerBuild, custom_providers: list) -> None:
             bool(grp.get("has_explicit_models")), headers=grp.get("extra_headers") or None,
             api_mode=grp.get("api_mode"), discovery_allowed=bool(api_url) and grp.get("discover_models", True),
             is_current=is_current)
+        unreachable = False
         if discovered is not None:
             grp["models"] = discovered
             if probe_live:  # a successful live probe persists the catalog for no-probe surfaces
@@ -1201,6 +1254,9 @@ def _lap_custom_provider_rows(b: _PickerBuild, custom_providers: list) -> None:
                             credential_identity=grp["credential_identity"])
                 except Exception:
                     pass
+        elif probe_live and api_url:
+            from aither_cli.models import is_endpoint_recently_unreachable
+            unreachable = is_endpoint_recently_unreachable(api_url)
         try:
             from aither_cli.aither_connect import get_fusion_provider_status, is_copilot_fusion_route
             if is_copilot_fusion_route(grp["name"], api_url) and not probe_live:
@@ -1210,13 +1266,19 @@ def _lap_custom_provider_rows(b: _PickerBuild, custom_providers: list) -> None:
                 f_status = get_fusion_provider_status()
                 extra_models: list[str] = []
                 if f_status.get("deepseek", {}).get("configured"):
-                    extra_models.extend(["deepseek-v4-flash", "deepseek-chat", "deepseek-reasoner", "deepseek-v4-pro"])
+                    extra_models.extend(["deepseek-v4-flash", "deepseek-v4-pro"])
                 if f_status.get("google-ai-ultra", {}).get("configured") or f_status.get("google", {}).get("configured"):
-                    extra_models.extend(["gemini-4-neon", "gemini-4-hydrogen", "gemini-2.5-pro"])
+                    extra_models.extend([
+                        "gemini-4-hydrogen",
+                        "gemini-4-neon",
+                        "gemini-4-carbon",
+                        "gemini-3.5-flash-lite",
+                        "gemini-flash-lite-latest",
+                    ])
                 if f_status.get("anthropic", {}).get("configured"):
-                    extra_models.extend(["claude-sonnet-4-6", "claude-opus-4-7"])
+                    extra_models.extend(["claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2"])
                 if f_status.get("openai", {}).get("configured"):
-                    extra_models.extend(["gpt-5.3-codex", "gpt-5.4"])
+                    extra_models.extend(["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-sol"])
                 for mid in staged_model_ids():
                     if mid not in extra_models:
                         extra_models.append(mid)
@@ -1229,7 +1291,9 @@ def _lap_custom_provider_rows(b: _PickerBuild, custom_providers: list) -> None:
                         existing_low.add(em.lower())
         except Exception:
             pass
-        b.add_endpoint_row(slug, grp["name"], grp["api_url"], grp["models"], is_current, native_catalog_empty)
+        b.add_endpoint_row(
+            slug, grp["name"], grp["api_url"], grp["models"], is_current, native_catalog_empty,
+            unreachable=unreachable)
         section4_slugs.add(slug.lower())
 
 

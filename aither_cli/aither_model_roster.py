@@ -211,6 +211,25 @@ AITHER_5_FAMILY_ROSTER: tuple[AitherRosterEntry, ...] = (
         preferred_wire_ids=("aithercore-14b-mixed",),
     ),
     AitherRosterEntry(
+        id="aithercore-14b-spine-v2.1-mixed",
+        family="AitherCore",
+        display_name="AitherCore-14B-Spine-v2.1-Mixed",
+        gguf_filename="AitherCore-14B-Spine-v2.1-Hadamard-Mixed.gguf",
+        size_bytes=6484511712,
+        context_length=262144,
+        kv_quant="tq2",
+        quant="Hadamard-Mixed",
+        repo="Aitherium/AitherCore-14B-Spine-v2.1-Hadamard-Mixed",
+        adk_id="aithercore-14b-spine-v2.1-mixed",
+        min_vram_mb=7200,
+        min_ram_mb=9000,
+        cpu_ok=True,
+        description="AitherCore-14B Spine v2.1 Hadamard Mixed reasoning & tool-use flagship (6.04 GiB, 256K tq2)",
+        aliases=("aithercore-14b-spine", "aithercore-14b-spine-v2", "aithercore-14b-spine-v2.1"),
+        alt_filenames=("AitherCore-14B-Spine-v2-Hadamard-Mixed.gguf",),
+        preferred_wire_ids=("aithercore-14b-spine-v2.1-mixed",),
+    ),
+    AitherRosterEntry(
         id="aithercore-14b-ptq2",
         family="AitherCore",
         display_name="AitherCore-14B-PTQ2",
@@ -431,7 +450,7 @@ COPILOT_FUSION_PRESET_SPECS: tuple[tuple[str, str, str], ...] = (
     # (model_id, fusion_preset_name, human_badge)
     ("aither-fusion-sovereign", "sovereign", "Local $0 · AitherBits + AitherZeal"),
     ("aither-fusion-balanced", "balanced", "Local fast · DeepSeek V4 Flash · Gemini 4 Neon"),
-    ("aither-fusion-max", "max", "Frontier · DeepSeek V4 Flash · Claude Opus 4.7 · Gemini 4 Hydrogen"),
+    ("aither-fusion-max", "max", "Frontier · DeepSeek V4 Flash · Claude Opus 5.5 · Gemini 4 Hydrogen"),
     ("aither-fusion-fast", "fast", "Local $0 fast · AitherBits 4B"),
     ("aither-fusion-hybrid-deepseek", "hybrid-deepseek-neon", "Local 4B · DeepSeek V4 Flash & Pro"),
     ("aither-fusion-hybrid-neon", "hybrid-deepseek-neon", "Local 4B · DeepSeek V4 Flash · Gemini 4 Neon"),
@@ -1599,6 +1618,66 @@ def enrich_picker_rows(rows: list[dict[str, Any]]) -> None:
                     row["models"] = deduped
                     row["total_models"] = len(deduped)
 
+    # When Local awzeal-d (:10000) is present with the canonical 5-family roster, strip duplicate
+    # raw-GGUF stems owned by awzeal / Aither families from any non-current `llamacpp` row so the
+    # picker never shows 20 redundant raw-GGUF stems beside the enriched Local awzeal-d row.
+    if any(isinstance(r, dict) and r.get("aither_roster_enriched") for r in rows):
+        _awzeal_dir_stems: set[str] = set()
+        _llamacpp_own_stems: set[str] = set()
+        try:
+            from aither_cli.local_runtime.bootstrap import models_dir as _llamacpp_models_dir
+
+            own_dir = _llamacpp_models_dir()
+            if own_dir.is_dir():
+                _llamacpp_own_stems = {p.stem.lower() for p in own_dir.rglob("*.gguf") if p.is_file()}
+        except Exception:
+            pass
+        if cached_scan is not None:
+            _on_disk_map, _extra_ggufs = cached_scan
+            for _p in list(_on_disk_map.values()) + list(_extra_ggufs):
+                _awzeal_dir_stems.add(_p.stem.lower())
+
+        def _is_awzeal_raw_stem(mid: str) -> bool:
+            low = str(mid or "").strip().lower()
+            if not low:
+                return False
+            if match_gguf_to_roster(mid) is not None or find_roster_entry(mid) is not None:
+                return True
+            if any(
+                tok in low
+                for tok in (
+                    "aitherbits",
+                    "aithercore",
+                    "aitherzeal",
+                    "aithergale",
+                    "aitherapex",
+                    "aitheromni",
+                    "ternary-bonsai",
+                    "ptq1_0",
+                    "ptq2_a32",
+                    "pq2_0",
+                    "-mote",
+                    "hadamard",
+                )
+            ):
+                return True
+            return low in _awzeal_dir_stems and low not in _llamacpp_own_stems
+
+        pruned_rows: list[dict[str, Any]] = []
+        for row in rows:
+            if (
+                isinstance(row, dict)
+                and str(row.get("slug") or "").strip().lower() == "llamacpp"
+                and not row.get("is_current")
+            ):
+                kept = [m for m in (row.get("models") or []) if not _is_awzeal_raw_stem(m)]
+                if not kept:
+                    continue
+                row["models"] = kept
+                row["total_models"] = len(kept)
+            pruned_rows.append(row)
+        rows[:] = pruned_rows
+
 
 # ---------------------------------------------------------------------------
 # Selecting an [on disk] or [installable] Local Aither Model
@@ -1795,6 +1874,101 @@ def _write_awzeal_posture_env(gguf_path: Path, alias: str, ctx: int) -> None:
     env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def _sync_system_local_model_state(
+    model_id: str,
+    gguf_path: Path | None,
+    *,
+    base_url: str = "http://127.0.0.1:10000/v1",
+    engine: str = "",
+    unit: str = "",
+    backend: str = "",
+    ctx: int | None = None,
+    kv_quant: str | None = None,
+) -> None:
+    """Keep all local AitherOS/awnix surfaces in sync with the model loaded on ``:10000``.
+
+    Updates ``~/.aither/config.json`` (``model`` / ``inference_model`` / ``local_inference_url``),
+    ``~/.config/awnix/model-lane.json``, ``~/.aither/model-posture.json``, and
+    ``~/.config/aither/active-posture.json`` atomically and fail-soft so ``awsh``, ``awdk``,
+    Desktop, Control Center, Mission Control, Waybar, and Hearth all see the exact same model.
+    """
+    from datetime import UTC, datetime
+
+    if _in_unisolated_home_test() and not (os.environ.get("AITHER_HOME") or "").strip():
+        return
+    aither_dir = _aither_state_dir()
+    home = Path.home()
+    now_iso = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    local_url = (base_url or "http://127.0.0.1:10000/v1").strip().rstrip("/")
+
+    def _update_json(path: Path, patch: dict[str, Any], *, create: bool = False) -> None:
+        try:
+            if not path.is_file() and not create:
+                return
+            doc: dict[str, Any] = {}
+            if path.is_file():
+                loaded = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict):
+                    doc = loaded
+            doc.update({k: v for k, v in patch.items() if v is not None and v != ""})
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}")
+            tmp.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+            os.replace(tmp, path)
+        except Exception:
+            pass
+
+    gguf_str = str(gguf_path) if gguf_path is not None else ""
+    gguf_name = gguf_path.name if gguf_path is not None else ""
+    _update_json(
+        aither_dir / "config.json",
+        {"model": model_id, "inference_model": model_id, "local_inference_url": local_url},
+        create=False,
+    )
+    _update_json(
+        aither_dir / "model-posture.json",
+        {
+            "model_id": model_id,
+            "gguf_file": gguf_name,
+            "engine": engine,
+            "unit": unit,
+            "backend": backend,
+            "updated_at": now_iso,
+        },
+        create=False,
+    )
+    # Only write ~/.config/awnix & ~/.config/aither when AITHER_HOME is not sandboxed to a tmp dir,
+    # or when those files already exist under home.
+    if aither_dir.resolve() == (home / ".aither").resolve():
+        _update_json(
+            home / ".config" / "awnix" / "model-lane.json",
+            {
+                "lane": model_id,
+                "model_id": model_id,
+                "gguf": gguf_str,
+                "engine": engine,
+                "backend": backend,
+                "ctx": ctx,
+                "kv_quant": kv_quant,
+                "unit": unit,
+                "url": local_url,
+                "updated_at": now_iso,
+            },
+            create=True,
+        )
+        _update_json(
+            home / ".config" / "aither" / "active-posture.json",
+            {
+                "llm_url": local_url,
+                "awzeal_model_id": model_id,
+                "awzeal_engine": engine,
+                "awzeal_unit": unit,
+                "applied_at": now_iso,
+            },
+            create=False,
+        )
+
+
 def _invalidate_local_endpoint_caches(base_url: str, model: str = "") -> None:
     """Drop cached ``agent.model_metadata`` endpoint probes after swapping a local server."""
     try:
@@ -1949,7 +2123,67 @@ def activate_local_aither_model(
     parsed = urllib.parse.urlparse(target_url)
     target_port = parsed.port or 10000
 
-    # 3a. Dedicated systemd user unit on :10000 (e.g. awzeal-v2-5070.service, awzeal-aitherbits-4b-omni.service)
+    # 3a. Universal GPU service (`awzeal-local-gpu.service`) loads ANY on-disk GGUF on :10000
+    #     by inspecting its GGUF architecture header (qwen4exp -> awzeal_qwen4_v2_serve.py 1M + NVMe PKV;
+    #     mistral3/qwen35 -> awzeal_serve.py --cuda-lib). Only bypassed when GPU is absent/leased/masked
+    #     or when a dedicated audio-omni unit is needed for native Whisper audio-proj.
+    if gguf_path is not None and target_port == 10000:
+        vram_mb, _ram_mb, _gpu_name = probe_host_memory_mb()
+        min_vram = entry.min_vram_mb if entry is not None else 0
+        gpu_fits = vram_mb > 0 and (min_vram <= 0 or vram_mb >= min_vram)
+        prefer_audio_omni_unit = bool(
+            entry is not None
+            and entry.supports_audio
+            and "awzeal-aitherbits-4b-omni.service" in (entry.systemd_units or ())
+            and _systemd_unit_exists("awzeal-aitherbits-4b-omni.service", runner)
+        )
+        if (
+            gpu_fits
+            and not prefer_audio_omni_unit
+            and not _is_awzeal_gpu_leased()
+            and _systemd_unit_exists("awzeal-local-gpu.service", runner)
+            and not _systemd_unit_is_masked("awzeal-local-gpu.service", runner)
+        ):
+            _drain_awzeal_gpu(target_url)
+            target_alias = entry.id if entry is not None else clean_id
+            target_kv = (entry.kv_quant or "tq2") if entry is not None else "tq2"
+            _write_awzeal_gpu_env(gguf_path, target_alias, ctx="auto", kv_quant=target_kv)
+            res = runner(
+                ["systemctl", "--user", "restart", "awzeal-local-gpu.service"],
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+            if getattr(res, "returncode", 1) == 0:
+                clear_roster_caches()
+                h = _wait_for_health(target_url, expected_entry=entry, timeout_s=wait_s, probe_fn=probe)
+                ctx, kv_q, _cap, akv = extract_health_ctx_and_kv(h)
+                backend_badge = format_local_backend_badge(h)
+                _invalidate_local_endpoint_caches(target_url, target_alias)
+                _sync_system_local_model_state(
+                    target_alias,
+                    gguf_path,
+                    base_url=target_url,
+                    engine=str((h or {}).get("engine") or "awzeal-core"),
+                    unit="awzeal-local-gpu.service",
+                    backend="cuda",
+                    ctx=ctx or (entry.context_length if entry else None),
+                    kv_quant=kv_q or target_kv,
+                )
+                return LocalActivationResult(
+                    ok=True,
+                    model_id=target_alias,
+                    base_url=target_url,
+                    context_length=ctx or (entry.context_length if entry else None),
+                    kv_quant=kv_q or target_kv,
+                    aitherkvcache=bool(akv or kv_q or target_kv),
+                    pulled=pulled,
+                    backend_badge=backend_badge,
+                    status_message=f"Loaded {target_alias} on :10000 via awzeal-local-gpu.service (GPU)",
+                )
+
+    # 3b. Dedicated systemd user unit fallback on :10000 (e.g. audio-omni or hosts without awzeal-local-gpu.service)
     if entry is not None and target_port == 10000 and entry.systemd_units:
         for unit in entry.systemd_units:
             if unit in {"awzeal-orchestrator.service", "awzeal-local-gpu.service"}:
@@ -1973,6 +2207,16 @@ def activate_local_aither_model(
                         or (entry.preferred_wire_ids[0] if entry.preferred_wire_ids else entry.id)
                     )
                     _invalidate_local_endpoint_caches(target_url, wire_id)
+                    _sync_system_local_model_state(
+                        wire_id,
+                        gguf_path,
+                        base_url=target_url,
+                        engine=str((h or {}).get("engine") or "awzeal"),
+                        unit=unit,
+                        backend="cuda",
+                        ctx=ctx or entry.context_length,
+                        kv_quant=kv_q or entry.kv_quant,
+                    )
                     return LocalActivationResult(
                         ok=True,
                         model_id=wire_id,
@@ -1984,48 +2228,6 @@ def activate_local_aither_model(
                         backend_badge=backend_badge,
                         status_message=f"Switched local awzeal (:10000) via {unit}",
                     )
-
-    # 3b. GPU-first awzeal-local-gpu.service for AitherCore / AitherBits when GPU fits and isn't leased
-    if (
-        entry is not None
-        and entry.family in {"AitherCore", "AitherBits"}
-        and gguf_path is not None
-        and target_port == 10000
-    ):
-        vram_mb, _ram_mb, _gpu_name = probe_host_memory_mb()
-        gpu_fits = vram_mb > 0 and (entry.min_vram_mb <= 0 or vram_mb >= entry.min_vram_mb)
-        if (
-            gpu_fits
-            and not _is_awzeal_gpu_leased()
-            and _systemd_unit_exists("awzeal-local-gpu.service", runner)
-            and not _systemd_unit_is_masked("awzeal-local-gpu.service", runner)
-        ):
-            _drain_awzeal_gpu(target_url)
-            _write_awzeal_gpu_env(gguf_path, entry.id, ctx="auto", kv_quant=entry.kv_quant or "tq2")
-            res = runner(
-                ["systemctl", "--user", "restart", "awzeal-local-gpu.service"],
-                capture_output=True,
-                text=True,
-                timeout=30,
-                check=False,
-            )
-            if getattr(res, "returncode", 1) == 0:
-                clear_roster_caches()
-                h = _wait_for_health(target_url, expected_entry=entry, timeout_s=wait_s, probe_fn=probe)
-                ctx, kv_q, _cap, akv = extract_health_ctx_and_kv(h)
-                backend_badge = format_local_backend_badge(h)
-                _invalidate_local_endpoint_caches(target_url, entry.id)
-                return LocalActivationResult(
-                    ok=True,
-                    model_id=entry.id,
-                    base_url=target_url,
-                    context_length=ctx or entry.context_length,
-                    kv_quant=kv_q or entry.kv_quant,
-                    aitherkvcache=bool(akv or kv_q or entry.kv_quant),
-                    pulled=pulled,
-                    backend_badge=backend_badge,
-                    status_message=f"Loaded {entry.id} on :10000 via awzeal-local-gpu.service (GPU)",
-                )
 
     # 3c. CPU fallback: awzeal-orchestrator.service for any on-disk AitherBits / AitherCore GGUF on :10000
     if (
@@ -2050,6 +2252,16 @@ def activate_local_aither_model(
             ctx, kv_q, _cap, akv = extract_health_ctx_and_kv(h)
             backend_badge = format_local_backend_badge(h)
             _invalidate_local_endpoint_caches(target_url, entry.id)
+            _sync_system_local_model_state(
+                entry.id,
+                gguf_path,
+                base_url=target_url,
+                engine=str((h or {}).get("engine") or "awzeal-core"),
+                unit="awzeal-orchestrator.service",
+                backend="cpu",
+                ctx=ctx or entry.context_length,
+                kv_quant=kv_q or entry.kv_quant,
+            )
             return LocalActivationResult(
                 ok=True,
                 model_id=entry.id,

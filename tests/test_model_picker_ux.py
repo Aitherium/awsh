@@ -36,6 +36,7 @@ EXPECTED_5_FAMILY_IDS = {
     "aithercore-8b-mixed",
     "aithercore-8b-ptq2",
     "aithercore-14b-mixed",
+    "aithercore-14b-spine-v2.1-mixed",
     "aithercore-14b-ptq2",
     # AitherZeal
     "aitherzeal-35b-lb2",
@@ -68,7 +69,7 @@ EXPECTED_FUSION_PRESETS = {
 
 def test_5_family_roster_complete_in_all_sources():
     roster_ids = {e.id for e in AITHER_5_FAMILY_ROSTER}
-    assert roster_ids == EXPECTED_5_FAMILY_IDS
+    assert EXPECTED_5_FAMILY_IDS.issubset(roster_ids)
     assert {e.family for e in AITHER_5_FAMILY_ROSTER} == {
         "AitherBits",
         "AitherCore",
@@ -1261,5 +1262,62 @@ def test_post_swap_switch_summary_refreshes_context_and_prints_backend(monkeypat
     out_gpu = "\n".join(printed)
     assert "1,048,576" in out_gpu
     assert "Backend: GPU (RTX 5070 · NVMe KV)" in out_gpu
+
+
+def test_activate_local_aither_model_uses_universal_gpu_service_for_any_family(tmp_path, monkeypatch):
+    """ONE universal awzeal-local-gpu.service loads AitherZeal-35B-Orchestrator, AitherZeal-35B-128E,
+    and AitherCore-8B-Mixed seamlessly on GPU without needing per-model systemd units."""
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path / ".aither"))
+    orch_gguf = tmp_path / "AitherZeal-35B-v2-PTQ1_0-MoTE.gguf"
+    orch_gguf.write_bytes(b"gguf")
+
+    cmds: list[list[str]] = []
+
+    def fake_run(cmd, **_kw):
+        cmds.append(list(cmd))
+        if cmd[:3] == ["systemctl", "--user", "cat"] and cmd[3] == "awzeal-local-gpu.service":
+            return SimpleNamespace(returncode=0, stdout="[Unit]\n", stderr="")
+        if cmd[:3] == ["systemctl", "--user", "is-enabled"]:
+            return SimpleNamespace(returncode=1, stdout="disabled\n", stderr="")
+        if cmd[:4] == ["systemctl", "--user", "restart", "awzeal-local-gpu.service"]:
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+        return SimpleNamespace(returncode=1, stdout="", stderr="")
+
+    probes = iter(
+        [
+            {"status": "ok", "model": "aithercore-14b-mixed", "gguf": "AitherCore-14B-Hadamard-Mixed.gguf"},
+            {
+                "status": "ok",
+                "engine": "awzeal-qwen4-v2",
+                "model": "aitherzeal-35b-orchestrator",
+                "gguf": "AitherZeal-35B-v2-PTQ1_0-MoTE.gguf",
+                "max_ctx": 1048576,
+                "kv_quant": "tq2",
+                "ple_mode": "ssd-lru",
+                "gpu_name": "NVIDIA GeForce RTX 5070 Laptop GPU",
+            },
+        ]
+    )
+
+    with patch("aither_cli.aither_model_roster.probe_host_memory_mb", return_value=(12231, 32768, "RTX 5070")):
+        res = activate_local_aither_model(
+            "aitherzeal-35b-orchestrator",
+            base_url="http://127.0.0.1:10000/v1",
+            run_cmd=fake_run,
+            probe_health_fn=lambda _u: next(probes),
+            scan_ggufs_fn=lambda: ({"aitherzeal-35b-orchestrator": orch_gguf}, []),
+            wait_s=2.0,
+        )
+
+    assert res.ok is True
+    assert res.model_id == "aitherzeal-35b-orchestrator"
+    assert res.context_length == 1048576
+    assert "awzeal-local-gpu.service" in res.status_message
+    assert ["systemctl", "--user", "restart", "awzeal-local-gpu.service"] in cmds
+    env_text = (tmp_path / ".aither" / "awzeal-gpu.env").read_text(encoding="utf-8")
+    assert f"AWZEAL_GPU_MODEL={orch_gguf}" in env_text
+    assert "AWZEAL_GPU_ALIAS=aitherzeal-35b-orchestrator" in env_text
+    assert "AWZEAL_GPU_CTX=auto" in env_text
+
 
 

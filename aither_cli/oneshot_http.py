@@ -410,10 +410,12 @@ def resolve_oneshot_http_target(args: Any) -> dict[str, Any] | None:
 
     cfg_json = read_aither_config_json()
     auth_json = read_aither_auth_json()
+    raw_auth_tok = auth_json.get("token")
+    raw_cfg_key = cfg_json.get("api_key")
     token = (
         explicit_api_key
-        or str(auth_json.get("token") or "").strip()
-        or str(cfg_json.get("api_key") or "").strip()
+        or (raw_auth_tok.strip() if isinstance(raw_auth_tok, str) else "")
+        or (raw_cfg_key.strip() if isinstance(raw_cfg_key, str) else "")
     )
 
     candidates: list[str] = []

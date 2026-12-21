@@ -535,3 +535,137 @@ def test_oneshot_stream_json_direct_http_sse_and_error(tmp_path):
         assert err_events[0]["type"] == "system"
         assert err_events[-1]["type"] == "result" and err_events[-1]["exit_code"] == 1
         assert "503" in err_events[-1].get("error", "")
+
+
+def test_oneshot_origin_matched_bearer_fallback_and_corrupt_json_resilience(tmp_path):
+    home = tmp_path / "tui_home"
+    aither_home = tmp_path / "user_home"
+    home.mkdir()
+    aither_home.mkdir()
+    env = _isolated_env(home, aither_home)
+    secret_tok = "tok_unit_origin_secret_42"
+
+    with _MockOpenAIServer(reply="ORIGIN_OK") as srv_aither, _MockOpenAIServer(reply="TP_OK") as srv_other:
+        dot_aither = aither_home / ".aither"
+        dot_aither.mkdir(parents=True, exist_ok=True)
+        (dot_aither / "auth.json").write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "active_profile": "127.0.0.1::tnt_unit",
+                    "profiles": {
+                        "127.0.0.1::tnt_unit": {
+                            "access_token": secret_tok,
+                            "api_url": srv_aither.base_url.removesuffix("/v1"),
+                            "gateway_inference_url": srv_aither.base_url,
+                        }
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        (dot_aither / "config.json").write_text(
+            json.dumps(
+                {
+                    "api_key": secret_tok,
+                    "inference_url": srv_aither.base_url,
+                    "gateway_inference_url": srv_aither.base_url,
+                }
+            ),
+            encoding="utf-8",
+        )
+        (home / "config.yaml").write_text(
+            f"model:\n  provider: custom\n  base_url: {srv_aither.base_url}\n  default: aither-orchestrator\n",
+            encoding="utf-8",
+        )
+
+        # 1. tui/config.yaml without api_key receives Bearer token
+        p1 = subprocess.run(
+            [sys.executable, "-m", "aither_cli.main", "chat", "--oneshot", "-q", "hi", "-m", "aither-orchestrator"],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        assert p1.returncode == 0, p1.stderr + p1.stdout
+        assert srv_aither.headers_seen[-1].get("authorization") == f"Bearer {secret_tok}"
+
+        # 2. Explicit --base-url matching configured origin receives Bearer token
+        p2 = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "aither_cli.main",
+                "chat",
+                "--oneshot",
+                "-q",
+                "hi",
+                "--base-url",
+                srv_aither.base_url,
+                "-m",
+                "aither-orchestrator",
+            ],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        assert p2.returncode == 0, p2.stderr + p2.stdout
+        assert srv_aither.headers_seen[-1].get("authorization") == f"Bearer {secret_tok}"
+
+        # 3. Unrelated --base-url (different port) NEVER receives Bearer token
+        p3 = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "aither_cli.main",
+                "chat",
+                "--oneshot",
+                "-q",
+                "hi",
+                "--base-url",
+                srv_other.base_url,
+                "-m",
+                "other-m",
+            ],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        assert p3.returncode == 0, p3.stderr + p3.stdout
+        assert secret_tok not in srv_other.headers_seen[-1].get("authorization", "")
+
+        # 4. Corrupt auth.json & config.json do not crash with JSONDecodeError
+        (dot_aither / "auth.json").write_text("{bad", encoding="utf-8")
+        (dot_aither / "config.json").write_text("[1,2]", encoding="utf-8")
+        p4 = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "aither_cli.main",
+                "chat",
+                "--oneshot",
+                "-q",
+                "hi",
+                "--base-url",
+                srv_other.base_url,
+                "-m",
+                "other-m",
+            ],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        assert p4.returncode == 0, p4.stderr + p4.stdout
+        assert "Traceback" not in p4.stderr
+

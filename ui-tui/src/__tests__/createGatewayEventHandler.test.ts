@@ -610,6 +610,32 @@ describe('createGatewayEventHandler', () => {
     }
   })
 
+  it('routes ephemeral prefill/wait thinking.delta updates to status without polluting reasoning text', () => {
+    vi.useFakeTimers()
+    const appended: Msg[] = []
+    const prefillLine = '⚙ prefilling 4.2K/14.8K (28%) [███░░░░░░░] · 180 tok/s · ~59s left'
+    const waitLine = '⏳ waiting on aitherzeal-35b-v2-128e — 60s waiting for the first stream chunk'
+    const onEvent = createGatewayEventHandler(buildCtx(appended))
+
+    try {
+      onEvent({ payload: {}, type: 'message.start' } as any)
+      onEvent({ payload: { text: prefillLine }, type: 'thinking.delta' } as any)
+      vi.runOnlyPendingTimers()
+
+      expect(getUiState().status).toBe(prefillLine)
+      expect(getTurnState().reasoning).toBe('')
+      expect(getTurnState().reasoningActive).toBe(false)
+
+      onEvent({ payload: { text: waitLine }, type: 'thinking.delta' } as any)
+      vi.runOnlyPendingTimers()
+
+      expect(getUiState().status).toBe(waitLine)
+      expect(getTurnState().reasoning).toBe('')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('ignores late thinking.delta after the turn has already completed', () => {
     vi.useFakeTimers()
     const appended: Msg[] = []

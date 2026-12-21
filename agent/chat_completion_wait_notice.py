@@ -18,12 +18,13 @@ from urllib.parse import urlsplit
 from agent.proxy_bypass import is_loopback_host
 
 NEAR_DEADLINE_SECS = 15.0
-LOCAL_HEALTH_PROBE_MIN_WAIT_SECS = 8.0
-LOCAL_HEALTH_PROBE_INTERVAL_SECS = 2.0
+LOCAL_HEALTH_PROBE_MIN_WAIT_SECS = 1.5
+LOCAL_HEALTH_PROBE_INTERVAL_SECS = 1.0
 LOCAL_HEALTH_PROBE_TIMEOUT_SECS = 0.4
 
 _PROGRESS_CONTENT_FIELDS = ("content", "tool_calls", "reasoning_content", "reasoning", "refusal")
 _PROGRESS_PAYLOAD_KEYS = ("done", "total", "pct", "tps", "pkv_hit", "phase")
+_PROGRESS_BAR_WIDTH = 10
 
 
 def _to_float(value: Any) -> Optional[float]:
@@ -34,6 +35,63 @@ def _to_float(value: Any) -> Optional[float]:
     except (TypeError, ValueError):
         return None
     return out if math.isfinite(out) else None
+
+
+def _progress_bar(pct: float, width: int = _PROGRESS_BAR_WIDTH) -> str:
+    clamped = max(0.0, min(100.0, pct))
+    filled = max(0, min(width, round(clamped / 100.0 * width)))
+    return "[" + ("█" * filled) + ("░" * (width - filled)) + "]"
+
+
+def _format_eta(remaining_tokens: float, tps: float) -> str:
+    if remaining_tokens <= 0 or tps <= 0:
+        return ""
+    secs = max(1, round(remaining_tokens / tps))
+    if secs < 60:
+        return f"~{secs}s left"
+    mins, rem = divmod(secs, 60)
+    return f"~{mins}m{rem:02d}s left"
+
+
+def _format_compact_ctx(n_ctx: int) -> str:
+    if n_ctx >= 1_048_576 and n_ctx % 1_048_576 == 0:
+        return f"{n_ctx // 1_048_576}M ctx"
+    if n_ctx >= 1024 and n_ctx % 1024 == 0:
+        return f"{n_ctx // 1024}K ctx"
+    if n_ctx >= 1000:
+        return f"{round(n_ctx / 1000)}K ctx"
+    return f"{n_ctx} ctx"
+
+
+def format_stream_dispatch_notice(
+    model: str, est_tokens: int = 0, *, base_url: str = "", provider: str = ""
+) -> str:
+    """Immediate transparent status line emitted when a streaming attempt dispatches."""
+    model_name = str(model or "model").strip() or "model"
+    endpoint_label = ""
+    raw_url = str(base_url or "").strip()
+    if raw_url:
+        try:
+            parts = urlsplit(raw_url)
+            host = (parts.hostname or "").strip().lower()
+            port = parts.port
+            if host and is_loopback_host(host):
+                endpoint_label = f"local :{port}" if port else "local"
+            elif host:
+                endpoint_label = f"{host}:{port}" if port and port not in (80, 443) else host
+        except ValueError:
+            endpoint_label = ""
+    if not endpoint_label and provider:
+        endpoint_label = str(provider).strip()
+
+    tok_part = ""
+    if isinstance(est_tokens, (int, float)) and est_tokens > 0:
+        tok_part = f"~{est_tokens / 1000:.1f}K tok" if est_tokens >= 1000 else f"~{int(est_tokens)} tok"
+
+    suffix = f" ({endpoint_label})" if endpoint_label else ""
+    if tok_part:
+        return f"⚙ sending {tok_part} → {model_name}{suffix}"
+    return f"⚙ sending → {model_name}{suffix}"
 
 
 def extract_aither_progress(chunk: Any) -> Optional[dict[str, Any]]:
@@ -73,12 +131,13 @@ def extract_aither_progress(chunk: Any) -> Optional[dict[str, Any]]:
 
 
 def format_aither_progress(progress: Any) -> Optional[str]:
-    """Format an ``aither_progress`` payload into a crisp single-line TUI status string.
+    """Format an ``aither_progress`` payload into a crisp single-line TUI status string with bar + ETA.
 
     - Cached prefix + remaining prefill (``pkv_hit > 0`` and ``done < total``):
-      ``cached {pkv_hit/1000:.1f}K · prefilling {done/1000:.1f}K/{total/1000:.1f}K ({pct:.0f}%)``
+      ``cached 14.0K · prefilling 14.2K/14.8K (96%) [██████████] · 180 tok/s · ~3s left``
     - Cold or uncached prefill:
-      ``prefilling {done/1000:.1f}K/{total/1000:.1f}K ({pct:.0f}%) · {tps:.0f} tok/s``
+      ``prefilling 4.2K/14.8K (28%) [███░░░░░░░] · 180 tok/s · ~59s left``
+    - Omits tok/s when ``tps`` is missing/0, and omits ETA when ``tps`` is missing/0 or ``done >= total``.
     """
     if not isinstance(progress, dict):
         return None
@@ -91,14 +150,22 @@ def format_aither_progress(progress: Any) -> Optional[str]:
     if total is not None and total > 0 and done is not None:
         pct_val = pct if pct is not None else max(0.0, min(100.0, (done / total) * 100.0))
         pct_val = max(0.0, min(100.0, pct_val))
+        bar = _progress_bar(pct_val)
         if pkv_hit > 0 and done < total:
-            return f"cached {pkv_hit / 1000:.1f}K · prefilling {done / 1000:.1f}K/{total / 1000:.1f}K ({pct_val:.0f}%)"
-        base = f"prefilling {done / 1000:.1f}K/{total / 1000:.1f}K ({pct_val:.0f}%)"
+            head = f"cached {pkv_hit / 1000:.1f}K · prefilling {done / 1000:.1f}K/{total / 1000:.1f}K ({pct_val:.0f}%) {bar}"
+        else:
+            head = f"prefilling {done / 1000:.1f}K/{total / 1000:.1f}K ({pct_val:.0f}%) {bar}"
+        parts = [head]
         if tps is not None and tps > 0:
-            return f"{base} · {tps:.0f} tok/s"
-        return base
+            parts.append(f"{tps:.0f} tok/s")
+            if done < total:
+                eta = _format_eta(total - done, tps)
+                if eta:
+                    parts.append(eta)
+        return " · ".join(parts)
     if pct is not None:
-        return f"prefilling ({max(0.0, min(100.0, pct)):.0f}%)"
+        clamped = max(0.0, min(100.0, pct))
+        return f"prefilling ({clamped:.0f}%) {_progress_bar(clamped)}"
     return None
 
 
@@ -167,11 +234,41 @@ def format_local_health_prefill(health: Any) -> Optional[str]:
             if formatted:
                 return formatted
 
-    # 3. Fallback for loopback servers without explicit prefill_progress: active GPU KV pages.
+    # 3. Fallback for loopback GPU servers without explicit prefill_progress: active GPU KV pages.
     active_slots = _to_float(health.get("active_slots"))
     kv_pages_used = _to_float(health.get("kv_pages_used"))
     if active_slots is not None and active_slots > 0 and kv_pages_used is not None and kv_pages_used > 0:
         return f"prefilling ~{kv_pages_used * 64 / 1000:.1f}K tok (GPU active)"
+
+    # 4. Fallback for awzeal-bonsai-c / CPU local servers reporting compute.slots_active > 0.
+    compute = health.get("compute") if isinstance(health.get("compute"), dict) else {}
+    cpu_slots = _to_float(compute.get("slots_active"))
+    if cpu_slots is None:
+        cpu_slots = _to_float(health.get("slots_active"))
+    engine = str(health.get("engine") or "").strip().lower()
+    if cpu_slots is None and active_slots is not None and active_slots > 0 and ("bonsai-c" in engine or "cpu" in engine):
+        cpu_slots = active_slots
+    if cpu_slots is not None and cpu_slots > 0:
+        device = str(compute.get("backend") or compute.get("device") or "cpu").strip().lower() or "cpu"
+        threads = _to_float(health.get("threads"))
+        if threads is None:
+            threads = _to_float(compute.get("threads"))
+        model = str(health.get("model") or "").strip()
+        n_ctx = _to_float(health.get("n_ctx"))
+        if n_ctx is None:
+            n_ctx = _to_float(health.get("max_ctx"))
+        if n_ctx is None:
+            n_ctx = _to_float(compute.get("n_ctx"))
+        details: list[str] = []
+        if threads is not None and threads > 0:
+            details.append(f"{int(threads)}t")
+        if model:
+            details.append(model)
+        if n_ctx is not None and n_ctx > 0:
+            details.append(_format_compact_ctx(int(n_ctx)))
+        if details:
+            return f"prefilling on {device} ({' · '.join(details)})"
+        return f"prefilling on {device}"
     return None
 
 

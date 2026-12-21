@@ -104,10 +104,13 @@ describe('applyDisplay', () => {
     const s = $uiState.get()
     expect(setBell).toHaveBeenCalledWith(false)
     expect(s.inlineDiffs).toBe(true)
-    expect(s.showReasoning).toBe(false)
+    expect(s.showReasoning).toBe(true)
     expect(s.statusBar).toBe('top')
     expect(s.streaming).toBe(true)
     expect(s.sections).toEqual({})
+
+    applyDisplay({ config: { display: { show_reasoning: false } } }, setBell)
+    expect($uiState.get().showReasoning).toBe(false)
   })
 
   it('parses display.sections into per-section overrides', () => {

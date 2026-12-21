@@ -31,7 +31,7 @@ const buildUiState = (): UiState => ({
   pasteCollapseChars: 2000,
   sections: {},
   sessionTitle: '',
-  showReasoning: false,
+  showReasoning: true,
   sid: null,
   status: t('status.summoning'),
   statusBar: 'top',

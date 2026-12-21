@@ -347,6 +347,17 @@ class CLIStatusBarMixin:
         for key in _AGENT_COUNTERS:
             snapshot[key] = getattr(agent, key, 0) or 0
 
+        live_prefill_tok = int(
+            getattr(agent, "_live_prefill_prompt_tokens", 0)
+            or getattr(self, "_live_prefill_prompt_tokens", 0)
+            or 0
+        )
+        live_prefill_exact = bool(
+            getattr(agent, "_live_prefill_prompt_exact", False)
+            if getattr(agent, "_live_prefill_prompt_tokens", 0)
+            else getattr(self, "_live_prefill_prompt_exact", False)
+        )
+
         compressor = getattr(agent, "context_compressor", None)
         if compressor:
             # last_prompt_tokens parks at the -1 sentinel right after a compression until the
@@ -376,7 +387,12 @@ class CLIStatusBarMixin:
                     snapshot["context_estimated"] = bool(delta)
             except Exception:
                 pass
+            if context_tokens == 0 and live_prefill_tok > 0:
+                context_tokens = live_prefill_tok
+                snapshot["context_estimated"] = not live_prefill_exact
             context_length = max(0, getattr(compressor, "context_length", 0) or 0)
+            if not context_length:
+                context_length = max(0, int(getattr(agent, "_config_context_length", 0) or 0))
             if context_length:
                 context_tokens = min(context_tokens, context_length)
             snapshot["context_tokens"] = context_tokens
@@ -388,6 +404,14 @@ class CLIStatusBarMixin:
             snapshot["compressions"] = getattr(compressor, "compression_count", 0) or 0
             if context_length:
                 pct = round((context_tokens / context_length) * 100)
+                snapshot["context_percent"] = max(0, min(100, pct))
+        elif live_prefill_tok > 0:
+            context_length = max(0, int(getattr(agent, "_config_context_length", 0) or 0))
+            snapshot["context_tokens"] = min(live_prefill_tok, context_length) if context_length else live_prefill_tok
+            snapshot["context_estimated"] = not live_prefill_exact
+            snapshot["context_length"] = context_length or None
+            if context_length:
+                pct = round((snapshot["context_tokens"] / context_length) * 100)
                 snapshot["context_percent"] = max(0, min(100, pct))
 
         # Cache-hit ratio since the last baseline reset (model switch and compression both
@@ -1113,6 +1137,8 @@ class CLIStatusBarMixin:
                     pin = (t("cli.status_bar.ctx_pinned") if snapshot.get("context_pinned")
                            else t("cli.status_bar.ctx_fallback") if snapshot.get("context_fallback") else "")
                     context_label = f"{mark}{ctx_used}/{ctx_total}{pin}"
+                elif snapshot["context_tokens"] > 0:
+                    context_label = f"{mark}{format_token_count_compact(snapshot['context_tokens'])}"
                 else:
                     context_label = t("cli.status_bar.ctx_unknown")
                 segs.append([(_DIM, context_label)])

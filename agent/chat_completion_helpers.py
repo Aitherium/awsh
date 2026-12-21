@@ -2824,6 +2824,11 @@ class _StreamingCall(StreamingWaitMonitor):
         if aither_prog is not None:
             self.last_chunk_time["t"] = now = time.time()
             self.aither_progress["progress"], self.aither_progress["t"] = aither_prog, now
+            with contextlib.suppress(Exception):
+                exact_total = int(aither_prog.get("total") or 0)
+                if exact_total > 0:
+                    self.agent._live_prefill_prompt_tokens = exact_total
+                    self.agent._live_prefill_prompt_exact = True
             self.agent._touch_activity("model prefilling prompt")
             formatted = _wait_notice.format_aither_progress(aither_prog)
             if formatted:
@@ -2918,6 +2923,22 @@ class _StreamingCall(StreamingWaitMonitor):
             self.agent._create_request_openai_client(reason="chat_completion_stream_request", api_kwargs=stream_kwargs))
         self.last_chunk_time["t"] = time.time()
         self.agent._touch_activity("waiting for provider response (streaming)")
+        # Immediate transparent dispatch status before first chunk/progress arrives (never touches
+        # wait_notice_started_ts or last_chunk_time watchdogs; cleared cleanly on first real chunk).
+        with contextlib.suppress(Exception):
+            est_tok = estimate_request_context_tokens(stream_kwargs)
+            if est_tok > 0:
+                self.agent._live_prefill_prompt_tokens = est_tok
+                self.agent._live_prefill_prompt_exact = False
+            model_label = str(stream_kwargs.get("model") or getattr(self.agent, "model", "") or "model")
+            dispatch_notice = _wait_notice.format_stream_dispatch_notice(
+                model_label,
+                est_tok,
+                base_url=str(getattr(self.agent, "base_url", "") or ""),
+                provider=str(getattr(self.agent, "provider", "") or ""),
+            )
+            self._aither_progress_shown = True
+            self._quiet(self.agent._emit_wait_notice, dispatch_notice)
         # #93650: as above — the streaming path carries the same bulk
         # messages/tools payload and pays the same client-side walk.
         stream_kwargs = bypass_chat_sdk_request_transform(stream_kwargs, request_client)

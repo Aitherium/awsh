@@ -1297,7 +1297,9 @@ export function createGatewayEventHandler(ctx: GatewayEventHandlerContext): (ev:
           const value = String(text)
           scheduleThinkingStatus(value || statusFromBusy())
 
-          if (value) {
+          const isEphemeralStatus = value.startsWith('⚙ ') || value.startsWith('⏳ ')
+
+          if (value && !isEphemeralStatus) {
             turnController.recordReasoningDelta(value)
           }
         }

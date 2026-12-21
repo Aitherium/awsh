@@ -117,29 +117,30 @@ class StreamingWaitMonitor:
         """Managed local server: surface a cold model's weight-load progress
         instead of the 60s neutral "waiting on <model>" notice. Polled ~1s only while no
         REAL chunk arrived for 2s+ (never during healthy token flow); in-memory,
-        no network. True while loading = heartbeat liveness, skip the rest of
-        this iteration (the stale detector's local floor dwarfs any load)."""
+        no network. Loopback /health fallback probes independently from 1.5s every 1.0s.
+        True while loading/prefilling = heartbeat liveness, skip the rest of this iteration."""
         from agent.chat_completion_local import _managed_local_load_notice
 
         m = self._mon
         if self._show_prompt_progress(now):
             return True
-        if now - self.last_chunk_time["t"] < 2.0 or now - m.last_load_poll < 1.0:
-            return False
-        m.last_load_poll = now
-        _load_notice = _managed_local_load_notice(self.agent, self.api_kwargs)
-        if _load_notice is not None:
-            m.wait_notice_started_ts = None  # The local loader now owns the display.
-            m.wait_notice.reset()
-            self.agent._emit_wait_notice(_load_notice)
-            self.agent._touch_activity("local model loading")
-            m.load_notice_shown, m.load_notice_misses, m.last_heartbeat = True, 0, now  # loading IS liveness
-            m.health_notice_active = False
-            return True
+        silence = now - self.last_chunk_time["t"]
+        polled_managed = False
+        if silence >= 2.0 and now - m.last_load_poll >= 1.0:
+            m.last_load_poll = now
+            polled_managed = True
+            _load_notice = _managed_local_load_notice(self.agent, self.api_kwargs)
+            if _load_notice is not None:
+                m.wait_notice_started_ts = None  # The local loader now owns the display.
+                m.wait_notice.reset()
+                self.agent._emit_wait_notice(_load_notice)
+                self.agent._touch_activity("local model loading")
+                m.load_notice_shown, m.load_notice_misses, m.last_heartbeat = True, 0, now  # loading IS liveness
+                m.health_notice_active = False
+                return True
         diag = getattr(getattr(self, "clients", None), "diag", None)
         first_token = isinstance(diag, dict) and bool(diag.get("first_chunk_at"))
         base_url = getattr(self.agent, "base_url", None)
-        silence = now - self.last_chunk_time["t"]
         if (
             not first_token
             and silence >= wn.LOCAL_HEALTH_PROBE_MIN_WAIT_SECS
@@ -160,7 +161,7 @@ class StreamingWaitMonitor:
             elif getattr(m, "health_notice_active", False):
                 # Still inside the throttle window after a live /health hit; do not count as a miss.
                 return False
-        if m.load_notice_shown:
+        if polled_managed and m.load_notice_shown:
             # One missed sample is routine (probe timeout under load); clearing on it strobed the line.
             m.load_notice_misses += 1
             if first_token or m.load_notice_misses >= 3:

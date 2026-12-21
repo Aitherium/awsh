@@ -153,21 +153,45 @@ class TestAitherProgressParsingAndFormatting:
 
     def test_formats_cold_prefill(self):
         msg = wn.format_aither_progress(
-            {"phase": "prefill", "done": 8192, "total": 14000, "pct": 58.5, "tps": 320.0, "pkv_hit": 0}
+            {"phase": "prefill", "done": 4200, "total": 14800, "pct": 28.4, "tps": 180.0, "pkv_hit": 0}
         )
-        assert msg == "prefilling 8.2K/14.0K (58%) · 320 tok/s"
+        assert msg == "prefilling 4.2K/14.8K (28%) [███░░░░░░░] · 180 tok/s · ~59s left"
 
     def test_formats_cached_prefix_prefill(self):
         msg = wn.format_aither_progress(
-            {"phase": "prefill", "done": 8192, "total": 14000, "pct": 58.5, "tps": 320.0, "pkv_hit": 4096}
+            {"phase": "prefill", "done": 14200, "total": 14800, "pct": 95.9, "tps": 180.0, "pkv_hit": 14000}
         )
-        assert msg == "cached 4.1K · prefilling 8.2K/14.0K (58%)"
+        assert msg == "cached 14.0K · prefilling 14.2K/14.8K (96%) [██████████] · 180 tok/s · ~3s left"
 
-    def test_formats_without_pct_or_with_zero_tps(self):
+    def test_formats_without_pct_or_with_zero_tps_or_done_complete(self):
         msg = wn.format_aither_progress({"phase": "prefill", "done": 7000, "total": 14000, "tps": 0.0, "pkv_hit": 0})
-        assert msg == "prefilling 7.0K/14.0K (50%)"
+        assert msg == "prefilling 7.0K/14.0K (50%) [█████░░░░░]"
+        # NVMe-warm frame with tps=0 cleanly omits tok/s and ETA.
+        warm = wn.format_aither_progress(
+            {"phase": "prefill", "done": 8640, "total": 8695, "pct": 99.4, "tps": 0.0, "pkv_hit": 8640}
+        )
+        assert warm == "cached 8.6K · prefilling 8.6K/8.7K (99%) [██████████]"
+        # Completed prefill (done >= total) omits ETA while keeping tok/s.
+        complete = wn.format_aither_progress(
+            {"phase": "prefill", "done": 14000, "total": 14000, "pct": 100.0, "tps": 320.0, "pkv_hit": 0}
+        )
+        assert complete == "prefilling 14.0K/14.0K (100%) [██████████] · 320 tok/s"
         assert wn.format_aither_progress({}) is None
         assert wn.format_aither_progress("not-a-dict") is None
+
+    def test_formats_stream_dispatch_notice(self):
+        assert (
+            wn.format_stream_dispatch_notice(
+                "aitherzeal-35b-v2-128e", 14200, base_url="http://127.0.0.1:10000/v1"
+            )
+            == "⚙ sending ~14.2K tok → aitherzeal-35b-v2-128e (local :10000)"
+        )
+        assert (
+            wn.format_stream_dispatch_notice(
+                "gemini-4-hydrogen", 512, base_url="https://generativelanguage.googleapis.com/v1beta/openai"
+            )
+            == "⚙ sending ~512 tok → gemini-4-hydrogen (generativelanguage.googleapis.com)"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -214,7 +238,9 @@ class TestStreamLoopAitherProgress:
         assert diag["first_chunk_at"] is None
         assert diag["chunks"] == 0
         assert call._mon.wait_notice_started_ts is None
-        assert notices[-1] == "⚙ prefilling 8.2K/14.0K (58%) · 320 tok/s"
+        assert notices[-1] == "⚙ prefilling 8.2K/14.0K (58%) [██████░░░░] · 320 tok/s · ~18s left"
+        assert agent._live_prefill_prompt_tokens == 14000
+        assert agent._live_prefill_prompt_exact is True
 
         # Advance another 30s (75s wall time total!) and receive a cached-prefix progress chunk.
         now[0] = 1075.0
@@ -224,7 +250,7 @@ class TestStreamLoopAitherProgress:
         )
         assert call._take_chunk(diag, cached_chunk, llamacpp=False) is True
         assert call.last_chunk_time["t"] == 1075.0
-        assert notices[-1] == "⚙ cached 4.1K · prefilling 12.0K/14.0K (86%)"
+        assert notices[-1] == "⚙ cached 4.1K · prefilling 12.0K/14.0K (86%) [█████████░] · 340 tok/s · ~6s left"
 
         # Silence is only 5s at t=1080 -> heartbeat does NOT emit false "60s waiting" warning!
         now[0] = 1080.0
@@ -284,9 +310,13 @@ class TestStreamLoopAitherProgress:
 
         assert resp.choices[0].message.content == "Done!"
         assert "".join(deltas) == "Done!"
-        assert any("prefilling 4.1K/14.0K (29%) · 300 tok/s" in s for s in spinner_updates)
-        assert any("cached 4.0K · prefilling 10.0K/14.0K (71%)" in s for s in spinner_updates)
+        # Immediate dispatch status emitted before first chunk arrives
+        assert any(s.startswith("⚙ sending ") and "aitherzeal-35b-v2-128e (local :10000)" in s for s in spinner_updates)
+        assert any("prefilling 4.1K/14.0K (29%) [███░░░░░░░] · 300 tok/s · ~33s left" in s for s in spinner_updates)
+        assert any("cached 4.0K · prefilling 10.0K/14.0K (71%) [███████░░░] · 325 tok/s · ~12s left" in s for s in spinner_updates)
         assert spinner_updates[-1] == ""
+        assert agent._live_prefill_prompt_tokens == 14000
+        assert agent._live_prefill_prompt_exact is True
 
 
 # ---------------------------------------------------------------------------
@@ -314,16 +344,16 @@ class TestLoopbackHealthFallbackProbe:
             assert "prefilling ~32.8K tok (GPU active)" in text
             assert "waiting for the first stream chunk" not in text
 
-            # Below 8s threshold: does NOT probe /health.
+            # Below 1.5s threshold: does NOT probe /health.
             srv.requests.clear()
             early = wn.wait_notice_text(
                 "aitherzeal-35b-v2-128e",
-                5.0,
+                1.0,
                 "first_chunk",
                 base_url=srv.base_url,
             )
             assert srv.requests == []
-            assert "5s waiting for the first stream chunk" in early
+            assert "1s waiting for the first stream chunk" in early
         finally:
             srv.close()
 
@@ -332,7 +362,7 @@ class TestLoopbackHealthFallbackProbe:
         srv = _StubHealthServer(lambda path: (200, payload) if path == "/health" else (404, {}))
         try:
             status = wn.probe_local_prefill_status(f"http://localhost:{srv.port}/v1")
-            assert status == "prefilling 8.2K/14.0K (58%) · 320 tok/s"
+            assert status == "prefilling 8.2K/14.0K (58%) [██████░░░░] · 320 tok/s · ~18s left"
         finally:
             srv.close()
 
@@ -344,11 +374,26 @@ class TestLoopbackHealthFallbackProbe:
                     ]
                 }
             )
-            == "cached 2.0K · prefilling 6.0K/12.0K (50%)"
+            == "cached 2.0K · prefilling 6.0K/12.0K (50%) [█████░░░░░] · 280 tok/s · ~21s left"
         )
         assert wn.format_local_health_prefill({"active_slots": 0, "kv_pages_used": 205}) is None
 
-    def test_stream_monitor_polls_loopback_health_after_8s_silence(self, monkeypatch):
+    def test_loopback_health_bonsai_c_cpu_server_status(self):
+        health = {
+            "status": "ok",
+            "engine": "awzeal-bonsai-c",
+            "model": "aithercore-14b-mixed",
+            "threads": 6,
+            "n_ctx": 131072,
+            "compute": {"slots_active": 1},
+        }
+        assert wn.format_local_health_prefill(health) == "prefilling on cpu (6t · aithercore-14b-mixed · 128K ctx)"
+        # Idle CPU server (slots_active == 0) returns None.
+        assert wn.format_local_health_prefill({**health, "compute": {"slots_active": 0}}) is None
+
+    def test_stream_monitor_polls_loopback_health_after_1_5s_silence(self, monkeypatch):
+        assert wn.LOCAL_HEALTH_PROBE_MIN_WAIT_SECS == 1.5
+        assert wn.LOCAL_HEALTH_PROBE_INTERVAL_SECS == 1.0
         srv = _StubHealthServer(
             lambda path: (
                 (200, {"status": "ok", "active_slots": 1, "kv_pages_used": 250})
@@ -383,14 +428,18 @@ class TestLoopbackHealthFallbackProbe:
             )
             monkeypatch.setattr(chat_completion_local, "_managed_local_load_notice", lambda *a: None)
 
-            # At 5s: too early for loopback /health fallback
-            assert call._poll_local_load_notice(1005.0) is False
+            # At 1.0s: too early for loopback /health fallback
+            assert call._poll_local_load_notice(1001.0) is False
             assert notices == []
 
-            # At 9s: probes /health and shows live GPU prefill status!
-            assert call._poll_local_load_notice(1009.0) is True
+            # At 1.6s: probes /health immediately and shows live GPU prefill status!
+            assert call._poll_local_load_notice(1001.6) is True
             assert notices == ["⚙ prefilling ~16.0K tok (GPU active)"]
             assert srv.requests == ["/health"]
+
+            # At 2.7s (1.1s later): polls again on the 1.0s interval.
+            assert call._poll_local_load_notice(1002.7) is True
+            assert len(srv.requests) == 2
         finally:
             srv.close()
 
@@ -693,3 +742,67 @@ class TestLocalReasoningAutoTune:
         assert agent2.reasoning_config == {"enabled": True, "effort": "high"}
         assert session2["create_reasoning_override"] == {"enabled": True, "effort": "high"}
         assert "auto-tuned" not in out2["warning"]
+
+
+# ---------------------------------------------------------------------------
+# 5. Live Turn 1 status bar context visibility (replaces `ctx --` during prefill)
+# ---------------------------------------------------------------------------
+
+
+class TestStatusBarLivePrefillContext:
+    def test_status_bar_shows_live_turn1_estimated_and_exact_prefill_tokens(self):
+        from datetime import datetime, timedelta
+        from cli import AitherCLI
+        from aither_cli.cli_stream_mixin import _extract_live_prefill_tokens_from_status
+
+        cli_obj = AitherCLI.__new__(AitherCLI)
+        cli_obj.model = "aitherzeal-35b-v2-128e"
+        cli_obj.session_start = datetime.now() - timedelta(seconds=12)
+        cli_obj.conversation_history = [{"role": "user", "content": "hi"}]
+        cli_obj.agent = SimpleNamespace(
+            model="aitherzeal-35b-v2-128e",
+            provider="custom",
+            base_url="http://127.0.0.1:10000/v1",
+            session_input_tokens=0,
+            session_output_tokens=0,
+            session_cache_read_tokens=0,
+            session_cache_write_tokens=0,
+            session_prompt_tokens=0,
+            session_completion_tokens=0,
+            session_total_tokens=0,
+            session_api_calls=0,
+            get_rate_limit_state=lambda: None,
+            _live_prefill_prompt_tokens=14200,
+            _live_prefill_prompt_exact=False,
+            context_compressor=SimpleNamespace(
+                last_prompt_tokens=0,
+                context_length=1_048_576,
+                compression_count=0,
+            ),
+        )
+
+        # Turn 1 dispatch estimate -> shows ~14.2K/1M (never 0/1M or ctx --)
+        bar_est = cli_obj._build_status_bar_text(width=120)
+        assert "~14.2K/1M" in bar_est
+        assert "ctx --" not in bar_est
+
+        # Exact aither_progress.total arrives -> removes tilde -> 14.2K/1M
+        cli_obj.agent._live_prefill_prompt_exact = True
+        bar_exact = cli_obj._build_status_bar_text(width=120)
+        assert "14.2K/1M" in bar_exact
+        assert "~14.2K/1M" not in bar_exact
+
+        # Even without context_length (previously rendered `ctx --`), shows live prompt tokens!
+        cli_obj.agent.context_compressor = None
+        bar_no_ctxlen = cli_obj._build_status_bar_text(width=120)
+        assert "14.2K" in bar_no_ctxlen
+        assert "ctx --" not in bar_no_ctxlen
+
+        # GatewayAgent-side spinner parser extracts exact & estimated prompt counts too.
+        assert _extract_live_prefill_tokens_from_status(
+            "⚙ prefilling 4.2K/14.8K (28%) [███░░░░░░░] · 180 tok/s · ~59s left"
+        ) == (14800, True)
+        assert _extract_live_prefill_tokens_from_status(
+            "⚙ sending ~14.2K tok → aitherzeal-35b-v2-128e (local :10000)"
+        ) == (14200, False)
+        assert _extract_live_prefill_tokens_from_status("plain thinking") is None

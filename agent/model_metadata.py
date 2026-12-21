@@ -326,6 +326,8 @@ DEFAULT_CONTEXT_LENGTHS = {**AITHER_DEFAULT_CONTEXT_LENGTHS,
     # longest-key-first scan falls through to the 128K ``deepseek`` catch-all below.
     # https://api-docs.deepseek.com/zh-cn/quick_start/pricing
     "deepseek-v4-pro": 1_000_000, "deepseek-v4.1-flash": 1_000_000, "deepseek-v4-flash": 1_000_000, "deepseek-chat": 1_000_000,
+    "aither-fusion-sovereign": 1_048_576, "aither-fusion-balanced": 1_048_576, "aither-fusion-max": 1_048_576,
+    "aither-fusion-hybrid-deepseek": 1_048_576, "aither-fusion-hybrid-neon": 1_048_576, "aither-fusion-fast": 262_144,
     "deepseek-reasoner": 1_000_000, "deepseek-flash": 1_000_000, "deepseek": 128000,
     # Meta; Muse Spark family (1.1/1.2/1.3, -contributor(-free), meta/ prefixed) is 1M per OpenRouter,
     # models.dev and api.commandcode.ai /models — keep the "muse-spark" prefix (bare "muse" would match

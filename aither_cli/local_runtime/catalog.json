@@ -524,7 +524,8 @@
       "id": "aithercore-3b-ptq2",
       "family": "AitherCore",
       "display_name": "AitherCore 3B PTQ2",
-      "description": "1.20 GiB ultra-compact Hadamard PTQ2_A32 edge model (CPU/GPU, 256K tq2)",
+      "description": "Deprecated: pure 2-bit PTQ2_A32 attention degrades coherence/tools — use aithercore-3b-mixed instead",
+      "deprecated": true,
       "repo": "Aitherium/AitherCore-3B-Hadamard-PTQ2_A32",
       "adk_id": "aithercore-3b-ptq2",
       "variants": [
@@ -588,7 +589,8 @@
       "id": "aithercore-8b-ptq2",
       "family": "AitherCore",
       "display_name": "AitherCore 8B PTQ2",
-      "description": "2.99 GiB compact Hadamard PTQ2_A32 coding model (CPU or 4 GB+ GPU, 256K tq2)",
+      "description": "Deprecated: pure 2-bit PTQ2_A32 attention degrades tool calling — use aithercore-8b-mixed instead",
+      "deprecated": true,
       "repo": "Aitherium/AitherCore-8B-Hadamard-PTQ2_A32",
       "adk_id": "aithercore-8b-ptq2",
       "variants": [
@@ -684,7 +686,8 @@
       "id": "aithercore-14b-ptq2",
       "family": "AitherCore",
       "display_name": "AitherCore 14B PTQ2",
-      "description": "4.57 GiB compact dense Hadamard PTQ2_A32 workstation model (CPU or 6 GB+ GPU, 256K tq2)",
+      "description": "Deprecated: pure 2-bit PTQ2_A32 attention collapses coherence/tools — use aithercore-14b-spine-v2.1-mixed instead",
+      "deprecated": true,
       "repo": "Aitherium/AitherCore-14B-Hadamard-PTQ2_A32",
       "adk_id": "aithercore-14b-ptq2",
       "variants": [

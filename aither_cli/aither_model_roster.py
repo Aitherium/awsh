@@ -56,6 +56,7 @@ class AitherRosterEntry:
     alt_filenames: tuple[str, ...] = ()
     preferred_wire_ids: tuple[str, ...] = ()
     systemd_units: tuple[str, ...] = ()
+    deprecated: bool = False
 
     @property
     def effective_adk_id(self) -> str:
@@ -153,8 +154,9 @@ AITHER_5_FAMILY_ROSTER: tuple[AitherRosterEntry, ...] = (
         min_vram_mb=1600,
         min_ram_mb=2200,
         cpu_ok=True,
-        description="AitherCore-3B Pure Hadamard PTQ2_A32 (1.20 GiB, 256K tq2)",
+        description="Deprecated: pure 2-bit PTQ2_A32 attention degrades coherence/tools — use aithercore-3b-mixed instead",
         preferred_wire_ids=("aithercore-3b-ptq2",),
+        deprecated=True,
     ),
     AitherRosterEntry(
         id="aithercore-8b-mixed",
@@ -188,8 +190,9 @@ AITHER_5_FAMILY_ROSTER: tuple[AitherRosterEntry, ...] = (
         min_vram_mb=3600,
         min_ram_mb=4800,
         cpu_ok=True,
-        description="AitherCore-8B Pure Hadamard PTQ2_A32 (2.99 GiB, 256K tq2)",
+        description="Deprecated: pure 2-bit PTQ2_A32 attention degrades tool calling — use aithercore-8b-mixed instead",
         preferred_wire_ids=("aithercore-8b-ptq2",),
+        deprecated=True,
     ),
     AitherRosterEntry(
         id="aithercore-14b-mixed",
@@ -243,8 +246,9 @@ AITHER_5_FAMILY_ROSTER: tuple[AitherRosterEntry, ...] = (
         min_vram_mb=5600,
         min_ram_mb=7200,
         cpu_ok=True,
-        description="AitherCore-14B Pure Hadamard PTQ2_A32 (4.57 GiB, 256K tq2)",
+        description="Deprecated: pure 2-bit PTQ2_A32 attention collapses coherence/tools — use aithercore-14b-spine-v2.1-mixed instead",
         preferred_wire_ids=("aithercore-14b-ptq2",),
+        deprecated=True,
     ),
     # ── 3. AitherZeal ───────────────────────────────────────────────────────
     AitherRosterEntry(
@@ -1442,9 +1446,9 @@ def build_local_aither_roster_models(
         meta_by_key[label] = linfo
         meta_by_key[lora_id] = linfo
 
-    # 2. On-disk 5-family Aither models (all 5 families in canonical order)
+    # 2. On-disk 5-family Aither models (all 5 families in canonical order; skip deprecated entries)
     for entry in AITHER_5_FAMILY_ROSTER:
-        if entry.id in placed_roster_ids:
+        if entry.deprecated or entry.id in placed_roster_ids:
             continue
         gguf_path = on_disk_map.get(entry.id)
         if gguf_path is None:
@@ -1480,9 +1484,9 @@ def build_local_aither_roster_models(
         meta_by_key[entry.id] = info
         placed_roster_ids.add(entry.id)
 
-    # 3. Installable 5-family Aither models (not yet on disk)
+    # 3. Installable 5-family Aither models (not yet on disk; skip deprecated entries)
     for entry in AITHER_5_FAMILY_ROSTER:
-        if entry.id in placed_roster_ids:
+        if entry.deprecated or entry.id in placed_roster_ids:
             continue
         compatible, fit_text = hardware_fit_label(entry, vram_mb=vram_mb, ram_mb=ram_mb)
         label = format_installable_entry(

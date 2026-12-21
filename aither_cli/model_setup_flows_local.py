@@ -475,15 +475,15 @@ def _model_flow_local_awzeal(config, awzeal_env: dict[str, Any], current_model: 
             _compat, fit_text = hardware_fit_label(rec_entry, vram_mb=vram_mb, ram_mb=ram_mb)
             _add_entry(rec_entry, status="installable", fit_text=fit_text)
 
-    # 3. Remaining on-disk 5-family Aither models
+    # 3. Remaining on-disk 5-family Aither models (skip deprecated pure-2-bit variants)
     for entry in AITHER_5_FAMILY_ROSTER:
-        if entry.id in placed_ids or entry.id not in on_disk_map:
+        if entry.deprecated or entry.id in placed_ids or entry.id not in on_disk_map:
             continue
         _add_entry(entry, status="on_disk")
 
-    # 4. Remaining compatible installable 5-family Aither models
+    # 4. Remaining compatible installable 5-family Aither models (skip deprecated variants)
     for entry in AITHER_5_FAMILY_ROSTER:
-        if entry.id in placed_ids:
+        if entry.deprecated or entry.id in placed_ids:
             continue
         compat, fit_text = hardware_fit_label(entry, vram_mb=vram_mb, ram_mb=ram_mb)
         if not compat:

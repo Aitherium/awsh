@@ -735,15 +735,12 @@ AITHER_MODEL_FAMILIES: tuple[dict[str, Any], ...] = (
         "family": "AitherCore",
         "models": (
             "aithercore-3b-mixed",
-            "aithercore-3b-ptq2",
             "aithercore-8b-mixed",
-            "aithercore-8b-ptq2",
             "aithercore-14b-mixed",
             "aithercore-14b-spine-v2.1-mixed",
-            "aithercore-14b-ptq2",
         ),
         "context_length": 262144,
-        "summary": "Dense Hadamard coding and chat family (3B/8B/14B Mixed, Spine v2.1 & PTQ2)",
+        "summary": "Dense Hadamard Mixed coding and chat family (3B/8B/14B Mixed & Spine v2.1)",
     },
     {
         "family": "AitherZeal",

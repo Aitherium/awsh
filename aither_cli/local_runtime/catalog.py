@@ -372,6 +372,8 @@ def _load_catalog(doc: dict) -> tuple[CatalogEntry, ...]:
                          f"(this build reads {_SCHEMA_VERSION})")
     entries = []
     for m in doc["models"]:
+        if m.get("deprecated"):
+            continue
         variants = tuple(QuantVariant(quant=v["quant"], validated=bool(v.get("validated")),
                                       files=tuple(_asset_from(f) for f in v["files"]),
                                       lazy_bytes=int(v.get("lazy_bytes", 0)))

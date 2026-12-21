@@ -409,3 +409,88 @@ def test_aithercore_spine_v2_1_registered_and_llamacpp_awzeal_dupes_suppressed(t
     llama_row = next(r for r in rows_with_third_party if r["slug"] == "llamacpp")
     assert llama_row["models"] == ["Qwen3.5-9B-IQ4_XS"]
     assert llama_row["total_models"] == 1
+
+
+def test_deprecated_aithercore_ptq2_models_hidden_from_default_pickers_and_catalogs(tmp_path, monkeypatch):
+    """Empirically broken pure-2-bit aithercore-{3b,8b,14b}-ptq2 entries must stay hidden from
+    default /model pickers, static family listings, and CATALOG even when their GGUFs are on disk,
+    while explicit lookup/GGUF matching stays intact and healthy -mixed / spine-v2.1 stay advertised."""
+    from aither_cli.aither_model_roster import (
+        build_local_aither_roster_models,
+        enrich_picker_rows,
+        find_roster_entry,
+        match_gguf_to_roster,
+        strip_picker_badge,
+    )
+    from aither_cli.local_runtime.catalog import CATALOG
+    from aither_cli.models_catalog_static import AITHER_MODEL_FAMILIES
+
+    deprecated_ids = ("aithercore-3b-ptq2", "aithercore-8b-ptq2", "aithercore-14b-ptq2")
+    catalog_ids = {c.id for c in CATALOG}
+    static_ids = {mid for fam in AITHER_MODEL_FAMILIES for mid in fam["models"]}
+
+    for dep_id in deprecated_ids:
+        entry = find_roster_entry(dep_id)
+        assert entry is not None and entry.deprecated is True
+        assert match_gguf_to_roster(entry.gguf_filename) is entry
+        assert dep_id not in catalog_ids
+        assert dep_id not in static_ids
+
+    # Stage both deprecated PTQ2 and healthy Mixed/Spine GGUFs on disk.
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path / ".aither" / "tui"))
+    awnix_dir = tmp_path / ".local" / "share" / "awnix" / "models"
+    awnix_dir.mkdir(parents=True)
+    on_disk = {}
+    for mid, fname in (
+        ("aithercore-3b-ptq2", "AitherCore-3B-Hadamard-PTQ2_A32.gguf"),
+        ("aithercore-8b-ptq2", "AitherCore-8B-Hadamard-PTQ2_A32.gguf"),
+        ("aithercore-14b-ptq2", "AitherCore-14B-Hadamard-PTQ2_A32.gguf"),
+        ("aithercore-8b-mixed", "AitherCore-8B-Hadamard-Mixed.gguf"),
+        ("aithercore-14b-mixed", "AitherCore-14B-Hadamard-Mixed.gguf"),
+        ("aithercore-14b-spine-v2.1-mixed", "AitherCore-14B-Spine-v2.1-Hadamard-Mixed.gguf"),
+        ("aitherbits-4b-v3-omni", "AitherBits-4B-v3-Hadamard-PTQ2_A32.gguf"),
+    ):
+        p = awnix_dir / fname
+        p.write_bytes(b"GGUF" + b"\0" * 32)
+        on_disk[mid] = p
+
+    models, _meta = build_local_aither_roster_models([], health=None, on_disk_map=on_disk, extra_ggufs=[])
+    bare_ids = {strip_picker_badge(m) for m in models}
+    for dep_id in deprecated_ids:
+        assert dep_id not in bare_ids
+    for healthy in ("aitherbits-4b-v3-omni", "aithercore-8b-mixed", "aithercore-14b-mixed", "aithercore-14b-spine-v2.1-mixed"):
+        assert healthy in bare_ids
+
+    # Enriching picker rows keeps PTQ2 hidden from BOTH Local awzeal-d and llamacpp.
+    rows = [
+        {
+            "slug": "custom:local-awzeal-d-(:10000)",
+            "name": "Local awzeal-d (:10000)",
+            "api_url": "http://127.0.0.1:10000/v1",
+            "is_current": True,
+            "is_user_defined": True,
+            "models": ["aitherzeal-35b-v2-128e"],
+            "total_models": 1,
+        },
+        {
+            "slug": "llamacpp",
+            "name": "Local",
+            "is_current": False,
+            "is_user_defined": False,
+            "models": [
+                "AitherCore-3B-Hadamard-PTQ2_A32",
+                "AitherCore-8B-Hadamard-PTQ2_A32",
+                "AitherCore-14B-Hadamard-PTQ2_A32",
+            ],
+            "total_models": 3,
+        },
+    ]
+    with patch("aither_cli.aither_model_roster.probe_loopback_health", return_value=None):
+        enrich_picker_rows(rows)
+
+    assert [r["slug"] for r in rows] == ["custom:local-awzeal-d-(:10000)"]
+    awzeal_bare = {strip_picker_badge(m) for m in rows[0]["models"]}
+    for dep_id in deprecated_ids:
+        assert dep_id not in awzeal_bare
+

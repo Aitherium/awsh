@@ -32,12 +32,9 @@ EXPECTED_5_FAMILY_IDS = {
     "aitherbits-4b-v2",
     # AitherCore
     "aithercore-3b-mixed",
-    "aithercore-3b-ptq2",
     "aithercore-8b-mixed",
-    "aithercore-8b-ptq2",
     "aithercore-14b-mixed",
     "aithercore-14b-spine-v2.1-mixed",
-    "aithercore-14b-ptq2",
     # AitherZeal
     "aitherzeal-35b-lb2",
     "aitherzeal-35b-128e",

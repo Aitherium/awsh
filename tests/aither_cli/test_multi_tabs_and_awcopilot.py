@@ -242,3 +242,22 @@ def test_copilot_preset_mode_and_slash_commands(tmp_path, monkeypatch, capsys) -
     out = capsys.readouterr().out
     assert "Multi-Session Manager" in out
     assert "Build" in out
+
+
+def test_single_tab_keeps_tab_1_label_across_repeated_renders(monkeypatch):
+    from types import SimpleNamespace
+    from aither_cli.cli_tabs import get_tab_manager, tab_bar_fragments
+
+    monkeypatch.setattr("aither_cli.cli_tabs.publish_awsh_session", lambda *a, **k: True)
+    cli = SimpleNamespace(
+        session_id="fresh-sess-1",
+        model="gemini-4-hydrogen",
+        _status_bar_visible=True,
+        _modern_layout=True,
+        _agent_running=False,
+    )
+    mgr = get_tab_manager(cli)
+    frags = tab_bar_fragments(cli)
+    text = "".join(str(frag[1]) for frag in frags if len(frag) >= 2)
+    assert mgr.tabs[0].title == "Tab 1"
+    assert "1:Tab 1" in text and "1:Tab 2" not in text

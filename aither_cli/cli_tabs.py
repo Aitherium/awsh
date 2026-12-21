@@ -71,7 +71,7 @@ class TabSessionManager:
 
     # ── Tab roster synchronization ─────────────────────────────────────────
 
-    def _current_title(self, sid: str) -> str:
+    def _current_title(self, sid: str, *, default_index: int | None = None) -> str:
         # 1. Explicit status-bar title if available
         if hasattr(self.cli, "_get_status_bar_session_title"):
             try:
@@ -97,25 +97,30 @@ class TabSessionManager:
                 content = str(msg.get("content") or "").strip().splitlines()
                 if content:
                     return content[0][:32]
-        return f"Tab {max(1, len(self.tabs) + 1)}"
+        idx = default_index if default_index is not None else (len(self.tabs) + 1)
+        return f"Tab {max(1, idx)}"
 
     def sync_current_tab(self) -> SessionTab | None:
         """Ensure the CLI's current ``session_id`` is registered and up to date in ``self.tabs``."""
         sid = str(getattr(self.cli, "session_id", "") or "").strip()
         if not sid:
             return None
-        title = self._current_title(sid)
+        existing_idx = next((i for i, tab in enumerate(self.tabs) if tab.session_id == sid), None)
+        existing = self.tabs[existing_idx] if existing_idx is not None else None
+        title = self._current_title(
+            sid,
+            default_index=(existing_idx + 1) if existing_idx is not None else (len(self.tabs) + 1),
+        )
         model = str(getattr(self.cli, "model", "") or "")
         cwd = os.getenv("TERMINAL_CWD") or os.getcwd()
 
-        existing = next((tab for tab in self.tabs if tab.session_id == sid), None)
         if existing is None:
             existing = SessionTab(session_id=sid, title=title, cwd=cwd, model=model)
             self.tabs.append(existing)
         else:
             if title and (
                 not existing.title
-                or existing.title.startswith("Tab ")
+                or (existing.title.startswith("Tab ") and not title.startswith("Tab "))
                 or existing.title == sid[:8]
                 or (title != existing.title and not title.startswith("Tab "))
             ):

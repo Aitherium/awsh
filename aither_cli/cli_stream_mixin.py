@@ -629,12 +629,65 @@ class CLIStreamMixin:
             self._command_status = ""
             self._invalidate(min_interval=0.0)
 
+    def _active_cli_main_runtime(self) -> dict:
+        """Snapshot the live CLI/agent runtime so image routing & auxiliary vision follow
+        mid-session ``/model`` switches instead of reading a stale ``config.yaml`` default."""
+        from cli import _split_model_config_default
+
+        agent = getattr(self, "agent", None)
+        raw_model = getattr(agent, "model", None) or getattr(self, "model", None)
+        raw_provider = getattr(agent, "provider", None) or getattr(self, "provider", None)
+        model = (
+            _split_model_config_default(raw_model)[0]
+            if isinstance(raw_model, dict)
+            else str(raw_model or "").strip()
+        )
+        provider = (
+            _split_model_config_default(raw_provider)[1]
+            if isinstance(raw_provider, dict)
+            else str(raw_provider or "").strip()
+        )
+        requested_provider = str(
+            getattr(agent, "requested_provider", None)
+            or getattr(self, "requested_provider", None)
+            or ""
+        ).strip()
+        base_url = str(
+            getattr(agent, "_base_url", None)
+            or getattr(agent, "base_url", None)
+            or getattr(self, "base_url", None)
+            or ""
+        ).strip()
+        api_key = getattr(agent, "api_key", None)
+        if not api_key:
+            api_key = getattr(self, "api_key", None)
+        api_mode = str(
+            getattr(agent, "api_mode", None)
+            or getattr(self, "api_mode", None)
+            or ""
+        ).strip()
+        runtime = {}
+        if provider:
+            runtime["provider"] = provider
+        if requested_provider:
+            runtime["requested_provider"] = requested_provider
+        if model:
+            runtime["model"] = model
+        if base_url:
+            runtime["base_url"] = base_url
+        if api_key:
+            runtime["api_key"] = api_key
+        if api_mode:
+            runtime["api_mode"] = api_mode
+        return runtime
+
     def _preprocess_images_with_vision(self, text: str, images: list, *, announce: bool = True) -> str:
         """Describe attached images via the auxiliary vision model and prepend the descriptions
         to the user's text (works with non-vision models; same approach as the gateway). The
         local path is included so the agent can re-examine via ``vision_analyze``."""
         from cli import _DIM, _RST, _cprint
         import asyncio as _asyncio
+        from agent.auxiliary_client import scoped_runtime_main
         from gateway.warning_notifications import render_notification
         from tools.vision_tools import vision_analyze_tool
         analysis_prompt = (
@@ -642,40 +695,42 @@ class CLIStreamMixin:
             "Include any text, code, data, objects, people, layout, colors, "
             "and any other notable visual information.")
         enriched_parts = []
-        for img_path in images:
-            if not img_path.exists():
-                continue
-            size_kb = img_path.stat().st_size // 1024
-            if announce:
-                _cprint(f"  {_DIM}{t('cli.stream.vision_analyzing', name=img_path.name, size_kb=size_kb)}{_RST}")
-            try:
-                result_json = _asyncio.run(
-                    vision_analyze_tool(image_url=str(img_path), user_prompt=analysis_prompt))
-                result = json.loads(result_json)
-                if result.get("success"):
-                    description = result.get("analysis", "")
+        active_runtime = self._active_cli_main_runtime()
+        with scoped_runtime_main(active_runtime or None):
+            for img_path in images:
+                if not img_path.exists():
+                    continue
+                size_kb = img_path.stat().st_size // 1024
+                if announce:
+                    _cprint(f"  {_DIM}{t('cli.stream.vision_analyzing', name=img_path.name, size_kb=size_kb)}{_RST}")
+                try:
+                    result_json = _asyncio.run(
+                        vision_analyze_tool(image_url=str(img_path), user_prompt=analysis_prompt))
+                    result = json.loads(result_json)
+                    if result.get("success"):
+                        description = result.get("analysis", "")
+                        enriched_parts.append(
+                            f"[The user attached an image. Here's what it contains:\n{description}]\n"
+                            f"[If you need a closer look, use vision_analyze with "
+                            f"image_url: {img_path}]")
+                        if announce:
+                            _cprint(f"  {_DIM}{t('cli.stream.vision_analyzed')}{_RST}")
+                    else:
+                        enriched_parts.append(
+                            f"[The user attached an image but it couldn't be analyzed. "
+                            f"You can try examining it with vision_analyze using "
+                            f"image_url: {img_path}]")
+                        if announce:
+                            render_notification(lambda: _cprint(f"  {_DIM}{t('cli.stream.vision_failed')}{_RST}"),
+                                                platform="cli", user_config=getattr(getattr(self, "agent", None), "_notification_config", None))
+                except Exception as e:
                     enriched_parts.append(
-                        f"[The user attached an image. Here's what it contains:\n{description}]\n"
-                        f"[If you need a closer look, use vision_analyze with "
-                        f"image_url: {img_path}]")
-                    if announce:
-                        _cprint(f"  {_DIM}{t('cli.stream.vision_analyzed')}{_RST}")
-                else:
-                    enriched_parts.append(
-                        f"[The user attached an image but it couldn't be analyzed. "
+                        f"[The user attached an image but analysis failed ({e}). "
                         f"You can try examining it with vision_analyze using "
                         f"image_url: {img_path}]")
                     if announce:
-                        render_notification(lambda: _cprint(f"  {_DIM}{t('cli.stream.vision_failed')}{_RST}"),
+                        render_notification(lambda: _cprint(f"  {_DIM}{t('cli.stream.vision_error')}{_RST}"),
                                             platform="cli", user_config=getattr(getattr(self, "agent", None), "_notification_config", None))
-            except Exception as e:
-                enriched_parts.append(
-                    f"[The user attached an image but analysis failed ({e}). "
-                    f"You can try examining it with vision_analyze using "
-                    f"image_url: {img_path}]")
-                if announce:
-                    render_notification(lambda: _cprint(f"  {_DIM}{t('cli.stream.vision_error')}{_RST}"),
-                                        platform="cli", user_config=getattr(getattr(self, "agent", None), "_notification_config", None))
 
         # Vision descriptions first, then the user's original text
         user_text = text if isinstance(text, str) and text else ""

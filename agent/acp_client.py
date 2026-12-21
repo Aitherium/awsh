@@ -277,6 +277,8 @@ class ACPClient:
 
     # Declared for agent/auxiliary_client.py: this shim drives an ACP subprocess over stdio, so it is
     # already a complete client (never re-dispatch through a wire adapter) and async-safe as-is.
+    AITHER_SKIP_TRANSPORT_WRAP = True
+    AITHER_SKIP_ASYNC_WRAP = True
     HERMES_SKIP_TRANSPORT_WRAP = True
     HERMES_SKIP_ASYNC_WRAP = True
 

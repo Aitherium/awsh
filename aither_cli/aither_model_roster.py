@@ -1733,13 +1733,34 @@ def _wait_for_health(
     return last_ok
 
 
-def _drain_awzeal_gpu(base_url: str, timeout: float = 2.0) -> None:
-    """Best-effort graceful VRAM drain on ``:10000`` before switching local GPU models."""
+def _drain_awzeal_gpu(base_url: str, timeout: float = 2.0, *, dry_run: bool = False) -> None:
+    """Best-effort graceful VRAM drain on ``:10000`` before switching local GPU models.
+
+    Never hits live loopback during mocked/pytest runs (otherwise a mocked ``systemctl``
+    test would wedge the real host GPU server in ``draining=True`` returning HTTP 503!).
+    """
+    if dry_run or os.environ.get("PYTEST_CURRENT_TEST"):
+        return
     root = _root_url_from_api_url(base_url)
     if not root or not _is_loopback_url(base_url):
         return
     try:
         req = urllib.request.Request(f"{root}/v1/gpu/drain", data=b"{}", headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=timeout):
+            pass
+    except Exception:
+        pass
+
+
+def _release_awzeal_gpu(base_url: str, timeout: float = 2.0, *, dry_run: bool = False) -> None:
+    """Clear ``draining=True`` on ``:10000`` if a switch command fails after draining."""
+    if dry_run or os.environ.get("PYTEST_CURRENT_TEST"):
+        return
+    root = _root_url_from_api_url(base_url)
+    if not root or not _is_loopback_url(base_url):
+        return
+    try:
+        req = urllib.request.Request(f"{root}/v1/gpu/release", data=b"{}", headers={"Content-Type": "application/json"}, method="POST")
         with urllib.request.urlopen(req, timeout=timeout):
             pass
     except Exception:
@@ -2148,7 +2169,7 @@ def activate_local_aither_model(
             and _systemd_unit_exists("awzeal-local-gpu.service", runner)
             and not _systemd_unit_is_masked("awzeal-local-gpu.service", runner)
         ):
-            _drain_awzeal_gpu(target_url)
+            _drain_awzeal_gpu(target_url, dry_run=(run_cmd is not None))
             target_alias = entry.id if entry is not None else clean_id
             target_kv = (entry.kv_quant or "tq2") if entry is not None else "tq2"
             _write_awzeal_gpu_env(gguf_path, target_alias, ctx="auto", kv_quant=target_kv)
@@ -2159,6 +2180,8 @@ def activate_local_aither_model(
                 timeout=30,
                 check=False,
             )
+            if getattr(res, "returncode", 1) != 0:
+                _release_awzeal_gpu(target_url, dry_run=(run_cmd is not None))
             if getattr(res, "returncode", 1) == 0:
                 clear_roster_caches()
                 h = _wait_for_health(target_url, expected_entry=entry, timeout_s=wait_s, probe_fn=probe)
@@ -2193,7 +2216,7 @@ def activate_local_aither_model(
             if unit in {"awzeal-orchestrator.service", "awzeal-local-gpu.service"}:
                 continue
             if _systemd_unit_exists(unit, runner):
-                _drain_awzeal_gpu(target_url)
+                _drain_awzeal_gpu(target_url, dry_run=(run_cmd is not None))
                 res = runner(
                     ["systemctl", "--user", "start", unit],
                     capture_output=True,
@@ -2201,6 +2224,8 @@ def activate_local_aither_model(
                     timeout=30,
                     check=False,
                 )
+                if getattr(res, "returncode", 1) != 0:
+                    _release_awzeal_gpu(target_url, dry_run=(run_cmd is not None))
                 if getattr(res, "returncode", 1) == 0:
                     clear_roster_caches()
                     h = _wait_for_health(target_url, expected_entry=entry, timeout_s=wait_s, probe_fn=probe)
@@ -2241,7 +2266,7 @@ def activate_local_aither_model(
         and target_port == 10000
         and _systemd_unit_exists("awzeal-orchestrator.service", runner)
     ):
-        _drain_awzeal_gpu(target_url)
+        _drain_awzeal_gpu(target_url, dry_run=(run_cmd is not None))
         _write_awzeal_posture_env(gguf_path, entry.id, min(entry.context_length, 131072))
         res = runner(
             ["systemctl", "--user", "restart", "awzeal-orchestrator.service"],
@@ -2250,6 +2275,8 @@ def activate_local_aither_model(
             timeout=30,
             check=False,
         )
+        if getattr(res, "returncode", 1) != 0:
+            _release_awzeal_gpu(target_url, dry_run=(run_cmd is not None))
         if getattr(res, "returncode", 1) == 0:
             clear_roster_caches()
             h = _wait_for_health(target_url, expected_entry=entry, timeout_s=wait_s, probe_fn=probe)

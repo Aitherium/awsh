@@ -1317,4 +1317,75 @@ def test_activate_local_aither_model_uses_universal_gpu_service_for_any_family(t
     assert "AWZEAL_GPU_CTX=auto" in env_text
 
 
+def test_drain_and_release_never_hit_loopback_under_pytest_or_dry_run(monkeypatch):
+    """Mocked/pytest runs must NEVER fire live POST :10000/v1/gpu/drain (would wedge real host in HTTP 503)."""
+    from aither_cli.aither_model_roster import _drain_awzeal_gpu, _release_awzeal_gpu
+
+    called_urls: list[str] = []
+
+    class _FakeResp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    def _fake_urlopen(req, timeout=2.0):
+        called_urls.append(req.full_url)
+        return _FakeResp()
+
+    with patch("urllib.request.urlopen", side_effect=_fake_urlopen):
+        # 1. Under pytest (PYTEST_CURRENT_TEST set), neither drain nor release touches loopback.
+        _drain_awzeal_gpu("http://127.0.0.1:10000/v1")
+        _release_awzeal_gpu("http://127.0.0.1:10000/v1")
+        assert called_urls == []
+
+        # 2. Even with PYTEST_CURRENT_TEST cleared, dry_run=True blocks any live HTTP call.
+        monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+        _drain_awzeal_gpu("http://127.0.0.1:10000/v1", dry_run=True)
+        _release_awzeal_gpu("http://127.0.0.1:10000/v1", dry_run=True)
+        assert called_urls == []
+
+        # 3. Live non-test, non-dry-run call DOES hit /v1/gpu/drain and /v1/gpu/release.
+        _drain_awzeal_gpu("http://127.0.0.1:10000/v1", dry_run=False)
+        _release_awzeal_gpu("http://127.0.0.1:10000/v1", dry_run=False)
+        assert called_urls == [
+            "http://127.0.0.1:10000/v1/gpu/drain",
+            "http://127.0.0.1:10000/v1/gpu/release",
+        ]
+
+
+def test_activate_local_aither_model_releases_gpu_drain_when_systemctl_fails(tmp_path, monkeypatch):
+    """If systemctl fails after draining :10000, _release_awzeal_gpu must clear draining=True."""
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path / ".aither"))
+    orch_gguf = tmp_path / "AitherZeal-35B-v2-PTQ1_0-MoTE.gguf"
+    orch_gguf.write_bytes(b"gguf")
+
+    def fake_run(cmd, **_kw):
+        if cmd[:3] == ["systemctl", "--user", "cat"] and cmd[3] == "awzeal-local-gpu.service":
+            return SimpleNamespace(returncode=0, stdout="[Unit]\n", stderr="")
+        if cmd[:3] == ["systemctl", "--user", "is-enabled"]:
+            return SimpleNamespace(returncode=1, stdout="disabled\n", stderr="")
+        return SimpleNamespace(returncode=1, stdout="", stderr="unit start failed")
+
+    with (
+        patch("aither_cli.aither_model_roster.probe_host_memory_mb", return_value=(12231, 32768, "RTX 5070")),
+        patch("aither_cli.aither_model_roster._drain_awzeal_gpu") as drain_mock,
+        patch("aither_cli.aither_model_roster._release_awzeal_gpu") as release_mock,
+    ):
+        res = activate_local_aither_model(
+            "aitherzeal-35b-orchestrator",
+            base_url="http://127.0.0.1:10000/v1",
+            run_cmd=fake_run,
+            probe_health_fn=lambda _u: {"status": "ok", "model": "aithercore-14b-mixed"},
+            scan_ggufs_fn=lambda: ({"aitherzeal-35b-orchestrator": orch_gguf}, []),
+            wait_s=0.5,
+        )
+
+    assert res.ok is False
+    drain_mock.assert_called()
+    release_mock.assert_called()
+
+
+
 

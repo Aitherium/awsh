@@ -617,27 +617,22 @@ def _fusion_preset_readiness_suffix(
         or (statuses.get("google") or {}).get("configured")
     )
     has_ant = bool((statuses.get("anthropic") or {}).get("configured"))
-    if preset_name in ("sovereign", "fast", "local-cpu"):
+    has_openai = bool((statuses.get("openai") or {}).get("configured"))
+    if preset_name in ("sovereign", "fast", "local-cpu", "balanced"):
         return "✓ ready"
     missing: list[str] = []
-    if model_id == "aither-fusion-hybrid-deepseek":
-        if not (has_ds or has_or):
-            missing.append("DeepSeek/OpenRouter key")
-    elif preset_name in ("balanced", "hybrid-deepseek-neon", "cloud-byok"):
+    if model_id == "aither-fusion-hybrid-deepseek" and not (has_ds or has_or):
+        missing.append("DeepSeek/OpenRouter key")
+    elif (model_id == "aither-fusion-hybrid-neon" or preset_name == "hybrid-neon") and not (has_google or has_or):
+        missing.append("Gemini/Ultra")
+    elif preset_name in ("hybrid-deepseek-neon", "cloud-byok"):
         if not (has_ds or has_or):
             missing.append("DeepSeek/OpenRouter key")
         if not has_google:
             missing.append("Gemini/Ultra")
-    elif preset_name == "max":
-        if not (has_ds or has_or):
-            missing.append("DeepSeek key")
-        if not has_ant:
-            missing.append("Anthropic key")
-        if not has_google:
-            missing.append("Gemini/Ultra")
-    if not missing:
-        return "✓ ready"
-    return "needs " + " + ".join(missing)
+    elif preset_name == "max" and not (has_google or has_ds or has_ant or has_openai or has_or):
+        missing.append("Gemini/Ultra or BYOK key")
+    return "✓ ready" if not missing else "needs " + " + ".join(missing)
 
 
 def build_copilot_fusion_picker_models() -> tuple[list[str], dict[str, dict[str, Any]]]:
@@ -1835,6 +1830,7 @@ def enrich_picker_rows(rows: list[dict[str, Any]]) -> None:
        5-family Aither model roster with ``[loaded]``, ``[on disk]``, and ``[installable]`` badges.
     3. Deduplicates pure alias spam on any other AitherMesh / remote ``awzeal`` custom rows.
     """
+    from aither_cli.mesh_picker_pool import annotate_fusion_row_mesh_pool, collapse_pooled_mesh_rows
     skip_local_roster = _in_unisolated_home_test()
     cached_scan: tuple[dict[str, Path], list[Path]] | None = None
 
@@ -1855,6 +1851,7 @@ def enrich_picker_rows(rows: list[dict[str, Any]]) -> None:
                 row["context_length"] = 262144
             row.setdefault("kv_quant", "tq2")
             row.setdefault("aitherkvcache", True)
+            annotate_fusion_row_mesh_pool(row, skip_local_roster=skip_local_roster)
             continue
 
         if is_local_awzeal_row(name=name, api_url=api_url, slug=slug):
@@ -1907,6 +1904,7 @@ def enrich_picker_rows(rows: list[dict[str, Any]]) -> None:
                     row["models"] = deduped
                     row["total_models"] = len(deduped)
 
+    collapse_pooled_mesh_rows(rows)
     # When Local awzeal-d (:10000) is present with the canonical 5-family roster, strip duplicate
     # raw-GGUF stems owned by awzeal / Aither families from any non-current `llamacpp` row so the
     # picker never shows 20 redundant raw-GGUF stems beside the enriched Local awzeal-d row.

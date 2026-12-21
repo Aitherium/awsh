@@ -22,7 +22,11 @@ from typing import Any
 from urllib.parse import urlparse
 
 DEFAULT_LOCAL_AITHERCORE_REPEAT_PENALTY: float = 1.08
+DEFAULT_AWZEAL_TEMPERATURE: float = 0.2
+DEFAULT_AWZEAL_PRESENCE_PENALTY: float = 1.0
 _LOCAL_AWZEAL_PORTS: frozenset[int] = frozenset({10000, 8126, 8124})
+_AWZEAL_MESH_PORTS: frozenset[int] = frozenset({10000, 8124, 8126, 8131, 8150})
+_CGNAT_MESH_NET = ipaddress.ip_network("100.64.0.0/10")
 _CALLER_PENALTY_KEYS: frozenset[str] = frozenset({
     "repeat_penalty",
     "repetition_penalty",
@@ -109,6 +113,75 @@ def _resolve_repeat_penalty() -> float | None:
     return max(0.1, min(val, 2.0))
 
 
+def _is_local_or_mesh_host(host: str) -> bool:
+    clean = host.strip().lower().strip("[]")
+    if not clean:
+        return False
+    if clean == "localhost" or clean.endswith((".local", ".lan", ".internal", ".ts.net")):
+        return True
+    try:
+        addr = ipaddress.ip_address(clean)
+        return addr.is_loopback or addr.is_private or (addr.version == 4 and addr in _CGNAT_MESH_NET)
+    except ValueError:
+        return False
+
+
+def is_awzeal_local_or_mesh_endpoint(base_url: str | None, *, provider: str | None = None) -> bool:
+    """True when ``base_url`` targets a local loopback, LAN, or RFC 6598 mesh ``awzeal-d`` / router endpoint."""
+    raw = str(base_url or "").strip()
+    if not raw:
+        return False
+    candidate = raw if "://" in raw else f"http://{raw}"
+    try:
+        parsed = urlparse(candidate)
+        host = parsed.hostname or ""
+        port = parsed.port
+    except ValueError:
+        return False
+    if not _is_local_or_mesh_host(host):
+        return False
+    if port in _AWZEAL_MESH_PORTS:
+        return True
+    return "awzeal" in str(provider or "").strip().lower()
+
+
+def is_aitherzeal_or_apex_model(model: str | None) -> bool:
+    """True for ``aitherzeal-*`` / ``aitherapex*`` / ``qwen4-35b-*`` / local Fusion models served by ``awzeal-d``."""
+    raw = str(model or "").strip().lower()
+    if not raw:
+        return False
+    tail = raw.rsplit("/", 1)[-1]
+    candidates = [tail]
+    if ":" in tail:
+        candidates.append(tail.split(":", 1)[1])
+    prefixes = (
+        "aitherzeal-",
+        "aitherzeal_",
+        "aither-zeal-",
+        "aitherapex",
+        "qwen4-35b-",
+        "aither-fusion-sovereign",
+        "aither-fusion-balanced",
+        "aither-fusion-fast",
+    )
+    return any(c == "aitherzeal" or c.startswith(prefixes) for c in candidates)
+
+
+def _resolve_float_env(env_name: str, default: float, *, min_val: float, max_val: float) -> float | None:
+    raw = os.environ.get(env_name, "").strip()
+    if not raw:
+        return default
+    if raw.lower() in {"off", "false", "none", "disabled"}:
+        return None
+    try:
+        val = float(raw)
+    except ValueError:
+        return default
+    if not math.isfinite(val):
+        return default
+    return max(min_val, min(val, max_val))
+
+
 def apply_local_awzeal_repetition_guard(
     api_kwargs: dict[str, Any],
     *,
@@ -117,25 +190,42 @@ def apply_local_awzeal_repetition_guard(
     provider: str | None = None,
     unsupported_params: frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
-    """Inject default ``extra_body.repeat_penalty`` for local loopback ``awzeal`` ``aithercore-*`` calls.
+    """Inject safe anti-loop defaults for local/mesh ``awzeal-d`` endpoints without overriding caller params.
 
-    Never mutates a caller-provided ``extra_body`` dict in place and never overrides any
-    caller-supplied ``repeat_penalty`` / ``repetition_penalty`` / ``frequency_penalty`` / ``presence_penalty``.
+    - Loopback ``aithercore-*`` / ``mistral3``: ``extra_body.repeat_penalty = 1.08``.
+    - Local or RFC 6598 mesh ``aitherzeal-*`` / ``aitherapex*`` / local Fusion:
+      ``temperature = 0.2`` and ``presence_penalty = 1.0`` when omitted by the caller
+      (``awzeal-d`` otherwise defaults to greedy ``temperature=0.0, presence_penalty=0.0``,
+      which can lock long tool-calling sessions into deterministic repeat attractors).
     """
-    if "repeat_penalty" in unsupported_params:
+    effective_model = str(model if model is not None else api_kwargs.get("model") or "")
+
+    # 1. Loopback aithercore-* / mistral3 guard (awzeal_serve.py repeat_penalty)
+    if (
+        "repeat_penalty" not in unsupported_params
+        and is_local_awzeal_endpoint(base_url, provider=provider)
+        and is_aithercore_or_mistral3_model(effective_model)
+        and not _caller_set_repetition_penalty(api_kwargs)
+    ):
+        penalty = _resolve_repeat_penalty()
+        if penalty is not None:
+            raw_eb = api_kwargs.get("extra_body")
+            merged_eb = dict(raw_eb) if isinstance(raw_eb, dict) else {}
+            merged_eb["repeat_penalty"] = penalty
+            api_kwargs["extra_body"] = merged_eb
         return api_kwargs
-    if not is_local_awzeal_endpoint(base_url, provider=provider):
-        return api_kwargs
-    effective_model = model if model is not None else api_kwargs.get("model")
-    if not is_aithercore_or_mistral3_model(str(effective_model or "")):
-        return api_kwargs
-    if _caller_set_repetition_penalty(api_kwargs):
-        return api_kwargs
-    penalty = _resolve_repeat_penalty()
-    if penalty is None:
-        return api_kwargs
-    raw_eb = api_kwargs.get("extra_body")
-    merged_eb = dict(raw_eb) if isinstance(raw_eb, dict) else {}
-    merged_eb["repeat_penalty"] = penalty
-    api_kwargs["extra_body"] = merged_eb
+
+    # 2. Local / mesh awzeal-d aitherzeal-* / aitherapex* anti-loop sampling defaults
+    if is_awzeal_local_or_mesh_endpoint(base_url, provider=provider) and is_aitherzeal_or_apex_model(effective_model):
+        if "temperature" not in unsupported_params and api_kwargs.get("temperature") is None:
+            eb = api_kwargs.get("extra_body")
+            if not (isinstance(eb, dict) and eb.get("temperature") is not None):
+                temp = _resolve_float_env("AITHER_AWZEAL_DEFAULT_TEMPERATURE", DEFAULT_AWZEAL_TEMPERATURE, min_val=0.0, max_val=2.0)
+                if temp is not None:
+                    api_kwargs["temperature"] = temp
+        if "presence_penalty" not in unsupported_params and not _caller_set_repetition_penalty(api_kwargs):
+            pp = _resolve_float_env("AITHER_AWZEAL_DEFAULT_PRESENCE_PENALTY", DEFAULT_AWZEAL_PRESENCE_PENALTY, min_val=0.0, max_val=2.0)
+            if pp is not None and pp > 0.0:
+                api_kwargs["presence_penalty"] = pp
+
     return api_kwargs

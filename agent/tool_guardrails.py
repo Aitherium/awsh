@@ -139,6 +139,7 @@ class ToolCallGuardrailConfig:
     same_tool_failure_halt_after: int = 8
     no_progress_warn_after: int = 2
     no_progress_block_after: int = 5
+    consecutive_refusal_halt_after: int = 8
     idempotent_tools: frozenset[str] = field(default_factory=lambda: IDEMPOTENT_TOOL_NAMES)
     loop_caps: LoopCapConfig = field(default_factory=LoopCapConfig)
 
@@ -286,6 +287,9 @@ _DECISION_MESSAGES: dict[str, str] = {
         "{tool_name} has failed {count} times with identical arguments. This looks like a loop; "
         "inspect the error and change strategy instead of retrying it unchanged."
     ),
+    "consecutive_guardrail_refusal_halt": (
+        "Stopped after {count} consecutive blocked/refused {tool_name} calls without changing course."
+    ),
     "idempotent_no_progress_warning": (
         "{tool_name} returned the same result {count} times. Use the result already provided "
         "or change the query instead of repeating it unchanged."
@@ -375,6 +379,7 @@ class ToolCallGuardrailController:
         self._persisted_result_paths: dict[str, str] = {}
         self._turn_web_search_count = 0
         self._turn_subagent_count = 0
+        self._consecutive_refusals = 0
 
     @property
     def halt_decision(self) -> ToolGuardrailDecision | None:
@@ -431,6 +436,21 @@ class ToolCallGuardrailController:
     ) -> ToolGuardrailDecision:
         args = _coerce_args(args)
         signature = ToolCallSignature.from_call(tool_name, args)
+        # Circuit breaker for a model locked in a loop ignoring tool-level BLOCKED refusals
+        # (e.g. file_tools repeated-search / repeated-read guardrail_refusal: true).
+        if is_guardrail_refusal(result):
+            self._consecutive_refusals += 1
+            halt_cap = int(getattr(self.config, "consecutive_refusal_halt_after", 8) or 0)
+            if halt_cap > 0 and self._consecutive_refusals >= halt_cap:
+                return self._decide(
+                    "halt",
+                    "consecutive_guardrail_refusal_halt",
+                    tool_name,
+                    self._consecutive_refusals,
+                    signature,
+                )
+        else:
+            self._consecutive_refusals = 0
         if failed is None:
             failed, _ = classify_tool_failure(tool_name, result)
         warnings = self.config.warnings_enabled

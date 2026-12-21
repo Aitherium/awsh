@@ -292,3 +292,18 @@ class TestElisionNoticeWiring:
         text = msg["content"][0]["text"]
         assert text.index(_UPSTREAM_ELISION_NOTICE.strip()) < text.index("</untrusted_tool_result>")
         assert _UPSTREAM_ELISION_NOTICE.strip() not in msg["content"][1]["text"] and msg["content"][2] == img
+
+
+def test_canonical_path_survives_unlinked_process_cwd(monkeypatch):
+    from pathlib import Path
+    from agent.tool_dispatch_helpers import _canonical_path
+
+    def _boom():
+        raise FileNotFoundError(2, "No such file or directory")
+
+    monkeypatch.setattr(Path, "cwd", staticmethod(_boom))
+    abs_p = _canonical_path("/tmp/example.txt")
+    assert abs_p.is_absolute()
+    rel_p = _canonical_path("relative_probe.txt")
+    assert rel_p.is_absolute()
+

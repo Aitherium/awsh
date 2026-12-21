@@ -373,6 +373,8 @@ def _format_fusion_status_lines(fusion_cfg: dict[str, Any], *, config: dict[str,
         flag = "yes" if st["configured"] else "no"
         src = f" ({st['source']})" if st["configured"] and st.get("source") else ""
         lines.append(f"  - {slug:<16}: configured={flag}{src}")
+    from aither_cli.mesh_picker_pool import format_live_mesh_pool_lines
+    lines.extend(format_live_mesh_pool_lines())
     lines.append(f"Presets: {', '.join(FUSION_PRESETS.keys())}")
     lines.append("Quick API-key setup (masked, zero chat history): open /model → DeepSeek / OpenRouter / Gemini / Anthropic / OpenAI")
     lines.append("Guided terminal wizard: aither fusion setup   |   Example: /fusion set builder deepseek:deepseek-v4.1-flash")

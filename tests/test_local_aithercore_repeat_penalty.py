@@ -176,3 +176,58 @@ def test_env_override_and_disable(monkeypatch: pytest.MonkeyPatch) -> None:
         base_url="http://127.0.0.1:10000/v1",
     )
     assert "extra_body" not in kw_off
+
+
+def test_mesh_and_local_aitherzeal_injects_temp_and_presence_penalty_without_mutating_caller() -> None:
+    from agent.awzeal_repetition_guard import (
+        DEFAULT_AWZEAL_PRESENCE_PENALTY,
+        DEFAULT_AWZEAL_TEMPERATURE,
+        is_aitherzeal_or_apex_model,
+        is_awzeal_local_or_mesh_endpoint,
+    )
+
+    assert is_awzeal_local_or_mesh_endpoint("http://100.64.0.1:8124/v1", provider="custom") is True
+    assert is_awzeal_local_or_mesh_endpoint("http://100.64.0.1:8131/v1", provider="custom") is True
+    assert is_awzeal_local_or_mesh_endpoint("http://127.0.0.1:8150/v1", provider="custom") is True
+    assert is_awzeal_local_or_mesh_endpoint("https://api.openai.com/v1", provider="openai") is False
+    assert is_aitherzeal_or_apex_model("aitherzeal-35b-engineer") is True
+    assert is_aitherzeal_or_apex_model("aitherapex-284b") is True
+    assert is_aitherzeal_or_apex_model("aither-fusion-sovereign") is True
+    assert is_aitherzeal_or_apex_model("gpt-5") is False
+
+    transport = ChatCompletionsTransport()
+    kw = transport.build_kwargs(
+        model="aitherzeal-35b-engineer",
+        messages=[{"role": "user", "content": "hello"}],
+        base_url="http://100.64.0.1:8124/v1",
+        provider_name="custom",
+    )
+    assert kw["temperature"] == DEFAULT_AWZEAL_TEMPERATURE
+    assert kw["presence_penalty"] == DEFAULT_AWZEAL_PRESENCE_PENALTY
+    assert "repeat_penalty" not in (kw.get("extra_body") or {})
+
+    # Caller explicit temperature & presence_penalty are preserved untouched (both override and profile paths)
+    kw_explicit = transport.build_kwargs(
+        model="aitherzeal-35b-engineer",
+        messages=[{"role": "user", "content": "hello"}],
+        base_url="http://100.64.0.1:8124/v1",
+        provider_name="custom",
+        request_overrides={"temperature": 0.0, "presence_penalty": 0.4},
+    )
+    assert kw_explicit["temperature"] == 0.0
+    assert kw_explicit["presence_penalty"] == 0.4
+
+    from providers import get_provider_profile
+    profile = get_provider_profile("custom")
+    if profile is not None:
+        kw_prof = transport.build_kwargs(
+            model="aitherzeal-35b-engineer",
+            messages=[{"role": "user", "content": "hello"}],
+            base_url="http://100.64.0.1:8124/v1",
+            provider_profile=profile,
+            provider_name="custom",
+            temperature=0.0,
+        )
+        assert kw_prof["temperature"] == 0.0
+        assert kw_prof["presence_penalty"] == DEFAULT_AWZEAL_PRESENCE_PENALTY
+

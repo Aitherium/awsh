@@ -1753,3 +1753,117 @@ def test_honest_12g_gpu_context_badges_vs_24g_and_dgx(tmp_path: Path):
         assert "256K tq2" in by_id_hi["aithercore-14b-spine-v2.1-mixed"]
         assert "256K tq2" in by_id_hi["aithercore-8b-mixed"]
 
+
+def test_unified_aithermesh_collapses_individual_mesh_and_pooled_node_rows(tmp_path: Path, monkeypatch):
+    """When :8150 AitherMesh router is live, Screen 1 collapses individual mesh peer & pooled node rows into ONE AitherMesh provider."""
+    from aither_cli.aither_model_roster import enrich_picker_rows
+    from aither_cli.inventory import ConfigContext, inject_live_local_rows
+    from aither_cli.local_discovery import DiscoveredEndpoint
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr("aither_cli.mesh_picker_pool.show_individual_mesh_nodes", lambda _cfg=None: False)
+
+    fake_eps = [
+        DiscoveredEndpoint(
+            slug="custom:local-router-8150",
+            provider_key="local-router-8150",
+            name="Local · Aither Router (:8150)",
+            base_url="http://127.0.0.1:8150/v1",
+            models=("aither-fusion-sovereign",),
+            port=8150,
+            ssl_verify=False,
+            scope="local",
+        ),
+        DiscoveredEndpoint(
+            slug="custom:mesh-dgx-spark-8124",
+            provider_key="mesh-dgx-spark-8124",
+            name="AitherMesh · DGX Spark (:8124)",
+            base_url="http://100.64.0.1:8124/v1",
+            models=("aitherzeal-35b-engineer",),
+            port=8124,
+            ssl_verify=False,
+            scope="mesh",
+        ),
+        DiscoveredEndpoint(
+            slug="custom:mesh-garg-jason-10000",
+            provider_key="mesh-garg-jason-10000",
+            name="AitherMesh · Garg Jason (:10000)",
+            base_url="http://100.64.0.6:10000/v1",
+            models=("aitherzeal-35b-5070",),
+            port=10000,
+            ssl_verify=False,
+            scope="mesh",
+        ),
+    ]
+    monkeypatch.setattr("aither_cli.local_discovery.discover_live_local_endpoints", lambda **_kw: fake_eps)
+
+    base_rows = [
+        {
+            "slug": "google-ai-ultra",
+            "name": "Google AI Ultra plan",
+            "models": ["gemini-4-neon"],
+            "is_current": True,
+        },
+        {
+            "slug": "custom:aither-copilot-fusion",
+            "name": "Aither Copilot Fusion (Sovereign $0)",
+            "api_url": "http://127.0.0.1:8150/v1",
+            "models": ["aither-fusion-sovereign"],
+            "is_current": False,
+            "is_user_defined": True,
+        },
+        {
+            "slug": "custom:dgx-spark-apex",
+            "name": "DGX Spark AitherApex-284B (100.64.0.1:8131)",
+            "api_url": "http://100.64.0.1:8131/v1",
+            "models": ["aitherapex-284b"],
+            "is_current": False,
+            "is_user_defined": True,
+        },
+    ]
+    ctx = ConfigContext(
+        current_provider="google-ai-ultra",
+        current_model="gemini-4-neon",
+        current_base_url="",
+        user_providers={},
+        custom_providers=[],
+    )
+    rows, _added = inject_live_local_rows(base_rows, ctx)
+    # Individual custom:mesh-* peers were NOT injected because :8150 router is present
+    slugs = [r["slug"] for r in rows]
+    assert "custom:mesh-dgx-spark-8124" not in slugs
+    assert "custom:mesh-garg-jason-10000" not in slugs
+
+    # When :8150/health reports pooled upstreams, manual pooled custom rows (Apex :8131) also collapse into ONE AitherMesh row
+    monkeypatch.setattr(
+        "aither_cli.aither_model_roster.probe_loopback_health",
+        lambda url, **_kw: (
+            {
+                "ok": True,
+                "inference_upstream": "http://100.64.0.1:8124/v1",
+                "aux_upstreams": ["http://100.64.0.1:8131/v1", "http://100.64.0.6:10000/v1"],
+                "mesh_node_count": 3,
+                "pooled_upstreams": [
+                    {"label": "standby-awzeal", "healthy": True, "url": "http://100.64.0.1:8124/v1", "models": ["aitherzeal-35b-engineer-mixed"]},
+                    {"label": "standby-apex", "healthy": True, "url": "http://100.64.0.1:8131/v1", "models": ["aitherapex-284b"]},
+                    {"label": "standby-mesh-0", "healthy": True, "url": "http://100.64.0.6:10000/v1", "models": ["aitherzeal-35b-5070"]},
+                ],
+            }
+            if "8150" in str(url)
+            else None
+        ),
+    )
+    enrich_picker_rows(rows)
+    final_slugs = [r["slug"] for r in rows]
+    assert final_slugs == ["google-ai-ultra", "custom:aither-copilot-fusion"]
+    assert "AitherMesh" in rows[1]["name"]
+    assert "3 nodes" in rows[1]["name"]
+    assert rows[1]["mesh_node_count"] == 3
+
+    # Escape hatch: mesh.show_individual_nodes=true in config.yaml expands individual mesh nodes
+    monkeypatch.setattr("aither_cli.mesh_picker_pool.show_individual_mesh_nodes", lambda _cfg=None: True)
+    expanded_rows, _ = inject_live_local_rows(base_rows, ctx)
+    expanded_slugs = {r["slug"] for r in expanded_rows}
+    assert "custom:mesh-dgx-spark-8124" in expanded_slugs
+    assert "custom:mesh-garg-jason-10000" in expanded_slugs
+

@@ -580,3 +580,28 @@ def test_rate_limited_retry_is_not_a_replay_but_stays_bounded(result, throttled,
             break
     else:
         raise AssertionError("a permanently failing endpoint must still halt or block")
+
+
+def test_consecutive_guardrail_refusals_halt_runaway_loop_and_reset_on_progress():
+    ctrl = ToolCallGuardrailController(ToolCallGuardrailConfig(consecutive_refusal_halt_after=4))
+    refusal = json.dumps({"error": "BLOCKED: repeated search", "guardrail_refusal": True})
+    args = {"pattern": "chuzz", "path": "/tmp"}
+
+    # 3 consecutive refusals do not halt yet
+    for _ in range(3):
+        dec = ctrl.after_call("search_files", args, refusal, failed=False)
+        assert not dec.should_halt
+
+    # Any real non-refusal tool result resets the consecutive refusal streak
+    ok_dec = ctrl.after_call("read_file", {"path": "/tmp/a.py"}, '{"content": "ok"}', failed=False)
+    assert not ok_dec.should_halt
+
+    # 4 consecutive refusals cleanly trip the circuit breaker
+    last_dec = None
+    for _ in range(4):
+        last_dec = ctrl.after_call("search_files", args, refusal, failed=False)
+    assert last_dec is not None
+    assert last_dec.action == "halt"
+    assert last_dec.code == "consecutive_guardrail_refusal_halt"
+    assert last_dec.should_halt is True
+

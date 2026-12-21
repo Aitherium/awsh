@@ -1176,6 +1176,13 @@ def inject_live_local_rows(
     cur_provider = str(ctx.current_provider or "").strip().lower()
     cur_url = str(ctx.current_base_url or "").strip().rstrip("/").lower()
 
+    from aither_cli.mesh_picker_pool import (
+        has_unified_mesh_router,
+        should_skip_individual_mesh_endpoint,
+        show_individual_mesh_nodes,
+    )
+    router_present = has_unified_mesh_router(rows, discovered)
+    show_nodes = show_individual_mesh_nodes()
     added: list[dict] = []
     owned_bare_urls: set[str] = set()
     for ep in discovered:
@@ -1194,6 +1201,10 @@ def inject_live_local_rows(
             cur_provider in {slug_l, key_l}
             or (cur_provider == "custom" and bool(cur_url) and cur_url == url_l)
         )
+        if should_skip_individual_mesh_endpoint(
+            ep, is_current=is_current, router_present=router_present, show_nodes=show_nodes,
+        ):
+            continue
         if is_current:
             owned_bare_urls.add(url_l)
         row = _row(

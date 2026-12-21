@@ -179,6 +179,14 @@ class CopilotSnapshot:
     tier0_architect_model: str = ""
     tier1_builder_model: str = ""
     tier2_closer_model: str = ""
+    kv_format: str = ""
+    kv_cached_pct: float = 0.0
+    kv_saved_tokens: int = 0
+    kv_evicts: int = 0
+    kv_shared_pages: int = 0
+    kv_pool_gib: float = 0.0
+    kv_local_nodes: int = 0
+    kv_suffix_preserved: bool = False
     harness_online: bool = False
     harness_sessions: int = 0
     awsh_live_sessions: int = 0
@@ -191,6 +199,27 @@ class CopilotSnapshot:
     @property
     def mode_label(self) -> str:
         return _MODE_LABELS.get(self.exec_mode, self.exec_mode)
+
+    @property
+    def kv_badge(self) -> str:
+        """Compact live awzeal KV cache badge for status bars & cockpit."""
+        if not self.kv_format and self.kv_saved_tokens <= 0 and self.kv_local_nodes <= 0:
+            return ""
+        parts: list[str] = []
+        fmt = self.kv_format or "kv"
+        if self.kv_cached_pct > 0:
+            parts.append(f"KV {fmt} {self.kv_cached_pct:.0f}%")
+        else:
+            parts.append(f"KV {fmt}")
+        if self.kv_saved_tokens >= 1000:
+            parts.append(f"{self.kv_saved_tokens // 1000}K preserved")
+        elif self.kv_saved_tokens > 0:
+            parts.append(f"{self.kv_saved_tokens} preserved")
+        if self.kv_evicts > 0:
+            parts.append(f"{self.kv_evicts} pruned")
+        if self.kv_local_nodes > 0:
+            parts.append(f"$0×{self.kv_local_nodes}")
+        return " · ".join(parts)
 
 
 def _active_workflow_info(aither_home: Path | None = None) -> tuple[str, str]:
@@ -243,6 +272,14 @@ def fetch_copilot_snapshot(
     saved_usd = 0.0
     local_share = 0.0
     ignis_rate = 0.0
+    kv_format = ""
+    kv_cached_pct = 0.0
+    kv_saved_tokens = 0
+    kv_evicts = 0
+    kv_shared_pages = 0
+    kv_pool_gib = 0.0
+    kv_local_nodes = 0
+    kv_suffix_preserved = False
 
     status, pol_data, base = _router_request("/v1/fusion/policy", timeout=timeout)
     if status == 200 and isinstance(pol_data, dict):
@@ -281,6 +318,34 @@ def fetch_copilot_snapshot(
                 ignis_rate = float(u_data.get("ignis_pass_rate") or 0.0)
             except (TypeError, ValueError):
                 ignis_rate = 0.0
+            kv_t = u_data.get("kv_telemetry") if isinstance(u_data.get("kv_telemetry"), dict) else {}
+            if kv_t:
+                kv_format = str(kv_t.get("kv_format") or "").strip()
+                try:
+                    kv_cached_pct = float(kv_t.get("cached_pct") or 0.0)
+                except (TypeError, ValueError):
+                    kv_cached_pct = 0.0
+                try:
+                    kv_saved_tokens = int(kv_t.get("saved_tokens") or 0)
+                except (TypeError, ValueError):
+                    kv_saved_tokens = 0
+                try:
+                    kv_evicts = int(kv_t.get("evicts") or 0)
+                except (TypeError, ValueError):
+                    kv_evicts = 0
+                try:
+                    kv_shared_pages = int(kv_t.get("shared_page_links") or 0)
+                except (TypeError, ValueError):
+                    kv_shared_pages = 0
+                try:
+                    kv_pool_gib = float(kv_t.get("kv_pool_gib") or 0.0)
+                except (TypeError, ValueError):
+                    kv_pool_gib = 0.0
+                try:
+                    kv_local_nodes = int(kv_t.get("local_zero_cost_nodes") or 0)
+                except (TypeError, ValueError):
+                    kv_local_nodes = 0
+                kv_suffix_preserved = bool(kv_t.get("suffix_preserved"))
 
     harness_online = False
     harness_sessions = 0
@@ -312,6 +377,14 @@ def fetch_copilot_snapshot(
         tier0_architect_model=tier0_arch,
         tier1_builder_model=tier1_builder,
         tier2_closer_model=tier2_closer,
+        kv_format=kv_format,
+        kv_cached_pct=kv_cached_pct,
+        kv_saved_tokens=kv_saved_tokens,
+        kv_evicts=kv_evicts,
+        kv_shared_pages=kv_shared_pages,
+        kv_pool_gib=kv_pool_gib,
+        kv_local_nodes=kv_local_nodes,
+        kv_suffix_preserved=kv_suffix_preserved,
         harness_online=harness_online,
         harness_sessions=harness_sessions,
         awsh_live_sessions=awsh_live,

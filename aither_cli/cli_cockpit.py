@@ -490,6 +490,8 @@ def build_cockpit_application(state: CockpitState, **kwargs):
         cp_st = "class:cockpit-ok" if cp.router_online else "class:cockpit-dim"
         frags.append((cp_st, f" copilot {'●' if cp.router_online else '○'} {cp.preset_label} · {cp.mode_label}\n"))
         frags.append(("class:cockpit-dim", f" wf:{cp.workflow_id} · ${cp.saved_vs_copilot_usd:.2f} saved (p/m)\n"))
+        if cp.kv_badge:
+            frags.append(("class:cockpit-ok", f" {_clip(cp.kv_badge, tw - 2)}\n"))
         frags.append(("class:cockpit-pane-sub", "\n ── AitherOS · awdesk ──\n"))
         d_st = "class:cockpit-ok" if desk.get("online") else "class:cockpit-dim"
         frags.append((d_st, f" awdesk  {'● online' if desk.get('online') else '○ offline'} (:47931)\n"))

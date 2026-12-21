@@ -522,6 +522,8 @@ def tab_bar_fragments(cli: Any) -> list[tuple]:
     # Copilot pill (always synced with :8150 + ~/.aither/copilot_runtime.json)
     cp_dot = "●" if snap.router_online else "○"
     saved_part = f" · ${snap.saved_vs_copilot_usd:.0f} saved" if snap.saved_vs_copilot_usd > 0 else ""
+    kv_part = f" · {snap.kv_badge}" if snap.kv_badge else ""
+    cp_wide = f" ⚡ {snap.preset_label}·{snap.mode_label}·{snap.workflow_id}{saved_part}{kv_part} {cp_dot} "
     cp_full = f" ⚡ {snap.preset_label}·{snap.mode_label}·{snap.workflow_id}{saved_part} {cp_dot} "
     cp_short = f" ⚡ {snap.preset_label} {cp_dot} "
 
@@ -529,7 +531,12 @@ def tab_bar_fragments(cli: Any) -> list[tuple]:
     fleet_badge = f" ({fleet_total})" if fleet_total > 0 else ""
     cockpit_text = f" Ctrl+O cockpit{fleet_badge} "
 
-    if width >= 112:
+    if width >= 152 and kv_part:
+        right.append(("class:tab-copilot", cp_wide, _mouse_click_handler(_cycle_preset_click)))
+        right.append(("class:tab-bar-dim", "│"))
+        right.append(("class:tab-fleet", cockpit_text, _mouse_click_handler(_open_cockpit_click)))
+        used_right = _frag_width(cli, cp_wide + "│" + cockpit_text)
+    elif width >= 112:
         right.append(("class:tab-copilot", cp_full, _mouse_click_handler(_cycle_preset_click)))
         right.append(("class:tab-bar-dim", "│"))
         right.append(("class:tab-fleet", cockpit_text, _mouse_click_handler(_open_cockpit_click)))
@@ -779,6 +786,11 @@ def handle_copilot_command(cli: Any, cmd_original: str) -> None:
                 f"${snap.saved_vs_copilot_usd:.2f} saved vs Copilot · "
                 f"{snap.local_share_pct:.0f}% local · Ignis {snap.ignis_pass_rate:.0f}%"
             )
+            if snap.kv_badge:
+                print(
+                    f"    KV Cache:        {snap.kv_badge}"
+                    f" · {snap.kv_shared_pages} shared pages · {snap.kv_pool_gib:.2f} GiB pool"
+                )
         print("    Commands:        /copilot preset <name> · /copilot mode <chat|agent_do|code_fix> · /copilot workflow [list|use <id>] · /copilot run <task>")
         return
 

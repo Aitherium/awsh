@@ -475,7 +475,7 @@ FUSION_MODEL_TO_PRESET: dict[str, str] = {
 
 # Matches the trailing "  [...]" or " [...]" picker badge emitted by this module.
 _PICKER_BADGE_RE = re.compile(
-    r"\s+\[(?:loaded|on disk|installable|local \$0|local fast|local 4b|1m auto|frontier|cpu \$0|cloud byok)[^\]]*\]\s*$",
+    r"\s+\[(?:loaded|on disk|installable|local \$0|local fast|local 4b|1m auto|1m\b|256k\b|128k\b|32k\b|20k\b|frontier|cpu \$0|cloud byok)[^\]]*\]\s*$",
     re.IGNORECASE,
 )
 
@@ -635,19 +635,16 @@ def _fusion_preset_readiness_suffix(
     return "✓ ready" if not missing else "needs " + " + ".join(missing)
 
 
-def _probe_live_fusion_router_models(timeout: float = 0.45) -> dict[str, dict[str, Any]]:
-    """Fast loopback probe of ``:8150/v1/models`` so picker badges reflect live DGX Spark/mesh state."""
+def _probe_live_fusion_router_health(timeout: float = 1.5) -> dict[str, Any]:
+    """Fast loopback read of ``:8150/health`` (cached in router memory, ~5ms) for live models + exact max_ctx."""
     import urllib.request
 
     base = (os.environ.get("AITHER_ROUTER_URL") or "http://127.0.0.1:8150").strip().rstrip("/")
     try:
-        req = urllib.request.Request(f"{base}/v1/models", headers={"Accept": "application/json"})
+        req = urllib.request.Request(f"{base}/health", headers={"Accept": "application/json"})
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             payload = json.loads(resp.read().decode("utf-8", errors="replace"))
-        rows = payload.get("data") if isinstance(payload, dict) else None
-        if not isinstance(rows, list):
-            return {}
-        return {str(r.get("id") or ""): r for r in rows if isinstance(r, dict) and r.get("id")}
+        return payload if isinstance(payload, dict) else {}
     except Exception:
         return {}
 
@@ -661,8 +658,23 @@ def build_copilot_fusion_picker_models() -> tuple[list[str], dict[str, dict[str,
     except Exception:
         statuses = {}
 
-    live_router = _probe_live_fusion_router_models()
-    has_dgx_apex = any(k in live_router for k in ("aitherapex-284b", "aitherapex-284b-ptq1", "deepseek-v4-flash-ptq1"))
+    health = _probe_live_fusion_router_health()
+    pooled_upstreams = [u for u in (health.get("pooled_upstreams") or []) if isinstance(u, dict) and u.get("healthy")]
+    cloud_flags = health.get("cloud_providers") if isinstance(health.get("cloud_providers"), dict) else {}
+    has_1m_closer = any(bool(cloud_flags.get(k)) for k in ("deepseek", "google_ultra_oauth", "gemini", "openrouter"))
+    max_local_ctx = max((int(u.get("max_ctx") or 0) for u in pooled_upstreams), default=262144) or 262144
+
+    # Map each live model ID -> its highest healthy max_ctx across pooled upstreams.
+    live_model_ctx: dict[str, int] = {}
+    for u in pooled_upstreams:
+        u_ctx = int(u.get("max_ctx") or 0)
+        for m in u.get("models") or ():
+            mid_s = str(m or "").strip()
+            if not mid_s or mid_s == "default":
+                continue
+            if u_ctx > live_model_ctx.get(mid_s, 0):
+                live_model_ctx[mid_s] = u_ctx
+
     saved_preset = ""
     saved_tiers: dict[str, str] = {}
     try:
@@ -680,34 +692,39 @@ def build_copilot_fusion_picker_models() -> tuple[list[str], dict[str, dict[str,
 
     entries: list[str] = []
     meta: dict[str, dict[str, Any]] = {}
-    for mid, preset_name, badge in COPILOT_FUSION_PRESET_SPECS:
-        live_row = live_router.get(mid) or {}
-        live_aither = live_row.get("aither") if isinstance(live_row.get("aither"), dict) else {}
-        eff_badge = badge
-        if mid == "aither-fusion-sovereign" and has_dgx_apex:
-            eff_badge = (
-                "1M auto · DGX Spark $0 + closer overflow"
-                if int(live_row.get("context_length") or 0) >= 1000000
-                else "Local $0 · AitherBits + AitherZeal 35B + Apex 284B (DGX Spark)"
-            )
-        elif mid == "aither-fusion-balanced" and int(live_row.get("context_length") or 0) >= 1000000 and has_dgx_apex:
-            eff_badge = "1M auto · DGX Spark $0 + DeepSeek/Neon closer"
-        elif mid == "aither-fusion-hybrid-deepseek" and live_aither.get("backend") == "standby-apex":
-            eff_badge = "Local 4B · DGX Spark DeepSeek V4 Flash 284B ($0)"
+    for mid, preset_name, _badge in COPILOT_FUSION_PRESET_SPECS:
+        is_fast = mid == "aither-fusion-fast"
+        ctx_len = max_local_ctx if is_fast else (1048576 if has_1m_closer else max_local_ctx)
+        ctx_tag = format_ctx_short(ctx_len) or "256K"
 
-        if saved_preset and preset_name == saved_preset and saved_tiers.get("closer"):
-            closer_model = saved_tiers["closer"].split(":", 1)[-1]
-            if closer_model and closer_model.lower() not in eff_badge.lower():
-                eff_badge = f"{eff_badge} · closer: {closer_model}"
+        if saved_preset and preset_name == saved_preset and saved_tiers:
+            tier_models = list(dict.fromkeys(v.split(":", 1)[-1] for v in saved_tiers.values() if v))
+            models_summary = " + ".join(tier_models[:4])
+        elif mid == "aither-fusion-sovereign":
+            models_summary = "aitherbits-4b + aitherzeal-35b-engineer-mixed + aitherapex-284b"
+        elif mid == "aither-fusion-balanced":
+            models_summary = "aitherzeal-35b-engineer-mixed + deepseek-flash / gemini-4-neon"
+        elif mid == "aither-fusion-max":
+            models_summary = "deepseek-flash + claude-opus-5-5 + gemini-4-hydrogen"
+        elif mid == "aither-fusion-fast":
+            models_summary = "aitherbits-4b-v3-omni"
+        elif mid == "aither-fusion-hybrid-deepseek":
+            models_summary = "aitherbits-4b + deepseek-flash" if cloud_flags.get("deepseek") else "aitherbits-4b + deepseek-v4-flash-ptq1"
+        else:
+            models_summary = "aitherbits-4b + gemini-4-neon"
 
-        if live_aither.get("available") is True:
+        if (
+            mid in ("aither-fusion-sovereign", "aither-fusion-balanced", "aither-fusion-fast")
+            or (mid == "aither-fusion-hybrid-deepseek" and (cloud_flags.get("deepseek") or "deepseek-v4-flash-ptq1" in live_model_ctx))
+            or (mid in ("aither-fusion-hybrid-neon", "aither-fusion-max") and has_1m_closer)
+        ):
             readiness = "✓ ready"
         else:
             readiness = _fusion_preset_readiness_suffix(preset_name, statuses, model_id=mid)
-        full_badge = f"{eff_badge} · {readiness}" if readiness else eff_badge
+
+        full_badge = f"{ctx_tag} · {models_summary} · {readiness}" if readiness else f"{ctx_tag} · {models_summary}"
         label = f"{mid}  [{full_badge}]"
         entries.append(label)
-        ctx_len = int(live_row.get("context_length") or live_row.get("max_model_len") or 262144)
         info = {
             "id": mid,
             "fusion_preset": preset_name,
@@ -720,31 +737,18 @@ def build_copilot_fusion_picker_models() -> tuple[list[str], dict[str, dict[str,
         meta[label] = info
         meta[mid] = info
 
-    # Append live local, DGX Spark, and mesh models advertised by :8150/v1/models
-    # so users can also pick any concrete mesh model directly under Copilot Fusion.
-    _backend_labels = {
-        "standby-awzeal": "DGX Spark",
-        "standby-apex": "DGX Spark",
-        "standby-fast": "local",
-    }
+    # Append every live model from :8150/health with its exact real context limit.
     _seen_ids = set(meta.keys())
-    for raw_mid, live_row in live_router.items():
-        if not raw_mid or raw_mid in _seen_ids or raw_mid == "default":
+    for raw_mid, ctx_val in live_model_ctx.items():
+        if raw_mid in _seen_ids:
             continue
-        live_aither = live_row.get("aither") if isinstance(live_row.get("aither"), dict) else {}
-        if live_aither.get("fusion_virtual"):
-            continue
-        raw_backend = str(live_aither.get("backend") or "").strip()
-        backend_tag = _backend_labels.get(raw_backend) or ("mesh" if raw_backend.startswith("standby-mesh") else raw_backend or "mesh")
-        ctx_val = int(live_row.get("context_length") or live_row.get("max_model_len") or 0) or None
-        label = format_loaded_entry(raw_mid, ctx=ctx_val, backend=backend_tag)
+        label = format_loaded_entry(raw_mid, ctx=ctx_val or None)
         entries.append(label)
         info = {
             "id": raw_mid,
             "context_length": ctx_val or 131072,
             "reasoning": True,
             "status": "loaded",
-            "backend": backend_tag,
         }
         meta[label] = info
         meta[raw_mid] = info

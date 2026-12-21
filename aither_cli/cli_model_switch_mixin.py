@@ -194,10 +194,32 @@ def _print_switch_summary(cli, result, old_model, *, one_turn: bool, strict_cont
     # models.dev entry (gpt-5.5 is 1.05M on openai but 272K on Codex OAuth).
     mi = result.model_info
     agent = cli.agent
+    eff_url = result.base_url or cli.base_url or ""
+    live_local_health = None
+    is_local_awzeal = False
+    try:
+        from aither_cli.aither_model_roster import (
+            extract_health_ctx_and_kv,
+            format_local_backend_badge,
+            is_local_awzeal_row,
+            probe_loopback_health,
+        )
+
+        is_local_awzeal = is_local_awzeal_row(
+            name=result.provider_label or "",
+            api_url=eff_url,
+            slug=result.target_provider or "",
+        )
+        if is_local_awzeal and eff_url:
+            live_local_health = probe_loopback_health(eff_url, force=True)
+    except Exception:
+        live_local_health = None
+        is_local_awzeal = False
+
     try:
         ctx = resolve_display_context_length(
             result.new_model, result.target_provider,
-            base_url=result.base_url or cli.base_url or "",
+            base_url=eff_url,
             api_key=switch_probe_key(result, cli.api_key, cli.base_url) if probe_key is None else probe_key, model_info=mi,
             config_context_length=getattr(agent, "_config_context_length", None) if agent else None,
             custom_providers=getattr(agent, "_custom_providers", None) if agent else None)
@@ -205,32 +227,55 @@ def _print_switch_summary(cli, result, old_model, *, one_turn: bool, strict_cont
         if strict_context:
             raise
         ctx = None
+
+    live_kv = ""
+    backend_badge = str(getattr(result, "backend_badge", "") or "").strip()
+    if is_local_awzeal:
+        try:
+            if live_local_health is not None:
+                live_ctx, health_kv, _cap, _akv = extract_health_ctx_and_kv(live_local_health)
+                if live_ctx:
+                    ctx = live_ctx
+                if health_kv:
+                    live_kv = str(health_kv).strip()
+                live_badge = format_local_backend_badge(live_local_health)
+                if live_badge:
+                    backend_badge = live_badge
+            elif getattr(result, "context_length", None):
+                ctx = int(result.context_length)
+        except Exception:
+            pass
+
     if ctx:
         from agent.context_pin import context_window_suffix
 
-        eff_url = result.base_url or cli.base_url or ""
         eff_key = switch_probe_key(result, cli.api_key, cli.base_url) if probe_key is None else (probe_key or "")
         kv_tag = ""
-        try:
-            from agent.model_metadata import get_endpoint_kv_cache_info
+        if live_kv:
+            kv_tag = f" (aitherkvcache {live_kv})"
+        if not kv_tag:
+            try:
+                from agent.model_metadata import get_endpoint_kv_cache_info
 
-            kv_info = get_endpoint_kv_cache_info(eff_url, result.new_model, api_key=eff_key)
-            if kv_info.get("aitherkvcache"):
-                q = str(kv_info.get("kv_quant") or "").strip()
-                kv_tag = f" (aitherkvcache {q})" if q else " (aitherkvcache)"
-            elif kv_info.get("kv_quant"):
-                kv_tag = f" (kv_quant={kv_info['kv_quant']})"
-        except Exception:
-            kv_tag = ""
+                kv_info = get_endpoint_kv_cache_info(eff_url, result.new_model, api_key=eff_key)
+                if kv_info.get("aitherkvcache"):
+                    q = str(kv_info.get("kv_quant") or "").strip()
+                    kv_tag = f" (aitherkvcache {q})" if q else " (aitherkvcache)"
+                elif kv_info.get("kv_quant"):
+                    kv_tag = f" (kv_quant={kv_info['kv_quant']})"
+            except Exception:
+                kv_tag = ""
         if not kv_tag and getattr(result, "kv_quant", ""):
             kv_tag = f" (aitherkvcache {result.kv_quant})"
         _cprint(f"    {t('gateway.model.context_label', tokens=f'{ctx:,}')}" + context_window_suffix(
             ctx, getattr(agent, '_config_context_length', None) if agent else None, model=result.new_model,
             provider=result.target_provider, base_url=eff_url) + kv_tag)
     elif getattr(result, "context_length", None):
-        kv_q = getattr(result, "kv_quant", "")
+        kv_q = live_kv or getattr(result, "kv_quant", "")
         kv_tag = f" (aitherkvcache {kv_q})" if kv_q else ""
         _cprint(f"    {t('gateway.model.context_label', tokens=f'{int(result.context_length):,}')}{kv_tag}")
+    if backend_badge:
+        _cprint(f"    Backend: {backend_badge}")
     if mi:
         if mi.max_output:
             _cprint(f"    {t('gateway.model.max_output_label', tokens=f'{mi.max_output:,}')}")

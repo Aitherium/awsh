@@ -548,6 +548,7 @@ class ModelSwitchResult:
     alias_endpoint_applied: bool = False
     context_length: Optional[int] = None
     kv_quant: str = ""
+    backend_badge: str = ""
     status_message: str = ""
 
 
@@ -1330,6 +1331,7 @@ class _Switch:
     local_activation_note: str = ""
     local_context_length: Optional[int] = None
     local_kv_quant: str = ""
+    local_backend_badge: str = ""
     picker_badge_status: str = ""
 
     def fail(self, message: str, **fields) -> ModelSwitchResult:
@@ -1672,8 +1674,38 @@ def _prepare_aither_model_route(st: _Switch) -> Optional[ModelSwitchResult]:
         st.local_context_length = act.context_length
     if act.kv_quant:
         st.local_kv_quant = act.kv_quant
+    if getattr(act, "backend_badge", ""):
+        st.local_backend_badge = act.backend_badge
     if act.status_message and not act.already_loaded:
         st.local_activation_note = act.status_message
+
+    # Invalidate stale endpoint metadata caches after swapping `:10000` and re-probe live `/health`
+    # once so neither `/model` confirmation nor `agent.switch_model` keeps the previous model's context.
+    if st.base_url:
+        with suppress(Exception):
+            from agent.model_metadata import invalidate_endpoint_metadata_cache
+
+            invalidate_endpoint_metadata_cache(st.base_url, model=st.new_model)
+            if st.current_model and st.current_model != st.new_model:
+                invalidate_endpoint_metadata_cache(st.base_url, model=st.current_model)
+        if not act.already_loaded or not st.local_backend_badge or not st.local_context_length:
+            with suppress(Exception):
+                from aither_cli.aither_model_roster import (
+                    extract_health_ctx_and_kv,
+                    format_local_backend_badge,
+                    probe_loopback_health,
+                )
+
+                fresh_health = probe_loopback_health(st.base_url, force=True)
+                if isinstance(fresh_health, dict):
+                    live_ctx, live_kv, _cap, _akv = extract_health_ctx_and_kv(fresh_health)
+                    if live_ctx:
+                        st.local_context_length = live_ctx
+                    if live_kv:
+                        st.local_kv_quant = live_kv
+                    live_badge = format_local_backend_badge(fresh_health)
+                    if live_badge:
+                        st.local_backend_badge = live_badge
     return None
 
 
@@ -2049,6 +2081,7 @@ def _build_switch_result(st: _Switch) -> ModelSwitchResult:
             k: v for k, v in runtime_capabilities.items() if isinstance(k, str) and isinstance(v, bool)},
         model_info=model_info, is_global=st.is_global, alias_endpoint_applied=st.alias_endpoint_applied,
         context_length=st.local_context_length, kv_quant=st.local_kv_quant,
+        backend_badge=st.local_backend_badge,
         status_message=st.local_activation_note)
 
 

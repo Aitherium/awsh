@@ -249,16 +249,46 @@ def format_local_health_prefill(health: Any) -> Optional[str]:
     if cpu_slots is None and active_slots is not None and active_slots > 0 and ("bonsai-c" in engine or "cpu" in engine):
         cpu_slots = active_slots
     if cpu_slots is not None and cpu_slots > 0:
-        device = str(compute.get("backend") or compute.get("device") or "cpu").strip().lower() or "cpu"
-        threads = _to_float(health.get("threads"))
-        if threads is None:
-            threads = _to_float(compute.get("threads"))
+        aitherkvcache = health.get("aitherkvcache")
+        kv_backend = (
+            str(aitherkvcache.get("backend") or "").strip().lower()
+            if isinstance(aitherkvcache, dict)
+            else ""
+        )
+        device = (
+            kv_backend
+            or str(compute.get("backend") or compute.get("device") or health.get("backend") or "cpu").strip().lower()
+            or "cpu"
+        )
         model = str(health.get("model") or "").strip()
         n_ctx = _to_float(health.get("n_ctx"))
         if n_ctx is None:
             n_ctx = _to_float(health.get("max_ctx"))
         if n_ctx is None:
             n_ctx = _to_float(compute.get("n_ctx"))
+        if device in {"cuda", "gpu", "rocm", "metal", "vulkan"}:
+            raw_gpu = str(
+                compute.get("gpu_name")
+                or health.get("gpu_name")
+                or health.get("device_name")
+                or ""
+            ).strip()
+            short_gpu = raw_gpu
+            for prefix in ("NVIDIA GeForce ", "NVIDIA ", "AMD Radeon "):
+                if short_gpu.lower().startswith(prefix.lower()):
+                    short_gpu = short_gpu[len(prefix):].strip()
+            for suffix in (" Laptop GPU", " Notebook GPU", " GPU"):
+                if short_gpu.lower().endswith(suffix.lower()):
+                    short_gpu = short_gpu[:-len(suffix)].strip()
+            gpu_details: list[str] = [short_gpu or "CUDA"]
+            if model:
+                gpu_details.append(model)
+            if n_ctx is not None and n_ctx > 0:
+                gpu_details.append(_format_compact_ctx(int(n_ctx)))
+            return f"prefilling on GPU ({' · '.join(gpu_details)})"
+        threads = _to_float(health.get("threads"))
+        if threads is None:
+            threads = _to_float(compute.get("threads"))
         details: list[str] = []
         if threads is not None and threads > 0:
             details.append(f"{int(threads)}t")

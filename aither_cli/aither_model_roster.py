@@ -234,7 +234,7 @@ AITHER_5_FAMILY_ROSTER: tuple[AitherRosterEntry, ...] = (
         display_name="AitherZeal-35B-LB2",
         gguf_filename="AitherZeal-35B-v2-LB2-v2.gguf",
         size_bytes=5591492480,
-        context_length=262144,
+        context_length=1048576,
         kv_quant="tq2",
         quant="LB2",
         repo="Aitherium/AitherZeal-35B-v2-LB2-v2",
@@ -243,7 +243,7 @@ AITHER_5_FAMILY_ROSTER: tuple[AitherRosterEntry, ...] = (
         min_ram_mb=10000,
         cpu_ok=False,
         moe=True,
-        description="Sub-1-bit AitherZeal-35B LB2 MoE (5.21 GiB, 256K+ tq2) for 8 GB+ GPUs",
+        description="Sub-1-bit AitherZeal-35B LB2 MoE (5.21 GiB, 1M tq2) for 8 GB+ GPUs",
         aliases=("aitherzeal-35b-v2-lb2", "zeal-lb2"),
         preferred_wire_ids=("aitherzeal-35b-lb2", "aitherzeal-35b-v2-lb2"),
     ),
@@ -253,7 +253,7 @@ AITHER_5_FAMILY_ROSTER: tuple[AitherRosterEntry, ...] = (
         display_name="AitherZeal-35B-v2-128E",
         gguf_filename="AitherZeal-35B-v2-128E-PTQ1_0-MoTE.gguf",
         size_bytes=19985674272,
-        context_length=262144,
+        context_length=1048576,
         kv_quant="tq2",
         quant="PTQ1_0-MoTE",
         repo="Aitherium/AitherZeal-35B-v2-128E-PTQ1_0-MoTE",
@@ -263,7 +263,7 @@ AITHER_5_FAMILY_ROSTER: tuple[AitherRosterEntry, ...] = (
         cpu_ok=False,
         supports_vision=True,
         moe=True,
-        description="AitherZeal-35B v2 128E MoTE (5.49 GiB VRAM via PLE, 256K tq2, vision)",
+        description="AitherZeal-35B v2 128E MoTE (5.49 GiB VRAM via PLE, 1M tq2, vision)",
         aliases=(
             "aitherzeal-35b-v2-128e",
             "aitherzeal-35b-5070",
@@ -280,7 +280,7 @@ AITHER_5_FAMILY_ROSTER: tuple[AitherRosterEntry, ...] = (
         display_name="AitherZeal-35B-v2.1",
         gguf_filename="AitherZeal-35B-v2.1-PTQ1_0-MoTE.gguf",
         size_bytes=23550832512,
-        context_length=262144,
+        context_length=1048576,
         kv_quant="tq2",
         quant="PTQ1_0-MoTE",
         repo="Aitherium/AitherZeal-35B-v2.1-PTQ1_0-MoTE",
@@ -290,7 +290,7 @@ AITHER_5_FAMILY_ROSTER: tuple[AitherRosterEntry, ...] = (
         cpu_ok=False,
         supports_vision=True,
         moe=True,
-        description="AitherZeal-35B v2.1 256E MoTE (~8.8 GiB VRAM via PLE, 256K+ tq2, vision)",
+        description="AitherZeal-35B v2.1 256E MoTE (~8.8 GiB VRAM via PLE, 1M tq2, vision)",
         aliases=("zeal",),
         alt_filenames=("AitherZeal-35B-v2.1.gguf",),
         preferred_wire_ids=("aitherzeal-35b-v2.1",),
@@ -301,7 +301,7 @@ AITHER_5_FAMILY_ROSTER: tuple[AitherRosterEntry, ...] = (
         display_name="AitherZeal-35B-Orchestrator",
         gguf_filename="AitherZeal-35B-v2-PTQ1_0-MoTE.gguf",
         size_bytes=23550832512,
-        context_length=262144,
+        context_length=1048576,
         kv_quant="tq2",
         quant="PTQ1_0-MoTE",
         repo="Aitherium/AitherZeal-35B-v2-PTQ1_0-MoTE",
@@ -311,7 +311,7 @@ AITHER_5_FAMILY_ROSTER: tuple[AitherRosterEntry, ...] = (
         cpu_ok=False,
         supports_vision=True,
         moe=True,
-        description="AitherZeal-35B v2 256E Orchestrator MoTE (8.8 GiB VRAM via PLE, vision)",
+        description="AitherZeal-35B v2 256E Orchestrator MoTE (8.8 GiB VRAM via PLE, 1M tq2, vision)",
         aliases=("aitherzeal-35b-v2", "aitherzeal-35b-v2-256e", "aitherzeal-35b-orchestrator-v2"),
         preferred_wire_ids=("aitherzeal-35b-orchestrator", "aitherzeal-35b-v2"),
     ),
@@ -321,7 +321,7 @@ AITHER_5_FAMILY_ROSTER: tuple[AitherRosterEntry, ...] = (
         display_name="AitherZeal-35B-Engineer",
         gguf_filename="AitherZeal-35B-Engineer-v1-Mixed-body.gguf",
         size_bytes=15376097088,
-        context_length=262144,
+        context_length=1048576,
         kv_quant="tq2",
         quant="Q4_K+PTQ1_0",
         repo="Aitherium/AitherZeal-35B-Engineer-v1-Mixed",
@@ -331,7 +331,7 @@ AITHER_5_FAMILY_ROSTER: tuple[AitherRosterEntry, ...] = (
         cpu_ok=False,
         supports_vision=True,
         moe=True,
-        description="AitherZeal-35B Engineer-Mixed coding flagship (14.3 GiB body + PLE, vision)",
+        description="AitherZeal-35B Engineer-Mixed coding flagship (14.3 GiB body + PLE, 1M tq2, vision)",
         aliases=("aitherzeal-35b-engineer-mixed",),
         alt_filenames=("AitherZeal-35B-Engineer-v1-Mixed.gguf",),
         preferred_wire_ids=("aitherzeal-35b-engineer", "aitherzeal-35b-engineer-mixed"),
@@ -343,7 +343,7 @@ AITHER_5_FAMILY_ROSTER: tuple[AitherRosterEntry, ...] = (
         display_name="AitherGale-95B-MixedV3",
         gguf_filename="AitherGale-95B-MixedV3-Hadamard.gguf",
         size_bytes=30978106944,
-        context_length=262144,
+        context_length=1048576,
         kv_quant="tq2",
         quant="MixedV3-Hadamard",
         repo="Aitherium/AitherGale-95B-MixedV3-Hadamard",
@@ -353,7 +353,7 @@ AITHER_5_FAMILY_ROSTER: tuple[AitherRosterEntry, ...] = (
         cpu_ok=False,
         supports_vision=True,
         moe=True,
-        description="AitherGale-95B MixedV3-Hadamard MoE (28.9 GiB, 256K tq2, vision)",
+        description="AitherGale-95B MixedV3-Hadamard MoE (28.9 GiB, 1M tq2, vision)",
         aliases=("aithergale-95b",),
         alt_filenames=("AitherGale-95B-MixedV3.gguf",),
         preferred_wire_ids=("aithergale-95b-mixedv3", "aithergale-95b"),
@@ -364,7 +364,7 @@ AITHER_5_FAMILY_ROSTER: tuple[AitherRosterEntry, ...] = (
         display_name="AitherGale-95B-PTQ1",
         gguf_filename="AitherGale-95B-PTQ1_0.gguf",
         size_bytes=25602632512,
-        context_length=262144,
+        context_length=1048576,
         kv_quant="tq2",
         quant="PTQ1_0",
         repo="Aitherium/AitherGale-95B-PTQ1_0",
@@ -374,7 +374,7 @@ AITHER_5_FAMILY_ROSTER: tuple[AitherRosterEntry, ...] = (
         cpu_ok=False,
         supports_vision=True,
         moe=True,
-        description="AitherGale-95B PTQ1_0 MoE (23.8 GiB, 256K tq2, vision)",
+        description="AitherGale-95B PTQ1_0 MoE (23.8 GiB, 1M tq2, vision)",
         preferred_wire_ids=("aithergale-95b-ptq1",),
     ),
     # ── 5. AitherApex ───────────────────────────────────────────────────────
@@ -384,7 +384,7 @@ AITHER_5_FAMILY_ROSTER: tuple[AitherRosterEntry, ...] = (
         display_name="AitherApex-284B",
         gguf_filename="AitherApex-284B-PTQ1_0-MoTE.gguf",
         size_bytes=67651092480,
-        context_length=262144,
+        context_length=1048576,
         kv_quant="tq2",
         quant="PTQ1_0-MoTE",
         repo="Aitherium/AitherApex-552B-PTQ1_0-Pruned192",
@@ -393,7 +393,7 @@ AITHER_5_FAMILY_ROSTER: tuple[AitherRosterEntry, ...] = (
         min_ram_mb=98304,
         cpu_ok=False,
         moe=True,
-        description="AitherApex-284B PTQ1_0-MoTE frontier pruned tier (63.0 GiB, 96–128 GB unified)",
+        description="AitherApex-284B PTQ1_0-MoTE frontier pruned tier (63.0 GiB, 1M tq2, 96–128 GB unified)",
         preferred_wire_ids=("aitherapex-284b",),
     ),
     AitherRosterEntry(
@@ -402,7 +402,7 @@ AITHER_5_FAMILY_ROSTER: tuple[AitherRosterEntry, ...] = (
         display_name="AitherApex-552B",
         gguf_filename="AitherApex-552B-PTQ1_0-Pruned192.gguf",
         size_bytes=65713574336,
-        context_length=262144,
+        context_length=1048576,
         kv_quant="tq2",
         quant="PTQ1_0-MoTE",
         repo="Aitherium/AitherApex-552B-PTQ1_0-Pruned192",
@@ -411,7 +411,7 @@ AITHER_5_FAMILY_ROSTER: tuple[AitherRosterEntry, ...] = (
         min_ram_mb=122880,
         cpu_ok=False,
         moe=True,
-        description="AitherApex-552B PTQ1_0 Pruned192 frontier MoE (61.2 GiB + NVMe Engram, 128 GB+)",
+        description="AitherApex-552B PTQ1_0 Pruned192 frontier MoE (61.2 GiB + NVMe Engram, 1M tq2, 128 GB+)",
         aliases=("aitherapex-552b-pruned192",),
         alt_filenames=("AitherApex-552B-1214-MixedV3.gguf",),
         preferred_wire_ids=("aitherapex-552b",),
@@ -419,6 +419,7 @@ AITHER_5_FAMILY_ROSTER: tuple[AitherRosterEntry, ...] = (
 )
 
 ROSTER_BY_ID: dict[str, AitherRosterEntry] = {entry.id: entry for entry in AITHER_5_FAMILY_ROSTER}
+AITHER_MODEL_ROSTER: tuple[AitherRosterEntry, ...] = AITHER_5_FAMILY_ROSTER
 
 # ---------------------------------------------------------------------------
 # Copilot Fusion Presets & Picker Action
@@ -505,6 +506,7 @@ def format_loaded_entry(
     kv_quant: str | None = None,
     vision: bool = False,
     audio: bool = False,
+    backend: str = "",
 ) -> str:
     parts = ["loaded"]
     ctx_s = format_ctx_short(ctx)
@@ -515,6 +517,9 @@ def format_loaded_entry(
         parts.append(ctx_s)
     elif q:
         parts.append(q)
+    b = str(backend or "").strip()
+    if b:
+        parts.append(b)
     if audio and vision:
         parts.append("audio+vision")
     elif vision:
@@ -1046,8 +1051,12 @@ def _is_loopback_url(api_url: str) -> bool:
     return host in {"127.0.0.1", "localhost", "::1"}
 
 
-def probe_loopback_health(api_url: str, *, timeout: float = 0.25, force: bool = False) -> dict[str, Any] | None:
-    """Fast loopback-only GET ``/health`` for local ``awzeal`` endpoints."""
+def probe_loopback_health(api_url: str, *, timeout: float = 0.6, force: bool = False) -> dict[str, Any] | None:
+    """Fast loopback-only GET ``/health`` for local ``awzeal`` endpoints.
+
+    Never caches ``None`` failures so a booting or restarting local server is picked up
+    immediately on the very next probe instead of freezing fallback metadata.
+    """
     if not api_url or not _is_loopback_url(api_url):
         return None
     root = _root_url_from_api_url(api_url)
@@ -1056,7 +1065,7 @@ def probe_loopback_health(api_url: str, *, timeout: float = 0.25, force: bool = 
     now = time.monotonic()
     if not force and root in _HEALTH_CACHE:
         ts, cached = _HEALTH_CACHE[root]
-        if (now - ts) < _HEALTH_CACHE_TTL_S:
+        if cached is not None and (now - ts) < _HEALTH_CACHE_TTL_S:
             return cached
     if os.environ.get("AITHER_DISABLE_LOCAL_DISCOVERY", "").strip().lower() in {"1", "true", "yes", "on"}:
         return None
@@ -1077,8 +1086,125 @@ def probe_loopback_health(api_url: str, *, timeout: float = 0.25, force: bool = 
     except Exception:
         data = None
 
-    _HEALTH_CACHE[root] = (now, data)
+    if data is not None:
+        _HEALTH_CACHE[root] = (now, data)
+    else:
+        _HEALTH_CACHE.pop(root, None)
     return data
+
+
+def _shorten_gpu_name(raw_name: str) -> str:
+    """Compact GPU display label (``NVIDIA GeForce RTX 5070 Laptop GPU`` -> ``RTX 5070``)."""
+    name = str(raw_name or "").strip()
+    if not name:
+        return ""
+    for prefix in ("NVIDIA GeForce ", "NVIDIA ", "AMD Radeon "):
+        if name.lower().startswith(prefix.lower()):
+            name = name[len(prefix):].strip()
+    for suffix in (" Laptop GPU", " Notebook GPU", " GPU"):
+        if name.lower().endswith(suffix.lower()):
+            name = name[:-len(suffix)].strip()
+    return name
+
+
+def _classify_local_health_backend(health: dict[str, Any] | None) -> tuple[str, int | None, bool]:
+    """Return ``(kind, threads, nvme_kv)`` where ``kind`` is ``'gpu'``, ``'cpu'``, or ``''``."""
+    if not isinstance(health, dict):
+        return "", None, False
+
+    akv = health.get("aitherkvcache")
+    akv_dict = akv if isinstance(akv, dict) else {}
+    compute = health.get("compute")
+    compute_dict = compute if isinstance(compute, dict) else {}
+    backend_raw = str(
+        health.get("backend")
+        or health.get("device")
+        or akv_dict.get("backend")
+        or compute_dict.get("backend")
+        or ""
+    ).strip().lower()
+    engine = str(health.get("engine") or "").strip().lower()
+
+    threads_raw = health.get("threads")
+    if not isinstance(threads_raw, int) or threads_raw <= 0:
+        threads_raw = akv_dict.get("threads")
+    threads = threads_raw if isinstance(threads_raw, int) and threads_raw > 0 else None
+
+    pkv = health.get("prefix_kv")
+    ple_mode = str(health.get("ple_mode") or "").strip().lower()
+    nvme_kv = bool(
+        (isinstance(pkv, dict) and pkv.get("disk_enabled"))
+        or "ssd" in ple_mode
+        or "nvme" in ple_mode
+    )
+
+    if backend_raw in {"cpu", "host", "simd"}:
+        return "cpu", threads, False
+
+    has_gpu_signal = (
+        backend_raw in {"cuda", "gpu", "rocm", "metal", "vulkan", "mps", "dgpu"}
+        or health.get("cuda_graph") is True
+        or health.get("cuda") is True
+        or health.get("cuda_active") is True
+        or any(
+            isinstance(health.get(k), (int, float)) and health[k] > 0
+            for k in ("gpu_exp_layers", "gpu_weights_gib", "n_gpu_layers", "gpu_permille", "vram_weights_mb")
+        )
+        or any(tok in engine for tok in ("qwen4-v2", "cuda", "vllm", "tensorrt"))
+    )
+    if has_gpu_signal:
+        return "gpu", threads, nvme_kv
+
+    if engine == "awzeal-bonsai-c" or threads is not None:
+        return "cpu", threads, False
+
+    return "", None, False
+
+
+def format_picker_backend_tag(health: dict[str, Any] | None) -> str:
+    """Compact picker badge segment from live ``/health`` (``GPU · NVMe KV`` or ``CPU 6t``)."""
+    kind, threads, nvme_kv = _classify_local_health_backend(health)
+    if kind == "gpu":
+        return "GPU · NVMe KV" if nvme_kv else "GPU"
+    if kind == "cpu":
+        return f"CPU {threads}t" if threads else "CPU"
+    return ""
+
+
+def format_local_backend_badge(health: dict[str, Any] | None, *, gpu_name: str = "") -> str:
+    """Human-readable ``Backend:`` summary for ``/model`` switch confirmation.
+
+    Examples:
+      - ``GPU (RTX 5070 · NVMe KV)``
+      - ``CPU (6 threads · 0 MiB VRAM)``
+    """
+    kind, threads, nvme_kv = _classify_local_health_backend(health)
+    if kind == "gpu":
+        hdict = health if isinstance(health, dict) else {}
+        compute_dict = hdict.get("compute") if isinstance(hdict.get("compute"), dict) else {}
+        gpu_dict = hdict.get("gpu") if isinstance(hdict.get("gpu"), dict) else {}
+        raw_gpu = str(
+            hdict.get("gpu_name")
+            or hdict.get("device_name")
+            or compute_dict.get("gpu_name")
+            or gpu_dict.get("gpu_name")
+            or gpu_name
+            or ""
+        ).strip()
+        if not raw_gpu:
+            try:
+                _v, _r, detected_gpu = probe_host_memory_mb()
+                raw_gpu = detected_gpu
+            except Exception:
+                raw_gpu = ""
+        short_gpu = _shorten_gpu_name(raw_gpu)
+        details = [part for part in (short_gpu, "NVMe KV" if nvme_kv else "") if part]
+        return f"GPU ({' · '.join(details)})" if details else "GPU"
+    if kind == "cpu":
+        if threads:
+            return f"CPU ({threads} threads · 0 MiB VRAM)"
+        return "CPU (0 MiB VRAM)"
+    return ""
 
 
 def extract_health_ctx_and_kv(health: dict[str, Any] | None) -> tuple[int | None, str | None, int | None, bool]:
@@ -1118,7 +1244,7 @@ def extract_health_ctx_and_kv(health: dict[str, Any] | None) -> tuple[int | None
     elif isinstance(akv_raw, dict):
         akv = bool(akv_raw.get("enabled", True))
         if not kv_quant:
-            q = akv_raw.get("kv_quant") or akv_raw.get("quant")
+            q = akv_raw.get("kv_quant") or akv_raw.get("quant") or akv_raw.get("format")
             if isinstance(q, str) and q.strip():
                 kv_quant = q.strip()
     elif kv_quant and kv_quant.lower() not in {"f16", "fp16", "bf16", "none", "off"}:
@@ -1245,12 +1371,15 @@ def build_local_aither_roster_models(
             eff_audio = bool(health.get("omni_mode") or health.get("audio"))
         else:
             eff_audio = bool(loaded_entry and loaded_entry.supports_audio)
+        backend_tag = format_picker_backend_tag(health)
+        backend_badge = format_local_backend_badge(health)
         label = format_loaded_entry(
             loaded_wire_id,
             ctx=eff_ctx,
             kv_quant=eff_kv,
             vision=eff_vision,
             audio=eff_audio,
+            backend=backend_tag,
         )
         display_models.append(label)
         info: dict[str, Any] = {
@@ -1266,6 +1395,10 @@ def build_local_aither_roster_models(
             "audio": eff_audio,
             "reasoning": True,
         }
+        if backend_badge:
+            info["backend_badge"] = backend_badge
+        if backend_tag:
+            info["backend_tag"] = backend_tag
         if loaded_entry is not None and loaded_entry.id in on_disk_map:
             info["gguf_path"] = str(on_disk_map[loaded_entry.id])
         meta_by_key[label] = info
@@ -1417,14 +1550,21 @@ def enrich_picker_rows(rows: list[dict[str, Any]]) -> None:
             continue
 
         if is_local_awzeal_row(name=name, api_url=api_url, slug=slug):
-            if skip_local_roster or row.get("aither_roster_enriched"):
+            if skip_local_roster:
                 continue
-            health = probe_loopback_health(api_url)
+            # Always re-probe live loopback /health so a booting or swapped :10000 service
+            # immediately refreshes the loaded model, max_ctx (1M vs 128K), and GPU/CPU badge
+            # instead of freezing the first open's snapshot.
+            raw_models = row.get("_raw_awzeal_models")
+            if raw_models is None:
+                raw_models = list(row.get("models") or [])
+                row["_raw_awzeal_models"] = raw_models
+            health = probe_loopback_health(api_url, force=True)
             if cached_scan is None:
                 cached_scan = scan_local_aither_ggufs()
             on_disk_map, extra_ggufs = cached_scan
             display_models, meta = build_local_aither_roster_models(
-                row.get("models") or [],
+                raw_models,
                 health=health,
                 on_disk_map=on_disk_map,
                 extra_ggufs=extra_ggufs,
@@ -1443,6 +1583,11 @@ def enrich_picker_rows(rows: list[dict[str, Any]]) -> None:
                 row["kv_tokens_capacity"] = live_kv_cap
             if live_akv:
                 row["aitherkvcache"] = True
+            live_backend = format_local_backend_badge(health)
+            if live_backend:
+                row["backend_badge"] = live_backend
+            elif health is None:
+                row.pop("backend_badge", None)
             continue
 
         # Remote AitherMesh / custom awzeal rows: deduplicate alias spam cleanly (no laptop GGUFs).
@@ -1472,6 +1617,7 @@ class LocalActivationResult:
     aitherkvcache: bool = False
     already_loaded: bool = False
     pulled: bool = False
+    backend_badge: str = ""
     status_message: str = ""
     error_message: str = ""
 
@@ -1489,16 +1635,17 @@ def _wait_for_health(
     while time.monotonic() < deadline:
         h = probe(base_url)
         if isinstance(h, dict) and (h.get("status") == "ok" or h.get("ok") is True or h.get("model")):
-            last_ok = h
             if expected_entry is None:
                 return h
             h_gguf = str(h.get("gguf") or "")
             h_model = str(h.get("model") or "")
-            if (
-                (h_gguf and match_gguf_to_roster(h_gguf) is expected_entry)
-                or (h_model and find_roster_entry(h_model) is expected_entry)
-            ):
+            matched_gguf = match_gguf_to_roster(h_gguf) if h_gguf else None
+            matched_model = find_roster_entry(h_model) if h_model else None
+            if matched_gguf is expected_entry or matched_model is expected_entry:
                 return h
+            # Never return a stale health snapshot from a different (previous) roster model.
+            if matched_gguf is None and matched_model is None:
+                last_ok = h
         time.sleep(0.5)
     return last_ok
 
@@ -1532,10 +1679,111 @@ def _systemd_unit_exists(unit: str, run_cmd: Callable[..., Any]) -> bool:
         return False
 
 
+def _systemd_unit_is_masked(unit: str, run_cmd: Callable[..., Any]) -> bool:
+    """True when ``systemctl --user is-enabled <unit>`` reports ``masked`` / ``masked-runtime``."""
+    if run_cmd is subprocess.run and not shutil.which("systemctl"):
+        return False
+    try:
+        res = run_cmd(
+            ["systemctl", "--user", "is-enabled", unit],
+            capture_output=True,
+            text=True,
+            timeout=3,
+            check=False,
+        )
+        out = (getattr(res, "stdout", "") or "").strip().lower()
+        return out.startswith("masked")
+    except Exception:
+        return False
+
+
+def _aither_state_dir() -> Path:
+    """Resolve ``~/.aither`` (honoring ``AITHER_HOME``, collapsing trailing ``.aither/tui``)."""
+    raw_aither = (os.environ.get("AITHER_HOME") or "").strip()
+    if raw_aither:
+        p = Path(raw_aither).expanduser()
+        if p.name == "tui" and p.parent.name == ".aither":
+            return p.parent
+        return p
+    return Path.home() / ".aither"
+
+
+def _is_awzeal_gpu_leased(state_dir: Path | None = None) -> bool:
+    """True when a live, non-expired Media-Hub GPU lease exists in ``~/.aither/awzeal-gpu-lease.json``."""
+    base = state_dir if state_dir is not None else _aither_state_dir()
+    lease_path = base / "awzeal-gpu-lease.json"
+    if not lease_path.is_file():
+        return False
+    try:
+        data = json.loads(lease_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(data, dict) or not data:
+        return False
+    if data.get("active") is False or data.get("leased") is False or data.get("released") is True:
+        return False
+    now = time.time()
+    for exp_key in ("expires_at", "lease_until", "until", "expires_epoch"):
+        exp_val = data.get(exp_key)
+        if isinstance(exp_val, (int, float)) and exp_val > 0 and exp_val < now:
+            return False
+        if isinstance(exp_val, str) and exp_val.strip():
+            try:
+                from datetime import UTC, datetime
+
+                dt = datetime.fromisoformat(exp_val.strip())
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=UTC)
+                if dt.timestamp() < now:
+                    return False
+            except ValueError:
+                pass
+    pid = data.get("pid")
+    if isinstance(pid, int) and pid > 1:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        except OSError:
+            pass
+    return bool(
+        data.get("active") is True
+        or data.get("leased") is True
+        or data.get("holder")
+        or data.get("owner")
+        or data.get("service")
+        or data.get("token")
+        or data.get("reason")
+    )
+
+
+def _write_awzeal_gpu_env(
+    gguf_path: Path,
+    alias: str,
+    ctx: int | str = "auto",
+    kv_quant: str = "tq2",
+) -> Path:
+    """Update ``~/.aither/awzeal-gpu.env`` for ``awzeal-local-gpu.service``.
+
+    Defaults to ``AWZEAL_GPU_CTX=auto`` so ``awzeal_serve.py --ctx auto --kv-quant tq2``
+    computes the exact maximum TQ2 KV context that fits in remaining GPU VRAM without OOM.
+    """
+    aither_dir = _aither_state_dir()
+    aither_dir.mkdir(parents=True, exist_ok=True)
+    env_path = aither_dir / "awzeal-gpu.env"
+    lines = [
+        f"AWZEAL_GPU_MODEL={gguf_path}",
+        f"AWZEAL_GPU_ALIAS={alias}",
+        f"AWZEAL_GPU_CTX={ctx}",
+        f"AWZEAL_GPU_KV_QUANT={kv_quant or 'tq2'}",
+    ]
+    env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return env_path
+
+
 def _write_awzeal_posture_env(gguf_path: Path, alias: str, ctx: int) -> None:
     """Update ``~/.aither/awzeal-posture.env`` for ``awzeal-orchestrator.service``."""
-    raw_aither = (os.environ.get("AITHER_HOME") or "").strip()
-    aither_dir = Path(raw_aither).expanduser() if raw_aither else (Path.home() / ".aither")
+    aither_dir = _aither_state_dir()
     aither_dir.mkdir(parents=True, exist_ok=True)
     env_path = aither_dir / "awzeal-posture.env"
     lines = [
@@ -1545,6 +1793,16 @@ def _write_awzeal_posture_env(gguf_path: Path, alias: str, ctx: int) -> None:
         "AWZEAL_ORCH_KV_QUANT=tq2",
     ]
     env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _invalidate_local_endpoint_caches(base_url: str, model: str = "") -> None:
+    """Drop cached ``agent.model_metadata`` endpoint probes after swapping a local server."""
+    try:
+        from agent.model_metadata import invalidate_endpoint_metadata_cache
+
+        invalidate_endpoint_metadata_cache(base_url, model=model)
+    except Exception:
+        pass
 
 
 def _extract_adk_use_port(stdout: str, default_port: int = 8080) -> int:
@@ -1570,11 +1828,13 @@ def activate_local_aither_model(
     """Ensure the requested local Aither model is loaded and serving.
 
     1. If already loaded on ``base_url`` (matched by canonical ID, alias, or ``/health`` GGUF),
-       returns immediately with live ``max_model_len`` & ``kv_quant``.
+       returns immediately with live ``max_model_len``, ``kv_quant``, and GPU/CPU backend badge.
     2. If not on disk and ``allow_pull=True``, runs ``adk models pull <id>`` to fetch it.
     3. Loads the on-disk GGUF via:
        - matching ``systemctl --user`` ``awzeal`` unit (draining ``:10000`` cleanly first), OR
-       - ``awzeal-orchestrator.service`` posture env for CPU-capable AitherBits/AitherCore models, OR
+       - ``awzeal-local-gpu.service`` (GPU-first CUDA server on ``:10000``) for AitherCore/AitherBits
+         when a GPU with sufficient VRAM is present and not leased/masked, OR
+       - ``awzeal-orchestrator.service`` posture env (CPU fallback) for CPU-capable AitherBits/AitherCore, OR
        - ``adk models use <id> --kv-quant tq2 --ctx <ctx>`` (generic Linux/macOS/Windows), OR
        - actionable error if no local server/CLI is installed.
     """
@@ -1582,7 +1842,7 @@ def activate_local_aither_model(
     entry = find_roster_entry(clean_id)
     target_url = (base_url or "http://127.0.0.1:10000/v1").strip().rstrip("/")
     runner = run_cmd or subprocess.run
-    probe = probe_health_fn or (lambda u: probe_loopback_health(u, timeout=0.5, force=True))
+    probe = probe_health_fn or (lambda u: probe_loopback_health(u, timeout=0.6, force=True))
     scanner = scan_ggufs_fn or scan_local_aither_ggufs
 
     # 1. Check whether target_url already serves this exact model.
@@ -1599,6 +1859,7 @@ def activate_local_aither_model(
         )
         if same_model:
             ctx, kv_q, _cap, akv = extract_health_ctx_and_kv(health)
+            backend_badge = format_local_backend_badge(health)
             return LocalActivationResult(
                 ok=True,
                 model_id=loaded_id or clean_id,
@@ -1607,6 +1868,7 @@ def activate_local_aither_model(
                 kv_quant=kv_q or (entry.kv_quant if entry else None),
                 aitherkvcache=bool(akv or kv_q),
                 already_loaded=True,
+                backend_badge=backend_badge,
                 status_message=f"Already loaded on {target_url}",
             )
 
@@ -1690,7 +1952,7 @@ def activate_local_aither_model(
     # 3a. Dedicated systemd user unit on :10000 (e.g. awzeal-v2-5070.service, awzeal-aitherbits-4b-omni.service)
     if entry is not None and target_port == 10000 and entry.systemd_units:
         for unit in entry.systemd_units:
-            if unit == "awzeal-orchestrator.service":
+            if unit in {"awzeal-orchestrator.service", "awzeal-local-gpu.service"}:
                 continue
             if _systemd_unit_exists(unit, runner):
                 _drain_awzeal_gpu(target_url)
@@ -1705,10 +1967,12 @@ def activate_local_aither_model(
                     clear_roster_caches()
                     h = _wait_for_health(target_url, expected_entry=entry, timeout_s=wait_s, probe_fn=probe)
                     ctx, kv_q, _cap, akv = extract_health_ctx_and_kv(h)
+                    backend_badge = format_local_backend_badge(h)
                     wire_id = (
                         resolve_loaded_canonical_id([str((h or {}).get("model") or "")], health=h)[0]
                         or (entry.preferred_wire_ids[0] if entry.preferred_wire_ids else entry.id)
                     )
+                    _invalidate_local_endpoint_caches(target_url, wire_id)
                     return LocalActivationResult(
                         ok=True,
                         model_id=wire_id,
@@ -1717,10 +1981,53 @@ def activate_local_aither_model(
                         kv_quant=kv_q or entry.kv_quant,
                         aitherkvcache=bool(akv or kv_q or entry.kv_quant),
                         pulled=pulled,
+                        backend_badge=backend_badge,
                         status_message=f"Switched local awzeal (:10000) via {unit}",
                     )
 
-    # 3b. CPU/unified awzeal-orchestrator.service for any on-disk AitherBits / AitherCore GGUF on :10000
+    # 3b. GPU-first awzeal-local-gpu.service for AitherCore / AitherBits when GPU fits and isn't leased
+    if (
+        entry is not None
+        and entry.family in {"AitherCore", "AitherBits"}
+        and gguf_path is not None
+        and target_port == 10000
+    ):
+        vram_mb, _ram_mb, _gpu_name = probe_host_memory_mb()
+        gpu_fits = vram_mb > 0 and (entry.min_vram_mb <= 0 or vram_mb >= entry.min_vram_mb)
+        if (
+            gpu_fits
+            and not _is_awzeal_gpu_leased()
+            and _systemd_unit_exists("awzeal-local-gpu.service", runner)
+            and not _systemd_unit_is_masked("awzeal-local-gpu.service", runner)
+        ):
+            _drain_awzeal_gpu(target_url)
+            _write_awzeal_gpu_env(gguf_path, entry.id, ctx="auto", kv_quant=entry.kv_quant or "tq2")
+            res = runner(
+                ["systemctl", "--user", "restart", "awzeal-local-gpu.service"],
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+            if getattr(res, "returncode", 1) == 0:
+                clear_roster_caches()
+                h = _wait_for_health(target_url, expected_entry=entry, timeout_s=wait_s, probe_fn=probe)
+                ctx, kv_q, _cap, akv = extract_health_ctx_and_kv(h)
+                backend_badge = format_local_backend_badge(h)
+                _invalidate_local_endpoint_caches(target_url, entry.id)
+                return LocalActivationResult(
+                    ok=True,
+                    model_id=entry.id,
+                    base_url=target_url,
+                    context_length=ctx or entry.context_length,
+                    kv_quant=kv_q or entry.kv_quant,
+                    aitherkvcache=bool(akv or kv_q or entry.kv_quant),
+                    pulled=pulled,
+                    backend_badge=backend_badge,
+                    status_message=f"Loaded {entry.id} on :10000 via awzeal-local-gpu.service (GPU)",
+                )
+
+    # 3c. CPU fallback: awzeal-orchestrator.service for any on-disk AitherBits / AitherCore GGUF on :10000
     if (
         entry is not None
         and entry.cpu_ok
@@ -1741,6 +2048,8 @@ def activate_local_aither_model(
             clear_roster_caches()
             h = _wait_for_health(target_url, expected_entry=entry, timeout_s=wait_s, probe_fn=probe)
             ctx, kv_q, _cap, akv = extract_health_ctx_and_kv(h)
+            backend_badge = format_local_backend_badge(h)
+            _invalidate_local_endpoint_caches(target_url, entry.id)
             return LocalActivationResult(
                 ok=True,
                 model_id=entry.id,
@@ -1749,10 +2058,11 @@ def activate_local_aither_model(
                 kv_quant=kv_q or entry.kv_quant,
                 aitherkvcache=bool(akv or kv_q or entry.kv_quant),
                 pulled=pulled,
+                backend_badge=backend_badge,
                 status_message=f"Loaded {entry.id} on :10000 via awzeal-orchestrator.service",
             )
 
-    # 3c. Generic `adk models use <id> --kv-quant tq2 --ctx <ctx>` launcher (cross-platform)
+    # 3d. Generic `adk models use <id> --kv-quant tq2 --ctx <ctx>` launcher (cross-platform)
     adk_bin = shutil.which("adk") if run_cmd is None else "adk"
     if adk_bin and entry is not None:
         cmd = [
@@ -1784,6 +2094,8 @@ def activate_local_aither_model(
             clear_roster_caches()
             h = _wait_for_health(new_url, expected_entry=None, timeout_s=min(15.0, wait_s), probe_fn=probe)
             ctx, kv_q, _cap, akv = extract_health_ctx_and_kv(h)
+            backend_badge = format_local_backend_badge(h)
+            _invalidate_local_endpoint_caches(new_url, entry.id)
             return LocalActivationResult(
                 ok=True,
                 model_id=entry.id,
@@ -1792,6 +2104,7 @@ def activate_local_aither_model(
                 kv_quant=kv_q or entry.kv_quant,
                 aitherkvcache=bool(akv or kv_q or entry.kv_quant),
                 pulled=pulled,
+                backend_badge=backend_badge,
                 status_message=f"Started {entry.id} via `adk models use` at {new_url}",
             )
         err_tail = (getattr(use_res, "stderr", "") or getattr(use_res, "stdout", "") or "").strip().splitlines()
@@ -1817,6 +2130,30 @@ def activate_local_aither_model(
             f"but no local runtime switcher (`systemctl` awzeal unit or `adk`) was available. "
             f"Load it with: adk models use {entry.effective_adk_id if entry else clean_id} --kv-quant tq2"
         ),
+    )
+
+
+ensure_local_model_loaded = activate_local_aither_model
+
+
+def install_local_aither_model(
+    model_id: str,
+    *,
+    base_url: str = "http://127.0.0.1:10000/v1",
+    wait_s: float = 45.0,
+    run_cmd: Callable[..., Any] | None = None,
+    probe_health_fn: Callable[[str], dict[str, Any] | None] | None = None,
+    scan_ggufs_fn: Callable[[], tuple[dict[str, Path], list[Path]]] | None = None,
+) -> LocalActivationResult:
+    """Pull (via ``adk models pull``) and activate a native 5-family Aither model on ``awzeal``."""
+    return activate_local_aither_model(
+        model_id,
+        base_url=base_url,
+        allow_pull=True,
+        wait_s=wait_s,
+        run_cmd=run_cmd,
+        probe_health_fn=probe_health_fn,
+        scan_ggufs_fn=scan_ggufs_fn,
     )
 
 

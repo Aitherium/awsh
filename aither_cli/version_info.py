@@ -11,7 +11,9 @@ Resolution order:
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import subprocess
 import tomllib
 from dataclasses import dataclass
@@ -306,6 +308,46 @@ def _stamp_or_none() -> VersionInfo | None:
         return None
 
 
+_INSTALLED_CODE_FINGERPRINT_FILES: tuple[str, ...] = (
+    "agent/chat_completion_wait_notice.py",
+    "agent/chat_completion_stream_monitor.py",
+    "agent/model_metadata.py",
+    "aither_cli/aither_connect.py",
+    "aither_cli/aither_model_roster.py",
+    "aither_cli/cli_agent_setup_mixin.py",
+    "aither_cli/cli_model_switch_mixin.py",
+    "aither_cli/cli_single_query.py",
+    "aither_cli/gateway_runtime.py",
+    "aither_cli/model_setup_flows_local.py",
+    "aither_cli/model_switch.py",
+    "cli.py",
+    "tui_gateway/model_switch.py",
+    "tui_gateway/server.py",
+)
+
+
+def installed_package_code_fingerprint(root: Path | None = None) -> str | None:
+    """Fast deterministic ``code_sha`` fingerprint for wheel / ``uv tool install`` packages.
+
+    Hashes ``(relative_path, size, mtime_ns)`` from ``os.stat`` of key installed package files
+    without reading file bodies or spawning subprocesses, so a live idle ``aither-gateway``
+    can detect wheel reinstalls even when ``.git`` and ``install-stamp.json`` are absent.
+    """
+    pkg_root = root if root is not None else Path(__file__).resolve().parent.parent
+    hasher = hashlib.sha256()
+    matched = 0
+    for rel in _INSTALLED_CODE_FINGERPRINT_FILES:
+        try:
+            st = os.stat(pkg_root / rel)
+        except OSError:
+            continue
+        hasher.update(f"{rel}:{st.st_size}:{st.st_mtime_ns}\n".encode())
+        matched += 1
+    if matched == 0:
+        return None
+    return f"pkg-{hasher.hexdigest()[:16]}"
+
+
 def get_version_info() -> VersionInfo:
     """Return cached provenance from install stamp, git, or unknown."""
     global _cached_version_info
@@ -327,7 +369,8 @@ def get_version_info() -> VersionInfo:
             from importlib.metadata import version as _pkg_version
             pkg_ver = _pkg_version("awsh-tui")
             if pkg_ver:
-                info = VersionInfo(pkg_ver, pkg_ver, None, None, None, "build")
+                pkg_sha = installed_package_code_fingerprint()
+                info = VersionInfo(pkg_ver, pkg_ver, None, pkg_sha, None, "build")
         except Exception:
             pass
 
@@ -398,7 +441,9 @@ def installed_commit_sha() -> str | None:
     if stamp is not None:
         return stamp.commit
     repo_dir = _resolve_repo_dir()
-    return _run_git(repo_dir, "rev-parse", "HEAD") if repo_dir is not None else None
+    if repo_dir is not None:
+        return _run_git(repo_dir, "rev-parse", "HEAD")
+    return installed_package_code_fingerprint()
 
 
 def __getattr__(name: str):

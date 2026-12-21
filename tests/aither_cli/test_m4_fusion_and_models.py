@@ -647,11 +647,11 @@ def test_awzeal_context_window_and_aitherkvcache_from_health(isolated_env, monke
 def test_default_context_lengths_cover_all_5_aither_families_and_gemini4():
     from agent.model_metadata import get_model_context_length
 
-    assert get_model_context_length("aitherbits-4b-v3-omni") == 131072
-    assert get_model_context_length("aithercore-14b-mixed") == 131072
-    assert get_model_context_length("aitherzeal-35b-v2.1") == 131072
-    assert get_model_context_length("aithergale-95b") == 262144
-    assert get_model_context_length("aitherapex-552b") == 262144
+    assert get_model_context_length("aitherbits-4b-v3-omni") == 262144
+    assert get_model_context_length("aithercore-14b-mixed") == 262144
+    assert get_model_context_length("aitherzeal-35b-v2.1") == 1048576
+    assert get_model_context_length("aithergale-95b") == 1048576
+    assert get_model_context_length("aitherapex-552b") == 1048576
     assert get_model_context_length("gemini-4-neon") == 1048576
     assert get_model_context_length("gemini-4-hydrogen") == 1048576
 

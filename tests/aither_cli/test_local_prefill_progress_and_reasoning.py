@@ -391,6 +391,27 @@ class TestLoopbackHealthFallbackProbe:
         # Idle CPU server (slots_active == 0) returns None.
         assert wn.format_local_health_prefill({**health, "compute": {"slots_active": 0}}) is None
 
+    def test_loopback_health_bonsai_c_cuda_gpu_server_status(self):
+        health = {
+            "status": "ok",
+            "ok": True,
+            "engine": "awzeal-bonsai-c",
+            "model": "aithercore-14b-mixed",
+            "threads": 6,
+            "n_ctx": 106496,
+            "aitherkvcache": {"enabled": True, "format": "tq2", "backend": "cuda"},
+            "compute": {
+                "gpu_name": "NVIDIA GeForce RTX 5070 Laptop GPU",
+                "nvml_available": True,
+                "slots_active": 1,
+                "slots_total": 1,
+            },
+        }
+        rendered = wn.format_local_health_prefill(health)
+        assert rendered == "prefilling on GPU (RTX 5070 · aithercore-14b-mixed · 104K ctx)"
+        assert "cpu" not in rendered.lower()
+        assert "6t" not in rendered
+
     def test_stream_monitor_polls_loopback_health_after_1_5s_silence(self, monkeypatch):
         assert wn.LOCAL_HEALTH_PROBE_MIN_WAIT_SECS == 1.5
         assert wn.LOCAL_HEALTH_PROBE_INTERVAL_SECS == 1.0

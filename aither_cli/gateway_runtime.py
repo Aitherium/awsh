@@ -501,6 +501,58 @@ def _owner_has_live_work(control_home: Path) -> bool:
     return work is None or bool(work.get("active_agents") or work.get("active_work"))
 
 
+def _current_client_code_sha() -> str | None:
+    """Code identity SHA/fingerprint of the currently running client install, or None."""
+    try:
+        from aither_cli.version_info import get_code_identity
+        sha = get_code_identity().get("sha")
+        return sha if isinstance(sha, str) and sha else None
+    except Exception:
+        return None
+
+
+def _owner_is_idle_for_code_recycle(control_home: Path) -> bool:
+    """True ONLY when the live gateway is proven idle: zero active agents, zero active work,
+    and zero connected client sessions. Fails closed (False) when status cannot be read."""
+    from aither_cli.gateway_lifecycle_guards import live_work
+    work = live_work(control_home)
+    if work is None:
+        return False
+    if work.get("active_agents") or work.get("active_work"):
+        return False
+    try:
+        if int(work.get("active_clients") or 0) > 0:
+            return False
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
+def _recycle_stale_code_owner(
+    home: Path, observed: GatewayDiscovery, deadline: float, replaced: set[Path]
+) -> GatewayDiscovery:
+    """If a ready gateway runs a different installed ``code_sha`` than this client AND is strictly
+    idle (``active_agents == 0``, no live work, no connected client sessions), cleanly stop it once
+    so ``ensure_gateway_runtime`` immediately spawns a fresh daemon carrying newly installed fixes.
+    Active gateways (or externally supervised ones) are NEVER interrupted."""
+    endpoint = observed.endpoint
+    if observed.state != "ready" or endpoint is None or home in replaced:
+        return observed
+    if endpoint.supervisor == "external":
+        return observed
+    client_sha = _current_client_code_sha()
+    if not client_sha or endpoint.code_sha == client_sha:
+        return observed
+    control = control_home_for(home, endpoint)
+    if not _owner_is_idle_for_code_recycle(control):
+        return observed
+    from aither_cli import gateway_runtime_replace as replace
+    replaced.add(home)
+    if replace.replace_incompatible_owner(home, deadline=deadline) is not None:
+        return observed
+    return GatewayDiscovery("draining", reason_code="replaced")
+
+
 def _spawn_mode(sessions_only: bool) -> dict:
     """``spawn_unmanaged_gateway``'s mode keywords; none for a full or plain idle-exit start."""
     return {"sessions_only": True} if sessions_only else {}
@@ -573,6 +625,7 @@ def ensure_gateway_runtime(profile_home: str | Path, *, timeout: float | None = 
             # The home as given too: resolving a link can lead out of the root, past its marker.
             observed = run_elsewhere_verdict(profile_home) or _observe_replacing_stale(home, deadline, replaced)
             observed = _upgrade_sessions_only(home, observed, deadline, replaced, full=not (idle_exit or sessions_only))
+            observed = _recycle_stale_code_owner(home, observed, deadline, replaced)
             if observed.reason_code == "control_timeout":
                 continue  # the probe used its whole budget; the next one raises unless extended
             if observed.state == "draining" and observed.reason_code in _RETIRING:

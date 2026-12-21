@@ -335,10 +335,36 @@ class GatewayModelCommandsMixin:
             api_key=switch_probe_key(result, ctx.current_api_key, ctx.current_base_url), model_info=mi,
             custom_providers=ctx.custom_provs, config_context_length=config_ctx,
         )
+        backend_badge = str(getattr(result, "backend_badge", "") or "").strip()
+        try:
+            from aither_cli.aither_model_roster import (
+                extract_health_ctx_and_kv,
+                format_local_backend_badge,
+                is_local_awzeal_row,
+                probe_loopback_health,
+            )
+
+            if is_local_awzeal_row(
+                name=result.provider_label or "", api_url=base_url, slug=result.target_provider or ""
+            ):
+                live_h = probe_loopback_health(base_url, force=True) if base_url else None
+                if live_h is not None:
+                    live_ctx, _kv, _cap, _akv = extract_health_ctx_and_kv(live_h)
+                    if live_ctx:
+                        ctx_len = live_ctx
+                    live_badge = format_local_backend_badge(live_h)
+                    if live_badge:
+                        backend_badge = live_badge
+                elif getattr(result, "context_length", None):
+                    ctx_len = int(result.context_length)
+        except Exception:
+            pass
         if ctx_len:
             from agent.context_pin import context_window_suffix
             lines.append(t("gateway.model.context_label", tokens=f"{ctx_len:,}") + context_window_suffix(
                 ctx_len, config_ctx, model=result.new_model, provider=result.target_provider, base_url=base_url))
+        if backend_badge:
+            lines.append(f"Backend: {backend_badge}")
         if mi and mi.max_output:
             lines.append(t("gateway.model.max_output_label", tokens=f"{mi.max_output:,}"))
         if mi:

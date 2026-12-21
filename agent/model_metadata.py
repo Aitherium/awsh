@@ -319,8 +319,8 @@ DEFAULT_CONTEXT_LENGTHS = {
     "gemini-4-neon": 1048576, "gemini-4-hydrogen": 1048576, "gemini": 1048576,
     "gemma-4": 256000, "gemma4": 256000, "gemma-4-31b": 256000, "gemma-3": 131072, "gemma": 8192,
     # Aither 5-family models (AitherBits, AitherCore, AitherZeal, AitherGale, AitherApex)
-    "aitherapex": 262144, "aithergale": 262144,
-    "aitherzeal": 131072, "aithercore": 131072, "aitherbits": 131072,
+    "aitherapex": 1048576, "aithergale": 1048576,
+    "aitherzeal": 1048576, "aithercore": 262144, "aitherbits": 262144,
     # DeepSeek — V4 family is 1M; deepseek-chat/-reasoner alias v4-flash modes. ``deepseek-flash``
     # (version-less canonical id, 2026-09 Flash refresh) needs a discrete entry or the
     # longest-key-first scan falls through to the 128K ``deepseek`` catch-all below.
@@ -1015,7 +1015,7 @@ def _extract_kv_cache_info(payload: dict[str, Any]) -> dict[str, Any]:
         elif isinstance(akv, dict):
             akv_flag = bool(akv.get("enabled", True))
             if not kv_quant:
-                q = akv.get("kv_quant") or akv.get("quant") or akv.get("mode")
+                q = akv.get("kv_quant") or akv.get("quant") or akv.get("format") or akv.get("mode")
                 if isinstance(q, str) and q.strip():
                     kv_quant = q.strip()
             if kv_cap is None and isinstance(akv.get("kv_tokens_capacity"), int) and akv["kv_tokens_capacity"] > 0:
@@ -1313,6 +1313,56 @@ def get_cached_context_length(model: str, base_url: str, *, bedrock_confirmed: b
         if type(marker) is not int or marker != length:
             return None
     return length
+
+
+def invalidate_endpoint_metadata_cache(base_url: str, model: str = "") -> None:
+    """Drop in-memory endpoint ``/models`` + local context probe caches for ``base_url``'s origin.
+
+    Called after swapping a local model server on ``:10000`` (e.g. GPU 1M ``aitherzeal-35b-v2-128e``
+    <-> CPU 128K ``aithercore-14b-mixed``) so neither ``/model`` confirmation nor ``agent.switch_model``
+    reuses the previous model's cached context length or KV cache metadata.
+    """
+    normalized = _normalize_base_url(base_url)
+    if not normalized:
+        return
+    try:
+        parsed = _parse_base_url(normalized)
+        target_host = (parsed.hostname or "").strip().lower() if parsed else ""
+        target_port = parsed.port if parsed else None
+    except Exception:
+        target_host, target_port = "", None
+    target_hosts = {"127.0.0.1", "localhost", "::1"} if target_host in {"127.0.0.1", "localhost", "::1"} else {target_host}
+
+    def _same_origin(url_str: str) -> bool:
+        if not url_str:
+            return False
+        norm = _normalize_base_url(url_str)
+        if norm == normalized or norm.rstrip("/") == normalized.rstrip("/"):
+            return True
+        if not target_host:
+            return False
+        try:
+            p = _parse_base_url(norm)
+            if p is None:
+                return False
+            h = (p.hostname or "").strip().lower()
+            return h in target_hosts and p.port == target_port
+        except Exception:
+            return False
+
+    for memo_key in list(_endpoint_model_metadata_cache):
+        if isinstance(memo_key, tuple) and memo_key and _same_origin(str(memo_key[0])):
+            _endpoint_model_metadata_cache.pop(memo_key, None)
+            _endpoint_model_metadata_cache_time.pop(memo_key, None)
+    for probe_key in list(_LOCAL_CTX_PROBE_CACHE):
+        if isinstance(probe_key, tuple) and probe_key and _same_origin(str(probe_key[-1])):
+            _LOCAL_CTX_PROBE_CACHE.pop(probe_key, None)
+    for path_key in list(_endpoint_probe_path_cache):
+        if _same_origin(str(path_key)):
+            _endpoint_probe_path_cache.pop(path_key, None)
+    if model:
+        with contextlib.suppress(Exception):
+            _invalidate_cached_context_length(model, base_url)
 
 
 @model_metadata_http.offline_skip()  # a cache write: an offline read only declines the stale entry

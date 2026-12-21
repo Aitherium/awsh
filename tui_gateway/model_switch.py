@@ -404,10 +404,15 @@ def _apply_model_switch(
             from_provider=_switch_away_provider(agent, explicit_provider, current_provider),
             to_provider=result.target_provider, surface=_session_source(session), from_model=current_model,
             session_id=getattr(agent, "session_id", None))
-    return {
+    payload = {
         "value": result.new_model, "warning": warning_msg,
         "confirm_required": False,
         "scope": "once" if one_turn else ("global" if persist_global else "session")}
+    if getattr(result, "backend_badge", ""):
+        payload["backend_badge"] = result.backend_badge
+    if getattr(result, "context_length", None):
+        payload["context_length"] = int(result.context_length)
+    return payload
 
 
 def _reset_session_model_override(sid: str, session: dict) -> dict:

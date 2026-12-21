@@ -248,6 +248,120 @@ def _resume_panel_colors() -> tuple:
         return tuple(default for _, default in _RESUME_SKIN_COLORS)
 
 
+def _configured_or_live_alternative_providers() -> list[dict[str, Any]]:
+    """Return configured ``custom_providers``/endpoint ``providers:`` or a live local ``:10000``
+    ``awzeal`` server so startup never falsely claims ``No inference provider is configured yet``
+    when the active cloud/OAuth provider fails transiently (e.g. DNS/OAuth outage)."""
+    alternatives: list[dict[str, Any]] = []
+    seen_urls: set[str] = set()
+
+    def _norm_url(raw: Any) -> str:
+        return str(raw or "").strip().rstrip("/").lower()
+
+    # 1. Live local awzeal (:10000) takes top priority when running.
+    try:
+        from aither_cli.aither_model_roster import (
+            extract_health_ctx_and_kv,
+            format_ctx_short,
+            format_local_backend_badge,
+            probe_loopback_health,
+            resolve_loaded_canonical_id,
+        )
+
+        local_url = "http://127.0.0.1:10000/v1"
+        health = probe_loopback_health(local_url, timeout=0.5, force=True)
+        if isinstance(health, dict):
+            loaded_id, _entry = resolve_loaded_canonical_id([str(health.get("model") or "")], health=health)
+            live_ctx, _kv, _cap, _akv = extract_health_ctx_and_kv(health)
+            backend = format_local_backend_badge(health)
+            seen_urls.add(_norm_url(local_url))
+            alternatives.append({
+                "name": "Local awzeal-d (:10000)",
+                "base_url": local_url,
+                "model": loaded_id or str(health.get("model") or "").strip(),
+                "ctx": format_ctx_short(live_ctx),
+                "backend": backend,
+                "live": True,
+            })
+    except Exception:
+        pass
+
+    # 2. Configured custom_providers / endpoint-bearing providers in active profile config.yaml.
+    try:
+        from aither_cli.config import load_config_readonly
+
+        cfg = load_config_readonly() or {}
+    except Exception:
+        cfg = {}
+
+    if isinstance(cfg, dict):
+        cprovs = cfg.get("custom_providers")
+        if isinstance(cprovs, list):
+            for entry in cprovs:
+                if not isinstance(entry, dict):
+                    continue
+                base_url = str(entry.get("base_url") or entry.get("url") or entry.get("api") or "").strip()
+                if not base_url:
+                    continue
+                norm = _norm_url(base_url)
+                if norm in seen_urls:
+                    continue
+                seen_urls.add(norm)
+                name = str(entry.get("name") or base_url).strip()
+                model = str(entry.get("model") or "").strip()
+                alternatives.append({
+                    "name": name,
+                    "base_url": base_url,
+                    "model": model,
+                    "ctx": "",
+                    "backend": "",
+                    "live": False,
+                })
+
+        provs = cfg.get("providers")
+        if isinstance(provs, dict):
+            for slug, pcfg in provs.items():
+                if not isinstance(pcfg, dict) or pcfg.get("enabled") is False:
+                    continue
+                base_url = str(pcfg.get("base_url") or pcfg.get("url") or pcfg.get("api") or "").strip()
+                if not base_url:
+                    continue
+                norm = _norm_url(base_url)
+                if norm in seen_urls:
+                    continue
+                seen_urls.add(norm)
+                name = str(pcfg.get("name") or slug).strip()
+                model = str(pcfg.get("model") or pcfg.get("default_model") or "").strip()
+                alternatives.append({
+                    "name": name,
+                    "base_url": base_url,
+                    "model": model,
+                    "ctx": "",
+                    "backend": "",
+                    "live": False,
+                })
+
+    return alternatives
+
+
+def _print_alternative_providers_hint(cprint, alternatives: list[dict[str, Any]]) -> None:
+    """Print live local ``:10000`` / configured providers and a ``/model`` switch hint."""
+    if not alternatives:
+        return
+    live_local = next((a for a in alternatives if a.get("live")), None)
+    if live_local is not None:
+        details = [p for p in (live_local.get("model"), live_local.get("ctx"), live_local.get("backend")) if p]
+        detail_str = f" ({' · '.join(details)})" if details else ""
+        cprint(f"  {_escape(live_local['name'])} is live{detail_str}.")
+    other_names = [a["name"] for a in alternatives if a is not live_local][:3]
+    if other_names:
+        cprint(f"  Configured providers ready: {_escape(', '.join(other_names))}.")
+    if live_local is not None and live_local.get("model"):
+        cprint(f"  Use /model to switch now (e.g. /model {_escape(live_local['model'])}).")
+    else:
+        cprint("  Use /model to switch to a configured provider.")
+
+
 def _retire_agent(cli) -> None:
     """Drop ``cli.agent`` so the next turn rebuilds it, releasing its LLM clients first: the Codex
     app-server child (and MCP descendants) belongs to the instance, so ``self.agent = None`` alone
@@ -455,18 +569,37 @@ class CLIAgentSetupMixin:
             self._offer_first_run_setup()
 
     def _explain_unusable_credentials(self, error) -> bool:
-        """A configured profile whose credential is benched, quarantined or signed out is not a
-        blank install: print what is wrong (and the remaining cooldown) instead of the first-run
-        wizard, whose "nothing is configured" claim sends operators into a second login that can
-        rotate a single-use OAuth grant away from the session that was working (#113720).
+        """A configured profile whose credential is benched, quarantined, signed out, or hit a
+        transient network/OAuth failure (while other configured ``custom_providers`` or a live
+        local ``:10000`` ``awzeal`` server exist) is NOT a blank install: print what is wrong and
+        point at ``/model`` instead of claiming nothing is configured (#113720).
 
-        True when the failure was explained; False when nothing is configured (the wizard's case).
+        True when the failure was explained; False when truly nothing is configured (the wizard's case).
         """
         from cli import _cprint
         from aither_cli.auth import format_auth_error
-        if error is None or getattr(error, "code", None) == "no_provider_configured":
+
+        alternatives = _configured_or_live_alternative_providers()
+        is_unconfigured_err = error is None or getattr(error, "code", None) == "no_provider_configured"
+        if is_unconfigured_err and not alternatives:
             return False
-        provider = getattr(error, "provider", None) or self.requested_provider
+
+        provider = (getattr(error, "provider", None) or self.requested_provider or "").strip()
+        if is_unconfigured_err:
+            _cprint("")
+            if provider and provider != "auto":
+                _cprint(
+                    f"⚠️  Active provider '{_escape(provider)}' could not be resolved right now "
+                    "(check login/network or switch providers)."
+                )
+            else:
+                _cprint(
+                    "⚠️  Active default provider could not be resolved right now "
+                    "(check login/network or switch providers)."
+                )
+            _print_alternative_providers_hint(_cprint, alternatives)
+            return True
+
         cooling, lines = _credential_pool_notice(provider) if provider and provider != "auto" else (False, [])
         _cprint("")
         if cooling:
@@ -477,6 +610,8 @@ class CLIAgentSetupMixin:
             _cprint(f"⚠️  {_escape(format_auth_error(error))}")
         for line in lines:
             _cprint(f"  {_escape(line)}")
+        if alternatives:
+            _print_alternative_providers_hint(_cprint, alternatives)
         return True
 
     def _offer_first_run_setup(self) -> bool:

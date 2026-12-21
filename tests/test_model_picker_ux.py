@@ -147,7 +147,7 @@ def test_deduplicate_7_awzeal_35b_aliases_to_one_canonical_loaded_entry():
         vram_mb=12231,
         ram_mb=30720,
     )
-    assert models[0] == "aitherzeal-35b-v2-128e  [loaded · 256K tq2 · vision]"
+    assert models[0] == "aitherzeal-35b-v2-128e  [loaded · 256K tq2 · GPU · vision]"
     assert meta[models[0]]["context_length"] == 262144
     assert meta[models[0]]["kv_quant"] == "tq2"
     assert meta[models[0]]["aitherkvcache"] is True
@@ -181,7 +181,7 @@ def test_deduplicate_awzeal_bonsai_c_and_respect_live_vision_flag():
         vram_mb=12231,
         ram_mb=30720,
     )
-    assert models[0] == "aitherbits-4b-v3-omni  [loaded · 32K tq2]"
+    assert models[0] == "aitherbits-4b-v3-omni  [loaded · 32K tq2 · CPU]"
     # Because aitherbits-4b-v3-omni is loaded, it must not be duplicated later as installable/on-disk.
     assert sum(1 for m in models if strip_picker_badge(m) == "aitherbits-4b-v3-omni") == 1
 
@@ -365,7 +365,7 @@ def test_build_models_payload_complete_roster_and_clean_fusion_presets(tmp_path:
     # ── Local awzeal-d (:10000) assertions ──
     local_row = providers_by_name["Local awzeal-d (:10000)"]
     local_models = local_row["models"]
-    assert local_models[0] == "aitherzeal-35b-v2-128e  [loaded · 256K tq2 · vision]"
+    assert local_models[0] == "aitherzeal-35b-v2-128e  [loaded · 256K tq2 · GPU · vision]"
     # Zero duplicate alias spam (including current_model not re-prepended as bare alias!)
     bare_local = [strip_picker_badge(m) for m in local_models]
     for spam in (
@@ -815,4 +815,451 @@ def test_hardware_fit_and_roster_lookup_helpers():
     )
     assert canon == "aitherzeal-35b-v2-128e"
     assert matched is find_roster_entry("aitherzeal-35b-128e")
+
+
+# ---------------------------------------------------------------------------
+# 7. Wave 8 #124 + #125 + #127/#128: 1M Context, Non-Frozen Picker, Post-Swap Refresh, GPU-First
+# ---------------------------------------------------------------------------
+
+
+def test_1m_context_roster_defaults_and_live_gpu_nvme_vs_cpu_badges():
+    one_m_ids = {
+        "aitherzeal-35b-lb2",
+        "aitherzeal-35b-128e",
+        "aitherzeal-35b-v2.1",
+        "aitherzeal-35b-orchestrator",
+        "aitherzeal-35b-engineer",
+        "aithergale-95b-mixedv3",
+        "aithergale-95b-ptq1",
+        "aitherapex-284b",
+        "aitherapex-552b",
+    }
+    for mid in one_m_ids:
+        entry = find_roster_entry(mid)
+        assert entry is not None, f"missing roster entry {mid}"
+        assert entry.context_length == 1048576, f"{mid} expected 1M default ctx"
+        assert "1M tq2" in entry.description, f"{mid} description should mention 1M tq2"
+
+    # Without live /health, aitherzeal-35b-v2-128e defaults to 1M tq2!
+    models_no_health, meta_no_health = build_local_aither_roster_models(
+        ["aitherzeal-35b-v2-128e"],
+        health=None,
+        on_disk_map={},
+        extra_ggufs=[],
+        vram_mb=12231,
+        ram_mb=30720,
+    )
+    assert models_no_health[0] == "aitherzeal-35b-v2-128e  [loaded · 1M tq2 · vision]"
+    assert meta_no_health[models_no_health[0]]["context_length"] == 1048576
+
+    # Live GPU NVMe KV /health produces `[loaded · 1M tq2 · GPU · NVMe KV · vision]`
+    gpu_health = {
+        "status": "ok",
+        "engine": "awzeal-qwen4-v2",
+        "model": "aitherzeal-35b-5070",
+        "gguf": "AitherZeal-35B-v2-128E-PTQ1_0-MoTE.gguf",
+        "vision": True,
+        "max_ctx": 1048576,
+        "kv_quant": "tq2",
+        "ple_mode": "ssd-lru",
+        "gpu_name": "NVIDIA GeForce RTX 5070 Laptop GPU",
+    }
+    models_gpu, meta_gpu = build_local_aither_roster_models(
+        ["aitherzeal-35b-5070", "aitherzeal-35b-v2-128e", "default"],
+        health=gpu_health,
+        on_disk_map={},
+        extra_ggufs=[],
+        vram_mb=12231,
+        ram_mb=30720,
+    )
+    assert models_gpu[0] == "aitherzeal-35b-v2-128e  [loaded · 1M tq2 · GPU · NVMe KV · vision]"
+    assert meta_gpu[models_gpu[0]]["backend_badge"] == "GPU (RTX 5070 · NVMe KV)"
+
+    # Live CPU 6t /health produces `[loaded · 128K tq2 · CPU 6t]`
+    cpu_health = {
+        "status": "ok",
+        "engine": "awzeal-bonsai-c",
+        "model": "aithercore-14b-mixed",
+        "gguf": "AitherCore-14B-Hadamard-Mixed.gguf",
+        "vision": False,
+        "max_ctx": 131072,
+        "kv_quant": "tq2",
+        "threads": 6,
+        "aitherkvcache": {"enabled": True, "format": "tq2", "backend": "cpu"},
+    }
+    models_cpu, meta_cpu = build_local_aither_roster_models(
+        ["aithercore-14b-mixed"],
+        health=cpu_health,
+        on_disk_map={},
+        extra_ggufs=[],
+        vram_mb=12231,
+        ram_mb=30720,
+    )
+    assert models_cpu[0] == "aithercore-14b-mixed  [loaded · 128K tq2 · CPU 6t]"
+    assert meta_cpu[models_cpu[0]]["backend_badge"] == "CPU (6 threads · 0 MiB VRAM)"
+
+
+def test_probe_loopback_health_never_caches_none_failures(monkeypatch, tmp_path: Path):
+    import io
+    import json as _json
+    import urllib.error
+    import aither_cli.aither_model_roster as roster
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("AITHER_DISABLE_LOCAL_DISCOVERY", raising=False)
+    clear_roster_caches()
+
+    attempts = {"n": 0}
+
+    class _Resp(io.BytesIO):
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    def _fake_urlopen(req, timeout=None):
+        attempts["n"] += 1
+        assert timeout == 0.6
+        if attempts["n"] == 1:
+            raise urllib.error.URLError("connection refused (booting)")
+        return _Resp(_json.dumps({"status": "ok", "model": "aitherzeal-35b-v2-128e", "max_ctx": 1048576}).encode())
+
+    monkeypatch.setattr(roster.urllib.request, "urlopen", _fake_urlopen)
+
+    first = roster.probe_loopback_health("http://127.0.0.1:10000/v1")
+    assert first is None
+    assert "http://127.0.0.1:10000" not in roster._HEALTH_CACHE
+
+    # Second call (without force=True!) immediately retries and succeeds.
+    second = roster.probe_loopback_health("http://127.0.0.1:10000/v1")
+    assert second is not None and second["max_ctx"] == 1048576
+    assert attempts["n"] == 2
+    assert "http://127.0.0.1:10000" in roster._HEALTH_CACHE
+
+
+def test_enrich_picker_rows_refreshes_live_health_after_boot_and_swap(monkeypatch, tmp_path: Path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("AITHER_DISABLE_LOCAL_DISCOVERY", raising=False)
+    clear_roster_caches()
+
+    health_seq = [
+        None,
+        {
+            "status": "ok",
+            "engine": "awzeal-qwen4-v2",
+            "model": "aitherzeal-35b-5070",
+            "gguf": "AitherZeal-35B-v2-128E-PTQ1_0-MoTE.gguf",
+            "vision": True,
+            "max_ctx": 1048576,
+            "kv_quant": "tq2",
+            "prefix_kv": {"disk_enabled": True},
+            "gpu_name": "NVIDIA GeForce RTX 5070 Laptop GPU",
+        },
+        {
+            "status": "ok",
+            "engine": "awzeal-bonsai-c",
+            "model": "aithercore-14b-mixed",
+            "gguf": "AitherCore-14B-Hadamard-Mixed.gguf",
+            "vision": False,
+            "max_ctx": 131072,
+            "kv_quant": "tq2",
+            "threads": 6,
+            "aitherkvcache": {"enabled": True, "format": "tq2", "backend": "cpu"},
+        },
+    ]
+    probe_calls: list[bool] = []
+
+    def _fake_probe(_url, *, timeout=0.6, force=False):
+        probe_calls.append(force)
+        return health_seq.pop(0)
+
+    rows = [
+        {
+            "slug": "custom:local-awzeal-d-(:10000)",
+            "name": "Local awzeal-d (:10000)",
+            "api_url": "http://127.0.0.1:10000/v1",
+            "models": ["aitherzeal-35b-v2-128e"],
+            "total_models": 1,
+            "is_user_defined": True,
+        }
+    ]
+
+    with (
+        patch("aither_cli.aither_model_roster.probe_loopback_health", side_effect=_fake_probe),
+        patch("aither_cli.aither_model_roster.scan_local_aither_ggufs", return_value=({}, [])),
+        patch("aither_cli.aither_model_roster.probe_host_memory_mb", return_value=(12231, 30720, "RTX 5070")),
+    ):
+        # 1. Server booting (health=None)
+        enrich_picker_rows(rows)
+        assert rows[0]["aither_roster_enriched"] is True
+        assert rows[0]["models"][0] == "aitherzeal-35b-v2-128e  [loaded · 1M tq2 · vision]"
+
+        # 2. Server booted with 1M GPU NVMe KV — must NOT stay frozen on Call 1!
+        enrich_picker_rows(rows)
+        assert rows[0]["models"][0] == "aitherzeal-35b-v2-128e  [loaded · 1M tq2 · GPU · NVMe KV · vision]"
+        assert rows[0]["context_length"] == 1048576
+        assert rows[0]["backend_badge"] == "GPU (RTX 5070 · NVMe KV)"
+
+        # 3. Server swapped to CPU 6t 128K AitherCore-14B-Mixed — updates immediately!
+        enrich_picker_rows(rows)
+        assert rows[0]["models"][0] == "aithercore-14b-mixed  [loaded · 128K tq2 · CPU 6t]"
+        assert rows[0]["context_length"] == 131072
+        assert rows[0]["backend_badge"] == "CPU (6 threads · 0 MiB VRAM)"
+
+    assert probe_calls == [True, True, True]
+
+
+def test_activate_aithercore_14b_prefers_local_gpu_service_with_auto_ctx(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path / ".aither"))
+    gguf = tmp_path / "AitherCore-14B-Hadamard-Mixed.gguf"
+    gguf.write_bytes(b"GGUF" + b"\0" * 64)
+    cmds: list[list[str]] = []
+    switched = {"done": False}
+
+    def _fake_run(cmd, **kwargs):
+        cmds.append(list(cmd))
+        if cmd[:3] == ["systemctl", "--user", "cat"] and cmd[3] in {
+            "awzeal-local-gpu.service",
+            "awzeal-orchestrator.service",
+        }:
+            return subprocess.CompletedProcess(cmd, 0, stdout="[Unit]\n", stderr="")
+        if cmd[:4] == ["systemctl", "--user", "is-enabled", "awzeal-local-gpu.service"]:
+            return subprocess.CompletedProcess(cmd, 0, stdout="enabled\n", stderr="")
+        if cmd[:4] == ["systemctl", "--user", "restart", "awzeal-local-gpu.service"]:
+            switched["done"] = True
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+        return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="")
+
+    def _fake_probe(_url):
+        if switched["done"]:
+            return {
+                "status": "ok",
+                "engine": "awzeal-bonsai-c",
+                "model": "aithercore-14b-mixed",
+                "gguf": gguf.name,
+                "max_ctx": 196608,
+                "kv_quant": "tq2",
+                "aitherkvcache": {"enabled": True, "format": "tq2", "backend": "cuda"},
+                "compute": {"gpu_name": "NVIDIA GeForce RTX 5070 Laptop GPU"},
+            }
+        return {"status": "ok", "model": "aitherzeal-35b-5070", "gguf": "AitherZeal-35B-v2-128E-PTQ1_0-MoTE.gguf"}
+
+    with (
+        patch("aither_cli.aither_model_roster._drain_awzeal_gpu") as drain_mock,
+        patch("aither_cli.aither_model_roster.probe_host_memory_mb", return_value=(12231, 30720, "NVIDIA GeForce RTX 5070 Laptop GPU")),
+    ):
+        res = activate_local_aither_model(
+            "aithercore-14b-mixed  [on disk · 6.0 GiB · 256K tq2 · select to switch]",
+            base_url="http://127.0.0.1:10000/v1",
+            wait_s=2.0,
+            run_cmd=_fake_run,
+            probe_health_fn=_fake_probe,
+            scan_ggufs_fn=lambda: ({"aithercore-14b-mixed": gguf}, []),
+        )
+
+    assert res.ok is True
+    assert res.model_id == "aithercore-14b-mixed"
+    assert res.context_length == 196608
+    assert res.backend_badge == "GPU (RTX 5070)"
+    assert res.status_message == "Loaded aithercore-14b-mixed on :10000 via awzeal-local-gpu.service (GPU)"
+    drain_mock.assert_called_once()
+    assert ["systemctl", "--user", "restart", "awzeal-local-gpu.service"] in cmds
+    assert ["systemctl", "--user", "restart", "awzeal-orchestrator.service"] not in cmds
+
+    gpu_env = (tmp_path / ".aither" / "awzeal-gpu.env").read_text(encoding="utf-8")
+    assert f"AWZEAL_GPU_MODEL={gguf}" in gpu_env
+    assert "AWZEAL_GPU_ALIAS=aithercore-14b-mixed" in gpu_env
+    assert "AWZEAL_GPU_CTX=auto" in gpu_env
+    assert "AWZEAL_GPU_KV_QUANT=tq2" in gpu_env
+
+
+def test_activate_aithercore_14b_falls_back_to_cpu_on_cpu_host_or_gpu_lease(tmp_path: Path, monkeypatch):
+    import json as _json
+
+    aither_dir = tmp_path / ".aither"
+    aither_dir.mkdir(parents=True)
+    monkeypatch.setenv("AITHER_HOME", str(aither_dir))
+    gguf = tmp_path / "AitherCore-14B-Hadamard-Mixed.gguf"
+    gguf.write_bytes(b"GGUF" + b"\0" * 64)
+
+    def _run_case(*, vram_mb: int, write_lease: bool):
+        lease_file = aither_dir / "awzeal-gpu-lease.json"
+        if write_lease:
+            lease_file.write_text(_json.dumps({"active": True, "holder": "media-forge"}), encoding="utf-8")
+        elif lease_file.exists():
+            lease_file.unlink()
+        cmds: list[list[str]] = []
+        switched = {"done": False}
+
+        def _fake_run(cmd, **kwargs):
+            cmds.append(list(cmd))
+            if cmd[:3] == ["systemctl", "--user", "cat"] and cmd[3] in {
+                "awzeal-local-gpu.service",
+                "awzeal-orchestrator.service",
+            }:
+                return subprocess.CompletedProcess(cmd, 0, stdout="[Unit]\n", stderr="")
+            if cmd[:4] == ["systemctl", "--user", "restart", "awzeal-orchestrator.service"]:
+                switched["done"] = True
+                return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+            return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="")
+
+        def _fake_probe(_url):
+            if switched["done"]:
+                return {
+                    "status": "ok",
+                    "engine": "awzeal-bonsai-c",
+                    "model": "aithercore-14b-mixed",
+                    "gguf": gguf.name,
+                    "max_ctx": 131072,
+                    "kv_quant": "tq2",
+                    "threads": 6,
+                    "aitherkvcache": {"enabled": True, "format": "tq2", "backend": "cpu"},
+                }
+            return None
+
+        with (
+            patch("aither_cli.aither_model_roster._drain_awzeal_gpu"),
+            patch("aither_cli.aither_model_roster.probe_host_memory_mb", return_value=(vram_mb, 32768, "" if vram_mb == 0 else "RTX 5070")),
+        ):
+            res = activate_local_aither_model(
+                "aithercore-14b-mixed",
+                base_url="http://127.0.0.1:10000/v1",
+                wait_s=2.0,
+                run_cmd=_fake_run,
+                probe_health_fn=_fake_probe,
+                scan_ggufs_fn=lambda: ({"aithercore-14b-mixed": gguf}, []),
+            )
+        return res, cmds
+
+    # Case A: CPU-only host -> awzeal-orchestrator.service
+    res_cpu, cmds_cpu = _run_case(vram_mb=0, write_lease=False)
+    assert res_cpu.ok is True
+    assert res_cpu.context_length == 131072
+    assert res_cpu.backend_badge == "CPU (6 threads · 0 MiB VRAM)"
+    assert ["systemctl", "--user", "restart", "awzeal-orchestrator.service"] in cmds_cpu
+    assert ["systemctl", "--user", "restart", "awzeal-local-gpu.service"] not in cmds_cpu
+
+    # Case B: GPU host with active Media-Hub GPU lease -> awzeal-orchestrator.service
+    res_leased, cmds_leased = _run_case(vram_mb=12231, write_lease=True)
+    assert res_leased.ok is True
+    assert res_leased.backend_badge == "CPU (6 threads · 0 MiB VRAM)"
+    assert ["systemctl", "--user", "restart", "awzeal-orchestrator.service"] in cmds_leased
+    assert ["systemctl", "--user", "restart", "awzeal-local-gpu.service"] not in cmds_leased
+
+
+def test_post_swap_switch_summary_refreshes_context_and_prints_backend(monkeypatch):
+    from agent import model_metadata as mm
+    from aither_cli.cli_model_switch_mixin import _print_switch_summary
+    from aither_cli.model_switch import ModelSwitchResult, switch_model
+
+    url = "http://127.0.0.1:10000/v1"
+    # Seed stale 1M cache from the previous GPU model on :10000
+    mm._endpoint_model_metadata_cache[(url, "")] = {"aithercore-14b-mixed": {"context_length": 1048576}}
+    mm._LOCAL_CTX_PROBE_CACHE[("aithercore-14b-mixed", url)] = 1048576
+
+    cpu_health = {
+        "status": "ok",
+        "engine": "awzeal-bonsai-c",
+        "model": "aithercore-14b-mixed",
+        "gguf": "AitherCore-14B-Hadamard-Mixed.gguf",
+        "max_ctx": 131072,
+        "kv_quant": "tq2",
+        "threads": 6,
+        "aitherkvcache": {"enabled": True, "format": "tq2", "backend": "cpu"},
+    }
+    fake_act = LocalActivationResult(
+        ok=True,
+        model_id="aithercore-14b-mixed",
+        base_url=url,
+        context_length=131072,
+        kv_quant="tq2",
+        aitherkvcache=True,
+        backend_badge="CPU (6 threads · 0 MiB VRAM)",
+        status_message="Loaded aithercore-14b-mixed on :10000 via awzeal-orchestrator.service",
+    )
+    custom_providers = [
+        {
+            "name": "Local awzeal-d (:10000)",
+            "base_url": url,
+            "api_key": "no-key-required",
+            "models": ["aitherzeal-35b-v2-128e"],
+        }
+    ]
+    with (
+        patch("aither_cli.aither_model_roster.activate_local_aither_model", return_value=fake_act),
+        patch("aither_cli.aither_model_roster.probe_loopback_health", return_value=cpu_health),
+        patch(
+            "aither_cli.models_validate.validate_requested_model",
+            return_value={"accepted": True, "persist": True, "recognized": True, "message": None},
+        ),
+        patch(
+            "aither_cli.runtime_provider.resolve_runtime_provider",
+            return_value={
+                "provider": "custom:local-awzeal-d-(:10000)",
+                "api_key": "no-key-required",
+                "base_url": url,
+                "api_mode": "chat_completions",
+            },
+        ),
+    ):
+        res = switch_model(
+            raw_input="aithercore-14b-mixed  [on disk · 6.0 GiB · 256K tq2 · select to switch]",
+            current_provider="custom:local-awzeal-d-(:10000)",
+            current_model="aitherzeal-35b-v2-128e",
+            current_base_url=url,
+            explicit_provider="custom:local-awzeal-d-(:10000)",
+            custom_providers=custom_providers,
+        )
+
+    assert res.success is True
+    assert res.context_length == 131072
+    assert res.backend_badge == "CPU (6 threads · 0 MiB VRAM)"
+    # Stale 1M endpoint cache entries were invalidated!
+    assert (url, "") not in mm._endpoint_model_metadata_cache
+    assert ("aithercore-14b-mixed", url) not in mm._LOCAL_CTX_PROBE_CACHE
+
+    # Switch summary prints true 131,072 ctx (NOT stale 1,048,576!) and CPU Backend line
+    printed: list[str] = []
+    monkeypatch.setattr("cli._cprint", lambda msg="", **_kw: printed.append(str(msg)))
+    fake_cli = SimpleNamespace(agent=None, base_url=url, api_key="", model="aithercore-14b-mixed")
+    with (
+        patch("aither_cli.aither_model_roster.probe_loopback_health", return_value=cpu_health),
+        patch("aither_cli.model_switch.resolve_display_context_length", return_value=1048576),
+    ):
+        _print_switch_summary(fake_cli, res, "aitherzeal-35b-v2-128e", one_turn=False, strict_context=False, probe_key="")
+    out_cpu = "\n".join(printed)
+    assert "131,072" in out_cpu
+    assert "1,048,576" not in out_cpu
+    assert "Backend: CPU (6 threads · 0 MiB VRAM)" in out_cpu
+
+    # And GPU switch summary prints 1,048,576 and GPU (RTX 5070 · NVMe KV)
+    printed.clear()
+    gpu_health = {
+        "status": "ok",
+        "engine": "awzeal-qwen4-v2",
+        "model": "aitherzeal-35b-v2-128e",
+        "max_ctx": 1048576,
+        "kv_quant": "tq2",
+        "ple_mode": "ssd-lru",
+        "gpu_name": "NVIDIA GeForce RTX 5070 Laptop GPU",
+    }
+    res_gpu = ModelSwitchResult(
+        success=True,
+        new_model="aitherzeal-35b-v2-128e",
+        target_provider="custom:local-awzeal-d-(:10000)",
+        base_url=url,
+        provider_label="Local awzeal-d (:10000)",
+    )
+    with (
+        patch("aither_cli.aither_model_roster.probe_loopback_health", return_value=gpu_health),
+        patch("aither_cli.model_switch.resolve_display_context_length", return_value=1048576),
+    ):
+        _print_switch_summary(fake_cli, res_gpu, "aithercore-14b-mixed", one_turn=False, strict_context=False, probe_key="")
+    out_gpu = "\n".join(printed)
+    assert "1,048,576" in out_gpu
+    assert "Backend: GPU (RTX 5070 · NVMe KV)" in out_gpu
+
 

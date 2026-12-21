@@ -1243,7 +1243,7 @@ def _pick_detected_local_or_mesh(auth_token: str) -> tuple[str, str, str, int | 
 
 def setup_aither_connect(config: dict) -> None:
     """Interactive plain-English setup for Aitherium Cloud, detected local/mesh servers, or managed local download."""
-    from aither_cli.model_setup_flows_local import _model_flow_local, local_models_available
+    from aither_cli.model_setup_flows_local import _model_flow_local, awzeal_local_available, local_models_available
     from aither_cli.setup import (
         print_header,
         print_info,
@@ -1312,7 +1312,7 @@ def setup_aither_connect(config: dict) -> None:
         api_key = auth["token"] or "no-key-required"
 
     elif mode_pick == 2:
-        if local_models_available():
+        if awzeal_local_available() or local_models_available():
             _model_flow_local(config)
             return
         probes = probe_endpoints(ON_DEVICE_ENDPOINTS, timeout=1.5)

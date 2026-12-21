@@ -350,3 +350,88 @@ def test_connect_gateway_invalid_status_does_not_loop_when_owner_busy(home, monk
 
     with pytest.raises(gc.GatewayClientError, match="InvalidStatus"):
         asyncio.run(_run())
+
+
+# --- Wave 8 #124: installed-package code_sha fingerprint & idle stale-gateway auto-recycle --------
+
+
+def test_installed_package_code_fingerprint_is_deterministic_and_tracks_reinstall(tmp_path, monkeypatch):
+    from aither_cli import version_info as vi
+
+    pkg = tmp_path / "site-packages"
+    for rel in ("cli.py", "aither_cli/gateway_runtime.py", "aither_cli/model_switch.py"):
+        target = pkg / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("# v1\n", encoding="utf-8")
+
+    fp1 = vi.installed_package_code_fingerprint(pkg)
+    fp2 = vi.installed_package_code_fingerprint(pkg)
+    assert fp1 is not None and fp1.startswith("pkg-")
+    assert fp1 == fp2
+
+    # Mutating a key file (size/mtime change on wheel reinstall) changes the fingerprint.
+    (pkg / "aither_cli" / "model_switch.py").write_text("# v2 with post-swap fix\n", encoding="utf-8")
+    fp3 = vi.installed_package_code_fingerprint(pkg)
+    assert fp3 is not None and fp3 != fp1
+
+    # When neither install stamp nor git repo exists (uv tool install), installed_commit_sha uses it.
+    monkeypatch.setattr(vi, "_stamp_or_none", lambda: None)
+    monkeypatch.setattr(vi, "_resolve_repo_dir", lambda: None)
+    monkeypatch.setattr(vi, "installed_package_code_fingerprint", lambda root=None: fp3)
+    assert vi.installed_commit_sha() == fp3
+
+
+def _ready_with_sha(home: Path, code_sha: str | None) -> GatewayDiscovery:
+    return GatewayDiscovery("ready", GatewayEndpoint(
+        profile_id=str(home), instance_id=f"inst-{code_sha or 'none'}", authority_epoch=1, runtime_protocol=1,
+        api_origin="http://127.0.0.1:1", supervisor="none", capabilities=frozenset({"session-authority-v1"}),
+        code_sha=code_sha))
+
+
+def test_ensure_recycles_idle_stale_code_sha_gateway_and_spawns_fresh(home, monkeypatch):
+    stopped = []
+    _script(monkeypatch, [
+        _ready_with_sha(home, None),  # pre-fix wheel gateway with code_sha=null
+        GatewayDiscovery("absent"),
+        _ready_with_sha(home, "pkg-new1111111111111"),
+    ])
+    monkeypatch.setattr(runtime, "_current_client_code_sha", lambda: "pkg-new1111111111111")
+    monkeypatch.setattr(
+        "aither_cli.gateway_lifecycle_guards.live_work",
+        lambda _c: {"active_agents": 0, "active_work": [], "active_clients": 0},
+    )
+    monkeypatch.setattr(replace, "replace_incompatible_owner", lambda h, *, deadline: stopped.append(h) or None)
+    from aither_cli import gateway_runtime_service as service, gateway_runtime_start as start
+    monkeypatch.setattr(service, "discover_existing_gateway_service", lambda h, deadline: None)
+    monkeypatch.setattr(start, "spawn_unmanaged_gateway",
+                        lambda h, deadline, idle_exit=False: SimpleNamespace(poll=lambda: None, pid=2))
+    monkeypatch.setattr(start, "stdio_log_size", lambda h: 0)
+
+    result = runtime.ensure_gateway_runtime(home, timeout=5)
+
+    assert result.state == "ready"
+    assert result.endpoint is not None and result.endpoint.code_sha == "pkg-new1111111111111"
+    assert stopped == [home]
+
+
+@pytest.mark.parametrize(
+    "work_payload",
+    [
+        {"active_agents": 1, "active_work": [{"kind": "chat"}], "active_clients": 0},
+        {"active_agents": 0, "active_work": [], "active_clients": 1},
+        None,
+    ],
+)
+def test_ensure_never_recycles_active_or_unverified_stale_code_sha_gateway(home, monkeypatch, work_payload):
+    stopped = []
+    stale = _ready_with_sha(home, "pkg-old0000000000000")
+    _script(monkeypatch, [stale])
+    monkeypatch.setattr(runtime, "_current_client_code_sha", lambda: "pkg-new1111111111111")
+    monkeypatch.setattr("aither_cli.gateway_lifecycle_guards.live_work", lambda _c: work_payload)
+    monkeypatch.setattr(replace, "replace_incompatible_owner", lambda h, *, deadline: stopped.append(h) or None)
+
+    result = runtime.ensure_gateway_runtime(home, timeout=5)
+
+    assert result == stale
+    assert stopped == []
+

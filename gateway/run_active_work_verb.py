@@ -51,7 +51,15 @@ def active_work_verb(runner, loop) -> Callable[[dict[str, Any]], dict[str, Any]]
                     units = _profile_units(runner, profile, units)
                     box.append({"active_agents": len(units), "active_work": units, "profile": profile})
                 else:
-                    box.append({"active_agents": runner._active_work_count(), "active_work": units})
+                    active_clients = max(
+                        int(getattr(runner, "_idle_exit_clients", 0) or 0),
+                        int(getattr(runner, "_live_websockets", 0) or 0),
+                    )
+                    box.append({
+                        "active_agents": runner._active_work_count(),
+                        "active_work": units,
+                        "active_clients": active_clients,
+                    })
             finally:
                 done.set()
 

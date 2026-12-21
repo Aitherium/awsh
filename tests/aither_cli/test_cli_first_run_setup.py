@@ -373,3 +373,117 @@ def test_auth_json_only_login_explains_instead_of_wizard(monkeypatch, capsys, tm
     shell._maybe_offer_first_run_setup()
     assert offered == [True]
     assert "not logged into" not in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------
+# Configured custom_providers or live :10000 awzeal: NEVER trap in first-run wizard
+# ---------------------------------------------------------------------------
+
+
+def test_configured_custom_providers_never_trigger_first_run_wizard_on_cloud_failure(monkeypatch, capsys, tmp_path):
+    """When custom_providers (e.g. Local awzeal-d (:10000) / Copilot Fusion) are configured and
+    the active cloud/OAuth provider (google-ai-ultra) fails resolution (transient DNS/OAuth or
+    keyless fallback), never falsely claim 'No inference provider is configured yet'."""
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path))
+    monkeypatch.setenv("AITHER_DISABLE_LOCAL_DISCOVERY", "1")
+    (tmp_path / "config.yaml").write_text(
+        "model:\n"
+        "  provider: google-ai-ultra\n"
+        "  default: gemini-4-hydrogen\n"
+        "custom_providers:\n"
+        "  - name: Local awzeal-d (:10000)\n"
+        "    base_url: http://127.0.0.1:10000/v1\n"
+        "    model: aitherzeal-35b-v2-128e\n"
+        "  - name: Aither Copilot Fusion (Sovereign $0)\n"
+        "    base_url: http://127.0.0.1:8150/v1\n"
+        "    model: aither-fusion-sovereign\n",
+        encoding="utf-8",
+    )
+
+    cli = _import_cli()
+    shell = _make_shell(cli, monkeypatch)
+    shell.requested_provider = "google-ai-ultra"
+    _forbid_wizard(monkeypatch, shell)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+
+    # Case A: resolver falls through to keyless fallback (error=None)
+    monkeypatch.setattr(
+        "aither_cli.runtime_provider.resolve_runtime_provider",
+        lambda **kw: {
+            "provider": "openrouter",
+            "api_key": "",
+            "base_url": "https://openrouter.ai/api/v1",
+            "source": "fallback",
+        },
+    )
+    shell._maybe_offer_first_run_setup()
+    out_a = capsys.readouterr().out
+    assert t("cli.startup.first_run_no_provider") not in out_a
+    assert "google-ai-ultra" in out_a
+    assert "Local awzeal-d (:10000)" in out_a
+    assert "/model" in out_a
+
+    # Case B: resolver raises transient DNS/network failure
+    monkeypatch.setattr(
+        "aither_cli.runtime_provider.resolve_runtime_provider",
+        lambda **kw: (_ for _ in ()).throw(OSError("Temporary failure in name resolution")),
+    )
+    shell._maybe_offer_first_run_setup()
+    out_b = capsys.readouterr().out
+    assert t("cli.startup.first_run_no_provider") not in out_b
+    assert "Temporary failure in name resolution" in out_b
+    assert "Local awzeal-d (:10000)" in out_b
+    assert "/model" in out_b
+
+    # Case C: resolver raises AuthError(code="no_provider_configured")
+    monkeypatch.setattr(
+        "aither_cli.runtime_provider.resolve_runtime_provider",
+        lambda **kw: (_ for _ in ()).throw(
+            AuthError("Aither is not connected to any AI provider yet.", code="no_provider_configured")
+        ),
+    )
+    shell._maybe_offer_first_run_setup()
+    out_c = capsys.readouterr().out
+    assert t("cli.startup.first_run_no_provider") not in out_c
+    assert "Local awzeal-d (:10000)" in out_c
+    assert "/model" in out_c
+
+
+def test_live_local_awzeal_never_triggers_first_run_wizard(monkeypatch, capsys, tmp_path):
+    """Even without custom_providers in config.yaml, a live :10000 awzeal server prevents the
+    first-run 'No inference provider is configured yet' trap and offers /model switching."""
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path))
+    (tmp_path / "config.yaml").write_text("model:\n  provider: google-ai-ultra\n", encoding="utf-8")
+
+    live_health = {
+        "status": "ok",
+        "engine": "awzeal-qwen4-v2",
+        "model": "aitherzeal-35b-5070",
+        "gguf": "AitherZeal-35B-v2-128E-PTQ1_0-MoTE.gguf",
+        "max_ctx": 1048576,
+        "kv_quant": "tq2",
+        "ple_mode": "ssd-lru",
+        "gpu_name": "NVIDIA GeForce RTX 5070 Laptop GPU",
+    }
+    monkeypatch.setattr("aither_cli.aither_model_roster.probe_loopback_health", lambda *_a, **_kw: live_health)
+    monkeypatch.setattr(
+        "aither_cli.runtime_provider.resolve_runtime_provider",
+        lambda **kw: (_ for _ in ()).throw(
+            AuthError("OAuth token refresh failed (DNS unreachable)", provider="google-ai-ultra", code="oauth_refresh_failed")
+        ),
+    )
+
+    cli = _import_cli()
+    shell = _make_shell(cli, monkeypatch)
+    shell.requested_provider = "google-ai-ultra"
+    _forbid_wizard(monkeypatch, shell)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+
+    shell._maybe_offer_first_run_setup()
+    out = capsys.readouterr().out
+    assert t("cli.startup.first_run_no_provider") not in out
+    assert "DNS unreachable" in out
+    assert "Local awzeal-d (:10000)" in out
+    assert "aitherzeal-35b-v2-128e" in out
+    assert "/model" in out
+

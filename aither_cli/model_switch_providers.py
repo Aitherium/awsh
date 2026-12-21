@@ -1266,7 +1266,7 @@ def _lap_custom_provider_rows(b: _PickerBuild, custom_providers: list) -> None:
                 f_status = get_fusion_provider_status()
                 extra_models: list[str] = []
                 if f_status.get("deepseek", {}).get("configured"):
-                    extra_models.extend(["deepseek-v4-flash", "deepseek-v4-pro"])
+                    extra_models.extend(["deepseek-v4.1-flash", "deepseek-v4-flash", "deepseek-v4-pro"])
                 if f_status.get("google-ai-ultra", {}).get("configured") or f_status.get("google", {}).get("configured"):
                     extra_models.extend([
                         "gemini-4-hydrogen",

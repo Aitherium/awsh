@@ -688,12 +688,22 @@ def _has_google_ai_ultra_oauth() -> bool:
         pool_dir = Path(get_aither_home())
     except Exception:
         pool_dir = _aither_dir() / "tui"
-    for fname in ("google_ai_ultra_oauth.json", "google-ai-ultra.json"):
-        p = pool_dir / fname
+    for rel_path in (
+        Path("credentials") / "google_accounts.json",
+        Path("google_ai_ultra_oauth.json"),
+        Path("google-ai-ultra.json"),
+    ):
+        p = pool_dir / rel_path
         if p.is_file():
             try:
                 data = json.loads(p.read_text(encoding="utf-8"))
-                if data:
+                if isinstance(data, dict):
+                    accts = data.get("accounts")
+                    if isinstance(accts, (list, dict)) and len(accts) > 0:
+                        return True
+                    if accts is None and bool(data):
+                        return True
+                elif isinstance(data, list) and len(data) > 0:
                     return True
             except (OSError, ValueError):
                 pass

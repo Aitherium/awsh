@@ -246,10 +246,58 @@ def build_model_options_payload(
     )
     _apply_limits(payload["providers"])
     _apply_usage(payload["providers"])
+    if include_unconfigured:
+        payload["providers"] = _prioritize_tui_picker_rows(payload["providers"])
     if not refresh:
         _prewarm_pricing_async(payload["providers"], current_provider=ctx.current_provider,
                                current_base_url=ctx.current_base_url)
     return payload
+
+
+_QUICK_CONNECT_PICKER_SLUGS: tuple[str, ...] = (
+    "deepseek",
+    "openrouter",
+    "gemini",
+    "anthropic",
+    "openai-api",
+    "xai",
+)
+
+
+def _prioritize_tui_picker_rows(rows: list[dict]) -> list[dict]:
+    """Order the full TUI ``/model`` provider list so ready + core BYOK providers fit on screen 1.
+
+    1. Current active provider
+    2. Local awzeal-d (``:10000``) and Aither Copilot Fusion (ready)
+    3. Other authenticated providers (e.g. Google AI Ultra)
+    4. Core quick-connect API-key providers (DeepSeek, OpenRouter, Gemini, Anthropic, OpenAI, xAI)
+       so pressing Enter pops up the inline masked API-key prompt without scrolling through 50 rows
+    5. Remaining unconfigured providers in canonical order
+    """
+    quick_rank = {slug: idx for idx, slug in enumerate(_QUICK_CONNECT_PICKER_SLUGS)}
+
+    def _sort_key(item: tuple[int, dict]) -> tuple[int, int, int]:
+        orig_idx, row = item
+        slug = _slug(row)
+        name_low = str(row.get("name") or "").lower()
+        is_current = bool(row.get("is_current"))
+        authed = row.get("authenticated") is not False
+        is_local_awzeal = bool(row.get("aither_roster_enriched")) or "awzeal" in slug or "awzeal" in name_low
+        is_fusion = bool(row.get("fusion_presets")) or "copilot-fusion" in slug or "copilot fusion" in name_low
+
+        if is_current:
+            return (0, 0, orig_idx)
+        if authed and is_local_awzeal:
+            return (1, 0, orig_idx)
+        if authed and is_fusion:
+            return (1, 1, orig_idx)
+        if authed:
+            return (1, 2, orig_idx)
+        if slug in quick_rank:
+            return (2, quick_rank[slug], orig_idx)
+        return (3, 0, orig_idx)
+
+    return [row for _, row in sorted(enumerate(rows), key=_sort_key)]
 
 
 def _apply_limits(rows: list[dict]) -> None:
@@ -720,9 +768,24 @@ def _provider_auth_hint(slug: str) -> tuple[str, str]:
     from aither_cli.auth import PROVIDER_REGISTRY
 
     cfg = PROVIDER_REGISTRY.get(slug)
-    auth_type = cfg.auth_type if cfg else "api_key"
-    key_env = cfg.api_key_env_vars[0] if (cfg and cfg.api_key_env_vars) else ""
-    return auth_type, key_env
+    if cfg is not None:
+        auth_type = cfg.auth_type
+        key_env = cfg.api_key_env_vars[0] if cfg.api_key_env_vars else ""
+        return auth_type, key_env
+    # Plugin-backed providers skipped from PROVIDER_REGISTRY (e.g. ``openrouter``) still declare
+    # their auth_type and env_vars on their ProviderProfile so /model inline key paste works.
+    try:
+        from providers import get_provider_profile
+
+        profile = get_provider_profile(slug)
+        if profile is not None:
+            auth_type = getattr(profile, "auth_type", None) or "api_key"
+            env_vars = getattr(profile, "env_vars", None) or ()
+            key_env = str(env_vars[0]) if env_vars else ""
+            return auth_type, key_env
+    except Exception:
+        pass
+    return "api_key", ""
 
 
 def _row(slug: str, name: str, is_current: bool, **extra: Any) -> dict:

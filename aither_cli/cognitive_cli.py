@@ -704,11 +704,33 @@ def _fusion_headers(args: Any) -> dict[str, str]:
 
 
 def cmd_fusion(args: Any) -> int:
-    """Operate AitherOS Fusion presets, policy, usage, and runs over :8150 / ``adk fusion``."""
-    subcmd = getattr(args, "fusion_command", None) or "presets"
+    """Operate AitherOS Fusion presets, policy, usage, setup, keys, and runs over :8150 / ``adk fusion``."""
+    subcmd = getattr(args, "fusion_command", None) or "status"
     as_json = bool(getattr(args, "json", False))
     router_url = str(getattr(args, "router_url", "") or "").strip()
     hdrs = _fusion_headers(args)
+
+    if subcmd in ("status", "setup", "set", "key"):
+        import shlex as _shlex
+        from aither_cli.cli_fusion_command import run_fusion_command
+
+        if subcmd == "status":
+            arg_str = "status"
+        elif subcmd == "setup":
+            arg_str = "setup"
+        elif subcmd == "set":
+            tier = str(getattr(args, "tier", "") or "").strip()
+            binding = str(getattr(args, "binding", "") or "").strip()
+            arg_str = f"set {_shlex.quote(tier)} {_shlex.quote(binding)}"
+        else:
+            prov = str(getattr(args, "provider", "") or "").strip()
+            from_file = str(getattr(args, "from_file", "") or "").strip()
+            arg_str = f"key {_shlex.quote(prov)}" + (f" --from-file {_shlex.quote(from_file)}" if from_file else "")
+
+        res = run_fusion_command(arg_str, emit=(lambda _m: None) if as_json else print, sync_router=True)
+        if as_json:
+            _emit(res, as_json=True)
+        return 0 if res.get("ok") else 1
 
     if subcmd == "presets":
         status, body, url = _router_request(

@@ -22,6 +22,26 @@ def build_fusion_parser(subparsers, *, cmd_fusion: Callable) -> None:
     add_json_flag(fusion_parser, "Emit machine-readable JSON output")
     fusion_sub = fusion_parser.add_subparsers(dest="fusion_command", metavar="<subcommand>")
 
+    st_p = fusion_sub.add_parser("status", help="Show active Copilot Fusion preset, per-tier readiness, and BYOK credentials")
+    st_p.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="Emit machine-readable JSON output")
+    st_p.set_defaults(func=cmd_fusion)
+
+    su_p = fusion_sub.add_parser("setup", help="Interactive wizard to configure Fusion API keys (DeepSeek/OpenRouter/Gemini/etc.) and tier models")
+    su_p.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="Emit machine-readable JSON output")
+    su_p.set_defaults(func=cmd_fusion)
+
+    set_p = fusion_sub.add_parser("set", help="Bind a Fusion tier (fast|architect|builder|closer) to <provider:model>")
+    set_p.add_argument("tier", choices=["fast", "architect", "builder", "closer"], help="Fusion tier to configure")
+    set_p.add_argument("binding", help="Target model in <provider:model> form (e.g. deepseek:deepseek-v4.1-flash)")
+    set_p.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="Emit machine-readable JSON output")
+    set_p.set_defaults(func=cmd_fusion)
+
+    key_p = fusion_sub.add_parser("key", help="Save a Fusion BYOK provider key securely (masked prompt or --from-file, 0600)")
+    key_p.add_argument("provider", help="Provider slug (deepseek|openrouter|google|gemini|anthropic|openai|aither)")
+    key_p.add_argument("--from-file", dest="from_file", default="", help="Read API key from a file path instead of prompting")
+    key_p.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="Emit machine-readable JSON output")
+    key_p.set_defaults(func=cmd_fusion)
+
     pr_p = fusion_sub.add_parser("presets", help="List available Fusion presets and cost baselines")
     pr_p.add_argument("--router-url", default=argparse.SUPPRESS, help="Override :8150 router URL")
     pr_p.add_argument("--tenant", default=argparse.SUPPRESS, help="Optional tenant id header")

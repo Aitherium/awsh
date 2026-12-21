@@ -594,12 +594,60 @@ def format_installable_entry(
     return f"{model_id}  [{' · '.join(parts)}]"
 
 
+def _fusion_preset_readiness_suffix(
+    preset_name: str,
+    statuses: dict[str, dict[str, Any]],
+    *,
+    model_id: str = "",
+) -> str:
+    """Short live credential readiness chip for a Copilot Fusion preset in ``/model``."""
+    if not isinstance(statuses, dict) or not statuses:
+        return ""
+    has_ds = bool((statuses.get("deepseek") or {}).get("configured"))
+    has_or = bool((statuses.get("openrouter") or {}).get("configured"))
+    has_google = bool(
+        (statuses.get("google-ai-ultra") or {}).get("configured")
+        or (statuses.get("google") or {}).get("configured")
+    )
+    has_ant = bool((statuses.get("anthropic") or {}).get("configured"))
+    if preset_name in ("sovereign", "fast", "local-cpu"):
+        return "✓ ready"
+    missing: list[str] = []
+    if model_id == "aither-fusion-hybrid-deepseek":
+        if not (has_ds or has_or):
+            missing.append("DeepSeek/OpenRouter key")
+    elif preset_name in ("balanced", "hybrid-deepseek-neon", "cloud-byok"):
+        if not (has_ds or has_or):
+            missing.append("DeepSeek/OpenRouter key")
+        if not has_google:
+            missing.append("Gemini/Ultra")
+    elif preset_name == "max":
+        if not (has_ds or has_or):
+            missing.append("DeepSeek key")
+        if not has_ant:
+            missing.append("Anthropic key")
+        if not has_google:
+            missing.append("Gemini/Ultra")
+    if not missing:
+        return "✓ ready"
+    return "needs " + " + ".join(missing)
+
+
 def build_copilot_fusion_picker_models() -> tuple[list[str], dict[str, dict[str, Any]]]:
     """Return ``(display_entries, metadata_by_entry)`` for Aither Copilot Fusion in ``/model``."""
+    try:
+        from aither_cli.aither_connect import get_fusion_provider_status
+
+        statuses = get_fusion_provider_status()
+    except Exception:
+        statuses = {}
+
     entries: list[str] = []
     meta: dict[str, dict[str, Any]] = {}
     for mid, preset_name, badge in COPILOT_FUSION_PRESET_SPECS:
-        label = f"{mid}  [{badge}]"
+        readiness = _fusion_preset_readiness_suffix(preset_name, statuses, model_id=mid)
+        full_badge = f"{badge} · {readiness}" if readiness else badge
+        label = f"{mid}  [{full_badge}]"
         entries.append(label)
         info = {
             "id": mid,

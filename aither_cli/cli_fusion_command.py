@@ -244,6 +244,42 @@ def _write_provider_keys_json(pk_path: Path, json_slug: str, value: str) -> None
     atomic_write_text(pk_path, json.dumps(data, indent=2) + "\n", mode=0o600)
 
 
+def _tier_readiness_tag(binding: str, statuses: dict[str, dict[str, Any]]) -> str:
+    """Human readiness indicator for one ``provider:model`` Fusion tier binding."""
+    prov, _model = _split_tier_binding(binding)
+    if prov in ("local", "none", ""):
+        return "✓ local"
+    if prov == "deepseek_direct":
+        if (statuses.get("deepseek") or {}).get("configured"):
+            return "✓ ready"
+        return "○ needs DEEPSEEK_API_KEY (/model → DeepSeek)"
+    if prov == "openrouter":
+        if (statuses.get("openrouter") or {}).get("configured"):
+            return "✓ ready"
+        return "○ needs OPENROUTER_API_KEY (/model → OpenRouter)"
+    if prov == "google_ai_plan":
+        if (statuses.get("google-ai-ultra") or {}).get("configured"):
+            return "✓ ready"
+        return "○ run `aither auth add google-ai-ultra`"
+    if prov == "google_direct":
+        if (statuses.get("google") or {}).get("configured"):
+            return "✓ ready"
+        return "○ needs GOOGLE_API_KEY (/model → Gemini API key)"
+    if prov == "anthropic":
+        if (statuses.get("anthropic") or {}).get("configured"):
+            return "✓ ready"
+        return "○ needs ANTHROPIC_API_KEY (/model → Anthropic)"
+    if prov == "openai":
+        if (statuses.get("openai") or {}).get("configured"):
+            return "✓ ready"
+        return "○ needs OPENAI_API_KEY (/model → OpenAI API)"
+    if prov == "hosted_credits":
+        if (statuses.get("aither") or {}).get("configured"):
+            return "✓ ready"
+        return "○ run `aither login`"
+    return ""
+
+
 def _format_fusion_status_lines(fusion_cfg: dict[str, Any], *, config: dict[str, Any]) -> list[str]:
     from aither_cli.aither_connect import get_fusion_provider_status
 
@@ -251,6 +287,7 @@ def _format_fusion_status_lines(fusion_cfg: dict[str, Any], *, config: dict[str,
     cur_provider = str(model_cfg.get("provider") or "unset").strip()
     cur_model = str(model_cfg.get("default") or "unset").strip()
     cur_base = str(model_cfg.get("base_url") or "").strip()
+    statuses = get_fusion_provider_status()
 
     lines = [
         f"Copilot Fusion preset: {fusion_cfg['preset']}",
@@ -258,18 +295,189 @@ def _format_fusion_status_lines(fusion_cfg: dict[str, Any], *, config: dict[str,
         "Tiers:",
     ]
     for tier in FUSION_TIERS:
-        lines.append(f"  - {tier:<9}: {fusion_cfg['tiers'].get(tier, '')}")
+        binding = fusion_cfg["tiers"].get(tier, "")
+        tag = _tier_readiness_tag(binding, statuses)
+        lines.append(f"  - {tier:<9}: {binding}" + (f"   [{tag}]" if tag else ""))
 
     lines.append("Configured credentials (masked booleans only):")
-    statuses = get_fusion_provider_status()
     for slug in ("aither", "deepseek", "google-ai-ultra", "google", "anthropic", "openai", "openrouter"):
         st = statuses.get(slug) or {"configured": False, "source": ""}
         flag = "yes" if st["configured"] else "no"
         src = f" ({st['source']})" if st["configured"] and st.get("source") else ""
         lines.append(f"  - {slug:<16}: configured={flag}{src}")
     lines.append(f"Presets: {', '.join(FUSION_PRESETS.keys())}")
-    lines.append("Usage: /fusion [status | preset <name> | set <tier> <provider:model> | key <provider> <key>]")
+    lines.append("Quick API-key setup (masked, zero chat history): open /model → DeepSeek / OpenRouter / Gemini / Anthropic / OpenAI")
+    lines.append("Guided terminal wizard: aither fusion setup   |   Example: /fusion set builder deepseek:deepseek-v4.1-flash")
+    lines.append("Usage: /fusion [status | setup | preset <name> | set <tier> <provider:model> | key <provider> [<key>|--from-file <path>]]")
     return lines
+
+
+_SETUP_KEY_PROVIDERS: tuple[tuple[str, str, str], ...] = (
+    ("deepseek", "DeepSeek (V4.1 Flash / V4 Pro)", "DEEPSEEK_API_KEY"),
+    ("openrouter", "OpenRouter (DeepSeek V4.1 Flash, Claude, Gemini, GPT)", "OPENROUTER_API_KEY"),
+    ("google", "Gemini API key (Gemini 4 Neon / Hydrogen)", "GEMINI_API_KEY"),
+    ("anthropic", "Anthropic (Claude Opus 5.5 / Sonnet 5.5)", "ANTHROPIC_API_KEY"),
+    ("openai", "OpenAI API (GPT-6.2 / GPT-5.4)", "OPENAI_API_KEY"),
+)
+
+_SETUP_TIER_CHOICES: dict[str, tuple[tuple[str, str], ...]] = {
+    "fast": (
+        ("local:aitherbits-4b-v3-omni", "Local AitherBits 4B v3 Omni ($0 · audio+vision)"),
+        ("local:aitherzeal-35b-orchestrator", "Local AitherZeal 35B Orchestrator ($0 · GPU)"),
+        ("deepseek:deepseek-v4.1-flash", "DeepSeek V4.1 Flash (direct API)"),
+        ("openrouter:deepseek/deepseek-v4.1-flash", "DeepSeek V4.1 Flash via OpenRouter"),
+    ),
+    "architect": (
+        ("deepseek:deepseek-v4.1-flash", "DeepSeek V4.1 Flash (direct API)"),
+        ("openrouter:deepseek/deepseek-v4.1-flash", "DeepSeek V4.1 Flash via OpenRouter"),
+        ("deepseek:deepseek-v4-pro", "DeepSeek V4 Pro (direct API)"),
+        ("google-ai-ultra:gemini-4-neon", "Gemini 4 Neon (Google AI Ultra OAuth)"),
+        ("local:aitherzeal-35b-orchestrator", "Local AitherZeal 35B Orchestrator ($0 · GPU)"),
+        ("local:aitherzeal-35b-v2-128e", "Local AitherZeal 35B 128E ($0 · 1M NVMe KV)"),
+    ),
+    "builder": (
+        ("deepseek:deepseek-v4.1-flash", "DeepSeek V4.1 Flash (direct API)"),
+        ("openrouter:deepseek/deepseek-v4.1-flash", "DeepSeek V4.1 Flash via OpenRouter"),
+        ("anthropic:claude-opus-5-5", "Claude Opus 5.5 (Anthropic)"),
+        ("google-ai-ultra:gemini-4-neon", "Gemini 4 Neon (Google AI Ultra OAuth)"),
+        ("local:aitherzeal-35b-orchestrator", "Local AitherZeal 35B Orchestrator ($0 · GPU)"),
+    ),
+    "closer": (
+        ("google-ai-ultra:gemini-4-neon", "Gemini 4 Neon (Google AI Ultra OAuth)"),
+        ("google-ai-ultra:gemini-4-hydrogen", "Gemini 4 Hydrogen (Google AI Ultra OAuth)"),
+        ("deepseek:deepseek-v4-pro", "DeepSeek V4 Pro (direct API)"),
+        ("deepseek:deepseek-v4.1-flash", "DeepSeek V4.1 Flash (direct API)"),
+        ("google:gemini-4-neon", "Gemini 4 Neon (Gemini API key)"),
+        ("local:aitherzeal-35b-orchestrator", "Local AitherZeal 35B Orchestrator ($0 · GPU)"),
+    ),
+}
+
+
+def run_fusion_setup_wizard(
+    *,
+    emit: Callable[[str], Any] | None = None,
+    input_fn: Callable[[str], str] | None = None,
+    secret_fn: Callable[[str], str] | None = None,
+    sync_router: bool = True,
+) -> dict[str, Any]:
+    """Interactive terminal wizard for Fusion API keys + preset/tier model bindings."""
+    import getpass
+    import sys
+    from aither_cli.aither_connect import get_fusion_provider_status
+    from aither_cli.config import load_config, save_config
+
+    out_fn = emit or print
+    if input_fn is None and (not sys.stdin.isatty() or not sys.stdout.isatty()):
+        config = load_config() or {}
+        fusion_cfg = _normalize_fusion_config(config)
+        lines = _format_fusion_status_lines(fusion_cfg, config=config)
+        lines.append("Interactive wizard requires a terminal TTY — run `aither fusion setup` in your shell,")
+        lines.append("or press `/model` and select DeepSeek / OpenRouter / Gemini / Anthropic / OpenAI to paste keys masked.")
+        for line in lines:
+            out_fn(f"  {line}")
+        return {"ok": True, "action": "setup", "interactive": False, "fusion": fusion_cfg, "lines": lines}
+
+    ask = input_fn or input
+    ask_secret = secret_fn or getpass.getpass
+
+    out_fn("\n=== Aither Copilot Fusion Setup (API Keys + Tier Models) ===")
+    statuses = get_fusion_provider_status()
+    out_fn("\nStep 1/2 — API Keys (masked input; Enter to keep/skip):")
+    saved_keys: list[str] = []
+    for idx, (slug, label, env_var) in enumerate(_SETUP_KEY_PROVIDERS, 1):
+        st = statuses.get(slug) or {}
+        mark = f"✓ configured ({st.get('source')})" if st.get("configured") else "○ not set"
+        out_fn(f"  [{idx}] {label:<52} [{mark}]")
+    if (statuses.get("google-ai-ultra") or {}).get("configured"):
+        out_fn("  [✓] Google AI Ultra OAuth already signed in (Gemini 4 Neon / Hydrogen ready)")
+    raw_pick = ask("\nEnter provider number(s) to add/update keys (e.g. 1 or 1,2, Enter to skip): ").strip()
+    if raw_pick:
+        chosen_indices = []
+        for part in raw_pick.replace(" ", ",").split(","):
+            part = part.strip()
+            if part.isdigit():
+                i = int(part)
+                if 1 <= i <= len(_SETUP_KEY_PROVIDERS) and i not in chosen_indices:
+                    chosen_indices.append(i)
+        for i in chosen_indices:
+            slug, label, env_var = _SETUP_KEY_PROVIDERS[i - 1]
+            val = (ask_secret(f"  Paste {env_var} for {label} (hidden, Enter to skip): ") or "").strip()
+            if val:
+                res = run_fusion_command(f"key {slug} {shlex.quote(val)}", emit=out_fn, sync_router=False)
+                if res.get("ok"):
+                    saved_keys.append(slug)
+
+    config = load_config() or {}
+    fusion_cfg = _normalize_fusion_config(config)
+    out_fn("\nStep 2/2 — Fusion Preset & Tier Models:")
+    preset_menu: tuple[tuple[str, str, dict[str, str] | None], ...] = (
+        (
+            "Hybrid Local + DeepSeek V4.1 Flash + Gemini 4 Neon (Recommended)",
+            "hybrid-deepseek-neon",
+            {
+                "fast": "local:aitherbits-4b-v3-omni",
+                "architect": "deepseek:deepseek-v4.1-flash",
+                "builder": "deepseek:deepseek-v4.1-flash",
+                "closer": "google-ai-ultra:gemini-4-neon",
+            },
+        ),
+        (
+            "Cloud BYOK — DeepSeek V4.1 Flash + V4 Pro + Gemini 4 Neon",
+            "cloud-byok",
+            {
+                "fast": "deepseek:deepseek-v4.1-flash",
+                "architect": "deepseek:deepseek-v4-pro",
+                "builder": "deepseek:deepseek-v4.1-flash",
+                "closer": "google-ai-ultra:gemini-4-neon"
+                if (get_fusion_provider_status().get("google-ai-ultra") or {}).get("configured")
+                else "google:gemini-4-neon",
+            },
+        ),
+        ("Sovereign Local $0 — AitherBits 4B + AitherZeal 35B GPU", "sovereign", dict(FUSION_PRESETS["sovereign"])),
+        ("Max Frontier — DeepSeek V4.1 Flash + Claude Opus 5.5 + Gemini 4 Hydrogen", "max", {
+            "fast": "deepseek:deepseek-v4.1-flash",
+            "architect": "google-ai-ultra:gemini-4-neon",
+            "builder": "anthropic:claude-opus-5-5",
+            "closer": "google-ai-ultra:gemini-4-hydrogen",
+        }),
+        ("Customize each tier (fast / architect / builder / closer) individually", fusion_cfg["preset"], None),
+    )
+    for idx, (label, _pname, _tiers) in enumerate(preset_menu, 1):
+        out_fn(f"  [{idx}] {label}")
+    choice = ask(f"\nChoose preset [1-{len(preset_menu)}] (Enter to keep '{fusion_cfg['preset']}'): ").strip()
+    if choice.isdigit() and 1 <= int(choice) <= len(preset_menu):
+        _label, pname, ptiers = preset_menu[int(choice) - 1]
+        if ptiers is not None:
+            fusion_cfg = {"preset": pname, "tiers": dict(ptiers)}
+        else:
+            for tier in FUSION_TIERS:
+                cur_val = fusion_cfg["tiers"].get(tier, "")
+                opts = _SETUP_TIER_CHOICES.get(tier, ())
+                out_fn(f"\n  Tier '{tier}' (current: {cur_val}):")
+                for o_idx, (binding, desc) in enumerate(opts, 1):
+                    out_fn(f"    [{o_idx}] {binding:<42} — {desc}")
+                t_in = ask(f"  Pick 1-{len(opts)} or type <provider:model> (Enter to keep): ").strip()
+                if not t_in:
+                    continue
+                if t_in.isdigit() and 1 <= int(t_in) <= len(opts):
+                    fusion_cfg["tiers"][tier] = opts[int(t_in) - 1][0]
+                elif ":" in t_in:
+                    fusion_cfg["tiers"][tier] = t_in
+
+    config["fusion"] = fusion_cfg
+    save_config(config)
+    router_synced = _sync_fusion_policy_to_router(fusion_cfg) if sync_router else False
+    out_fn("\n✓ Saved Copilot Fusion configuration" + (" (synced to :8150)" if router_synced else "") + ":")
+    for line in _format_fusion_status_lines(fusion_cfg, config=config):
+        out_fn(f"  {line}")
+    return {
+        "ok": True,
+        "action": "setup",
+        "interactive": True,
+        "saved_keys": saved_keys,
+        "fusion": fusion_cfg,
+        "router_synced": router_synced,
+    }
 
 
 def run_fusion_command(
@@ -292,19 +500,23 @@ def run_fusion_command(
     fusion_cfg = _normalize_fusion_config(config)
     sub = tokens[0].lower() if tokens else "status"
 
-    if sub in ("status", "show", ""):
+    if sub in ("status", "show", "tiers", "keys", ""):
         lines = _format_fusion_status_lines(fusion_cfg, config=config)
         for line in lines:
             out_fn(f"  {line}")
         return {"ok": True, "action": "status", "fusion": fusion_cfg, "lines": lines}
 
+    if sub in ("setup", "configure", "wizard"):
+        return run_fusion_setup_wizard(emit=out_fn, sync_router=sync_router)
+
     if sub in ("help", "-h", "--help"):
         lines = [
             "Copilot Fusion commands:",
-            "  /fusion                                    Show active preset, tiers, and credential booleans",
+            "  /fusion                                    Show active preset, per-tier readiness, and credentials",
+            "  /fusion setup                              Launch guided Fusion API-key & tier wizard (TTY)",
             f"  /fusion preset <name>                      Set preset ({', '.join(FUSION_PRESETS)})",
-            "  /fusion set <tier> <provider:model>        Bind fast|architect|builder|closer",
-            "  /fusion key <provider> <key>               Save BYOK/token to .env + provider_keys.json (0600)",
+            "  /fusion set <tier> <provider:model>        Bind fast|architect|builder|closer (e.g. deepseek:deepseek-v4.1-flash)",
+            "  /fusion key <provider> [<key>|--from-file <path>]  Save BYOK/token (0600); or paste masked in /model",
         ]
         for line in lines:
             out_fn(f"  {line}")
@@ -364,23 +576,51 @@ def run_fusion_command(
         return {"ok": True, "action": "set", "fusion": fusion_cfg, "router_synced": router_synced, "message": msg}
 
     if sub == "key":
-        if len(tokens) < 3:
-            msg = f"Usage: /fusion key <{'|'.join(sorted(set(_PROVIDER_KEY_ENV_MAP)))}> <key>"
+        if len(tokens) < 2:
+            msg = f"Usage: /fusion key <{'|'.join(sorted(set(_PROVIDER_KEY_ENV_MAP)))}> [<key> | --from-file <path>]"
             out_fn(f"  {msg}")
             return {"ok": False, "action": "key", "error": msg}
         prov = tokens[1].strip().lower()
-        secret_val = tokens[2].strip()
         if prov not in _PROVIDER_KEY_ENV_MAP:
             msg = f"Unknown Fusion credential provider '{prov}'. Supported: {', '.join(sorted(set(_PROVIDER_KEY_ENV_MAP)))}"
             out_fn(f"  {msg}")
             return {"ok": False, "action": "key", "error": msg}
+        env_var, json_slug = _PROVIDER_KEY_ENV_MAP[prov]
+        secret_val = ""
+        if len(tokens) >= 4 and tokens[2] == "--from-file":
+            src_path = Path(tokens[3]).expanduser()
+            if not src_path.is_file():
+                msg = f"Key file not found: {src_path}"
+                out_fn(f"  {msg}")
+                return {"ok": False, "action": "key", "error": msg}
+            secret_val = src_path.read_text(encoding="utf-8", errors="replace").strip()
+        elif len(tokens) >= 3 and tokens[2].startswith("@") and len(tokens[2]) > 1:
+            src_path = Path(tokens[2][1:]).expanduser()
+            if not src_path.is_file():
+                msg = f"Key file not found: {src_path}"
+                out_fn(f"  {msg}")
+                return {"ok": False, "action": "key", "error": msg}
+            secret_val = src_path.read_text(encoding="utf-8", errors="replace").strip()
+        elif len(tokens) >= 3:
+            secret_val = tokens[2].strip()
+        else:
+            import getpass
+            import sys
+            if sys.stdin.isatty() and sys.stdout.isatty():
+                secret_val = (getpass.getpass(f"  Paste {env_var} for {json_slug} (hidden): ") or "").strip()
+            else:
+                msg = (
+                    f"To paste {env_var} masked (without chat history), open /model and press Enter on "
+                    f"'{json_slug}', or run `aither fusion key {prov}` in a terminal."
+                )
+                out_fn(f"  {msg}")
+                return {"ok": False, "action": "key", "error": msg}
         if not secret_val:
             msg = "API key / token cannot be empty."
             out_fn(f"  {msg}")
             return {"ok": False, "action": "key", "error": msg}
         from aither_cli.aither_connect import _aither_dir
 
-        env_var, json_slug = _PROVIDER_KEY_ENV_MAP[prov]
         env_path = Path(get_aither_home()) / ".env"
         pk_path = _aither_dir() / "provider_keys.json"
         _write_dotenv_key(env_path, env_var, secret_val)

@@ -1387,5 +1387,96 @@ def test_activate_local_aither_model_releases_gpu_drain_when_systemctl_fails(tmp
     release_mock.assert_called()
 
 
+def test_screen1_picker_prioritizes_ready_and_core_byok_and_openrouter_key_env():
+    """Screen 1 of /model puts active, local awzeal, Fusion, and core BYOK providers (DeepSeek/OpenRouter/Gemini/Anthropic/OpenAI) first, with OPENROUTER_API_KEY enabled."""
+    from aither_cli.inventory import _prioritize_tui_picker_rows, _provider_auth_hint
+    from aither_cli.models_catalog_static import _PROVIDER_MODELS
+    from tui_gateway.methods_complete import _resolve_key_provider_meta
+
+    # OpenRouter must expose OPENROUTER_API_KEY for inline masked paste in /model AND model.save_key.
+    auth_type, key_env = _provider_auth_hint("openrouter")
+    assert auth_type == "api_key"
+    assert key_env == "OPENROUTER_API_KEY"
+    or_meta = _resolve_key_provider_meta("openrouter")
+    assert or_meta is not None
+    assert or_meta[1] == "api_key"
+    assert "OPENROUTER_API_KEY" in or_meta[2]
+
+    # DeepSeek direct catalog leads with deepseek-v4.1-flash.
+    assert _PROVIDER_MODELS["deepseek"][0] == "deepseek-v4.1-flash"
+
+    # Screen-1 ordering: current -> local awzeal -> Fusion -> other authed -> DeepSeek/OpenRouter/Gemini/Anthropic/OpenAI -> rest.
+    raw = [
+        {"slug": "nous", "name": "Nous Portal", "authenticated": False},
+        {"slug": "fireworks", "name": "Fireworks AI", "authenticated": False},
+        {"slug": "openrouter", "name": "OpenRouter", "authenticated": False},
+        {"slug": "anthropic", "name": "Anthropic", "authenticated": False},
+        {"slug": "openai-api", "name": "OpenAI API", "authenticated": False},
+        {"slug": "google-ai-ultra", "name": "Google AI Ultra plan", "authenticated": True, "is_current": True},
+        {"slug": "gemini", "name": "Gemini API key", "authenticated": False},
+        {"slug": "deepseek", "name": "DeepSeek", "authenticated": False},
+        {"slug": "custom:aither-copilot-fusion", "name": "Aither Copilot Fusion", "authenticated": True, "fusion_presets": True},
+        {"slug": "custom:local-awzeal-d-(:10000)", "name": "Local awzeal-d (:10000)", "authenticated": True, "aither_roster_enriched": True},
+    ]
+    ordered = [r["slug"] for r in _prioritize_tui_picker_rows(raw)]
+    assert ordered[:8] == [
+        "google-ai-ultra",
+        "custom:local-awzeal-d-(:10000)",
+        "custom:aither-copilot-fusion",
+        "deepseek",
+        "openrouter",
+        "gemini",
+        "anthropic",
+        "openai-api",
+    ]
+
+
+def test_google_ai_ultra_dict_accounts_detected_and_fusion_setup_wizard(tmp_path, monkeypatch):
+    """credentials/google_accounts.json (dict accounts) is detected by Fusion, and setup wizard saves masked keys + deepseek-v4.1-flash tiers."""
+    import json
+    from aither_cli.aither_connect import get_fusion_provider_status
+    from aither_cli.cli_fusion_command import run_fusion_command, run_fusion_setup_wizard
+
+    home = tmp_path / "tui"
+    (home / "credentials").mkdir(parents=True)
+    (home / "credentials" / "google_accounts.json").write_text(
+        json.dumps({"accounts": {"sub-1": {"email": "u@example.com"}}, "active_sub": "sub-1"}),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("AITHER_HOME", str(home))
+    monkeypatch.setattr("aither_cli.aither_connect._aither_dir", lambda: tmp_path / ".aither")
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+
+    st = get_fusion_provider_status()
+    assert st["google-ai-ultra"]["configured"] is True
+
+    # Key ingestion via --from-file works cleanly (zero raw secret on command line).
+    key_file = tmp_path / "ds.key"
+    key_file.write_text("sk-test-deepseek-from-file\n", encoding="utf-8")
+    out_file: list[str] = []
+    res_file = run_fusion_command(f"key deepseek --from-file {key_file}", emit=out_file.append, sync_router=False)
+    assert res_file["ok"] is True
+    assert "DEEPSEEK_API_KEY=sk-test-deepseek-from-file" in (home / ".env").read_text(encoding="utf-8")
+
+    # Interactive wizard saves OpenRouter key (masked) and binds Hybrid DeepSeek V4.1 Flash + Neon.
+    answers = iter(["2", "1"])
+    secrets = iter(["sk-or-test-wizard-key"])
+    wiz_out: list[str] = []
+    res_wiz = run_fusion_setup_wizard(
+        emit=wiz_out.append,
+        input_fn=lambda _p: next(answers),
+        secret_fn=lambda _p: next(secrets),
+        sync_router=False,
+    )
+    assert res_wiz["ok"] is True
+    assert res_wiz["interactive"] is True
+    assert res_wiz["saved_keys"] == ["openrouter"]
+    assert res_wiz["fusion"]["tiers"]["builder"] == "deepseek:deepseek-v4.1-flash"
+    assert res_wiz["fusion"]["tiers"]["closer"] == "google-ai-ultra:gemini-4-neon"
+    assert "sk-or-test-wizard-key" not in "\n".join(wiz_out)
+
+
+
 
 

@@ -332,6 +332,26 @@ def _(rid, params: dict) -> dict:
         include_unconfigured=bool(params.get("include_unconfigured")), refresh=bool(params.get("refresh"))))
 
 
+def _resolve_key_provider_meta(slug: str):
+    """Return ``(name, auth_type, env_vars)`` from PROVIDER_REGISTRY or plugin ProviderProfile."""
+    from aither_cli.auth import PROVIDER_REGISTRY
+
+    if (pconfig := PROVIDER_REGISTRY.get(slug)) is not None:
+        return pconfig.name, pconfig.auth_type, tuple(pconfig.api_key_env_vars or ())
+    try:
+        from providers import get_provider_profile
+
+        profile = get_provider_profile(slug)
+        if profile is not None:
+            name = getattr(profile, "display_name", None) or getattr(profile, "name", slug)
+            auth_type = getattr(profile, "auth_type", None) or "api_key"
+            env_vars = tuple(getattr(profile, "env_vars", None) or ())
+            return str(name), str(auth_type), env_vars
+    except Exception:
+        pass
+    return None
+
+
 @method("model.save_key")
 @_profile_scoped
 @_catch(5034)
@@ -340,22 +360,23 @@ def _(rid, params: dict) -> dict:
     skew = _model_skew_err(rid)
     if skew is not None:
         return skew
-    from aither_cli.auth import PROVIDER_REGISTRY
     from aither_cli.config import is_managed
     slug, api_key = (params.get("slug") or "").strip(), (params.get("api_key") or "").strip()
     if not slug or not api_key:
         return _err(rid, 4001, "slug and api_key are required")
     if is_managed():
         return _err(rid, 4006, "managed install — credentials are read-only")
-    if not (pconfig := PROVIDER_REGISTRY.get(slug)):
+    meta = _resolve_key_provider_meta(slug)
+    if meta is None:
         return _err(rid, 4002, f"unknown provider: {slug}")
-    if pconfig.auth_type != "api_key":
-        return _err(rid, 4003, f"{pconfig.name} uses {pconfig.auth_type} auth — run `aither model` to configure")
-    if not pconfig.api_key_env_vars:
-        return _err(rid, 4004, f"no env var defined for {pconfig.name}")
+    pname, auth_type, env_vars = meta
+    if auth_type != "api_key":
+        return _err(rid, 4003, f"{pname} uses {auth_type} auth — run `aither model` to configure")
+    if not env_vars:
+        return _err(rid, 4004, f"no env var defined for {pname}")
     # Save the key to ~/.aither/.env via the unified credential lifecycle so any stale config.yaml mirror of
     # the previous key (model.api_key, custom_providers[*].api_key) is rotated in the same action (#62269).
-    env_var = pconfig.api_key_env_vars[0]
+    env_var = env_vars[0]
     from aither_cli.config import load_env
     from aither_cli.credential_lifecycle import save_provider_env_credential  # also rotates stale config.yaml mirrors
     previous = load_env().get(env_var)
@@ -376,7 +397,7 @@ def _(rid, params: dict) -> dict:
     payload = build_models_payload(_model_picker_context(_session_agent(params)), picker_hints=True)
     provider_data = next((p for p in payload["providers"] if p["slug"] == slug), None)
     if provider_data is None:  # key saved but provider didn't appear — still success
-        provider_data = {"slug": slug, "name": pconfig.name, "is_current": False, "models": [], "total_models": 0}
+        provider_data = {"slug": slug, "name": pname, "is_current": False, "models": [], "total_models": 0}
     provider_data["authenticated"] = True  # synthetic fallback bypasses picker_hints
     return _ok(rid, {"provider": provider_data})
 
@@ -387,14 +408,15 @@ def _(rid, params: dict) -> dict:
 def _(rid, params: dict) -> dict:
     """Remove all credentials (env keys AND OAuth/pool state) for provider ``slug``."""
     from aither_cli import managed_scope
-    from aither_cli.auth import PROVIDER_REGISTRY, clear_provider_auth
+    from aither_cli.auth import clear_provider_auth
     from aither_cli.config import env_write_refusal, load_env
     from aither_cli.credential_lifecycle import remove_provider_env_credential
     if not (slug := (params.get("slug") or "").strip()):
         return _err(rid, 4001, "slug is required")
-    pconfig = PROVIDER_REGISTRY.get(slug)
+    meta = _resolve_key_provider_meta(slug)
+    pname = meta[0] if meta is not None else slug
     # Remove EVERY env var plus its mirrors or the provider resurrects in the picker after restart.
-    env_vars = (pconfig.api_key_env_vars if pconfig else None) or ()
+    env_vars = meta[2] if meta is not None else ()
     # Ask the .env lock about every var before removing any: a refusal part-way through left the earlier stores
     # stripped. A locked var that holds nothing is no refusal (a package-managed install keeps keys in auth.json).
     removable = []
@@ -407,7 +429,7 @@ def _(rid, params: dict) -> dict:
     cleared_auth = clear_provider_auth(slug)  # full disconnect: OAuth grants go too
     if not cleared_env and not cleared_auth:
         return _err(rid, 4005, f"no credentials found for {slug}")
-    return _ok(rid, {"slug": slug, "name": pconfig.name if pconfig else slug, "disconnected": True})
+    return _ok(rid, {"slug": slug, "name": pname, "disconnected": True})
 
 
 def register(server) -> None:

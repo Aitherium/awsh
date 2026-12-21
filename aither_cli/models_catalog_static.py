@@ -242,7 +242,7 @@ _PROVIDER_MODELS: dict[str, list[str]] = _CuratedCatalog({
         "claude-fable-5-2", "claude-fable-5-1", "claude-fable-5", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5",
         "claude-sonnet-5", "claude-haiku-5-5", "claude-opus-4-8", "claude-sonnet-4-6",
     ],
-    "deepseek": ["deepseek-v4.1-flash", "deepseek-v4-flash", "deepseek-v4-pro", "deepseek-flash"],
+    "deepseek": ["deepseek-flash", "deepseek-v4-pro"],
     "gemini": [
         "gemini-3.5-flash-lite",
         "gemini-4-hydrogen", "gemini-4-neon", "gemini-4-carbon",

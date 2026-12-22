@@ -475,7 +475,7 @@ FUSION_MODEL_TO_PRESET: dict[str, str] = {
 
 # Matches the trailing "  [...]" or " [...]" picker badge emitted by this module.
 _PICKER_BADGE_RE = re.compile(
-    r"\s+\[(?:loaded|on disk|installable|local \$0|local fast|local 4b|frontier|cpu \$0|cloud byok)[^\]]*\]\s*$",
+    r"\s+\[(?:loaded|on disk|installable|local \$0|local fast|local 4b|1m auto|1m\b|256k\b|128k\b|32k\b|20k\b|frontier|cpu \$0|cloud byok)[^\]]*\]\s*$",
     re.IGNORECASE,
 )
 
@@ -635,44 +635,24 @@ def _fusion_preset_readiness_suffix(
     return "✓ ready" if not missing else "needs " + " + ".join(missing)
 
 
+def _probe_live_fusion_router_health(timeout: float = 1.5) -> dict[str, Any]:
+    """Fast loopback read of ``:8150/health`` (cached in router memory, ~5ms) for live models + exact max_ctx."""
+    from aither_cli.mesh_picker_pool import probe_live_fusion_router_health
+
+    return probe_live_fusion_router_health(timeout=timeout)
+
+
 def build_copilot_fusion_picker_models() -> tuple[list[str], dict[str, dict[str, Any]]]:
     """Return ``(display_entries, metadata_by_entry)`` for Aither Copilot Fusion in ``/model``."""
-    try:
-        from aither_cli.aither_connect import get_fusion_provider_status
+    from aither_cli.mesh_picker_pool import build_live_copilot_fusion_picker_models
 
-        statuses = get_fusion_provider_status()
-    except Exception:
-        statuses = {}
-
-    entries: list[str] = []
-    meta: dict[str, dict[str, Any]] = {}
-    for mid, preset_name, badge in COPILOT_FUSION_PRESET_SPECS:
-        readiness = _fusion_preset_readiness_suffix(preset_name, statuses, model_id=mid)
-        full_badge = f"{badge} · {readiness}" if readiness else badge
-        label = f"{mid}  [{full_badge}]"
-        entries.append(label)
-        info = {
-            "id": mid,
-            "fusion_preset": preset_name,
-            "context_length": 262144,
-            "kv_quant": "tq2",
-            "aitherkvcache": True,
-            "reasoning": True,
-            "status": "fusion_preset",
-        }
-        meta[label] = info
-        meta[mid] = info
-    entries.append(FUSION_CONFIGURE_ACTION)
-    action_info = {
-        "id": FUSION_CONFIGURE_ACTION,
-        "is_action": True,
-        "action": "fusion_configure",
-        "reasoning": False,
-        "fast": False,
-        "status": "action",
-    }
-    meta[FUSION_CONFIGURE_ACTION] = action_info
-    return entries, meta
+    return build_live_copilot_fusion_picker_models(
+        preset_specs=COPILOT_FUSION_PRESET_SPECS,
+        configure_action=FUSION_CONFIGURE_ACTION,
+        readiness_fn=_fusion_preset_readiness_suffix,
+        format_ctx_short_fn=format_ctx_short,
+        format_loaded_entry_fn=format_loaded_entry,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1087,7 +1067,9 @@ def _in_unisolated_home_test() -> bool:
     try:
         import pwd
 
-        real_home = Path(pwd.getpwuid(os.getuid()).pw_dir).resolve()
+        if not hasattr(os, "getuid"):
+            return True
+        real_home = Path(pwd.getpwuid(os.getuid()).pw_dir).resolve()  # windows-footgun: ok
         return Path.home().resolve() == real_home
     except Exception:
         return True
@@ -2102,7 +2084,7 @@ def _is_awzeal_gpu_leased(state_dir: Path | None = None) -> bool:
     if not lease_path.is_file():
         return False
     try:
-        data = json.loads(lease_path.read_text(encoding="utf-8"))
+        data = json.loads(lease_path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return False
     if not isinstance(data, dict) or not data:
@@ -2128,10 +2110,11 @@ def _is_awzeal_gpu_leased(state_dir: Path | None = None) -> bool:
     pid = data.get("pid")
     if isinstance(pid, int) and pid > 1:
         try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
-            return False
-        except OSError:
+            import psutil
+
+            if not psutil.pid_exists(pid):
+                return False
+        except (ImportError, OSError):
             pass
     return bool(
         data.get("active") is True
@@ -2215,7 +2198,7 @@ def _sync_system_local_model_state(
                 return
             doc: dict[str, Any] = {}
             if path.is_file():
-                loaded = json.loads(path.read_text(encoding="utf-8"))
+                loaded = json.loads(path.read_text(encoding="utf-8-sig"))
                 if isinstance(loaded, dict):
                     doc = loaded
             doc.update({k: v for k, v in patch.items() if v is not None and v != ""})

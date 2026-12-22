@@ -86,13 +86,30 @@ _LOWERCASE_MODEL_PROVIDERS: frozenset[str] = frozenset({
 # a shape-based allow-list swallowed the vendor's own ``deepseek-flash`` the day it shipped (#107206),
 # and any new id without a ``v<N>`` marker would have met the same fate.
 _DEEPSEEK_RETIRED_ALIASES: dict[str, str] = {
-    "deepseek-chat": "deepseek-flash", "deepseek-reasoner": "deepseek-flash"}
+    "deepseek-chat": "deepseek-flash",
+    "deepseek-reasoner": "deepseek-flash",
+    "deepseek-v4.1-flash": "deepseek-flash",
+    "deepseek-v4-flash": "deepseek-flash",
+}
 
 
 def _normalize_for_deepseek(model_name: str) -> str:
     """Fold retired DeepSeek aliases onto their replacement; pass everything else through."""
     bare = _strip_vendor_prefix(model_name).lower()
     return _DEEPSEEK_RETIRED_ALIASES.get(bare, bare)
+
+
+def normalize_deepseek_wire_kwargs(agent: object, kwargs: dict) -> dict:
+    """Normalize stale DeepSeek marketing aliases to live API IDs before wire send."""
+    prov = str(getattr(agent, "provider", "") or "").strip().lower()
+    base = str(getattr(agent, "base_url", "") or "").strip().lower()
+    if prov == "deepseek" or "api.deepseek.com" in base:
+        wire_model = str(kwargs.get("model") or "").strip()
+        if wire_model:
+            bare = _strip_vendor_prefix(wire_model).lower()
+            if bare in _DEEPSEEK_RETIRED_ALIASES:
+                kwargs["model"] = _DEEPSEEK_RETIRED_ALIASES[bare]
+    return kwargs
 
 
 def _strip_vendor_prefix(model_name: str) -> str:

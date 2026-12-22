@@ -33,6 +33,34 @@ def test_tutorial_and_login_commands_registered():
     assert "guide" in by_name["tutorial"].aliases
     assert AitherCLI._slash_handler("tutorial") == ("_handle_tutorial_command", True)
     assert "google" in by_name["login"].subcommands
+    assert "auth" in by_name["login"].aliases
+    assert "connect" in by_name["login"].aliases
+
+
+def test_auth_add_google_maps_to_ultra_and_skips_reinstall_when_registered():
+    from aither_cli import auth_commands as mod
+
+    dispatched: list[tuple[str, str]] = []
+    with (
+        patch.object(mod, "dispatch_plugin_auth", side_effect=lambda action, args, prov: dispatched.append((action, prov)) or True),
+        patch.object(mod, "_try_install_and_dispatch_google_plugin") as mock_install,
+    ):
+        mod.auth_add_command(SimpleNamespace(provider="google", auth_type=None, api_key=None))
+    assert dispatched == [("add", "google-ai-ultra")]
+    mock_install.assert_not_called()
+
+    # When gemini is already registered in PROVIDER_REGISTRY, adding gemini must not re-run plugin install.
+    with (
+        patch.dict(mod.PROVIDER_REGISTRY, {"gemini": SimpleNamespace(id="gemini", auth_type="api_key", name="Gemini", api_key_env_vars=("GEMINI_API_KEY",))}),
+        patch.object(mod, "dispatch_plugin_auth", return_value=False),
+        patch.object(mod, "_try_install_and_dispatch_google_plugin") as mock_install,
+        patch.object(mod, "masked_secret_prompt", return_value=""),
+    ):
+        try:
+            mod.auth_add_command(SimpleNamespace(provider="gemini", auth_type="api-key", api_key=None, label=None))
+        except SystemExit:
+            pass
+    mock_install.assert_not_called()
 
 
 def test_login_help_and_tutorial_output():

@@ -400,6 +400,37 @@ def _starts_long_lived_server(unquoted: str) -> bool:
     return any(_names_a_server(text) and not command.excused(index) for index, text in enumerate(command.texts))
 
 
+_SHELL_LOOP_RE = re.compile(r"\b(?:for|while|until)\b")
+_SHELL_SLEEP_SECS_RE = re.compile(r"\bsleep\s+(\d+(?:\.\d+)?)")
+_SHELL_LARGE_SEQ_RE = re.compile(r"\bseq\s+(?:\d+\s+)?(\d+)\b|\{\s*1\.\.(\d+)\s*\}")
+_SHELL_UNBOUNDED_WAIT_RE = re.compile(
+    r"\bwhile\s+(?:true\b|:\s*;|pgrep\b|kill\s+-0\b|ps\b|\[?\s*!\s*-f\b|test\s+!\s+-f\b)"
+)
+
+
+def _is_shell_sleep_poll_loop(unquoted: str) -> bool:
+    """Detect long/unbounded foreground shell polling loops (`for`/`while` + `sleep`).
+
+    Short bounded readiness probes (e.g. `for i in $(seq 1 10); do curl ... && break; sleep 1; done`)
+    remain allowed; long sleeps (>= 5s), large loops (>= 20 iterations), or unbounded `while true`/`while pgrep`
+    loops block the turn and prevent queued `notify_on_complete` background notices from draining.
+    """
+    if not _SHELL_LOOP_RE.search(unquoted):
+        return False
+    sleep_matches = [float(m.group(1)) for m in _SHELL_SLEEP_SECS_RE.finditer(unquoted)]
+    if not sleep_matches:
+        return False
+    if max(sleep_matches) >= 5.0:
+        return True
+    if _SHELL_UNBOUNDED_WAIT_RE.search(unquoted):
+        return True
+    for m in _SHELL_LARGE_SEQ_RE.finditer(unquoted):
+        raw_n = m.group(1) or m.group(2)
+        if raw_n and int(raw_n) >= 20:
+            return True
+    return False
+
+
 # Ordered (predicate on the unquoted command, guidance) — first hit wins.
 _FOREGROUND_GUIDANCE = (
     (
@@ -414,6 +445,12 @@ _FOREGROUND_GUIDANCE = (
         "Foreground command uses '&' backgrounding. Re-send WITHOUT the '&' as "
         "terminal(command=\"<cmd>\", background=true) — add notify_on_complete=true "
         "for bounded jobs — then run health checks and tests in follow-up terminal calls.",
+    ),
+    (
+        _is_shell_sleep_poll_loop,
+        "Foreground shell sleep-polling loop (`for`/`while` + `sleep`) blocks this turn and prevents "
+        "queued `notify_on_complete` background-process notifications from draining. Do NOT poll in bash — "
+        "check once with `process(action=\"poll\")` or end your turn and let `notify_on_complete` wake you automatically.",
     ),
     (
         _starts_long_lived_server,

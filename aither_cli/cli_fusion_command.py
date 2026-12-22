@@ -20,12 +20,12 @@ FUSION_PRESETS: dict[str, dict[str, str]] = {
     },
     "balanced": {
         "fast": "local:aitherbits-4b-v3-omni",
-        "architect": "deepseek:deepseek-v4-flash",
-        "builder": "deepseek:deepseek-v4-flash",
+        "architect": "deepseek:deepseek-flash",
+        "builder": "deepseek:deepseek-flash",
         "closer": "google-ai-ultra:gemini-4-neon",
     },
     "max": {
-        "fast": "deepseek:deepseek-v4-flash",
+        "fast": "deepseek:deepseek-flash",
         "architect": "google-ai-ultra:gemini-4-neon",
         "builder": "anthropic:claude-opus-5-5",
         "closer": "google-ai-ultra:gemini-4-hydrogen",
@@ -44,14 +44,14 @@ FUSION_PRESETS: dict[str, dict[str, str]] = {
     },
     "hybrid-deepseek-neon": {
         "fast": "local:aitherbits-4b-v3-omni",
-        "architect": "deepseek:deepseek-v4-flash",
-        "builder": "deepseek:deepseek-v4-flash",
+        "architect": "deepseek:deepseek-flash",
+        "builder": "deepseek:deepseek-flash",
         "closer": "google-ai-ultra:gemini-4-neon",
     },
     "cloud-byok": {
-        "fast": "deepseek:deepseek-v4-flash",
+        "fast": "deepseek:deepseek-flash",
         "architect": "deepseek:deepseek-v4-pro",
-        "builder": "deepseek:deepseek-v4-flash",
+        "builder": "deepseek:deepseek-flash",
         "closer": "google:gemini-4-neon",
     },
 }
@@ -279,7 +279,7 @@ def _write_dotenv_key(env_path: Path, env_var: str, value: str) -> None:
     env_path.parent.mkdir(parents=True, exist_ok=True)
     lines: list[str] = []
     if env_path.is_file():
-        lines = env_path.read_text(encoding="utf-8", errors="replace").splitlines()
+        lines = env_path.read_text(encoding="utf-8-sig", errors="replace").splitlines()
     replaced = False
     new_lines: list[str] = []
     prefix = f"{env_var}="
@@ -303,7 +303,7 @@ def _write_provider_keys_json(pk_path: Path, json_slug: str, value: str) -> None
     data: dict[str, Any] = {}
     if pk_path.is_file():
         try:
-            loaded = json.loads(pk_path.read_text(encoding="utf-8"))
+            loaded = json.loads(pk_path.read_text(encoding="utf-8-sig"))
             if isinstance(loaded, dict):
                 data = loaded
         except (OSError, ValueError):
@@ -663,14 +663,14 @@ def run_fusion_command(
                 msg = f"Key file not found: {src_path}"
                 out_fn(f"  {msg}")
                 return {"ok": False, "action": "key", "error": msg}
-            secret_val = src_path.read_text(encoding="utf-8", errors="replace").strip()
+            secret_val = src_path.read_text(encoding="utf-8-sig", errors="replace").strip()
         elif len(tokens) >= 3 and tokens[2].startswith("@") and len(tokens[2]) > 1:
             src_path = Path(tokens[2][1:]).expanduser()
             if not src_path.is_file():
                 msg = f"Key file not found: {src_path}"
                 out_fn(f"  {msg}")
                 return {"ok": False, "action": "key", "error": msg}
-            secret_val = src_path.read_text(encoding="utf-8", errors="replace").strip()
+            secret_val = src_path.read_text(encoding="utf-8-sig", errors="replace").strip()
         elif len(tokens) >= 3:
             secret_val = tokens[2].strip()
         else:

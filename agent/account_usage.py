@@ -629,15 +629,26 @@ def _fetch_openrouter_account_usage(base_url: Optional[str], api_key: Optional[s
     return _snapshot("openrouter", "credits_api", windows, details)
 
 
+def _fetch_google_ultra_account_usage(base_url: Optional[str] = None, api_key: Optional[str] = None) -> Optional[AccountUsageSnapshot]:
+    from agent.account_usage_google import fetch_google_ultra_account_usage
+    return fetch_google_ultra_account_usage(base_url=base_url, api_key=api_key, read_only=False)
+
+
+def _fetch_google_ultra_account_usage_read_only(base_url: Optional[str] = None, api_key: Optional[str] = None) -> Optional[AccountUsageSnapshot]:
+    from agent.account_usage_google import fetch_google_ultra_account_usage
+    return fetch_google_ultra_account_usage(base_url=base_url, api_key=api_key, read_only=True)
+
+
 _USAGE_FETCHERS: dict[str, Callable[[Optional[str], Optional[str]], Optional[AccountUsageSnapshot]]] = {
     "openai-codex": _fetch_codex_account_usage, "anthropic": _fetch_anthropic_account_usage,
-    "openrouter": _fetch_openrouter_account_usage,
+    "openrouter": _fetch_openrouter_account_usage, "google-ai-ultra": _fetch_google_ultra_account_usage,
 }
 
 # Picker per-credential variants: same parsers/fetch shape, but a failure is never repaired by
 # rotating/refreshing a credential (see ``fetch_account_usage(read_only=True)``).
 _READ_ONLY_USAGE_FETCHERS: dict[str, Callable[[Optional[str], Optional[str]], Optional[AccountUsageSnapshot]]] = {
     "openai-codex": _fetch_codex_account_usage_read_only,
+    "google-ai-ultra": _fetch_google_ultra_account_usage_read_only,
 }
 
 

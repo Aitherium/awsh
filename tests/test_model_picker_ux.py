@@ -581,7 +581,7 @@ def test_activate_local_aither_model_on_disk_cpu_via_orchestrator_posture(tmp_pa
     assert res.ok is True
     assert res.model_id == "aithercore-8b-mixed"
     assert res.context_length == 131072
-    posture_env = (tmp_path / ".aither" / "awzeal-posture.env").read_text(encoding="utf-8")
+    posture_env = (tmp_path / ".aither" / "awzeal-posture.env").read_text(encoding="utf-8-sig")
     assert f"AWZEAL_ORCH_MODEL={gguf}" in posture_env
     assert "AWZEAL_ORCH_ALIAS=aithercore-8b-mixed" in posture_env
     assert "AWZEAL_ORCH_KV_QUANT=tq2" in posture_env
@@ -1068,7 +1068,7 @@ def test_activate_aithercore_14b_prefers_local_gpu_service_with_auto_ctx(tmp_pat
     assert ["systemctl", "--user", "restart", "awzeal-local-gpu.service"] in cmds
     assert ["systemctl", "--user", "restart", "awzeal-orchestrator.service"] not in cmds
 
-    gpu_env = (tmp_path / ".aither" / "awzeal-gpu.env").read_text(encoding="utf-8")
+    gpu_env = (tmp_path / ".aither" / "awzeal-gpu.env").read_text(encoding="utf-8-sig")
     assert f"AWZEAL_GPU_MODEL={gguf}" in gpu_env
     assert "AWZEAL_GPU_ALIAS=aithercore-14b-mixed" in gpu_env
     assert "AWZEAL_GPU_CTX=auto" in gpu_env
@@ -1312,7 +1312,7 @@ def test_activate_local_aither_model_uses_universal_gpu_service_for_any_family(t
     assert res.context_length == 1048576
     assert "awzeal-local-gpu.service" in res.status_message
     assert ["systemctl", "--user", "restart", "awzeal-local-gpu.service"] in cmds
-    env_text = (tmp_path / ".aither" / "awzeal-gpu.env").read_text(encoding="utf-8")
+    env_text = (tmp_path / ".aither" / "awzeal-gpu.env").read_text(encoding="utf-8-sig")
     assert f"AWZEAL_GPU_MODEL={orch_gguf}" in env_text
     assert "AWZEAL_GPU_ALIAS=aitherzeal-35b-orchestrator" in env_text
     assert "AWZEAL_GPU_CTX=auto" in env_text
@@ -1403,8 +1403,8 @@ def test_screen1_picker_prioritizes_ready_and_core_byok_and_openrouter_key_env()
     assert or_meta[1] == "api_key"
     assert "OPENROUTER_API_KEY" in or_meta[2]
 
-    # DeepSeek direct catalog leads with deepseek-v4.1-flash.
-    assert _PROVIDER_MODELS["deepseek"][0] == "deepseek-v4.1-flash"
+    # DeepSeek direct catalog lists only live DeepSeek API IDs (never stale v4.1-flash / v4-flash).
+    assert _PROVIDER_MODELS["deepseek"] == ["deepseek-flash", "deepseek-v4-pro"]
 
     # Screen-1 ordering: current -> local awzeal -> Fusion -> other authed -> DeepSeek/OpenRouter/Gemini/Anthropic/OpenAI -> rest.
     raw = [
@@ -1458,7 +1458,7 @@ def test_google_ai_ultra_dict_accounts_detected_and_fusion_setup_wizard(tmp_path
     out_file: list[str] = []
     res_file = run_fusion_command(f"key deepseek --from-file {key_file}", emit=out_file.append, sync_router=False)
     assert res_file["ok"] is True
-    assert "DEEPSEEK_API_KEY=sk-test-deepseek-from-file" in (home / ".env").read_text(encoding="utf-8")
+    assert "DEEPSEEK_API_KEY=sk-test-deepseek-from-file" in (home / ".env").read_text(encoding="utf-8-sig")
 
     # Interactive wizard saves OpenRouter key (masked) and binds Hybrid DeepSeek V4.1 Flash + Neon.
     answers = iter(["2", "1"])

@@ -12,7 +12,11 @@ Power users who want individual raw mesh node rows can opt in via ``config.yaml`
 
 from __future__ import annotations
 
+import json
 import logging
+import os
+import urllib.error
+import urllib.request
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -161,3 +165,142 @@ def format_live_mesh_pool_lines(router_url: str = "http://127.0.0.1:8150") -> li
         meta_bits = " · ".join(b for b in (st_chip, slots, lat, models_preview) if b)
         lines.append(f"  - {lbl:<16}: {url}  [{meta_bits}]")
     return lines
+
+
+def probe_live_fusion_router_health(timeout: float = 1.5) -> dict[str, Any]:
+    """Fast loopback read of ``:8150/health`` (cached in router memory, ~5ms) for live models + exact max_ctx."""
+    env_url = (os.environ.get("AITHER_ROUTER_URL") or "").strip().rstrip("/")
+    if os.environ.get("PYTEST_CURRENT_TEST") and not env_url:
+        return {}
+    base = env_url or "http://127.0.0.1:8150"
+    try:
+        req = urllib.request.Request(f"{base}/health", headers={"Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            payload = json.loads(resp.read().decode("utf-8", errors="replace"))
+        return payload if isinstance(payload, dict) else {}
+    except (OSError, urllib.error.URLError, ValueError, TypeError) as exc:
+        logger.debug("Live Fusion :8150/health probe skipped: %s", exc)
+        return {}
+
+
+def _load_saved_fusion_tiers() -> tuple[str, dict[str, str]]:
+    try:
+        from aither_cli.config import load_config_readonly
+
+        cfg = load_config_readonly() or {}
+    except (ImportError, OSError, ValueError, TypeError) as exc:
+        logger.debug("Unable to read saved fusion tiers: %s", exc)
+        return "", {}
+    fcfg = cfg.get("fusion") if isinstance(cfg, dict) else None
+    if not isinstance(fcfg, dict):
+        return "", {}
+    preset = str(fcfg.get("preset") or "").strip().lower()
+    raw_tiers = fcfg.get("tiers")
+    tiers = {str(k): str(v) for k, v in raw_tiers.items() if v} if isinstance(raw_tiers, dict) else {}
+    return preset, tiers
+
+
+def _fusion_preset_models_summary(
+    mid: str,
+    preset_name: str,
+    saved_preset: str,
+    saved_tiers: dict[str, str],
+    cloud_flags: dict[str, Any],
+) -> str:
+    if saved_preset and preset_name == saved_preset and saved_tiers:
+        tier_models = list(dict.fromkeys(v.split(":", 1)[-1] for v in saved_tiers.values() if v))
+        return " + ".join(tier_models[:4])
+    defaults = {
+        "aither-fusion-sovereign": "aitherbits-4b + aitherzeal-35b-engineer-mixed + aitherapex-284b",
+        "aither-fusion-balanced": "aitherzeal-35b-engineer-mixed + deepseek-flash / gemini-4-neon",
+        "aither-fusion-max": "deepseek-flash + claude-opus-5-5 + gemini-4-hydrogen",
+        "aither-fusion-fast": "aitherbits-4b-v3-omni",
+        "aither-fusion-hybrid-deepseek": (
+            "aitherbits-4b + deepseek-flash"
+            if cloud_flags.get("deepseek")
+            else "aitherbits-4b + deepseek-v4-flash-ptq1"
+        ),
+    }
+    return defaults.get(mid, "aitherbits-4b + gemini-4-neon")
+
+
+def build_live_copilot_fusion_picker_models(
+    *,
+    preset_specs: tuple[tuple[str, str, str], ...],
+    configure_action: str,
+    readiness_fn: Any,
+    format_ctx_short_fn: Any,
+    format_loaded_entry_fn: Any,
+) -> tuple[list[str], dict[str, dict[str, Any]]]:
+    """Build Aither Copilot Fusion picker rows enriched with live ``:8150/health`` models and context limits."""
+    try:
+        from aither_cli.aither_connect import get_fusion_provider_status
+
+        statuses = get_fusion_provider_status()
+    except (ImportError, OSError, ValueError, TypeError) as exc:
+        logger.debug("Fusion provider status lookup skipped: %s", exc)
+        statuses = {}
+
+    health = probe_live_fusion_router_health()
+    pooled_upstreams = [u for u in (health.get("pooled_upstreams") or []) if isinstance(u, dict) and u.get("healthy")]
+    cloud_flags = health.get("cloud_providers") if isinstance(health.get("cloud_providers"), dict) else {}
+    has_1m_closer = any(bool(cloud_flags.get(k)) for k in ("deepseek", "google_ultra_oauth", "gemini", "openrouter"))
+    max_local_ctx = max((int(u.get("max_ctx") or 0) for u in pooled_upstreams), default=262144) or 262144
+
+    live_model_ctx: dict[str, int] = {}
+    for u in pooled_upstreams:
+        u_ctx = int(u.get("max_ctx") or 0)
+        for m in u.get("models") or ():
+            mid_s = str(m or "").strip()
+            if mid_s and mid_s != "default" and u_ctx > live_model_ctx.get(mid_s, 0):
+                live_model_ctx[mid_s] = u_ctx
+
+    saved_preset, saved_tiers = _load_saved_fusion_tiers()
+    entries: list[str] = []
+    meta: dict[str, dict[str, Any]] = {}
+    for mid, preset_name, _badge in preset_specs:
+        ctx_len = max_local_ctx if mid == "aither-fusion-fast" else (1048576 if has_1m_closer else max_local_ctx)
+        ctx_tag = format_ctx_short_fn(ctx_len) or "256K"
+        models_summary = _fusion_preset_models_summary(mid, preset_name, saved_preset, saved_tiers, cloud_flags)
+        ready_override = (
+            mid in ("aither-fusion-sovereign", "aither-fusion-balanced", "aither-fusion-fast")
+            or (mid == "aither-fusion-hybrid-deepseek" and (cloud_flags.get("deepseek") or "deepseek-v4-flash-ptq1" in live_model_ctx))
+            or (mid in ("aither-fusion-hybrid-neon", "aither-fusion-max") and has_1m_closer)
+        )
+        readiness = "✓ ready" if ready_override else readiness_fn(preset_name, statuses, model_id=mid)
+        full_badge = f"{ctx_tag} · {models_summary} · {readiness}" if readiness else f"{ctx_tag} · {models_summary}"
+        label = f"{mid}  [{full_badge}]"
+        entries.append(label)
+        info = {
+            "id": mid,
+            "fusion_preset": preset_name,
+            "context_length": ctx_len,
+            "kv_quant": "tq2",
+            "aitherkvcache": True,
+            "reasoning": True,
+            "status": "fusion_preset",
+        }
+        meta[label] = info
+        meta[mid] = info
+
+    seen_ids = set(meta.keys())
+    for raw_mid, ctx_val in live_model_ctx.items():
+        if raw_mid in seen_ids:
+            continue
+        label = format_loaded_entry_fn(raw_mid, ctx=ctx_val or None)
+        entries.append(label)
+        info = {"id": raw_mid, "context_length": ctx_val or 131072, "reasoning": True, "status": "loaded"}
+        meta[label] = info
+        meta[raw_mid] = info
+        seen_ids.add(raw_mid)
+
+    entries.append(configure_action)
+    meta[configure_action] = {
+        "id": configure_action,
+        "is_action": True,
+        "action": "fusion_configure",
+        "reasoning": False,
+        "fast": False,
+        "status": "action",
+    }
+    return entries, meta

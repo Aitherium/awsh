@@ -16,8 +16,8 @@ import httpx
 
 from agent.credential_pool import (
     AUTH_TYPE_API_KEY, AUTH_TYPE_OAUTH, CUSTOM_POOL_PREFIX, SOURCE_MANUAL,
-    SOURCE_MANUAL_DEVICE_CODE, STATUS_DEAD, STATUS_EXHAUSTED, STRATEGY_FILL_FIRST, STRATEGY_ROUND_ROBIN,
-    STRATEGY_RANDOM, STRATEGY_LEAST_USED, PooledCredential, _codex_principal_identity,
+    SOURCE_MANUAL_DEVICE_CODE, STATUS_DEAD, STATUS_EXHAUSTED, STRATEGY_BALANCED, STRATEGY_FILL_FIRST,
+    STRATEGY_ROUND_ROBIN, STRATEGY_RANDOM, STRATEGY_LEAST_USED, PooledCredential, _codex_principal_identity,
     _exhausted_until, _normalize_custom_pool_name, get_pool_strategy, label_from_token, list_custom_pool_providers,
     load_pool)
 from agent.credential_pool_admin import CredentialNotSavedError
@@ -634,9 +634,18 @@ def _fallback_google_ai_plan_auth(args, provider: str) -> None:
     print(f'Added google-ai-ultra OAuth credential #{len(pool.entries())}: "{entry.label}"')
 
 
-def auth_add_command(args) -> None:
+def _resolve_auth_add_provider(args) -> tuple[str, str, str, bool]:
     raw_provider = getattr(args, "provider", "")
-    provider = _typed_provider(raw_provider)
+    raw_low = (raw_provider or "").strip().lower()
+    requested_type = str(getattr(args, "auth_type", "") or "").strip().lower()
+    has_api_key = bool(str(getattr(args, "api_key", None) or "").strip())
+    if raw_low in _GOOGLE_ULTRA_ALIASES and requested_type not in ("api_key", "api-key") and not has_api_key:
+        return raw_provider, "google-ai-ultra", requested_type, has_api_key
+    return raw_provider, _typed_provider(raw_provider), requested_type, has_api_key
+
+
+def auth_add_command(args) -> None:
+    raw_provider, provider, requested_type, has_api_key = _resolve_auth_add_provider(args)
     if provider in _AITHERIUM_ALIASES:
         if (
             getattr(args, "api_key", None) is None
@@ -652,9 +661,8 @@ def auth_add_command(args) -> None:
     provider = _normalize_google_alias(provider)
     if dispatch_plugin_auth("add", args, provider):
         return
-    requested_type = str(getattr(args, "auth_type", "") or "").strip().lower()
-    if provider in _GOOGLE_PLUGIN_PROVIDERS:
-        if provider == "gemini" and provider not in PROVIDER_REGISTRY and str(getattr(args, "api_key", None) or "").strip():
+    if provider in _GOOGLE_PLUGIN_PROVIDERS and provider not in PROVIDER_REGISTRY:
+        if provider == "gemini" and has_api_key:
             from aither_cli.auth_status_summary import handle_google_auth_add
             handle_google_auth_add(args, provider)
             return
@@ -1387,7 +1395,12 @@ def _interactive_auth() -> None:
         handler()
 
 
-def _pick_provider(prompt: str = "Provider", *, prefer_stored_pool: bool = False) -> str:
+def _pick_provider(
+    prompt: str = "Provider",
+    *,
+    prefer_stored_pool: bool = False,
+    google_oauth_alias: bool = False,
+) -> str:
     """Prompt for a provider name with auto-complete hints."""
     from providers import unlisted_provider_names
     known = sorted(({pid for pid, _ in canonical_registry_rows()} - unlisted_provider_names()) | {"openrouter"})
@@ -1398,11 +1411,13 @@ def _pick_provider(prompt: str = "Provider", *, prefer_stored_pool: bool = False
     raw = _ask(f"{prompt}: ", line_input)
     if raw is None:
         raise SystemExit()
+    if google_oauth_alias and raw.strip().lower() in _GOOGLE_ULTRA_ALIASES:
+        return "google-ai-ultra"
     return _resolve_listed_pool(raw) if prefer_stored_pool else _normalize_provider(raw)
 
 
 def _interactive_add() -> None:
-    raw_provider = _pick_provider("Provider to add credential for")
+    raw_provider = _pick_provider("Provider to add credential for", google_oauth_alias=True)
     if raw_provider in _AITHERIUM_ALIASES:
         _auth_add_aitherium(SimpleNamespace(
             provider="aitherium", portal_url=None, inference_url=None, client_id=None,
@@ -1411,7 +1426,7 @@ def _interactive_add() -> None:
     provider = _normalize_google_alias(raw_provider)
     if dispatch_plugin_auth("add", SimpleNamespace(provider=provider), provider):
         return
-    if provider in _GOOGLE_PLUGIN_PROVIDERS:
+    if provider in _GOOGLE_PLUGIN_PROVIDERS and provider not in PROVIDER_REGISTRY:
         handled, provider = _try_install_and_dispatch_google_plugin(
             SimpleNamespace(provider=provider, no_browser=False, timeout=None), raw_provider, provider)
         if handled:
@@ -1463,6 +1478,7 @@ def _interactive_reset() -> None:
 
 _STRATEGY_DESCRIPTIONS = {
     STRATEGY_FILL_FIRST: "Use first key until exhausted, then next",
+    STRATEGY_BALANCED: "Pick account with highest remaining quota (fallback: least-used)",
     STRATEGY_ROUND_ROBIN: "Cycle through keys evenly",
     STRATEGY_LEAST_USED: "Always pick the least-used key",
     STRATEGY_RANDOM: "Random selection"}

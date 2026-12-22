@@ -1067,7 +1067,9 @@ def _in_unisolated_home_test() -> bool:
     try:
         import pwd
 
-        real_home = Path(pwd.getpwuid(os.getuid()).pw_dir).resolve()
+        if not hasattr(os, "getuid"):
+            return True
+        real_home = Path(pwd.getpwuid(os.getuid()).pw_dir).resolve()  # windows-footgun: ok
         return Path.home().resolve() == real_home
     except Exception:
         return True
@@ -2082,7 +2084,7 @@ def _is_awzeal_gpu_leased(state_dir: Path | None = None) -> bool:
     if not lease_path.is_file():
         return False
     try:
-        data = json.loads(lease_path.read_text(encoding="utf-8"))
+        data = json.loads(lease_path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return False
     if not isinstance(data, dict) or not data:
@@ -2108,10 +2110,11 @@ def _is_awzeal_gpu_leased(state_dir: Path | None = None) -> bool:
     pid = data.get("pid")
     if isinstance(pid, int) and pid > 1:
         try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
-            return False
-        except OSError:
+            import psutil
+
+            if not psutil.pid_exists(pid):
+                return False
+        except (ImportError, OSError):
             pass
     return bool(
         data.get("active") is True
@@ -2195,7 +2198,7 @@ def _sync_system_local_model_state(
                 return
             doc: dict[str, Any] = {}
             if path.is_file():
-                loaded = json.loads(path.read_text(encoding="utf-8"))
+                loaded = json.loads(path.read_text(encoding="utf-8-sig"))
                 if isinstance(loaded, dict):
                     doc = loaded
             doc.update({k: v for k, v in patch.items() if v is not None and v != ""})

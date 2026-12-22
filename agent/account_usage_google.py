@@ -309,7 +309,7 @@ def _read_google_accounts_summary() -> tuple[Optional[str], list[str]]:
         store_path = Path(get_aither_home()) / "credentials" / "google_accounts.json"
         if not store_path.is_file():
             return None, []
-        data = json.loads(store_path.read_text(encoding="utf-8"))
+        data = json.loads(store_path.read_text(encoding="utf-8-sig"))
         if not isinstance(data, dict):
             return None, []
         active_sub = str(data.get("active_sub") or data.get("active_account_sub") or "").strip()

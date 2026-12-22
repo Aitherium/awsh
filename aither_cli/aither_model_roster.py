@@ -639,7 +639,10 @@ def _probe_live_fusion_router_health(timeout: float = 1.5) -> dict[str, Any]:
     """Fast loopback read of ``:8150/health`` (cached in router memory, ~5ms) for live models + exact max_ctx."""
     import urllib.request
 
-    base = (os.environ.get("AITHER_ROUTER_URL") or "http://127.0.0.1:8150").strip().rstrip("/")
+    env_url = (os.environ.get("AITHER_ROUTER_URL") or "").strip().rstrip("/")
+    if os.environ.get("PYTEST_CURRENT_TEST") and not env_url:
+        return {}
+    base = env_url or "http://127.0.0.1:8150"
     try:
         req = urllib.request.Request(f"{base}/health", headers={"Accept": "application/json"})
         with urllib.request.urlopen(req, timeout=timeout) as resp:

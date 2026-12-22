@@ -1403,8 +1403,8 @@ def test_screen1_picker_prioritizes_ready_and_core_byok_and_openrouter_key_env()
     assert or_meta[1] == "api_key"
     assert "OPENROUTER_API_KEY" in or_meta[2]
 
-    # DeepSeek direct catalog leads with deepseek-v4.1-flash.
-    assert _PROVIDER_MODELS["deepseek"][0] == "deepseek-v4.1-flash"
+    # DeepSeek direct catalog lists only live DeepSeek API IDs (never stale v4.1-flash / v4-flash).
+    assert _PROVIDER_MODELS["deepseek"] == ["deepseek-flash", "deepseek-v4-pro"]
 
     # Screen-1 ordering: current -> local awzeal -> Fusion -> other authed -> DeepSeek/OpenRouter/Gemini/Anthropic/OpenAI -> rest.
     raw = [

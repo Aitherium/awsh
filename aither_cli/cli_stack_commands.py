@@ -73,7 +73,15 @@ def _http_json(method: str, url: str, body: dict[str, Any] | None = None, timeou
 
 def _run_cli(argv: list[str], timeout: float = 6.0) -> tuple[int, str, str]:
     try:
-        proc = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False)
+        proc = subprocess.run(
+            argv,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            check=False,
+        )
         return proc.returncode, proc.stdout.strip(), proc.stderr.strip()
     except FileNotFoundError:
         return 127, "", f"CLI not found: {argv[0]}"
@@ -382,6 +390,7 @@ def handle_browser_stack_command(_cli: Any, cmd_original: str) -> bool:
         chuzz_bin = shutil.which("chuzz-gui") or os.path.expanduser("~/.local/bin/chuzz-gui")
         if os.path.isfile(chuzz_bin) and os.access(chuzz_bin, os.X_OK):
             cmd = [chuzz_bin, url] if url else [chuzz_bin]
+            # detached-spawn: ok — standalone GUI browser must outlive the CLI command turn
             subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
             _say(f"  ◈ Launched Chuzz{' -> ' + url if url else ''}")
         else:
@@ -406,8 +415,102 @@ def handle_browser_stack_command(_cli: Any, cmd_original: str) -> bool:
     return False
 
 
+def handle_attention_command(_cli: Any, cmd_original: str) -> None:
+    """Handle /attention [status|lease <surface>|ack <fingerprint>] — deduplicated Attention Bus."""
+    args = _parts(cmd_original)
+    sub = args[0].lower() if args else "status"
+    if sub == "lease" and len(args) >= 2:
+        ok, res = _http_json("POST", f"{_stack_url()}/api/stack/attention/lease", {"surface": args[1].lower()}, timeout=2.0)
+        _say(f"  ◈ Attention primary surface → {args[1]}: {'ok' if ok and res.get('ok') else res}")
+        return
+    if sub == "ack" and len(args) >= 2:
+        ok, res = _http_json("POST", f"{_stack_url()}/api/stack/attention/ack", {"fingerprint": args[1]}, timeout=2.0)
+        _say(f"  ◈ Attention muted {args[1]}: {'ok' if ok and res.get('ok') else res}")
+        return
+    ok, data = _http_json("GET", f"{_stack_url()}/api/stack/attention", timeout=2.5)
+    if not ok or not isinstance(data, dict):
+        _say("  ◈ Unified Attention Bus (:9446) unreachable — run /ask or /decide directly.")
+        return
+    lease = data.get("lease") or {}
+    brier = ((data.get("awdecide") or {}).get("summary") or {})
+    awl = data.get("awlert") or {}
+    lines = [
+        f"  ◈ Attention Bus: {data.get('count', 0)} active ({data.get('decision_count', 0)} decisions · {data.get('failing_wakes', 0)} failing wakes)",
+        f"    Primary Desk: {lease.get('primary_surface', 'awcopilot')} (compact_left_rail={lease.get('compact_left_rail')})",
+        f"    Brier Ledger: resolved={brier.get('resolved', 0)} · pending={brier.get('pending', 0)} · brier={brier.get('brier', '-')}",
+        f"    awlert/awdit: ok={awl.get('awdit_ok')} · records={awl.get('awdit_records')}",
+    ]
+    for it in (data.get("items") or [])[:10]:
+        lines.append(f"    • [{it.get('source')}/{it.get('kind')}] {it.get('title')} ({it.get('fingerprint')})")
+    _say(*lines)
+
+
+def handle_work_command(_cli: Any, cmd_original: str) -> None:
+    """Handle /work — unified Expeditions + awrun + awflow + awrise live work stream."""
+    ok, data = _http_json("GET", f"{_stack_url()}/api/stack/work", timeout=2.5)
+    if not ok or not isinstance(data, dict):
+        _say("  ◈ /api/stack/work (:9446) unreachable — try awrun queue / awrise list.")
+        return
+    awr = data.get("awrun") or {}
+    lines = [
+        f"  ◈ Unified Work ({data.get('count', 0)} items): "
+        f"awrun(q={awr.get('queued', 0)},r={awr.get('running', 0)},s={awr.get('suspended', 0)}) · "
+        f"awflow={data.get('awflow_count', 0)} · awrise={data.get('awrise_count', 0)} (failing={data.get('failing_wakes', 0)})"
+    ]
+    for it in (data.get("items") or [])[:12]:
+        lines.append(f"    • [{it.get('kind'):10s}] {str(it.get('title') or '')[:42]:42s} ({it.get('status')})")
+    _say(*lines)
+
+
+def handle_notebooks_command(_cli: Any, cmd_original: str) -> None:
+    """Handle /notebooks — offline-first sealed .anb Agent Notebooks index."""
+    ok, data = _http_json("GET", f"{_stack_url()}/api/stack/notebooks", timeout=2.5)
+    if not ok or not isinstance(data, dict):
+        _say("  ◈ /api/stack/notebooks (:9446) unreachable.")
+        return
+    rows = data.get("notebooks") or []
+    lines = [f"  ◈ Agent Notebooks ({len(rows)} local · index_readable={data.get('index_readable')}):"]
+    for r in rows[:12]:
+        lines.append(f"    • {r.get('notebook') or r.get('id')} — {r.get('title') or r.get('name') or ''} [{r.get('created', '')[:16]}]")
+    if not rows:
+        lines.append("    (none indexed yet — runs emitted by awrun/awflow register in ~/.aither/briefs/index.json)")
+    _say(*lines)
+
+
+def handle_audit_command(_cli: Any, cmd_original: str) -> None:
+    """Handle /audit — live awdit hash-chain + awseal Ed25519 verification."""
+    ok, data = _http_json("GET", f"{_stack_url()}/api/stack/audit", timeout=2.5)
+    if not ok or not isinstance(data, dict):
+        _say("  ◈ /api/stack/audit (:9446) unreachable.")
+        return
+    lines = [
+        f"  ◈ Audit & Provenance: awdit_ok={data.get('awdit_ok')} · records={data.get('awdit_records')} · awseal={str(data.get('awseal_pubkey') or '')[:16]}",
+    ]
+    for rec in (data.get("recent") or [])[-6:]:
+        lines.append(f"    • {rec[:120]}")
+    _say(*lines)
+
+
+def handle_twins_command(_cli: Any, cmd_original: str) -> None:
+    """Handle /twins — managed agent digital twins (awrun ps) & active workspace binding."""
+    ok, data = _http_json("GET", f"{_stack_url()}/api/stack/twins", timeout=2.5)
+    if not ok or not isinstance(data, dict):
+        _say("  ◈ /api/stack/twins (:9446) unreachable.")
+        return
+    ws = data.get("active_workspace") or {}
+    deps = data.get("deployments") or []
+    lines = [
+        f"  ◈ Digital Twins ({len(deps)} deployed) · Workspace: {ws.get('name') or ws.get('id') or 'local'} ({ws.get('tenant_id') or '-'})",
+    ]
+    for d in deps[:10]:
+        lines.append(f"    • {d.get('id')} {d.get('agent')} [{d.get('target')}/{d.get('status')}] {d.get('endpoint') or ''}")
+    if not deps:
+        lines.append("    Deploy one with: awrun deploy <agent> --target genesis-twin|mesh-node|local")
+    _say(*lines)
+
+
 class CLIStackCommandsMixin:
-    """Mixin adding cross-platform /avatar, /ask, /decide, /rise, /settings, /rails handlers."""
+    """Mixin adding cross-platform /avatar, /ask, /decide, /rise, /settings, /rails, /attention, /work, /notebooks, /audit, /twins handlers."""
 
     def _handle_avatar_command(self, cmd_original: str) -> None:
         handle_avatar_command(self, cmd_original)
@@ -426,3 +529,18 @@ class CLIStackCommandsMixin:
 
     def _handle_rails_command(self, cmd_original: str) -> None:
         handle_rails_command(self, cmd_original)
+
+    def _handle_attention_command(self, cmd_original: str) -> None:
+        handle_attention_command(self, cmd_original)
+
+    def _handle_work_command(self, cmd_original: str) -> None:
+        handle_work_command(self, cmd_original)
+
+    def _handle_notebooks_command(self, cmd_original: str) -> None:
+        handle_notebooks_command(self, cmd_original)
+
+    def _handle_audit_command(self, cmd_original: str) -> None:
+        handle_audit_command(self, cmd_original)
+
+    def _handle_twins_command(self, cmd_original: str) -> None:
+        handle_twins_command(self, cmd_original)

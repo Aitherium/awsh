@@ -42,6 +42,7 @@ from aither_cli.browser_connect import (
     launch_chrome_debug, local_port_in_use, manual_chrome_debug_command)
 from aither_cli.cli_browser_gateway import _normalize_cdp_url
 from aither_cli.cli_commands_handoff import CLIHandoffMixin, _db_unavailable_line
+from aither_cli.cli_stack_commands import CLIStackCommandsMixin
 
 
 # Output helpers. Slash-command text is user-visible: every literal below is load-bearing.
@@ -473,7 +474,7 @@ _BROWSER_SUBCOMMANDS = {
 }
 
 
-class CLICommandsMixin(CLICommandsSessionToolsMixin, CLIHandoffMixin):
+class CLICommandsMixin(CLICommandsSessionToolsMixin, CLIHandoffMixin, CLIStackCommandsMixin):
     """Mixin holding the interactive-CLI slash-command handlers."""
 
     # ---- /rollback ------------------------------------------------------------------------
@@ -743,6 +744,10 @@ class CLICommandsMixin(CLICommandsSessionToolsMixin, CLIHandoffMixin):
             _cp(f"  ◈ harness daemon:   {'● online' if hstat.get('online') else '○ offline'} ({hstat.get('url')}, sessions={hstat.get('sessions', 0)}, linked={hstat.get('connected', False)})")
             _cp(f"  ◈ decision cards:   {len(cards)} pending")
             return
+        if verb == "desk":
+            from aither_cli.cli_stack_commands import handle_desk_extended
+            if handle_desk_extended(self, cmd_original):
+                return
         from aither_cli.cli_cockpit import open_cockpit
         open_cockpit(self, focus_traces=(verb == "traces"))
 
@@ -1775,7 +1780,10 @@ class CLICommandsMixin(CLICommandsSessionToolsMixin, CLIHandoffMixin):
         _cp("\n" + _dim_line(_t("bundles.invoke_hint")))
 
     def _handle_browser_command(self, cmd: str):
-        """Handle /browser connect|disconnect|status — manage the live Chromium-family CDP connection."""
+        """Handle /browser open|chuzz|obscura|sync|default|connect|disconnect|status."""
+        from aither_cli.cli_stack_commands import handle_browser_stack_command
+        if handle_browser_stack_command(self, cmd):
+            return
         # The subcommand word is matched case-insensitively; the raw argument keeps
         # its case because a CDP URL's path segment is case-sensitive.
         parts = _command_arg(cmd).split(None, 1)

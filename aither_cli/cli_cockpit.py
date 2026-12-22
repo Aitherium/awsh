@@ -317,13 +317,13 @@ class CockpitState:
             elif role == "user":
                 if not text:
                     continue
-                out.append(("class:cockpit-user", f"\n ◈ You:\n"))
+                out.append(("class:cockpit-user", "\n ◈ You:\n"))
                 for ln in text.splitlines()[:12]:
                     out.append(("class:cockpit-text", f"   {ln}\n"))
             elif role == "assistant":
                 tcalls = m.get("tool_calls") or []
                 if text:
-                    out.append(("class:cockpit-aither", f"\n ◈ Aither:\n"))
+                    out.append(("class:cockpit-aither", "\n ◈ Aither:\n"))
                     for ln in text.splitlines()[:18]:
                         out.append(("class:cockpit-text", f"   {ln}\n"))
                 elif tcalls:
@@ -629,7 +629,7 @@ def build_cockpit_application(state: CockpitState, **kwargs):
     @kb.add("d", filter=not_composer)
     def _ping_desk(event):
         sel = state.selected
-        ok, msg = ping_awdesk_desktop(f"Cockpit active: {sel.title if sel else 'Aither'}")
+        _ok, msg = ping_awdesk_desktop(f"Cockpit active: {sel.title if sel else 'Aither'}")
         state.notice = msg
         event.app.invalidate()
 
@@ -675,7 +675,7 @@ def build_cockpit_application(state: CockpitState, **kwargs):
             if isinstance(opts, list) and 0 <= opt_index < len(opts):
                 opt = opts[opt_index]
                 choice = str(opt.get("key") or opt.get("label") or choice) if isinstance(opt, dict) else str(opt)
-        ok, msg = answer_decision(cid, choice)
+        _ok, msg = answer_decision(cid, choice)
         state.notice = msg
         threading.Thread(target=state.poll_remote_once, daemon=True).start()
         event.app.invalidate()
@@ -741,7 +741,7 @@ def build_cockpit_application(state: CockpitState, **kwargs):
         ttok = tn.token if tn else ""
         state.notice = f"spawning {harness} on {tlabel}..."
         def _bg():
-            ok, sid, msg = spawn_harness_session(harness, title=f"{harness} ({tlabel})", daemon_url=turl, token=ttok)
+            ok, _sid, msg = spawn_harness_session(harness, title=f"{harness} ({tlabel})", daemon_url=turl, token=ttok)
             state.notice = f"{tlabel}: {msg}"
             if ok:
                 state.poll_remote_once()
@@ -779,7 +779,7 @@ def build_cockpit_application(state: CockpitState, **kwargs):
             state.notice = "select a fleet session to interrupt"
             event.app.invalidate()
             return
-        ok, msg = interrupt_harness_session(sel.id, daemon_url=sel.daemon_url, token=sel.daemon_token)
+        _ok, msg = interrupt_harness_session(sel.id, daemon_url=sel.daemon_url, token=sel.daemon_token)
         state.notice = f"{sel.node_label}: {msg}"
         threading.Thread(target=state.poll_remote_once, daemon=True).start()
         event.app.invalidate()
@@ -791,7 +791,7 @@ def build_cockpit_application(state: CockpitState, **kwargs):
             state.notice = "select a fleet session to end"
             event.app.invalidate()
             return
-        ok, msg = end_harness_session(sel.id, daemon_url=sel.daemon_url, token=sel.daemon_token)
+        _ok, msg = end_harness_session(sel.id, daemon_url=sel.daemon_url, token=sel.daemon_token)
         state.notice = f"{sel.node_label}: {msg}"
         threading.Thread(target=state.poll_remote_once, daemon=True).start()
         event.app.invalidate()
@@ -827,7 +827,7 @@ def build_cockpit_application(state: CockpitState, **kwargs):
                 for it in state.items
                 if it.kind == "harness" and it.status not in {"exited", "dead", "stopped", "failed"}
             ]
-            sent, total, msg = broadcast_to_sessions(live_targets, text)
+            _sent, _total, msg = broadcast_to_sessions(live_targets, text)
             state.notice = msg
             state.focus_pane = "rail"
             event.app.layout.focus(rail_win)
@@ -836,7 +836,7 @@ def build_cockpit_application(state: CockpitState, **kwargs):
             return
         if mode == "swarm":
             tn = state.target_node
-            ok, msg = launch_fleet_swarm(
+            _ok, msg = launch_fleet_swarm(
                 text,
                 daemon_url=tn.url if tn else "",
                 token=tn.token if tn else "",
@@ -851,7 +851,7 @@ def build_cockpit_application(state: CockpitState, **kwargs):
         if sel is None:
             return
         if sel.kind == "harness":
-            ok, msg = send_to_harness_session(sel.id, text, daemon_url=sel.daemon_url, token=sel.daemon_token)
+            _ok, msg = send_to_harness_session(sel.id, text, daemon_url=sel.daemon_url, token=sel.daemon_token)
             state.notice = f"[{sel.node_label}] {msg}"
             state.focus_pane = "rail"
             event.app.layout.focus(rail_win)

@@ -61,7 +61,11 @@ def test_browser_obscura_and_open_work_via_awdesk(monkeypatch):
 
 
 def test_new_unified_stack_commands_registered_and_render(monkeypatch):
-    for name in ("attention", "alerts", "awlert", "work", "runs", "expeditions", "notebooks", "anb", "audit", "awdit", "twins", "deployments"):
+    for name in (
+        "attention", "alerts", "awlert", "work", "runs", "expeditions",
+        "notebooks", "anb", "audit", "awdit", "twins", "deployments",
+        "kno", "awkno", "replay", "anb-replay",
+    ):
         assert resolve_command(name) is not None
 
     out: list[str] = []
@@ -81,7 +85,11 @@ def test_new_unified_stack_commands_registered_and_render(monkeypatch):
         if url.endswith("/api/stack/audit"):
             return True, {"ok": True, "awdit_ok": True, "awdit_records": 3, "awseal_pubkey": "ba82470335cbe56a", "recent": []}
         if url.endswith("/api/stack/twins"):
-            return True, {"ok": True, "deployments": [], "active_workspace": {"name": "Aitherium", "tenant_id": "tnt_aitherium"}}
+            return True, {"ok": True, "deployments": [], "genesis_twins": [{"id": "tw-1", "name": "aither", "status": "active"}], "active_workspace": {"name": "Aitherium", "tenant_id": "tnt_aitherium"}}
+        if url.endswith("/api/stack/kno"):
+            return True, {"ok": True, "output": "awrun — priority queue"}
+        if url.endswith("/api/stack/notebooks/replay"):
+            return True, {"ok": True, "mode": "local-awrun", "run_id": "r-rep1"}
         return False, {}
 
     monkeypatch.setattr(sc, "_http_json", fake_http)
@@ -101,3 +109,10 @@ def test_new_unified_stack_commands_registered_and_render(monkeypatch):
     out.clear()
     sc.handle_twins_command(None, "/twins")
     assert any("Aitherium" in l for l in out)
+    assert any("[genesis] aither" in l for l in out)
+    out.clear()
+    sc.handle_kno_command(None, "/kno awrun")
+    assert any("awrun" in l for l in out)
+    out.clear()
+    sc.handle_replay_command(None, "/replay nb_1")
+    assert any("r-rep1" in l for l in out)

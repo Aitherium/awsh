@@ -67,7 +67,7 @@ awsh --lite  # standalone Node/Bun cockpit with live terminal avatar
 
 ## Connect Your Providers & AI Subscriptions (2-Minute Setup)
 
-> **Full step-by-step walkthrough:** **[`docs/QUICKSTART.md`](docs/QUICKSTART.md)** · **[docs.aitherium.com/docs/awsh](https://docs.aitherium.com/docs/awsh)**
+> **Full step-by-step walkthrough:** **[`docs/TUI_QUICKSTART.md`](docs/TUI_QUICKSTART.md)** · **[docs.aitherium.com/docs/awsh](https://docs.aitherium.com/docs/awsh)**
 
 On a fresh machine, `/model` only lists providers that are already authenticated locally. Connect any combination of local GPUs and frontier subscriptions once per machine:
 
@@ -136,7 +136,7 @@ Inside the TUI:
 
 ## Documentation & Community
 
-- **Quickstart & Provider Setup:** [docs/QUICKSTART.md](docs/QUICKSTART.md)
+- **Quickstart & Provider Setup:** [docs/TUI_QUICKSTART.md](docs/TUI_QUICKSTART.md)
 - **Web Docs:** [docs.aitherium.com/docs/awsh](https://docs.aitherium.com/docs/awsh)
 - **Unified Releases & Binaries:** [github.com/Aitherium/awsh/releases](https://github.com/Aitherium/awsh/releases)
 - **Forum:** [app.aitherium.com/forum](https://app.aitherium.com/forum)

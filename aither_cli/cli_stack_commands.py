@@ -73,7 +73,15 @@ def _http_json(method: str, url: str, body: dict[str, Any] | None = None, timeou
 
 def _run_cli(argv: list[str], timeout: float = 6.0) -> tuple[int, str, str]:
     try:
-        proc = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False)
+        proc = subprocess.run(
+            argv,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            check=False,
+        )
         return proc.returncode, proc.stdout.strip(), proc.stderr.strip()
     except FileNotFoundError:
         return 127, "", f"CLI not found: {argv[0]}"
@@ -382,6 +390,7 @@ def handle_browser_stack_command(_cli: Any, cmd_original: str) -> bool:
         chuzz_bin = shutil.which("chuzz-gui") or os.path.expanduser("~/.local/bin/chuzz-gui")
         if os.path.isfile(chuzz_bin) and os.access(chuzz_bin, os.X_OK):
             cmd = [chuzz_bin, url] if url else [chuzz_bin]
+            # detached-spawn: ok — standalone GUI browser must outlive the CLI command turn
             subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
             _say(f"  ◈ Launched Chuzz{' -> ' + url if url else ''}")
         else:

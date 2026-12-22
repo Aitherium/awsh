@@ -593,3 +593,19 @@ class CLIStackCommandsMixin:
 
     def _handle_replay_command(self, cmd_original: str) -> None:
         handle_replay_command(self, cmd_original)
+
+    def _handle_relay_command(self, cmd_original: str) -> None:
+        from aither_cli.cli_relay_messenger import handle_relay_command
+        handle_relay_command(self, cmd_original)
+
+    def _handle_dm_command(self, cmd_original: str) -> None:
+        from aither_cli.cli_relay_messenger import handle_dm_command
+        handle_dm_command(self, cmd_original)
+
+    def _handle_forum_command(self, cmd_original: str) -> None:
+        from aither_cli.cli_relay_messenger import handle_forum_command
+        handle_forum_command(self, cmd_original)
+
+    def _handle_aitherchat_command(self, cmd_original: str) -> None:
+        from aither_cli.cli_relay_messenger import handle_aitherchat_command
+        handle_aitherchat_command(self, cmd_original)

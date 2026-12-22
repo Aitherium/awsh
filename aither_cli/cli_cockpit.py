@@ -82,6 +82,7 @@ class CockpitState:
         self.transcript_scroll: int = 0
         self.pending_switch_local_id: str | None = None
         self.pending_send_prompt: str | None = None
+        self.pending_open_relay: bool = False
 
         # Live AitherOS / awdesk snapshot (refreshed off the UI thread)
         self.awdesk_info: dict[str, Any] = {"online": False, "url": "http://127.0.0.1:47931"}
@@ -766,6 +767,11 @@ def build_cockpit_application(state: CockpitState, **kwargs):
         event.app.layout.focus(composer_win)
         event.app.invalidate()
 
+    @kb.add("R", filter=not_composer)
+    def _open_relay_tui(event):
+        state.pending_open_relay = True
+        event.app.exit()
+
     @kb.add("I", filter=not_composer)
     def _interrupt_selected(event):
         sel = state.selected
@@ -934,6 +940,10 @@ def open_cockpit(cli: Any, *, pinned_ids: list[str] | None = None, focus_traces:
             stop_poll.wait(3.0)
 
     def _apply_exit_action() -> None:
+        if state.pending_open_relay:
+            from aither_cli.cli_relay_messenger import open_relay_messenger
+            open_relay_messenger(cli)
+            return
         target_id = state.pending_switch_local_id
         prompt_text = state.pending_send_prompt
         if target_id == "__NEW__":

@@ -184,6 +184,54 @@ def _merge_bucket(
         slots[key] = (remaining_pct, reset_at)
 
 
+def _consume_quota_bucket(
+    slots: dict[tuple[str, str], tuple[float, Optional[datetime]]],
+    bucket: Any,
+    ref_now: datetime,
+    *,
+    group_name: str = "",
+    fallback_pool: Optional[str] = None,
+) -> Optional[str]:
+    if not isinstance(bucket, dict) or bucket.get("disabled") is True:
+        return fallback_pool
+    bid = str(bucket.get("bucketId") or bucket.get("modelId") or bucket.get("id") or "")
+    raw_win = str(bucket.get("window") or "")
+    gname = group_name or str(bucket.get("displayName") or "")
+    pool = _classify_pool(bid, gname)
+    resolved_pool = pool or fallback_pool
+    pct = _extract_remaining_pct(bucket)
+    if pct is None or not resolved_pool:
+        return resolved_pool
+    reset_at = _parse_reset_dt(bucket)
+    win_kind = _classify_window(raw_win, bid, reset_at, ref_now)
+    _merge_bucket(slots, resolved_pool, win_kind, pct, reset_at, ref_now)
+    return resolved_pool
+
+
+def _merge_models_quota_fallback(
+    slots: dict[tuple[str, str], tuple[float, Optional[datetime]]],
+    models_map: dict[str, Any],
+    ref_now: datetime,
+) -> None:
+    had_gemini = any(k[0] == "Gemini" for k in slots)
+    had_claude = any(k[0] == "Claude/GPT" for k in slots)
+    for model_id, entry in models_map.items():
+        if not isinstance(entry, dict) or not isinstance(entry.get("quotaInfo"), dict):
+            continue
+        info = entry["quotaInfo"]
+        reset_at = _parse_reset_dt(info)
+        if reset_at is None:
+            continue
+        pct = _extract_remaining_pct(info, default_zero=True)
+        target = _classify_pool(str(model_id), "")
+        if pct is None or not target:
+            continue
+        if (target == "Gemini" and had_gemini) or (target == "Claude/GPT" and had_claude):
+            continue
+        win_kind = _classify_window("", str(model_id), reset_at, ref_now)
+        _merge_bucket(slots, target, win_kind, pct, reset_at, ref_now)
+
+
 def parse_google_quota_payloads(
     payloads: list[dict[str, Any]],
     *,
@@ -203,59 +251,14 @@ def parse_google_quota_payloads(
             gname = str(group.get("displayName") or group.get("name") or group.get("id") or "")
             group_pool: Optional[str] = None
             for bucket in group.get("buckets") or ():
-                if not isinstance(bucket, dict) or bucket.get("disabled") is True:
-                    continue
-                bid = str(bucket.get("bucketId") or bucket.get("modelId") or bucket.get("id") or "")
-                raw_win = str(bucket.get("window") or "")
-                if group_pool is None:
-                    group_pool = _classify_pool(bid, gname)
-                pct = _extract_remaining_pct(bucket)
-                if pct is None:
-                    continue
-                target = _classify_pool(bid, gname) or group_pool
-                if not target:
-                    continue
-                reset_at = _parse_reset_dt(bucket)
-                win_kind = _classify_window(raw_win, bid, reset_at, ref_now)
-                _merge_bucket(slots, target, win_kind, pct, reset_at, ref_now)
-
+                group_pool = _consume_quota_bucket(
+                    slots, bucket, ref_now, group_name=gname, fallback_pool=group_pool
+                )
         for bucket in payload.get("buckets") or ():
-            if not isinstance(bucket, dict) or bucket.get("disabled") is True:
-                continue
-            bid = str(bucket.get("bucketId") or bucket.get("modelId") or bucket.get("id") or "")
-            raw_win = str(bucket.get("window") or "")
-            gname = str(bucket.get("displayName") or "")
-            pct = _extract_remaining_pct(bucket)
-            if pct is None:
-                continue
-            target = _classify_pool(bid, gname)
-            if not target:
-                continue
-            reset_at = _parse_reset_dt(bucket)
-            win_kind = _classify_window(raw_win, bid, reset_at, ref_now)
-            _merge_bucket(slots, target, win_kind, pct, reset_at, ref_now)
+            _consume_quota_bucket(slots, bucket, ref_now)
 
     if isinstance(models_payload, dict) and isinstance(models_payload.get("models"), dict):
-        had_gemini = any(k[0] == "Gemini" for k in slots)
-        had_claude = any(k[0] == "Claude/GPT" for k in slots)
-        for model_id, entry in models_payload["models"].items():
-            if not isinstance(entry, dict) or not isinstance(entry.get("quotaInfo"), dict):
-                continue
-            info = entry["quotaInfo"]
-            reset_at = _parse_reset_dt(info)
-            if reset_at is None:
-                continue
-            pct = _extract_remaining_pct(info, default_zero=True)
-            if pct is None:
-                continue
-            target = _classify_pool(str(model_id), "")
-            if not target:
-                continue
-            if (target == "Gemini" and had_gemini) or (target == "Claude/GPT" and had_claude):
-                continue
-            win_kind = _classify_window("", str(model_id), reset_at, ref_now)
-            _merge_bucket(slots, target, win_kind, pct, reset_at, ref_now)
-
+        _merge_models_quota_fallback(slots, models_payload["models"], ref_now)
     return slots
 
 
@@ -399,6 +402,77 @@ def _fetch_agy_swap_quota_windows(active_email: Optional[str]) -> tuple[Optional
         return None, []
 
 
+_QUOTA_WINDOW_ORDER = (
+    ("Gemini", "5h"),
+    ("Gemini", "weekly"),
+    ("Claude/GPT", "5h"),
+    ("Claude/GPT", "weekly"),
+    ("Argon", "5h"),
+    ("Argon", "weekly"),
+)
+
+
+def _slots_to_usage_windows(slots: dict[tuple[str, str], tuple[float, Optional[datetime]]]) -> list[Any]:
+    from agent.account_usage import AccountUsageWindow
+
+    ordered_keys = [k for k in _QUOTA_WINDOW_ORDER if k in slots] + [
+        k for k in sorted(slots) if k not in _QUOTA_WINDOW_ORDER
+    ]
+    windows: list[Any] = []
+    for pool_name, win_kind in ordered_keys:
+        remaining_pct, reset_at = slots[(pool_name, win_kind)]
+        used_pct = max(0.0, min(100.0, 100.0 - remaining_pct))
+        scope = "account" if pool_name == "Gemini" else "model"
+        windows.append(AccountUsageWindow(label=f"{pool_name} {win_kind}", used_percent=used_pct, reset_at=reset_at, scope=scope))
+    return windows
+
+
+def _fetch_cloudcode_quota_windows(token: str, fp: str, base_url: Optional[str]) -> tuple[Optional[str], list[Any]]:
+    base = _cloud_base_url(base_url)
+    now_mono = time.monotonic()
+    project_id = ""
+    plan_tier: Optional[str] = None
+    with _project_lock:
+        cached = _project_memo.get(fp)
+        if cached and (now_mono - cached[2]) < PROJECT_MEMO_TTL_S:
+            project_id, plan_tier, _ = cached
+
+    try:
+        with httpx.Client() as client:
+            if not project_id:
+                info = _cloud_post(client, base, "loadCodeAssist", token, {"metadata": {"ideType": "ANTIGRAVITY"}})
+                if info:
+                    project_id = _extract_project(info.get("cloudaicompanionProject"))
+                    plan_tier = _extract_plan_tier(info)
+                    if project_id:
+                        with _project_lock:
+                            _project_memo[fp] = (project_id, plan_tier, now_mono)
+            if not project_id:
+                return plan_tier, []
+            proj_body = {"project": project_id}
+            payloads: list[dict[str, Any]] = []
+            summary = _cloud_post(client, base, "retrieveUserQuotaSummary", token, proj_body)
+            if summary:
+                payloads.append(summary)
+            slots = parse_google_quota_payloads(payloads)
+            if not any(k[0] == "Gemini" for k in slots):
+                flat = _cloud_post(client, base, "retrieveUserQuota", token, proj_body)
+                if flat:
+                    payloads.append(flat)
+                    slots = parse_google_quota_payloads(payloads)
+            if not any(k[0] == "Gemini" for k in slots):
+                models_payload = _cloud_post(client, base, "fetchAvailableModels", token, proj_body)
+                if models_payload:
+                    slots = parse_google_quota_payloads(payloads, models_payload=models_payload)
+            return plan_tier, (_slots_to_usage_windows(slots) if slots else [])
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code not in (401, 403):
+            logger.debug("Cloud Code Assist quota call failed: HTTP %s", exc.response.status_code)
+    except Exception:
+        logger.debug("Cloud Code Assist quota call failed", exc_info=True)
+    return plan_tier, []
+
+
 def fetch_google_ultra_account_usage(
     base_url: Optional[str] = None,
     api_key: Optional[str] = None,
@@ -406,7 +480,7 @@ def fetch_google_ultra_account_usage(
     read_only: bool = False,
 ) -> Optional[Any]:
     """Fetch Google AI Ultra active account + Cloud Code Assist / ``agy-swap-rs`` quota windows."""
-    from agent.account_usage import AccountUsageWindow, _snapshot
+    from agent.account_usage import _snapshot
 
     del read_only  # Quota reads never mutate or rotate stored OAuth credentials.
     active_email, all_emails = _read_google_accounts_summary()
@@ -421,77 +495,14 @@ def fetch_google_ultra_account_usage(
         details.append(f"Signed-in account: {all_emails[0]}")
 
     plan_tier: Optional[str] = None
-    windows: list[AccountUsageWindow] = []
+    windows: list[Any] = []
     fp = _token_fp(token) if token else ""
     source = "google_accounts"
 
     if token:
-        base = _cloud_base_url(base_url)
-        now_mono = time.monotonic()
-        project_id = ""
-        with _project_lock:
-            cached = _project_memo.get(fp)
-            if cached and (now_mono - cached[2]) < PROJECT_MEMO_TTL_S:
-                project_id, plan_tier, _ = cached
-
-        try:
-            with httpx.Client() as client:
-                if not project_id:
-                    info = _cloud_post(client, base, "loadCodeAssist", token, {"metadata": {"ideType": "ANTIGRAVITY"}})
-                    if info:
-                        project_id = _extract_project(info.get("cloudaicompanionProject"))
-                        plan_tier = _extract_plan_tier(info)
-                        if project_id:
-                            with _project_lock:
-                                _project_memo[fp] = (project_id, plan_tier, now_mono)
-
-                if project_id:
-                    proj_body = {"project": project_id}
-                    payloads: list[dict[str, Any]] = []
-                    summary = _cloud_post(client, base, "retrieveUserQuotaSummary", token, proj_body)
-                    if summary:
-                        payloads.append(summary)
-
-                    slots = parse_google_quota_payloads(payloads)
-                    if not any(k[0] == "Gemini" for k in slots):
-                        flat = _cloud_post(client, base, "retrieveUserQuota", token, proj_body)
-                        if flat:
-                            payloads.append(flat)
-                            slots = parse_google_quota_payloads(payloads)
-
-                    if not any(k[0] == "Gemini" for k in slots):
-                        models_payload = _cloud_post(client, base, "fetchAvailableModels", token, proj_body)
-                        if models_payload:
-                            slots = parse_google_quota_payloads(payloads, models_payload=models_payload)
-
-                    if slots:
-                        source = "cloudcode"
-                        order = [
-                            ("Gemini", "5h"),
-                            ("Gemini", "weekly"),
-                            ("Claude/GPT", "5h"),
-                            ("Claude/GPT", "weekly"),
-                            ("Argon", "5h"),
-                            ("Argon", "weekly"),
-                        ]
-                        ordered_keys = [k for k in order if k in slots] + [k for k in sorted(slots) if k not in order]
-                        for pool_name, win_kind in ordered_keys:
-                            remaining_pct, reset_at = slots[(pool_name, win_kind)]
-                            used_pct = max(0.0, min(100.0, 100.0 - remaining_pct))
-                            scope = "account" if pool_name == "Gemini" else "model"
-                            windows.append(AccountUsageWindow(
-                                label=f"{pool_name} {win_kind}",
-                                used_percent=used_pct,
-                                reset_at=reset_at,
-                                scope=scope,
-                            ))
-        except httpx.HTTPStatusError as exc:
-            # Per-user-quota tokens (generative-language.peruserquota) cannot call Cloud Code Assist;
-            # fall through cleanly to agy-swap-rs + google_accounts.json summary.
-            if exc.response.status_code not in (401, 403):
-                logger.debug("Cloud Code Assist quota call failed: HTTP %s", exc.response.status_code)
-        except Exception:
-            logger.debug("Cloud Code Assist quota call failed", exc_info=True)
+        plan_tier, windows = _fetch_cloudcode_quota_windows(token, fp, base_url)
+        if windows:
+            source = "cloudcode"
 
     if not windows:
         agy_plan, agy_windows = _fetch_agy_swap_quota_windows(active_email)

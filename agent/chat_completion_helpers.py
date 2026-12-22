@@ -1505,26 +1505,11 @@ def _build_api_kwargs_for_mode(agent, api_messages: list, tools_for_api: list | 
         return _build_anthropic_kwargs(agent, api_messages, tools_for_api, reasoning_config, request_overrides)
     if agent.api_mode == "bedrock_converse":
         return _build_bedrock_kwargs(agent, api_messages, tools_for_api, reasoning_config)
-    # Rotation-stable logical cache scope shared by every OpenAI-wire branch
-    # (memoized on the agent); anthropic/bedrock above don't use it.
+    # Rotation-stable logical cache scope shared by every OpenAI-wire branch (memoized on agent).
     cache_scope_id = _prompt_cache_scope_for_agent(agent)
+    from aither_cli.model_normalize import normalize_deepseek_wire_kwargs
     builder = _build_codex_kwargs if agent.api_mode == "codex_responses" else _build_chat_completions_kwargs
-    kwargs = builder(agent, api_messages, tools_for_api, reasoning_config, request_overrides, cache_scope_id)
-    # DeepSeek direct API only accepts ``deepseek-flash`` and ``deepseek-v4-pro`` (plus legacy
-    # ``deepseek-chat``/``deepseek-reasoner``); normalize stale marketing aliases before wire send
-    # so old configs, presets, or resumed sessions can never hit HTTP 400.
-    _prov = str(getattr(agent, "provider", "") or "").strip().lower()
-    _base = str(getattr(agent, "base_url", "") or "").strip().lower()
-    if _prov == "deepseek" or "api.deepseek.com" in _base:
-        _wire_model = str(kwargs.get("model") or "").strip().lower()
-        if _wire_model in (
-            "deepseek-v4.1-flash",
-            "deepseek-v4-flash",
-            "deepseek/deepseek-v4.1-flash",
-            "deepseek/deepseek-v4-flash",
-        ):
-            kwargs["model"] = "deepseek-flash"
-    return kwargs
+    return normalize_deepseek_wire_kwargs(agent, builder(agent, api_messages, tools_for_api, reasoning_config, request_overrides, cache_scope_id))
 
 
 def _model_dump_safe(obj):

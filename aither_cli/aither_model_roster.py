@@ -637,137 +637,22 @@ def _fusion_preset_readiness_suffix(
 
 def _probe_live_fusion_router_health(timeout: float = 1.5) -> dict[str, Any]:
     """Fast loopback read of ``:8150/health`` (cached in router memory, ~5ms) for live models + exact max_ctx."""
-    import urllib.request
+    from aither_cli.mesh_picker_pool import probe_live_fusion_router_health
 
-    env_url = (os.environ.get("AITHER_ROUTER_URL") or "").strip().rstrip("/")
-    if os.environ.get("PYTEST_CURRENT_TEST") and not env_url:
-        return {}
-    base = env_url or "http://127.0.0.1:8150"
-    try:
-        req = urllib.request.Request(f"{base}/health", headers={"Accept": "application/json"})
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            payload = json.loads(resp.read().decode("utf-8", errors="replace"))
-        return payload if isinstance(payload, dict) else {}
-    except Exception:
-        return {}
+    return probe_live_fusion_router_health(timeout=timeout)
 
 
 def build_copilot_fusion_picker_models() -> tuple[list[str], dict[str, dict[str, Any]]]:
     """Return ``(display_entries, metadata_by_entry)`` for Aither Copilot Fusion in ``/model``."""
-    try:
-        from aither_cli.aither_connect import get_fusion_provider_status
+    from aither_cli.mesh_picker_pool import build_live_copilot_fusion_picker_models
 
-        statuses = get_fusion_provider_status()
-    except Exception:
-        statuses = {}
-
-    health = _probe_live_fusion_router_health()
-    pooled_upstreams = [u for u in (health.get("pooled_upstreams") or []) if isinstance(u, dict) and u.get("healthy")]
-    cloud_flags = health.get("cloud_providers") if isinstance(health.get("cloud_providers"), dict) else {}
-    has_1m_closer = any(bool(cloud_flags.get(k)) for k in ("deepseek", "google_ultra_oauth", "gemini", "openrouter"))
-    max_local_ctx = max((int(u.get("max_ctx") or 0) for u in pooled_upstreams), default=262144) or 262144
-
-    # Map each live model ID -> its highest healthy max_ctx across pooled upstreams.
-    live_model_ctx: dict[str, int] = {}
-    for u in pooled_upstreams:
-        u_ctx = int(u.get("max_ctx") or 0)
-        for m in u.get("models") or ():
-            mid_s = str(m or "").strip()
-            if not mid_s or mid_s == "default":
-                continue
-            if u_ctx > live_model_ctx.get(mid_s, 0):
-                live_model_ctx[mid_s] = u_ctx
-
-    saved_preset = ""
-    saved_tiers: dict[str, str] = {}
-    try:
-        from aither_cli.config import load_config
-
-        cfg = load_config() or {}
-        fcfg = cfg.get("fusion") if isinstance(cfg, dict) else None
-        if isinstance(fcfg, dict):
-            saved_preset = str(fcfg.get("preset") or "").strip().lower()
-            raw_tiers = fcfg.get("tiers")
-            if isinstance(raw_tiers, dict):
-                saved_tiers = {str(k): str(v) for k, v in raw_tiers.items() if v}
-    except Exception:
-        pass
-
-    entries: list[str] = []
-    meta: dict[str, dict[str, Any]] = {}
-    for mid, preset_name, _badge in COPILOT_FUSION_PRESET_SPECS:
-        is_fast = mid == "aither-fusion-fast"
-        ctx_len = max_local_ctx if is_fast else (1048576 if has_1m_closer else max_local_ctx)
-        ctx_tag = format_ctx_short(ctx_len) or "256K"
-
-        if saved_preset and preset_name == saved_preset and saved_tiers:
-            tier_models = list(dict.fromkeys(v.split(":", 1)[-1] for v in saved_tiers.values() if v))
-            models_summary = " + ".join(tier_models[:4])
-        elif mid == "aither-fusion-sovereign":
-            models_summary = "aitherbits-4b + aitherzeal-35b-engineer-mixed + aitherapex-284b"
-        elif mid == "aither-fusion-balanced":
-            models_summary = "aitherzeal-35b-engineer-mixed + deepseek-flash / gemini-4-neon"
-        elif mid == "aither-fusion-max":
-            models_summary = "deepseek-flash + claude-opus-5-5 + gemini-4-hydrogen"
-        elif mid == "aither-fusion-fast":
-            models_summary = "aitherbits-4b-v3-omni"
-        elif mid == "aither-fusion-hybrid-deepseek":
-            models_summary = "aitherbits-4b + deepseek-flash" if cloud_flags.get("deepseek") else "aitherbits-4b + deepseek-v4-flash-ptq1"
-        else:
-            models_summary = "aitherbits-4b + gemini-4-neon"
-
-        if (
-            mid in ("aither-fusion-sovereign", "aither-fusion-balanced", "aither-fusion-fast")
-            or (mid == "aither-fusion-hybrid-deepseek" and (cloud_flags.get("deepseek") or "deepseek-v4-flash-ptq1" in live_model_ctx))
-            or (mid in ("aither-fusion-hybrid-neon", "aither-fusion-max") and has_1m_closer)
-        ):
-            readiness = "✓ ready"
-        else:
-            readiness = _fusion_preset_readiness_suffix(preset_name, statuses, model_id=mid)
-
-        full_badge = f"{ctx_tag} · {models_summary} · {readiness}" if readiness else f"{ctx_tag} · {models_summary}"
-        label = f"{mid}  [{full_badge}]"
-        entries.append(label)
-        info = {
-            "id": mid,
-            "fusion_preset": preset_name,
-            "context_length": ctx_len,
-            "kv_quant": "tq2",
-            "aitherkvcache": True,
-            "reasoning": True,
-            "status": "fusion_preset",
-        }
-        meta[label] = info
-        meta[mid] = info
-
-    # Append every live model from :8150/health with its exact real context limit.
-    _seen_ids = set(meta.keys())
-    for raw_mid, ctx_val in live_model_ctx.items():
-        if raw_mid in _seen_ids:
-            continue
-        label = format_loaded_entry(raw_mid, ctx=ctx_val or None)
-        entries.append(label)
-        info = {
-            "id": raw_mid,
-            "context_length": ctx_val or 131072,
-            "reasoning": True,
-            "status": "loaded",
-        }
-        meta[label] = info
-        meta[raw_mid] = info
-        _seen_ids.add(raw_mid)
-
-    entries.append(FUSION_CONFIGURE_ACTION)
-    action_info = {
-        "id": FUSION_CONFIGURE_ACTION,
-        "is_action": True,
-        "action": "fusion_configure",
-        "reasoning": False,
-        "fast": False,
-        "status": "action",
-    }
-    meta[FUSION_CONFIGURE_ACTION] = action_info
-    return entries, meta
+    return build_live_copilot_fusion_picker_models(
+        preset_specs=COPILOT_FUSION_PRESET_SPECS,
+        configure_action=FUSION_CONFIGURE_ACTION,
+        readiness_fn=_fusion_preset_readiness_suffix,
+        format_ctx_short_fn=format_ctx_short,
+        format_loaded_entry_fn=format_loaded_entry,
+    )
 
 
 # ---------------------------------------------------------------------------

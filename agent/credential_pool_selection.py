@@ -517,7 +517,7 @@ class CredentialPoolSelectionMixin:
                 if w.used_percent is not None
             ]
             return min(pcts) if pcts else None
-        except Exception:
+        except (ImportError, OSError, ValueError, TypeError, KeyError, AttributeError):
             return None
 
     def _strategy_pick(self, available: list[PooledCredential]) -> PooledCredential:

@@ -634,15 +634,18 @@ def _fallback_google_ai_plan_auth(args, provider: str) -> None:
     print(f'Added google-ai-ultra OAuth credential #{len(pool.entries())}: "{entry.label}"')
 
 
-def auth_add_command(args) -> None:
+def _resolve_auth_add_provider(args) -> tuple[str, str, str, bool]:
     raw_provider = getattr(args, "provider", "")
     raw_low = (raw_provider or "").strip().lower()
     requested_type = str(getattr(args, "auth_type", "") or "").strip().lower()
     has_api_key = bool(str(getattr(args, "api_key", None) or "").strip())
     if raw_low in _GOOGLE_ULTRA_ALIASES and requested_type not in ("api_key", "api-key") and not has_api_key:
-        provider = "google-ai-ultra"
-    else:
-        provider = _typed_provider(raw_provider)
+        return raw_provider, "google-ai-ultra", requested_type, has_api_key
+    return raw_provider, _typed_provider(raw_provider), requested_type, has_api_key
+
+
+def auth_add_command(args) -> None:
+    raw_provider, provider, requested_type, has_api_key = _resolve_auth_add_provider(args)
     if provider in _AITHERIUM_ALIASES:
         if (
             getattr(args, "api_key", None) is None

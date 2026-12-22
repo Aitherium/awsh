@@ -58,3 +58,46 @@ def test_browser_obscura_and_open_work_via_awdesk(monkeypatch):
     assert sc.handle_browser_stack_command(None, "/browser open https://aitherium.com") is True
     assert any("opened https://aitherium.com" in line for line in out)
     assert sc.handle_browser_stack_command(None, "/browser status") is False
+
+
+def test_new_unified_stack_commands_registered_and_render(monkeypatch):
+    for name in ("attention", "alerts", "awlert", "work", "runs", "expeditions", "notebooks", "anb", "audit", "awdit", "twins", "deployments"):
+        assert resolve_command(name) is not None
+
+    out: list[str] = []
+    def fake_http(method, url, body=None, timeout=2.5):
+        if url.endswith("/api/stack/attention"):
+            return True, {"ok": True, "count": 2, "decision_count": 1, "failing_wakes": 1,
+                          "lease": {"primary_surface": "awcopilot", "compact_left_rail": True},
+                          "awdecide": {"summary": {"resolved": 37, "pending": 2, "brier": 0.2986}},
+                          "awlert": {"awdit_ok": True, "awdit_records": 1},
+                          "items": [{"source": "awask", "kind": "credential", "title": "Token", "fingerprint": "abc"}]}
+        if url.endswith("/api/stack/work"):
+            return True, {"ok": True, "count": 1, "failing_wakes": 1, "awrun": {"queued": 0, "running": 0, "suspended": 0},
+                          "awflow_count": 0, "awrise_count": 7,
+                          "items": [{"kind": "awrise", "title": "backup", "status": "failing 1x"}]}
+        if url.endswith("/api/stack/notebooks"):
+            return True, {"ok": True, "index_readable": True, "notebooks": [{"notebook": "nb_1", "title": "Run 1", "created": "2026-12-22"}]}
+        if url.endswith("/api/stack/audit"):
+            return True, {"ok": True, "awdit_ok": True, "awdit_records": 3, "awseal_pubkey": "ba82470335cbe56a", "recent": []}
+        if url.endswith("/api/stack/twins"):
+            return True, {"ok": True, "deployments": [], "active_workspace": {"name": "Aitherium", "tenant_id": "tnt_aitherium"}}
+        return False, {}
+
+    monkeypatch.setattr(sc, "_http_json", fake_http)
+    monkeypatch.setattr(sc, "_say", lambda *lines: out.extend(lines))
+
+    sc.handle_attention_command(None, "/attention")
+    assert any("Brier Ledger: resolved=37" in l for l in out)
+    out.clear()
+    sc.handle_work_command(None, "/work")
+    assert any("awrise=7" in l for l in out)
+    out.clear()
+    sc.handle_notebooks_command(None, "/notebooks")
+    assert any("nb_1" in l for l in out)
+    out.clear()
+    sc.handle_audit_command(None, "/audit")
+    assert any("awdit_ok=True" in l for l in out)
+    out.clear()
+    sc.handle_twins_command(None, "/twins")
+    assert any("Aitherium" in l for l in out)

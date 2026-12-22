@@ -492,25 +492,68 @@ def handle_audit_command(_cli: Any, cmd_original: str) -> None:
 
 
 def handle_twins_command(_cli: Any, cmd_original: str) -> None:
-    """Handle /twins — managed agent digital twins (awrun ps) & active workspace binding."""
+    """Handle /twins — managed agent digital twins (Genesis + awrun ps) & active workspace binding."""
     ok, data = _http_json("GET", f"{_stack_url()}/api/stack/twins", timeout=2.5)
     if not ok or not isinstance(data, dict):
         _say("  ◈ /api/stack/twins (:9446) unreachable.")
         return
     ws = data.get("active_workspace") or {}
     deps = data.get("deployments") or []
+    gtwins = data.get("genesis_twins") or []
     lines = [
-        f"  ◈ Digital Twins ({len(deps)} deployed) · Workspace: {ws.get('name') or ws.get('id') or 'local'} ({ws.get('tenant_id') or '-'})",
+        f"  ◈ Digital Twins ({len(gtwins)} Genesis · {len(deps)} awrun) · Workspace: {ws.get('name') or ws.get('id') or 'local'} ({ws.get('tenant_id') or '-'})",
     ]
-    for d in deps[:10]:
+    for tw in gtwins[:8]:
+        lines.append(f"    • [genesis] {tw.get('name') or tw.get('id')} ({tw.get('status') or 'active'})")
+    for d in deps[:8]:
         lines.append(f"    • {d.get('id')} {d.get('agent')} [{d.get('target')}/{d.get('status')}] {d.get('endpoint') or ''}")
-    if not deps:
+    if not deps and not gtwins:
         lines.append("    Deploy one with: awrun deploy <agent> --target genesis-twin|mesh-node|local")
     _say(*lines)
 
 
+def handle_kno_command(_cli: Any, cmd_original: str) -> None:
+    """Handle /kno [query] — offline Aither World lookup via :9446/api/stack/kno or awkno."""
+    parts = _parts(cmd_original)
+    query = " ".join(parts).strip()
+    ok, data = _http_json("POST", f"{_stack_url()}/api/stack/kno", {"q": query}, timeout=4.0)
+    if ok and isinstance(data, dict) and data.get("output"):
+        out = str(data.get("output") or "").strip().splitlines()[:20]
+        _say(f"  ◈ awkno ({query or 'index'}):", *[f"    {ln}" for ln in out])
+        return
+    awkno_bin = shutil.which("awkno") or os.path.expanduser("~/.local/bin/awkno")
+    rc, out, err = _run_cli([awkno_bin, "-k", query] if query else [awkno_bin, "--list"], timeout=4.0)
+    if rc == 0 and out:
+        _say(f"  ◈ awkno ({query or 'index'}):", *[f"    {ln}" for ln in out.splitlines()[:20]])
+    else:
+        _say(f"  ◈ awkno unavailable: {err or 'not installed'}")
+
+
+def handle_replay_command(_cli: Any, cmd_original: str) -> None:
+    """Handle /replay <notebook_id> [--local] — replay a sealed .anb notebook via Genesis or awrun."""
+    args = [p for p in _parts(cmd_original) if p]
+    if not args:
+        _say("  Usage: /replay <notebook_id> [--local]")
+        return
+    nid = args[0]
+    local_only = "--local" in args or "--local-only" in args
+    ok, data = _http_json(
+        "POST",
+        f"{_stack_url()}/api/stack/notebooks/replay",
+        {"notebook_id": nid, "local_only": local_only},
+        timeout=8.0,
+    )
+    if ok and isinstance(data, dict) and data.get("ok"):
+        _say(f"  ◈ Replayed {nid} via {data.get('mode')}: {data.get('run_id') or data.get('genesis_notebook_id')}")
+        return
+    awrun_bin = shutil.which("awrun") or os.path.expanduser("~/.local/bin/awrun")
+    cmd = [awrun_bin, "replay", nid, "--json"] + (["--local-only"] if local_only else [])
+    rc, out, err = _run_cli(cmd, timeout=8.0)
+    _say(f"  ◈ /replay {nid}: {out or err or f'exit {rc}'}")
+
+
 class CLIStackCommandsMixin:
-    """Mixin adding cross-platform /avatar, /ask, /decide, /rise, /settings, /rails, /attention, /work, /notebooks, /audit, /twins handlers."""
+    """Mixin adding cross-platform /avatar, /ask, /decide, /rise, /settings, /rails, /attention, /work, /notebooks, /audit, /twins, /kno, /replay handlers."""
 
     def _handle_avatar_command(self, cmd_original: str) -> None:
         handle_avatar_command(self, cmd_original)
@@ -544,3 +587,9 @@ class CLIStackCommandsMixin:
 
     def _handle_twins_command(self, cmd_original: str) -> None:
         handle_twins_command(self, cmd_original)
+
+    def _handle_kno_command(self, cmd_original: str) -> None:
+        handle_kno_command(self, cmd_original)
+
+    def _handle_replay_command(self, cmd_original: str) -> None:
+        handle_replay_command(self, cmd_original)

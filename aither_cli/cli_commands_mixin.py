@@ -1555,18 +1555,35 @@ class CLICommandsMixin(CLICommandsSessionToolsMixin, CLIHandoffMixin, CLIStackCo
             "anthropic": "anthropic",
         }
 
-        if arg in ("help", "list", "providers", "?"):
+        if arg in ("help", "providers", "?"):
             _cp(
                 "",
-                "  ◈ Provider & Account Login (`/login <target>`):",
-                "    /login google      — Google AI Ultra plan (Google Account OAuth)",
-                "    /login codex       — OpenAI Codex (ChatGPT Plus/Pro OAuth)",
-                "    /login claude      — Anthropic (Claude OAuth / API key)",
-                "    /login aitherium   — Aitherium Account (RFC 8628 device flow)",
-                "    awsh model         — Full 5-choice setup wizard (Aither Router, Local GPU, 40+ providers)",
+                "  ◈ Provider & Account Auth (`/login` / `/auth`):",
+                "    /auth switch <email>   — Switch active Google/pooled account (no browser OAuth)",
+                "    /auth status [prov]    — Show signed-in accounts & grant expiry",
+                "    /auth list [prov]      — List pooled credentials & priorities",
+                "    /login google          — Google AI Ultra plan (Google Account OAuth)",
+                "    /login codex           — OpenAI Codex (ChatGPT Plus/Pro OAuth)",
+                "    /login claude          — Anthropic (Claude OAuth / API key)",
+                "    /login aitherium       — Aitherium Account (RFC 8628 device flow)",
+                "    awsh model             — Full 5-choice setup wizard (Aither Router, Local GPU, 40+ providers)",
                 "",
             )
             return
+
+        if arg in ("switch", "use", "list", "status", "refresh"):
+            sub_args = [tok for tok in tokens[1:]]
+            cmd = [_sys.executable, "-m", "aither_cli.main", "auth", arg, *sub_args]
+            try:
+                proc = _sp.run(cmd, check=False)
+                if proc.returncode != 0:
+                    _cp(f"  ✗ `awsh auth {arg}` exited with code {proc.returncode}.")
+            except Exception as exc:
+                _cp(f"  ✗ Could not run `awsh auth {arg}`: {exc}")
+            return
+
+        if arg == "add" and len(positional) >= 2:
+            arg = positional[1]
 
         if arg in provider_aliases:
             target = provider_aliases[arg]

@@ -56,6 +56,17 @@ def build_auth_parser(subparsers, *, cmd_auth: Callable) -> None:
     auth_priority.add_argument("provider", help="Provider id")
     auth_priority.add_argument("target", help="Credential index, entry id, or exact label")
     auth_priority.add_argument("priority", type=int, help="New priority; others are renumbered")
+    auth_switch = auth_subparsers.add_parser(
+        "switch", aliases=["use"],
+        help="Switch active pooled account (promote to priority 0; auto-syncs signed-in Google accounts)")
+    auth_switch.add_argument(
+        "provider", help="Provider id (or email/label shorthand to auto-match a signed-in account)")
+    auth_switch.add_argument(
+        "target", nargs="?", default=None,
+        help="Credential index, entry id, or exact label/email (omit when using email shorthand)")
+    auth_switch.add_argument(
+        "--refresh", action="store_true",
+        help="Immediately refresh the switched OAuth credential's access token")
     auth_refresh = auth_subparsers.add_parser(
         "refresh", help="Refresh a pooled OAuth credential's tokens and clear its cooldown")
     auth_refresh.add_argument("provider", help="Provider id")

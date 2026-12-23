@@ -4,10 +4,13 @@ from __future__ import annotations
 from pm import install_hint
 from aither_cli.cli_output import line_input
 
+import json
 import math
+import os
 import sys
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Callable
 import uuid
@@ -819,6 +822,147 @@ def auth_priority_command(args) -> None:
     _report_priority(provider, pool, moved, requested, "Set", "to")
 
 
+def _google_accounts_path() -> Path:
+    from aither_constants import get_aither_home
+    return get_aither_home() / "credentials" / "google_accounts.json"
+
+
+def _sync_google_accounts_into_pool(provider: str) -> int:
+    """Ensure every signed-in account in ``google_accounts.json`` is selectable in the Google pool."""
+    if provider not in {"google-ai-ultra", "gemini"}:
+        return 0
+    accts_path = _google_accounts_path()
+    if not accts_path.is_file():
+        return 0
+    try:
+        data = json.loads(accts_path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return 0
+    accounts = data.get("accounts") if isinstance(data, dict) else None
+    if not isinstance(accounts, dict) or not accounts:
+        return 0
+    pool = load_pool(provider)
+    existing_subs = {str((e.extra or {}).get("google_sub") or "") for e in pool.entries()}
+    existing_labels = {(e.label or "").strip().lower() for e in pool.entries() if (e.label or "").strip()}
+    added = 0
+    for sub, rec in accounts.items():
+        if not isinstance(rec, dict) or not sub or sub in existing_subs:
+            continue
+        email = str(rec.get("email") or "").strip()
+        if email and email.lower() in existing_labels:
+            continue
+        if not email and not rec.get("refresh_token"):
+            continue
+        expires_at = rec.get("expires_at")
+        expires_ms = int(float(expires_at) * 1000) if expires_at else None
+        pool.add_entry(PooledCredential(
+            provider=provider,
+            id=uuid.uuid4().hex[:6],
+            label=email or str(sub),
+            auth_type=AUTH_TYPE_OAUTH,
+            priority=len(pool.entries()),
+            source="manual:loopback_pkce",
+            access_token=str(rec.get("access_token") or ""),
+            refresh_token=str(rec.get("refresh_token") or ""),
+            expires_at_ms=expires_ms,
+            extra={
+                "google_sub": str(sub),
+                "email": email,
+                "client_id": str(rec.get("client_id") or ""),
+                "granted_scopes": list(rec.get("granted_scopes") or []),
+                "storage_backend": str(rec.get("storage_backend") or "file"),
+            },
+        ))
+        existing_subs.add(str(sub))
+        added += 1
+    return added
+
+
+def _set_google_active_sub(sub: str) -> None:
+    if not sub:
+        return
+    accts_path = _google_accounts_path()
+    if not accts_path.is_file():
+        return
+    try:
+        data = json.loads(accts_path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return
+    if not isinstance(data, dict) or sub not in (data.get("accounts") or {}):
+        return
+    if data.get("active_sub") == sub:
+        return
+    data["active_sub"] = sub
+    tmp = accts_path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, accts_path)
+
+
+def _resolve_switch_provider_and_target(raw_first: str, raw_second: str | None) -> tuple[str, str]:
+    first = (raw_first or "").strip()
+    second = (raw_second or "").strip() if raw_second is not None else ""
+    if second:
+        norm = _normalize_google_alias(first.lower())
+        if norm == "google-ai-ultra":
+            return norm, second
+        return _typed_provider(first, listed=True), second
+    if not first:
+        raise SystemExit("Usage: awsh auth switch [provider] <email|id|#index>")
+    # Single-argument shorthand: `awsh auth switch dp27148@gmail.com`
+    _sync_google_accounts_into_pool("google-ai-ultra")
+    gpool = load_pool("google-ai-ultra")
+    _, gmatch, _ = gpool.resolve_target(first)
+    if gmatch is not None:
+        return "google-ai-ultra", first
+    matches: list[str] = []
+    for prov in sorted(_stored_pool_keys()):
+        if prov == "google-ai-ultra":
+            continue
+        _, m, _ = load_pool(prov).resolve_target(first)
+        if m is not None:
+            matches.append(prov)
+    if len(matches) == 1:
+        return matches[0], first
+    if len(matches) > 1:
+        raise SystemExit(
+            f'"{first}" matches multiple providers ({", ".join(matches)}). '
+            f"Specify one: `awsh auth switch <provider> {first}`."
+        )
+    raise SystemExit(
+        f'No signed-in credential matching "{first}". '
+        "Run `awsh auth list` to see available accounts."
+    )
+
+
+def auth_switch_command(args) -> None:
+    """`aither auth switch [provider] <target>`: promote an account to priority 0 (active)."""
+    provider, target = _resolve_switch_provider_and_target(
+        getattr(args, "provider", "") or "",
+        getattr(args, "target", None),
+    )
+    _sync_google_accounts_into_pool(provider)
+    pool = load_pool(provider)
+    index, matched, error = pool.resolve_target(target)
+    if matched is None or index is None:
+        raise SystemExit(f"{error} Provider: {provider}.")
+    moved = pool.move_entry(matched.id, 0)
+    if moved is None:
+        raise SystemExit(f'No credential matching "{target}" for provider {provider}.')
+    google_sub = str((moved.extra or {}).get("google_sub") or "").strip()
+    if google_sub:
+        _set_google_active_sub(google_sub)
+        sibling = "gemini" if provider == "google-ai-ultra" else ("google-ai-ultra" if provider == "gemini" else "")
+        if sibling:
+            sib_pool = load_pool(sibling)
+            for entry in sib_pool.entries():
+                if str((entry.extra or {}).get("google_sub") or "").strip() == google_sub:
+                    sib_pool.move_entry(entry.id, 0)
+                    break
+    _report_priority(provider, pool, moved, 0, "Switched", "to")
+    if getattr(args, "refresh", False):
+        auth_refresh_command(SimpleNamespace(provider=provider, target=moved.id))
+
+
 def _free_tier_lines() -> tuple[str, str]:
     """The two-line free-tier rendering shared by every auth display surface (R-USR-1)."""
     from aither_cli.anon_auth import FREE_TIER_LABEL, GUEST_MODEL, UPGRADE_HINT
@@ -832,6 +976,8 @@ def _is_free_tier_entry(entry) -> bool:
 
 def auth_list_command(args) -> None:
     provider_filter = _typed_provider(getattr(args, "provider", "") or "", listed=True)
+    if not provider_filter or provider_filter == "google-ai-ultra":
+        _sync_google_accounts_into_pool("google-ai-ultra")
     if provider_filter:
         providers = [provider_filter]
     else:
@@ -1522,7 +1668,8 @@ def auth_upgrade_command(args) -> None:
 
 _AUTH_ACTIONS = {
     "add": auth_add_command, "list": auth_list_command, "remove": auth_remove_command,
-    "reset": auth_reset_command, "priority": auth_priority_command, "refresh": auth_refresh_command, "status": auth_status_command,
+    "reset": auth_reset_command, "priority": auth_priority_command, "switch": auth_switch_command,
+    "use": auth_switch_command, "refresh": auth_refresh_command, "status": auth_status_command,
     "logout": auth_logout_command, "disconnect": auth_disconnect_command, "upgrade": auth_upgrade_command}
 
 

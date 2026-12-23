@@ -627,7 +627,9 @@ def login(
     CLI adapter over :class:`PKCELoopbackSession`: this function only prints, opens the browser and
     decides whether terminal paste is offered. ``force_consent`` adds ``prompt=consent``.
     """
-    from aither_cli.auth_device_flow import _can_open_graphical_browser, _is_remote_session, _print_loopback_ssh_hint
+    from aither_cli.auth_device_flow import (
+        _can_open_graphical_browser, _hydrate_linux_display_env, _is_remote_session, _print_loopback_ssh_hint,
+    )
 
     session = PKCELoopbackSession.start(provider, cfg, force_consent=force_consent)
     display_name = cfg.label or provider
@@ -643,6 +645,7 @@ def login(
         _print_manual_paste_hint(session.redirect_uri)
     if open_browser and _can_open_graphical_browser():
         try:
+            _hydrate_linux_display_env()
             webbrowser.open(session.auth_url)
         except Exception:
             print("Could not open the browser automatically; use the URL above.")

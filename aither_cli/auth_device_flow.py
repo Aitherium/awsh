@@ -10,8 +10,10 @@ import base64
 import hashlib
 import logging
 import os
+import shutil
 import socket
 import ssl
+import subprocess
 import sys
 import threading
 import time
@@ -68,6 +70,128 @@ def _is_remote_session() -> bool:
 def _names_console_browser(value: str) -> bool:
     token = value.strip().split()[0] if value.strip() else ""
     return os.path.basename(token).lower() in _CONSOLE_BROWSER_NAMES
+
+
+_LINUX_DESKTOP_ENV_KEYS = (
+    "WAYLAND_DISPLAY",
+    "DISPLAY",
+    "HYPRLAND_INSTANCE_SIGNATURE",
+    "XDG_CURRENT_DESKTOP",
+    "BROWSER",
+)
+
+
+def _read_systemd_user_desktop_env() -> dict[str, str]:
+    if not shutil.which("systemctl"):
+        return {}
+    try:
+        proc = subprocess.run(
+            ["systemctl", "--user", "show-environment"],
+            capture_output=True,
+            text=True,
+            timeout=0.5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    if proc.returncode != 0:
+        return {}
+    out: dict[str, str] = {}
+    for line in proc.stdout.splitlines():
+        if "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        if k in _LINUX_DESKTOP_ENV_KEYS and v:
+            out[k] = v
+    return out
+
+
+def _hydrate_linux_display_env(
+    *,
+    runtime_dir: Optional[Path] = None,
+    x11_dir: Optional[Path] = None,
+    systemd_env: Optional[dict[str, str]] = None,
+) -> bool:
+    """Recover live Linux Wayland/X11/BROWSER env before invoking ``webbrowser.open``.
+
+    Terminals spawned by early-boot systemd daemons (like ``adk-harness.service``) can miss
+    ``WAYLAND_DISPLAY`` / ``DISPLAY`` or carry a stale ``$BROWSER`` even on a live desktop,
+    causing Chromium/Ozone to crash with ``Failed to connect to Wayland display``.
+    """
+    if not sys.platform.startswith("linux") or _is_remote_session():
+        return False
+
+    rt = runtime_dir
+    if rt is None:
+        raw_rt = (os.environ.get("XDG_RUNTIME_DIR") or "").strip()
+        if raw_rt:
+            rt = Path(raw_rt)
+        elif hasattr(os, "getuid"):
+            rt = Path(f"/run/user/{os.getuid()}")
+    xdir = x11_dir if x11_dir is not None else Path("/tmp/.X11-unix")
+
+    wd = (os.environ.get("WAYLAND_DISPLAY") or "").strip()
+    wd_valid = bool(wd and rt is not None and (rt / wd).exists())
+    disp = (os.environ.get("DISPLAY") or "").strip()
+    sig = (os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") or "").strip()
+    sig_valid = bool(sig and rt is not None and (rt / "hypr" / sig / ".socket.sock").exists())
+
+    sd = systemd_env if systemd_env is not None else _read_systemd_user_desktop_env()
+    changed = False
+
+    if not wd_valid:
+        sd_wd = sd.get("WAYLAND_DISPLAY", "").strip()
+        if sd_wd and (rt is None or (rt / sd_wd).exists()):
+            os.environ["WAYLAND_DISPLAY"] = sd_wd
+            wd_valid = True
+            changed = True
+    if not wd_valid and rt is not None and rt.is_dir():
+        try:
+            cands = sorted(
+                (p for p in rt.glob("wayland-*") if not p.name.endswith(".lock") and p.is_socket()),
+                key=lambda p: p.stat().st_mtime,
+                reverse=True,
+            )
+        except OSError:
+            cands = []
+        if cands:
+            os.environ["WAYLAND_DISPLAY"] = cands[0].name
+            changed = True
+
+    if not disp:
+        sd_disp = sd.get("DISPLAY", "").strip()
+        if sd_disp:
+            os.environ["DISPLAY"] = sd_disp
+            changed = True
+        elif xdir.is_dir():
+            try:
+                xcands = sorted(
+                    (p for p in xdir.glob("X*") if p.name[1:].isdigit()),
+                    key=lambda p: int(p.name[1:]),
+                )
+            except OSError:
+                xcands = []
+            if xcands:
+                os.environ["DISPLAY"] = f":{xcands[0].name[1:]}"
+                changed = True
+
+    if not sig_valid:
+        sd_sig = sd.get("HYPRLAND_INSTANCE_SIGNATURE", "").strip()
+        if sd_sig and (rt is None or (rt / "hypr" / sd_sig / ".socket.sock").exists()):
+            os.environ["HYPRLAND_INSTANCE_SIGNATURE"] = sd_sig
+            changed = True
+
+    sd_browser = sd.get("BROWSER", "").strip()
+    if sd_browser and not _names_console_browser(sd_browser) and sd_browser != os.environ.get("BROWSER"):
+        os.environ["BROWSER"] = sd_browser
+        # Reset stdlib webbrowser's cached registration so it re-reads the refreshed $BROWSER.
+        if hasattr(webbrowser, "_tryorder"):
+            webbrowser._tryorder = None
+        if hasattr(webbrowser, "_browsers"):
+            webbrowser._browsers = {}
+        changed = True
+
+    return changed
 
 
 def _can_open_graphical_browser() -> bool:
@@ -354,6 +478,7 @@ def _print_device_code_instructions(
     if not open_browser:
         return
     try:
+        _hydrate_linux_display_env()
         opened = webbrowser.open(verification_url)
     except Exception:
         if not swallow_open_errors:

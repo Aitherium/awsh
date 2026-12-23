@@ -126,9 +126,11 @@ def _hydrate_linux_display_env(
         raw_rt = (os.environ.get("XDG_RUNTIME_DIR") or "").strip()
         if raw_rt:
             rt = Path(raw_rt)
-        elif hasattr(os, "getuid"):
-            rt = Path(f"/run/user/{os.getuid()}")
-    xdir = x11_dir if x11_dir is not None else Path("/tmp/.X11-unix")
+        else:
+            getuid = getattr(os, "getuid", None)
+            if callable(getuid):
+                rt = Path(f"/run/user/{getuid()}")
+    xdir = x11_dir if x11_dir is not None else Path("/tmp/.X11-unix")  # no-tmp: ok — Linux X11 socket dir
 
     wd = (os.environ.get("WAYLAND_DISPLAY") or "").strip()
     wd_valid = bool(wd and rt is not None and (rt / wd).exists())

@@ -616,6 +616,8 @@ async def login_google_ai_plan(
             pass
         if not no_browser and not _is_headless():
             try:
+                from aither_cli.auth_device_flow import _hydrate_linux_display_env
+                _hydrate_linux_display_env()
                 webbrowser.open(auth_url)
             except Exception:
                 pass

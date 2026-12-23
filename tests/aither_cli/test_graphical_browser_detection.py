@@ -64,3 +64,36 @@ def test_browser_env_pointing_at_console_browser_refuses(monkeypatch):
     assert _can_open_graphical_browser() is False
 
 
+@pytest.mark.platforms("linux")
+def test_hydrate_linux_display_env_recovers_wayland_and_browser(monkeypatch, tmp_path):
+    """Terminals spawned by early-boot daemons recover live Wayland/X11/BROWSER before open."""
+    import os
+    from aither_cli.auth_device_flow import _hydrate_linux_display_env
+
+    rt = tmp_path / "run"
+    rt.mkdir()
+    (rt / "wayland-1").touch()
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(rt))
+    monkeypatch.setenv("BROWSER", "/usr/bin/awnix-browser")
+
+    changed = _hydrate_linux_display_env(
+        runtime_dir=rt,
+        x11_dir=tmp_path / "x11",
+        systemd_env={
+            "WAYLAND_DISPLAY": "wayland-1",
+            "DISPLAY": ":0",
+            "BROWSER": "/home/user/.local/bin/awnix-browser",
+        },
+    )
+    assert changed is True
+    assert os.environ.get("WAYLAND_DISPLAY") == "wayland-1"
+    assert os.environ.get("DISPLAY") == ":0"
+    assert os.environ.get("BROWSER") == "/home/user/.local/bin/awnix-browser"
+
+    # Remote SSH sessions must never hydrate local desktop display vars.
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    monkeypatch.setenv("SSH_TTY", "/dev/pts/0")
+    assert _hydrate_linux_display_env(runtime_dir=rt, systemd_env={"WAYLAND_DISPLAY": "wayland-1"}) is False
+    assert "WAYLAND_DISPLAY" not in os.environ
+
+

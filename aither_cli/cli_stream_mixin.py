@@ -49,14 +49,14 @@ def _terminal_columns(default: int = 80) -> int:
         return default
 
 
-_LIVE_PREFILL_EXACT_RE = re.compile(r"prefilling\s+\d+(?:\.\d+)?K/(\d+(?:\.\d+)?)K\b")
+_LIVE_PREFILL_EXACT_RE = re.compile(r"[Pp]refilling\s+\d+(?:\.\d+)?K?/(\d+(?:\.\d+)?)K\b")
 _LIVE_PREFILL_EST_K_RE = re.compile(r"sending\s+~(\d+(?:\.\d+)?)K\s+tok\b")
 _LIVE_PREFILL_EST_RAW_RE = re.compile(r"sending\s+~(\d+)\s+tok\b")
 
 
 def _extract_live_prefill_tokens_from_status(text: str) -> tuple[int, bool] | None:
-    """Parse ``(tokens, exact)`` from a live ``⚙`` prefill/dispatch status line, else None."""
-    if not text or not text.startswith("⚙ "):
+    """Parse ``(tokens, exact)`` from a live ``⚙`` or ``⏳`` prefill/dispatch status line, else None."""
+    if not text or not (text.startswith("⚙ ") or text.startswith("⏳ ")):
         return None
     if m := _LIVE_PREFILL_EXACT_RE.search(text):
         return max(1, round(float(m.group(1)) * 1000)), True

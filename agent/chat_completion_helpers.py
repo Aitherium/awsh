@@ -2944,7 +2944,51 @@ class _StreamingCall(StreamingWaitMonitor):
         stream_kwargs = bypass_chat_sdk_request_transform(stream_kwargs, request_client)
         return request_client.chat.completions.create(**stream_kwargs)
 
+    def _handle_sse_comment_line(self, line: str) -> bool:
+        """Handle harmless ``: aither-prefill {...}`` SSE comment keepalives from Aither Router."""
+        prog = _wait_notice.parse_aither_prefill_sse_line(line)
+        if prog is None:
+            return False
+        self.last_chunk_time["t"] = now = time.time()
+        self.aither_progress["progress"], self.aither_progress["t"] = prog, now
+        with contextlib.suppress(Exception):
+            exact_total = int(prog.get("total") or 0)
+            if exact_total > 0:
+                self.agent._live_prefill_prompt_tokens = exact_total
+                self.agent._live_prefill_prompt_exact = True
+        self.agent._touch_activity("model prefilling prompt")
+        formatted = _wait_notice.format_aither_progress(prog)
+        if formatted:
+            mon = getattr(self, "_mon", None)
+            if mon is not None:
+                mon.wait_notice_started_ts = None
+                mon.wait_notice.reset()
+                mon.load_notice_shown, mon.load_notice_misses, mon.last_heartbeat = True, 0, now
+                mon.health_notice_active = False
+            self._aither_progress_shown = True
+            self._quiet(self.agent._emit_wait_notice, f"⏳ {formatted}")
+        return True
+
+    def _attach_sse_prefill_decoder_hook(self, raw_stream: Any) -> None:
+        """Intercept ``: aither-prefill {...}`` SSE comments before OpenAI SDK discards them."""
+        decoder = getattr(raw_stream, "_decoder", None)
+        orig_decode = getattr(decoder, "decode", None)
+        if decoder is None or not callable(orig_decode) or getattr(decoder, "_aither_prefill_hooked", False):
+            return
+
+        def _decode_with_prefill(line: str):
+            if isinstance(line, str) and line.startswith(":"):
+                self._quiet(self._handle_sse_comment_line, line)
+            return orig_decode(line)
+
+        try:
+            decoder.decode = _decode_with_prefill
+            decoder._aither_prefill_hooked = True
+        except Exception:
+            pass
+
     def _chat_stream_created(self, raw_stream: Any) -> None:
+        self._attach_sse_prefill_decoder_hook(raw_stream)
         response = self._attempt_stream_response = getattr(raw_stream, "response", None)
         self.agent._capture_rate_limits(response)
         self.agent._capture_credits(response)

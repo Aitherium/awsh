@@ -148,11 +148,21 @@ class StreamingWaitMonitor:
         ):
             if now - getattr(m, "last_health_poll", 0.0) >= wn.LOCAL_HEALTH_PROBE_INTERVAL_SECS:
                 m.last_health_poll = now
-                health_status = wn.probe_local_prefill_status(base_url)
+                est_tokens = int(getattr(self.agent, "_live_prefill_prompt_tokens", 0) or 0)
+                health_status, health_prog = wn.probe_local_prefill_progress(
+                    base_url, est_tokens=est_tokens
+                )
                 if health_status is not None:
+                    if isinstance(health_prog, dict):
+                        exact_total = int(health_prog.get("total") or 0)
+                        if exact_total > 0:
+                            with contextlib.suppress(Exception):
+                                self.agent._live_prefill_prompt_tokens = exact_total
+                                self.agent._live_prefill_prompt_exact = True
                     m.wait_notice_started_ts = None
                     m.wait_notice.reset()
-                    self.agent._emit_wait_notice(f"⚙ {health_status}")
+                    prefix = "⏳" if isinstance(health_prog, dict) else "⚙"
+                    self.agent._emit_wait_notice(f"{prefix} {health_status}")
                     self.agent._touch_activity("local model prefilling")
                     m.load_notice_shown, m.load_notice_misses, m.last_heartbeat = True, 0, now
                     m.health_notice_active = True

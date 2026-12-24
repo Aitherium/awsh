@@ -11,8 +11,9 @@ retry policy live with the watchdogs; this is presentation only.
 import http.client
 import json
 import math
+import ssl
 import urllib.request
-from typing import Any, Optional
+from typing import Any, Optional, Sequence
 from urllib.parse import urlsplit
 
 from agent.proxy_bypass import is_loopback_host
@@ -23,8 +24,27 @@ LOCAL_HEALTH_PROBE_INTERVAL_SECS = 1.0
 LOCAL_HEALTH_PROBE_TIMEOUT_SECS = 0.4
 
 _PROGRESS_CONTENT_FIELDS = ("content", "tool_calls", "reasoning_content", "reasoning", "refusal")
-_PROGRESS_PAYLOAD_KEYS = ("done", "total", "pct", "tps", "pkv_hit", "phase")
+_PROGRESS_PAYLOAD_KEYS = (
+    "done",
+    "pos",
+    "total",
+    "n_prompt",
+    "prompt_len",
+    "pct",
+    "tps",
+    "prefill_tps",
+    "eta_s",
+    "pkv_hit",
+    "phase",
+    "queued_total",
+)
 _PROGRESS_BAR_WIDTH = 10
+_SSE_PREFILL_COMMENT_PREFIX = "aither-prefill"
+_ROUTER_PREFILL_PORTS = (8150, 8151)
+_DEFAULT_DIRECT_AWZEAL_HEALTH_URLS: tuple[tuple[str, str], ...] = (
+    ("awzeal-5090", "http://127.0.0.1:8126/health"),
+    ("awzeal-spark", "http://100.64.0.1:8124/health"),
+)
 
 
 def _to_float(value: Any) -> Optional[float]:
@@ -43,14 +63,32 @@ def _progress_bar(pct: float, width: int = _PROGRESS_BAR_WIDTH) -> str:
     return "[" + ("█" * filled) + ("░" * (width - filled)) + "]"
 
 
-def _format_eta(remaining_tokens: float, tps: float) -> str:
-    if remaining_tokens <= 0 or tps <= 0:
+def _format_tok_compact(tokens: float) -> str:
+    if tokens >= 100_000:
+        return f"{round(tokens / 1000)}K"
+    if tokens >= 1_000:
+        return f"{tokens / 1000:.1f}K"
+    return f"{max(0, round(tokens))}"
+
+
+def _format_eta(
+    remaining_tokens: float, tps: float, *, eta_s: Optional[float] = None
+) -> str:
+    raw_secs: Optional[float] = None
+    if eta_s is not None and eta_s > 0:
+        raw_secs = eta_s
+    elif remaining_tokens > 0 and tps > 0:
+        raw_secs = remaining_tokens / tps
+    if raw_secs is None:
         return ""
-    secs = max(1, round(remaining_tokens / tps))
+    secs = max(1, round(raw_secs))
     if secs < 60:
         return f"~{secs}s left"
     mins, rem = divmod(secs, 60)
-    return f"~{mins}m{rem:02d}s left"
+    if mins < 60:
+        return f"~{mins}m{rem:02d}s left"
+    hrs, rem_mins = divmod(mins, 60)
+    return f"~{hrs}h{rem_mins:02d}m left"
 
 
 def _format_compact_ctx(n_ctx: int) -> str:
@@ -130,43 +168,204 @@ def extract_aither_progress(chunk: Any) -> Optional[dict[str, Any]]:
     return progress
 
 
+def _normalize_progress_dict(
+    raw: Any,
+    *,
+    fallback_tps: Optional[float] = None,
+    fallback_backend: str = "",
+    fallback_queued: Optional[int] = None,
+) -> Optional[dict[str, Any]]:
+    """Normalize an ``aither_progress``, SSE ``: aither-prefill``, or ``/health`` slot dict."""
+    if not isinstance(raw, dict):
+        return None
+    if not any(k in raw for k in _PROGRESS_PAYLOAD_KEYS):
+        return None
+
+    done = _to_float(raw.get("done") if raw.get("done") is not None else raw.get("pos"))
+    total = _to_float(
+        raw.get("total")
+        if raw.get("total") is not None
+        else (raw.get("n_prompt") if raw.get("n_prompt") is not None else raw.get("prompt_len"))
+    )
+    pct = _to_float(raw.get("pct"))
+    tps = _to_float(raw.get("tps") if raw.get("tps") is not None else raw.get("prefill_tps"))
+    if (tps is None or tps <= 0) and fallback_tps is not None and fallback_tps > 0:
+        tps = fallback_tps
+    eta_s = _to_float(raw.get("eta_s"))
+    pkv_hit = _to_float(raw.get("pkv_hit")) or 0.0
+    backend = str(raw.get("backend") or raw.get("served_on_display") or fallback_backend or "").strip()
+    queued_raw = _to_float(raw.get("queued_total"))
+    if queued_raw is None and fallback_queued is not None:
+        queued_raw = float(fallback_queued)
+    queued_total = max(0, int(queued_raw)) if queued_raw is not None and queued_raw > 0 else 0
+
+    if done is not None and done < 0:
+        done = 0.0
+    if total is not None and total < 0:
+        total = 0.0
+    if total is not None and total > 0 and done is not None:
+        if pct is None:
+            pct = max(0.0, min(100.0, (done / total) * 100.0))
+        else:
+            pct = max(0.0, min(100.0, pct))
+    elif pct is not None:
+        pct = max(0.0, min(100.0, pct))
+
+    out: dict[str, Any] = {
+        "done": done,
+        "total": total,
+        "pct": pct,
+        "tps": tps if (tps is not None and tps > 0) else None,
+        "eta_s": eta_s if (eta_s is not None and eta_s >= 0) else None,
+        "pkv_hit": max(0.0, pkv_hit),
+        "backend": backend,
+        "queued_total": queued_total,
+    }
+    if raw.get("priority") is not None and not isinstance(raw.get("priority"), bool):
+        with_prio = _to_float(raw.get("priority"))
+        if with_prio is not None:
+            out["priority"] = int(with_prio)
+    if raw.get("slot") is not None:
+        out["slot"] = raw.get("slot")
+    if raw.get("phase"):
+        out["phase"] = str(raw.get("phase"))
+    return out
+
+
+def parse_aither_prefill_sse_line(line: Any) -> Optional[dict[str, Any]]:
+    """Parse an SSE comment keepalive ``: aither-prefill {...}`` line into a normalized progress dict.
+
+    Returns None for non-prefill comments, normal data/event lines, or malformed JSON.
+    """
+    if isinstance(line, (bytes, bytearray)):
+        try:
+            text = line.decode("utf-8", errors="replace")
+        except Exception:
+            return None
+    elif isinstance(line, str):
+        text = line
+    else:
+        return None
+    stripped = text.strip()
+    if not stripped.startswith(":"):
+        return None
+    body = stripped[1:].lstrip()
+    if not body.startswith(_SSE_PREFILL_COMMENT_PREFIX):
+        return None
+    rest = body[len(_SSE_PREFILL_COMMENT_PREFIX):].lstrip()
+    if not rest.startswith("{"):
+        return None
+    try:
+        payload = json.loads(rest)
+    except (ValueError, TypeError):
+        return None
+    return _normalize_progress_dict(payload)
+
+
 def format_aither_progress(progress: Any) -> Optional[str]:
-    """Format an ``aither_progress`` payload into a crisp single-line TUI status string with bar + ETA.
+    """Format an ``aither_progress`` / ``aither-prefill`` payload into a crisp single-line TUI status string with bar + ETA.
 
     - Cached prefix + remaining prefill (``pkv_hit > 0`` and ``done < total``):
       ``cached 14.0K · prefilling 14.2K/14.8K (96%) [██████████] · 180 tok/s · ~3s left``
     - Cold or uncached prefill:
       ``prefilling 4.2K/14.8K (28%) [███░░░░░░░] · 180 tok/s · ~59s left``
+    - Large prompts with backend label:
+      ``prefilling 124K/296K (42%) [████░░░░░░] · 465 tok/s · ~6m10s left (awzeal-5090)``
     - Omits tok/s when ``tps`` is missing/0, and omits ETA when ``tps`` is missing/0 or ``done >= total``.
     """
-    if not isinstance(progress, dict):
+    norm = _normalize_progress_dict(progress)
+    if norm is None:
         return None
-    done = _to_float(progress.get("done"))
-    total = _to_float(progress.get("total"))
-    pct = _to_float(progress.get("pct"))
-    tps = _to_float(progress.get("tps"))
-    pkv_hit = _to_float(progress.get("pkv_hit")) or 0.0
+    done = norm["done"]
+    total = norm["total"]
+    pct = norm["pct"]
+    tps = norm["tps"]
+    eta_s = norm["eta_s"]
+    pkv_hit = norm["pkv_hit"]
+    backend = norm["backend"]
+    queued_total = norm["queued_total"]
+    suffix = f" ({backend})" if backend else ""
 
     if total is not None and total > 0 and done is not None:
         pct_val = pct if pct is not None else max(0.0, min(100.0, (done / total) * 100.0))
         pct_val = max(0.0, min(100.0, pct_val))
         bar = _progress_bar(pct_val)
+        done_s = _format_tok_compact(done)
+        total_s = _format_tok_compact(total)
         if pkv_hit > 0 and done < total:
-            head = f"cached {pkv_hit / 1000:.1f}K · prefilling {done / 1000:.1f}K/{total / 1000:.1f}K ({pct_val:.0f}%) {bar}"
+            head = f"cached {_format_tok_compact(pkv_hit)} · prefilling {done_s}/{total_s} ({pct_val:.0f}%) {bar}"
         else:
-            head = f"prefilling {done / 1000:.1f}K/{total / 1000:.1f}K ({pct_val:.0f}%) {bar}"
+            head = f"prefilling {done_s}/{total_s} ({pct_val:.0f}%) {bar}"
         parts = [head]
         if tps is not None and tps > 0:
             parts.append(f"{tps:.0f} tok/s")
             if done < total:
-                eta = _format_eta(total - done, tps)
+                eta = _format_eta(total - done, tps, eta_s=eta_s)
                 if eta:
                     parts.append(eta)
-        return " · ".join(parts)
+        elif done < total and eta_s is not None and eta_s > 0:
+            eta = _format_eta(total - done, 0.0, eta_s=eta_s)
+            if eta:
+                parts.append(eta)
+        return " · ".join(parts) + suffix
     if pct is not None:
         clamped = max(0.0, min(100.0, pct))
-        return f"prefilling ({clamped:.0f}%) {_progress_bar(clamped)}"
+        return f"prefilling ({clamped:.0f}%) {_progress_bar(clamped)}{suffix}"
+    if queued_total > 0:
+        return f"queued ({queued_total} ahead){suffix}"
     return None
+
+
+def _select_best_prefill_slot(
+    slots: list[dict[str, Any]], *, est_tokens: int = 0
+) -> Optional[dict[str, Any]]:
+    valid = [s for s in slots if (s.get("total") or 0) > 0 or s.get("pct") is not None]
+    if not valid:
+        return None
+    if len(valid) == 1:
+        return valid[0]
+
+    def _key(s: dict[str, Any]) -> tuple[Any, ...]:
+        total = float(s.get("total") or 0.0)
+        done = float(s.get("done") or 0.0)
+        prio = int(s["priority"]) if "priority" in s else 99
+        has_total = 0 if total > 0 else 1
+        if est_tokens > 0 and total > 0:
+            return (has_total, abs(total - float(est_tokens)), prio, 0 if done > 0 else 1, -total)
+        return (has_total, prio, 0 if done > 0 else 1, -total)
+
+    return min(valid, key=_key)
+
+
+def _loopback_ssl_context(url: str) -> Optional[ssl.SSLContext]:
+    """Unverified TLS context strictly for loopback HTTPS (e.g. local self-signed :8150)."""
+    try:
+        parts = urlsplit(str(url or "").strip())
+    except ValueError:
+        return None
+    if parts.scheme.lower() != "https" or not is_loopback_host(parts.hostname):
+        return None
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    return ctx
+
+
+def _http_get_json(url: str, *, timeout: float) -> Optional[dict[str, Any]]:
+    handlers: list[Any] = [urllib.request.ProxyHandler({})]
+    ssl_ctx = _loopback_ssl_context(url)
+    if ssl_ctx is not None:
+        handlers.append(urllib.request.HTTPSHandler(context=ssl_ctx))
+    opener = urllib.request.build_opener(*handlers)
+    try:
+        with opener.open(url, timeout=timeout) as response:
+            if getattr(response, "status", 200) != 200:
+                return None
+            raw = response.read(65536)
+        data = json.loads(raw.decode("utf-8", errors="replace"))
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError, http.client.HTTPException, Exception):
+        return None
 
 
 def is_loopback_base_url(base_url: Any) -> bool:
@@ -183,56 +382,113 @@ def is_loopback_base_url(base_url: Any) -> bool:
     return is_loopback_host(parts.hostname)
 
 
-def _loopback_health_url(base_url: str) -> Optional[str]:
+def _origin_for_loopback(base_url: str) -> Optional[tuple[str, Optional[int]]]:
     if not is_loopback_base_url(base_url):
         return None
     parts = urlsplit(str(base_url).strip())
     host = (parts.hostname or "").lower()
     netloc = parts.netloc
+    port = parts.port
     if host == "localhost":
         # Avoid IPv6 ::1 connect latency on IPv4-bound local inference servers.
-        netloc = f"127.0.0.1:{parts.port}" if parts.port is not None else "127.0.0.1"
-    return f"{parts.scheme.lower()}://{netloc}/health"
+        netloc = f"127.0.0.1:{port}" if port is not None else "127.0.0.1"
+    return f"{parts.scheme.lower()}://{netloc}", port
 
 
-def format_local_health_prefill(health: Any) -> Optional[str]:
-    """Derive a live prefill status string from a loopback ``/health`` JSON payload, else None."""
+def _loopback_health_url(base_url: str) -> Optional[str]:
+    origin_info = _origin_for_loopback(base_url)
+    if origin_info is None:
+        return None
+    return f"{origin_info[0]}/health"
+
+
+def extract_local_health_prefill_progress(
+    health: Any, *, est_tokens: int = 0, backend: str = ""
+) -> Optional[dict[str, Any]]:
+    """Extract the best structured prefill progress dict from ``/v1/prefill/status`` or ``/health``."""
     if not isinstance(health, dict):
+        return None
+
+    # 0. Router `/v1/prefill/status` aggregated payload (`prefilling` list + optional `primary`).
+    if isinstance(health.get("prefilling"), list) or isinstance(health.get("primary"), dict):
+        queued_agg = _to_float(health.get("queued_total"))
+        queued_int = int(queued_agg) if queued_agg is not None and queued_agg > 0 else 0
+        candidates: list[dict[str, Any]] = []
+        raw_list = health.get("prefilling")
+        if isinstance(raw_list, list):
+            for entry in raw_list:
+                norm = _normalize_progress_dict(
+                    entry, fallback_backend=backend, fallback_queued=queued_int
+                )
+                if norm is not None:
+                    candidates.append(norm)
+        best = _select_best_prefill_slot(candidates, est_tokens=est_tokens)
+        if best is not None:
+            return best
+        if isinstance(health.get("primary"), dict):
+            norm = _normalize_progress_dict(
+                health["primary"], fallback_backend=backend, fallback_queued=queued_int
+            )
+            if norm is not None:
+                return norm
+        if queued_int > 0:
+            return _normalize_progress_dict(
+                {"queued_total": queued_int, "backend": backend}
+            )
         return None
 
     # 1. Explicit prefill_progress (dict or list of active slot progress dicts).
     pp = health.get("prefill_progress")
     if isinstance(pp, dict):
-        formatted = format_aither_progress(pp)
-        if formatted:
-            return formatted
+        norm = _normalize_progress_dict(pp, fallback_backend=backend)
+        if norm is not None and format_aither_progress(norm):
+            return norm
     elif isinstance(pp, list):
-        candidates = [item for item in pp if isinstance(item, dict)]
-        chosen = next(
-            (item for item in candidates if (_to_float(item.get("total")) or 0) > 0),
-            candidates[0] if candidates else None,
-        )
-        if chosen is not None:
-            formatted = format_aither_progress(chosen)
-            if formatted:
-                return formatted
+        candidates = []
+        for item in pp:
+            norm = _normalize_progress_dict(item, fallback_backend=backend)
+            if norm is not None:
+                candidates.append(norm)
+        best = _select_best_prefill_slot(candidates, est_tokens=est_tokens)
+        if best is not None and format_aither_progress(best):
+            return best
 
-    # 2. Scheduler active prefilling entries (if server reports structured prefill dicts).
+    # 2. Scheduler active prefilling entries (`awzeal-d` `/health`: `n_prompt`/`prompt_len`, `pos`, `last_prefill_tps`).
     scheduler = health.get("scheduler")
     if isinstance(scheduler, dict) and isinstance(scheduler.get("prefilling"), list):
+        fallback_tps = _to_float(scheduler.get("last_prefill_tps"))
+        queued_f = _to_float(scheduler.get("queued_total"))
+        fallback_queued = int(queued_f) if queued_f is not None and queued_f > 0 else None
+        candidates = []
         for entry in scheduler["prefilling"]:
-            if not isinstance(entry, dict):
-                continue
-            normalized = dict(entry)
-            if "done" not in normalized and "pos" in normalized:
-                normalized["done"] = normalized.get("pos")
-            if "total" not in normalized and "prompt_len" in normalized:
-                normalized["total"] = normalized.get("prompt_len")
-            if "tps" not in normalized and scheduler.get("last_prefill_tps") is not None:
-                normalized["tps"] = scheduler.get("last_prefill_tps")
-            formatted = format_aither_progress(normalized)
-            if formatted:
-                return formatted
+            norm = _normalize_progress_dict(
+                entry,
+                fallback_tps=fallback_tps,
+                fallback_backend=backend,
+                fallback_queued=fallback_queued,
+            )
+            if norm is not None:
+                candidates.append(norm)
+        best = _select_best_prefill_slot(candidates, est_tokens=est_tokens)
+        if best is not None and format_aither_progress(best):
+            return best
+
+    return None
+
+
+def format_local_health_prefill(
+    health: Any, *, est_tokens: int = 0, backend: str = ""
+) -> Optional[str]:
+    """Derive a live prefill status string from a loopback ``/health`` or ``/v1/prefill/status`` payload, else None."""
+    if not isinstance(health, dict):
+        return None
+
+    # 1-2. Structured prefill progress (`/v1/prefill/status`, `prefill_progress`, `scheduler.prefilling`).
+    prog = extract_local_health_prefill_progress(health, est_tokens=est_tokens, backend=backend)
+    if prog is not None:
+        formatted = format_aither_progress(prog)
+        if formatted:
+            return formatted
 
     # 3. Fallback for loopback GPU servers without explicit prefill_progress: active GPU KV pages.
     active_slots = _to_float(health.get("active_slots"))
@@ -302,26 +558,114 @@ def format_local_health_prefill(health: Any) -> Optional[str]:
     return None
 
 
-def probe_local_prefill_status(
-    base_url: Any, *, timeout: float = LOCAL_HEALTH_PROBE_TIMEOUT_SECS
-) -> Optional[str]:
-    """Fast fail-soft loopback ``GET <origin>/health`` probe for live prefill status.
+def _probe_direct_awzeal_backends(
+    urls: Sequence[tuple[str, str]], *, timeout: float, est_tokens: int = 0
+) -> tuple[Optional[str], Optional[dict[str, Any]]]:
+    candidates: list[dict[str, Any]] = []
+    fallback_text: Optional[str] = None
+    for backend_name, health_url in urls:
+        data = _http_get_json(health_url, timeout=timeout)
+        if not isinstance(data, dict):
+            continue
+        prog = extract_local_health_prefill_progress(
+            data, est_tokens=est_tokens, backend=backend_name
+        )
+        if prog is not None:
+            candidates.append(prog)
+        elif fallback_text is None:
+            fallback_text = format_local_health_prefill(data, est_tokens=est_tokens, backend=backend_name)
+    best = _select_best_prefill_slot(candidates, est_tokens=est_tokens)
+    if best is not None:
+        return format_aither_progress(best), best
+    return fallback_text, None
 
-    Never probes remote/cloud/LAN URLs; bypasses proxies and returns None on any error.
+
+def probe_local_prefill_progress(
+    base_url: Any,
+    *,
+    timeout: float = LOCAL_HEALTH_PROBE_TIMEOUT_SECS,
+    est_tokens: int = 0,
+    fallback_health_urls: Optional[Sequence[tuple[str, str]]] = None,
+) -> tuple[Optional[str], Optional[dict[str, Any]]]:
+    """Fast fail-soft loopback probe returning ``(formatted_status, structured_progress_or_None)``.
+
+    - Strictly loopback-only for ``base_url`` (never probes cloud/remote origins).
+    - Against Aither Router (``:8150`` / ``:8151`` or ``service == "AitherMicroScheduler"``):
+      polls ``GET <origin>/v1/prefill/status`` first, falling back to direct ``awzeal-d``
+      ``/health`` endpoints (``127.0.0.1:8126`` RTX 5090 and ``100.64.0.1:8124`` Spark).
+    - Against direct local servers (``:10000``, ``:8126``, etc.): probes ``GET <origin>/health``.
     """
-    health_url = _loopback_health_url(str(base_url or ""))
-    if not health_url:
-        return None
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    try:
-        with opener.open(health_url, timeout=timeout) as response:
-            if getattr(response, "status", 200) != 200:
-                return None
-            raw = response.read(65536)
-        data = json.loads(raw.decode("utf-8", errors="replace"))
-        return format_local_health_prefill(data)
-    except (OSError, ValueError, http.client.HTTPException, Exception):
-        return None
+    origin_info = _origin_for_loopback(str(base_url or ""))
+    if origin_info is None:
+        return None, None
+    origin, port = origin_info
+    qs = f"?est_tokens={int(est_tokens)}" if est_tokens > 0 else ""
+
+    if port in _ROUTER_PREFILL_PORTS:
+        status_data = _http_get_json(f"{origin}/v1/prefill/status{qs}", timeout=timeout)
+        if isinstance(status_data, dict):
+            prog = extract_local_health_prefill_progress(status_data, est_tokens=est_tokens)
+            if prog is not None:
+                formatted = format_aither_progress(prog)
+                if formatted:
+                    return formatted, prog
+        direct_urls = (
+            fallback_health_urls
+            if fallback_health_urls is not None
+            else _DEFAULT_DIRECT_AWZEAL_HEALTH_URLS
+        )
+        return _probe_direct_awzeal_backends(direct_urls, timeout=timeout, est_tokens=est_tokens)
+
+    # Non-router loopback target: probe `/health` directly first (1 RTT, preserves direct server contracts).
+    health_data = _http_get_json(f"{origin}/health", timeout=timeout)
+    if not isinstance(health_data, dict):
+        return None, None
+    prog = extract_local_health_prefill_progress(health_data, est_tokens=est_tokens)
+    if prog is not None:
+        formatted = format_aither_progress(prog)
+        if formatted:
+            return formatted, prog
+    formatted = format_local_health_prefill(health_data, est_tokens=est_tokens)
+    if formatted:
+        return formatted, None
+
+    # Router running on a custom loopback port (identified via /health service field).
+    if str(health_data.get("service") or "").strip() == "AitherMicroScheduler":
+        status_data = _http_get_json(f"{origin}/v1/prefill/status{qs}", timeout=timeout)
+        if isinstance(status_data, dict):
+            prog = extract_local_health_prefill_progress(status_data, est_tokens=est_tokens)
+            if prog is not None:
+                formatted = format_aither_progress(prog)
+                if formatted:
+                    return formatted, prog
+        direct_urls = (
+            fallback_health_urls
+            if fallback_health_urls is not None
+            else _DEFAULT_DIRECT_AWZEAL_HEALTH_URLS
+        )
+        return _probe_direct_awzeal_backends(direct_urls, timeout=timeout, est_tokens=est_tokens)
+
+    return None, None
+
+
+def probe_local_prefill_status(
+    base_url: Any,
+    *,
+    timeout: float = LOCAL_HEALTH_PROBE_TIMEOUT_SECS,
+    est_tokens: int = 0,
+    fallback_health_urls: Optional[Sequence[tuple[str, str]]] = None,
+) -> Optional[str]:
+    """Fast fail-soft loopback probe for live prefill status text.
+
+    Never probes remote/cloud/LAN base URLs; bypasses proxies and returns None on any error.
+    """
+    formatted, _ = probe_local_prefill_progress(
+        base_url,
+        timeout=timeout,
+        est_tokens=est_tokens,
+        fallback_health_urls=fallback_health_urls,
+    )
+    return formatted
 
 
 def _near_deadline(watchdog: Optional[tuple[str, float]]) -> bool:

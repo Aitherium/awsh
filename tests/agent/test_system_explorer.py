@@ -247,3 +247,33 @@ def test_aither_aw_prospector_and_awpredict_explore(tmp_path):
     }))
     assert res_w["ok"] is True
     assert res_w["n_visited"] >= 1
+
+
+def test_apply_openai_header_policy_sets_interactive_priority_for_aither_tui():
+    from types import SimpleNamespace
+    from agent.agent_init import _apply_openai_header_policy
+
+    agent_tui = SimpleNamespace(
+        platform="tui",
+        model="aither-fusion-standard",
+        provider="custom",
+        requested_provider="custom",
+        base_url="https://127.0.0.1:8150/v1",
+        _apply_user_default_headers=lambda: None,
+    )
+    kw = {"base_url": "https://127.0.0.1:8150/v1", "api_key": "local"}
+    _apply_openai_header_policy(agent_tui, kw)
+    assert kw["default_headers"]["X-Priority"] == "critical"
+    assert kw["default_headers"]["X-Caller-Priority"] == "0"
+
+    agent_cron = SimpleNamespace(
+        platform="cron",
+        model="aither-fusion-standard",
+        provider="custom",
+        requested_provider="custom",
+        base_url="https://127.0.0.1:8150/v1",
+        _apply_user_default_headers=lambda: None,
+    )
+    kw_cron = {"base_url": "https://127.0.0.1:8150/v1", "api_key": "local"}
+    _apply_openai_header_policy(agent_cron, kw_cron)
+    assert "X-Priority" not in (kw_cron.get("default_headers") or {})

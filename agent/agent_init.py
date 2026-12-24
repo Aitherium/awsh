@@ -844,6 +844,29 @@ def _apply_openai_header_policy(agent, client_kwargs: dict[str, Any]) -> None:
         if _TOOL_STREAMING_BETA not in existing_beta:
             headers["x-anthropic-beta"] = ",".join(filter(None, (existing_beta, _TOOL_STREAMING_BETA)))
             client_kwargs["default_headers"] = headers
+    # Interactive TUI/CLI/Desktop sessions targeting local AitherOS MicroScheduler / awzeal
+    # endpoints must declare interactive priority so awzeal-d places them in reserved
+    # interactive slots instead of starving long prefills at priority=3 (normal).
+    _platform_l = str(getattr(agent, "platform", "") or "").strip().lower()
+    _model_l = str(getattr(agent, "model", "") or "").strip().lower()
+    _parsed_eff = urlparse(_effective_base)
+    _eff_host = (_parsed_eff.hostname or "").lower()
+    _is_aither_endpoint = (
+        _model_l.startswith("aither-fusion")
+        or _eff_host in ("127.0.0.1", "localhost", "::1")
+        or _eff_host.startswith("100.64.")
+        or _eff_host.endswith((".aitherium.com", ".a30.services", ".aith.cloud"))
+    )
+    if _platform_l in ("", "cli", "tui", "desktop", "acp") and _is_aither_endpoint:
+        headers = dict(client_kwargs.get("default_headers") or {})
+        _hdr_keys = {k.lower() for k in headers}
+        if "x-priority" not in _hdr_keys:
+            headers["X-Priority"] = "critical"
+        if "x-caller-priority" not in _hdr_keys:
+            headers["X-Caller-Priority"] = "0"
+        if "x-caller-source" not in _hdr_keys:
+            headers["X-Caller-Source"] = f"awsh-{_platform_l or 'tui'}"
+        client_kwargs["default_headers"] = headers
     # model.default_headers override provider/SDK defaults (WAFs rejecting SDK headers).
     agent._apply_user_default_headers()
     try:

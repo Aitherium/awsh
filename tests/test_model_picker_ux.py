@@ -50,6 +50,7 @@ EXPECTED_5_FAMILY_IDS = {
 }
 
 EXPECTED_FUSION_PRESETS = {
+    "aither-fusion-standard",
     "aither-fusion-sovereign",
     "aither-fusion-balanced",
     "aither-fusion-max",
@@ -401,7 +402,7 @@ def test_build_models_payload_complete_roster_and_clean_fusion_presets(tmp_path:
     # ── Aither Copilot Fusion assertions ──
     fusion_row = providers_by_name["Aither Copilot Fusion (Sovereign $0)"]
     fusion_models = fusion_row["models"]
-    assert len(fusion_models) == 7
+    assert len(fusion_models) == 8
     bare_fusion = [strip_picker_badge(m) for m in fusion_models[:-1]]
     assert set(bare_fusion) == EXPECTED_FUSION_PRESETS
     assert fusion_models[-1] == FUSION_CONFIGURE_ACTION
@@ -438,13 +439,13 @@ def test_public_fusion_row_not_stripped_by_whitespace_filter(tmp_path: Path, mon
     ]
     enrich_picker_rows(rows)
     assert rows[0]["fusion_presets"] is True
-    assert len(rows[0]["models"]) == 7
+    assert len(rows[0]["models"]) == 8
     assert rows[0]["models"][-1] == FUSION_CONFIGURE_ACTION
     # Simulates inventory.py / model_switch_providers.py filtering guard
     from aither_cli.models_validate import drop_unofferable_model_ids
 
     drop_unofferable_model_ids([r for r in rows if not (r.get("aither_roster_enriched") or r.get("fusion_presets"))])
-    assert len(rows[0]["models"]) == 7
+    assert len(rows[0]["models"]) == 8
 
 
 # ---------------------------------------------------------------------------

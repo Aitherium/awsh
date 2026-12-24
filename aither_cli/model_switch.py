@@ -1024,7 +1024,7 @@ def resolve_display_context_length(
 
         clean_m = strip_picker_badge(model)
         if clean_m.lower() in FUSION_MODEL_TO_PRESET:
-            return 262144
+            return 262144 if clean_m.lower() == "aither-fusion-fast" else 1048576
         entry = find_roster_entry(clean_m)
         if entry is not None and entry.context_length:
             return int(entry.context_length)

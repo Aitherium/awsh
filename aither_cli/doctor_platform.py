@@ -452,7 +452,10 @@ def _staged_venv_dir() -> Path | None:
 
 @doctor_check()
 def _check_python_environment(should_fix: bool, f: Finding) -> None:
-    """Interpreter, linked SQLite, venv, macOS TCC anchors/FDA/grants, version-file drift."""
+    """Interpreter, linked SQLite, venv, host OS/WSL topology, macOS TCC anchors/FDA/grants."""
+    with warn_on_error("Host topology probe failed: {e}", ""):
+        from agent.system_explorer import format_host_os_line
+        check_info(f"Host OS: {format_host_os_line()}")
     v, label = sys.version_info, f"Python {'.'.join(map(str, sys.version_info[:3]))}"
     if v < (3, 8):
         _fail_and_issue(label, "(3.10+ required)", "Upgrade Python to 3.10+", f.issues)

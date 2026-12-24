@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import ssl
 import urllib.error
 import urllib.request
 from typing import Any
@@ -172,15 +173,20 @@ def probe_live_fusion_router_health(timeout: float = 1.5) -> dict[str, Any]:
     env_url = (os.environ.get("AITHER_ROUTER_URL") or "").strip().rstrip("/")
     if os.environ.get("PYTEST_CURRENT_TEST") and not env_url:
         return {}
-    base = env_url or "http://127.0.0.1:8150"
-    try:
-        req = urllib.request.Request(f"{base}/health", headers={"Accept": "application/json"})
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            payload = json.loads(resp.read().decode("utf-8", errors="replace"))
-        return payload if isinstance(payload, dict) else {}
-    except (OSError, urllib.error.URLError, ValueError, TypeError) as exc:
-        logger.debug("Live Fusion :8150/health probe skipped: %s", exc)
-        return {}
+    candidates = [env_url.removesuffix("/v1")] if env_url else ["https://127.0.0.1:8150", "http://127.0.0.1:8150"]
+    for base in candidates:
+        ctx = None
+        if base.startswith("https://127.0.0.1") or base.startswith("https://localhost"):
+            ctx = ssl._create_unverified_context()
+        try:
+            req = urllib.request.Request(f"{base}/health", headers={"Accept": "application/json"})
+            with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
+                payload = json.loads(resp.read().decode("utf-8", errors="replace"))
+            if isinstance(payload, dict):
+                return payload
+        except (OSError, urllib.error.URLError, ValueError, TypeError) as exc:
+            logger.debug("Live Fusion %s/health probe skipped: %s", base, exc)
+    return {}
 
 
 def _load_saved_fusion_tiers() -> tuple[str, dict[str, str]]:
@@ -211,6 +217,8 @@ def _fusion_preset_models_summary(
         tier_models = list(dict.fromkeys(v.split(":", 1)[-1] for v in saved_tiers.values() if v))
         return " + ".join(tier_models[:4])
     defaults = {
+        "aither-fusion": "aitherzeal-35b-engineer-mixed · auto-routed",
+        "aither-fusion-standard": "aitherzeal-35b-engineer-mixed · auto-routed",
         "aither-fusion-sovereign": "aitherbits-4b + aitherzeal-35b-engineer-mixed + aitherapex-284b",
         "aither-fusion-balanced": "aitherzeal-35b-engineer-mixed + deepseek-flash / gemini-4-neon",
         "aither-fusion-max": "deepseek-flash + claude-opus-5-5 + gemini-4-hydrogen",
@@ -259,11 +267,15 @@ def build_live_copilot_fusion_picker_models(
     entries: list[str] = []
     meta: dict[str, dict[str, Any]] = {}
     for mid, preset_name, _badge in preset_specs:
-        ctx_len = max_local_ctx if mid == "aither-fusion-fast" else (1048576 if has_1m_closer else max_local_ctx)
-        ctx_tag = format_ctx_short_fn(ctx_len) or "256K"
+        if mid == "aither-fusion-fast":
+            ctx_len = 262144
+        else:
+            # All non-fast virtual Fusion aliases are backed by 1M AitherZeal-35B / 1M closers.
+            ctx_len = max(1048576, max_local_ctx) if (has_1m_closer or not pooled_upstreams or max_local_ctx >= 1048576) else max_local_ctx
+        ctx_tag = format_ctx_short_fn(ctx_len) or "1M"
         models_summary = _fusion_preset_models_summary(mid, preset_name, saved_preset, saved_tiers, cloud_flags)
         ready_override = (
-            mid in ("aither-fusion-sovereign", "aither-fusion-balanced", "aither-fusion-fast")
+            mid in ("aither-fusion", "aither-fusion-standard", "aither-fusion-sovereign", "aither-fusion-balanced", "aither-fusion-fast")
             or (mid == "aither-fusion-hybrid-deepseek" and (cloud_flags.get("deepseek") or "deepseek-v4-flash-ptq1" in live_model_ctx))
             or (mid in ("aither-fusion-hybrid-neon", "aither-fusion-max") and has_1m_closer)
         )

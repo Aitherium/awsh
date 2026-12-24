@@ -453,6 +453,7 @@ FUSION_CONFIGURE_ACTION = "+ Configure Fusion tiers (Local / DeepSeek Flash / Ne
 
 COPILOT_FUSION_PRESET_SPECS: tuple[tuple[str, str, str], ...] = (
     # (model_id, fusion_preset_name, human_badge)
+    ("aither-fusion-standard", "balanced", "Standard · AitherZeal 35B · 1M auto-routed"),
     ("aither-fusion-sovereign", "sovereign", "Local $0 · AitherBits + AitherZeal"),
     ("aither-fusion-balanced", "balanced", "Local fast · DeepSeek V4 Flash · Gemini 4 Neon"),
     ("aither-fusion-max", "max", "Frontier · DeepSeek V4 Flash · Claude Opus 5.5 · Gemini 4 Hydrogen"),
@@ -464,6 +465,7 @@ COPILOT_FUSION_PRESET_SPECS: tuple[tuple[str, str, str], ...] = (
 FUSION_MODEL_TO_PRESET: dict[str, str] = {
     **{mid: pname for mid, pname, _badge in COPILOT_FUSION_PRESET_SPECS},
     # Accepted wire / CLI aliases preserved for backwards compatibility.
+    "aither-fusion": "balanced",
     "aither-fusion-hybrid-deepseek-neon": "hybrid-deepseek-neon",
     "aither-fusion-local-cpu": "local-cpu",
     "aither-fusion-cloud-byok": "cloud-byok",
@@ -475,7 +477,7 @@ FUSION_MODEL_TO_PRESET: dict[str, str] = {
 
 # Matches the trailing "  [...]" or " [...]" picker badge emitted by this module.
 _PICKER_BADGE_RE = re.compile(
-    r"\s+\[(?:loaded|on disk|installable|local \$0|local fast|local 4b|1m auto|1m\b|256k\b|128k\b|32k\b|20k\b|frontier|cpu \$0|cloud byok)[^\]]*\]\s*$",
+    r"\s+\[(?:loaded|on disk|installable|standard|local \$0|local fast|local 4b|1m auto|1m\b|256k\b|128k\b|32k\b|20k\b|frontier|cpu \$0|cloud byok)[^\]]*\]\s*$",
     re.IGNORECASE,
 )
 

@@ -325,7 +325,8 @@ DEFAULT_CONTEXT_LENGTHS = {**AITHER_DEFAULT_CONTEXT_LENGTHS,
     # (version-less canonical id, 2026-09 Flash refresh) needs a discrete entry or the
     # longest-key-first scan falls through to the 128K ``deepseek`` catch-all below.
     # https://api-docs.deepseek.com/zh-cn/quick_start/pricing
-    "deepseek-v4-pro": 1_000_000, "deepseek-v4.1-flash": 1_000_000, "deepseek-v4-flash": 1_000_000, "deepseek-chat": 1_000_000, "aither-fusion-sovereign": 1_048_576, "aither-fusion-balanced": 1_048_576, "aither-fusion-max": 1_048_576,
+    "deepseek-v4-pro": 1_000_000, "deepseek-v4.1-flash": 1_000_000, "deepseek-v4-flash": 1_000_000, "deepseek-chat": 1_000_000,
+    "aither-fusion": 1_048_576, "aither-fusion-standard": 1_048_576, "aither-fusion-sovereign": 1_048_576, "aither-fusion-balanced": 1_048_576, "aither-fusion-max": 1_048_576,
     "deepseek-reasoner": 1_000_000, "deepseek-flash": 1_000_000, "deepseek": 128000, "aither-fusion-hybrid-deepseek": 1_048_576, "aither-fusion-hybrid-neon": 1_048_576, "aither-fusion-fast": 262_144,
     # Meta; Muse Spark family (1.1/1.2/1.3, -contributor(-free), meta/ prefixed) is 1M per OpenRouter,
     # models.dev and api.commandcode.ai /models — keep the "muse-spark" prefix (bare "muse" would match
@@ -1799,6 +1800,9 @@ _PRE_CATALOG_STALE_KEYS = frozenset({
     # V4 / V4.1 Flash: 1M. Pre-entry builds matched the family catch-all and persisted 128K.
     "deepseek-flash", "deepseek-v4.1-flash", "deepseek-v4-flash", "deepseek-v4-pro",
     "deepseek-chat", "deepseek-reasoner",
+    # Aither Copilot Fusion virtual aliases backed by 1M AitherZeal-35B: pre-entry builds persisted 256K fallback.
+    "aither-fusion", "aither-fusion-standard", "aither-fusion-sovereign", "aither-fusion-balanced",
+    "aither-fusion-max", "aither-fusion-hybrid-deepseek", "aither-fusion-hybrid-neon",
 })
 
 

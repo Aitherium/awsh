@@ -160,11 +160,25 @@ def is_aitherzeal_or_apex_model(model: str | None) -> bool:
         "aither-zeal-",
         "aitherapex",
         "qwen4-35b-",
-        "aither-fusion-sovereign",
-        "aither-fusion-balanced",
-        "aither-fusion-fast",
+        "aither-fusion",
     )
     return any(c == "aitherzeal" or c.startswith(prefixes) for c in candidates)
+
+
+DEFAULT_AWZEAL_TOOL_MAX_TOKENS = 16384
+
+
+def _resolve_int_env(env_name: str, default: int, *, min_val: int, max_val: int) -> int | None:
+    raw = os.environ.get(env_name, "").strip()
+    if not raw:
+        return default
+    if raw.lower() in {"off", "false", "none", "disabled", "0"}:
+        return None
+    try:
+        val = int(raw)
+    except ValueError:
+        return default
+    return max(min_val, min(val, max_val))
 
 
 def _resolve_float_env(env_name: str, default: float, *, min_val: float, max_val: float) -> float | None:
@@ -227,5 +241,21 @@ def apply_local_awzeal_repetition_guard(
             pp = _resolve_float_env("AITHER_AWZEAL_DEFAULT_PRESENCE_PENALTY", DEFAULT_AWZEAL_PRESENCE_PENALTY, min_val=0.0, max_val=2.0)
             if pp is not None and pp > 0.0:
                 api_kwargs["presence_penalty"] = pp
+        # Prevent premature finish_reason="length" truncation mid-<tool_call> when Six Pillars
+        # thinking consumes a low server default max_tokens on tool-calling turns.
+        if (
+            api_kwargs.get("tools")
+            and "max_tokens" not in unsupported_params
+            and api_kwargs.get("max_tokens") is None
+            and api_kwargs.get("max_completion_tokens") is None
+        ):
+            tool_max = _resolve_int_env(
+                "AITHER_AWZEAL_TOOL_MAX_TOKENS",
+                DEFAULT_AWZEAL_TOOL_MAX_TOKENS,
+                min_val=2048,
+                max_val=65536,
+            )
+            if tool_max is not None:
+                api_kwargs["max_tokens"] = tool_max
 
     return api_kwargs

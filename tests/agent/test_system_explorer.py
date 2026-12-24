@@ -277,3 +277,204 @@ def test_apply_openai_header_policy_sets_interactive_priority_for_aither_tui():
     kw_cron = {"base_url": "https://127.0.0.1:8150/v1", "api_key": "local"}
     _apply_openai_header_policy(agent_cron, kw_cron)
     assert "X-Priority" not in (kw_cron.get("default_headers") or {})
+
+
+def test_fusion_virtual_aliases_context_windows_no_fallback_and_tool_max_tokens(monkeypatch):
+    from agent import model_metadata as mm
+    from agent.awzeal_repetition_guard import (
+        DEFAULT_AWZEAL_TOOL_MAX_TOKENS,
+        apply_local_awzeal_repetition_guard,
+        is_aitherzeal_or_apex_model,
+    )
+    from agent.context_default_record import was_context_defaulted
+    from aither_cli.aither_model_roster import (
+        build_copilot_fusion_picker_models,
+        strip_picker_badge,
+    )
+    from aither_cli.model_switch import resolve_display_context_length
+
+    # Simulate custom :8150/v1 endpoint whose /v1/models lists virtual aliases with no max_model_len.
+    monkeypatch.setattr(mm, "_resolve_endpoint_context_length", lambda *a, **k: None)
+    monkeypatch.setattr(mm, "_probe_local_context_length", lambda *a, **k: None)
+    monkeypatch.setattr(mm, "_query_ollama_api_show", lambda *a, **k: None)
+
+    for alias in (
+        "aither-fusion",
+        "aither-fusion-standard",
+        "aither-fusion-sovereign",
+        "aither-fusion-balanced",
+        "aither-fusion-max",
+    ):
+        ctx = mm.get_model_context_length(alias, base_url="https://127.0.0.1:8150/v1", provider="custom")
+        assert ctx == 1_048_576, f"{alias} got {ctx}"
+        assert was_context_defaulted(ctx, alias, "https://127.0.0.1:8150/v1") is False
+        assert mm._stale_pre_catalog_cache_entry(alias, 256_000) is True
+        assert is_aitherzeal_or_apex_model(alias) is True
+        assert resolve_display_context_length(alias, "custom") == 1_048_576
+
+    fast_ctx = mm.get_model_context_length("aither-fusion-fast", base_url="https://127.0.0.1:8150/v1", provider="custom")
+    assert fast_ctx == 262_144
+    assert was_context_defaulted(fast_ctx, "aither-fusion-fast", "https://127.0.0.1:8150/v1") is False
+    assert resolve_display_context_length("aither-fusion-fast", "custom") == 262_144
+
+    # Picker labels show 1M for standard/sovereign/balanced/max and strip cleanly back to wire IDs.
+    entries, meta = build_copilot_fusion_picker_models()
+    assert meta["aither-fusion-standard"]["context_length"] == 1_048_576
+    assert meta["aither-fusion-fast"]["context_length"] == 262_144
+    std_row = next(e for e in entries if e.startswith("aither-fusion-standard "))
+    assert "[1M" in std_row
+    assert strip_picker_badge(std_row) == "aither-fusion-standard"
+
+    # Tool-calling turns against local :8150 get a safe max_tokens floor unless caller specifies one.
+    kw_tools = apply_local_awzeal_repetition_guard(
+        {"model": "aither-fusion-standard", "messages": [], "tools": [{"type": "function", "function": {"name": "read_file"}}]},
+        base_url="https://127.0.0.1:8150/v1",
+        provider="custom",
+    )
+    assert kw_tools["max_tokens"] == DEFAULT_AWZEAL_TOOL_MAX_TOKENS
+
+    kw_explicit = apply_local_awzeal_repetition_guard(
+        {"model": "aither-fusion-standard", "messages": [], "tools": [{"type": "function"}], "max_tokens": 4096},
+        base_url="https://127.0.0.1:8150/v1",
+        provider="custom",
+    )
+    assert kw_explicit["max_tokens"] == 4096
+
+    kw_notools = apply_local_awzeal_repetition_guard(
+        {"model": "aither-fusion-standard", "messages": []},
+        base_url="https://127.0.0.1:8150/v1",
+        provider="custom",
+    )
+    assert "max_tokens" not in kw_notools
+
+
+def test_prospector_snapshot_fast_loader_and_cross_os_normalization(tmp_path, monkeypatch):
+    import hashlib
+
+    ws = tmp_path / "repo"
+    ws.mkdir()
+    snap_dir = tmp_path / ".aither" / "prospector" / "_shared"
+    snap_dir.mkdir(parents=True)
+
+    # Key snapshot by realpath of ws AND verify WSL<->Windows candidate spellings.
+    spellings = se._candidate_root_spellings("/var/mnt/c/AitherOS-Fresh")
+    assert "C:\\AitherOS-Fresh" in spellings
+    assert "/mnt/c/AitherOS-Fresh" in spellings
+    win_spellings = se._candidate_root_spellings("C:\\AitherOS-Fresh")
+    assert "/var/mnt/c/AitherOS-Fresh" in win_spellings
+
+    sha8 = hashlib.sha256(str(ws.resolve()).encode("utf-8")).hexdigest()[:8]
+    snap_file = snap_dir / f"{sha8}_landmark_snapshot.json"
+    snap_file.write_text(
+        json.dumps({
+            "root": str(ws.resolve()),
+            "built_at": "2026-12-24T10:00:00+00:00",
+            "n_landmarks": 3,
+            "landmarks": [
+                {"id": "services/auth", "name": "auth", "rank": 90, "purpose": "auth", "files": ["oauth.py"], "symbols": ["verify_jwt"]},
+                {"id": "api/routes", "name": "routes", "rank": 80, "purpose": "api", "files": ["router.py"], "symbols": ["handle_chat"]},
+                {"id": "web/node_modules/pkg", "name": "pkg", "rank": 100, "purpose": "assets", "files": ["index.js"], "symbols": []},
+            ],
+            "edges": [],
+            "hint_quality": {},
+        }),
+        encoding="utf-8",
+    )
+
+    # Ensure awpredict crawlers are NOT called when snapshot hits.
+    monkeypatch.setattr(se, "_awpredict_explore_inproc", lambda *a, **k: (_ for _ in ()).throw(AssertionError("should not crawl")))
+    monkeypatch.setattr(se, "_awpredict_explore_subprocess", lambda *a, **k: (_ for _ in ()).throw(AssertionError("should not crawl")))
+
+    res = se.explore_workspace_prospector(str(ws), goal="oauth verify_jwt")
+    assert res["ok"] is True
+    assert res["engine"] == "prospector-snapshot"
+    assert res["load_ms"] < 500
+    assert res["by_purpose"] == {"auth": 1, "api": 1}
+    dirs = [lm["dir"] for lm in res["top_landmarks"]]
+    assert dirs[0] == "services/auth"
+    assert all("node_modules" not in d for d in dirs)
+
+
+def test_world_model_token_file_discovery_and_buffered_response(tmp_path, monkeypatch):
+    env_file = tmp_path / "wm.env"
+    env_file.write_text("# comment\nexport AITHER_WM_INTERNAL_TOKEN='secret-from-file'\n", encoding="utf-8")
+    monkeypatch.delenv("AITHER_WM_INTERNAL_TOKEN", raising=False)
+    monkeypatch.setattr(se, "_WM_TOKEN_ENV_FILES", (str(env_file),))
+
+    seen_headers: list[dict[str, str]] = []
+
+    def fake_probe(url, *, method="GET", payload=None, headers=None, timeout=0.8):
+        if headers:
+            seen_headers.append(dict(headers))
+        if url.endswith(":8197/health"):
+            return {"ok": True, "service": "AitherWorldModel", "train_steps": 134576}
+        if url.endswith(":8150/health"):
+            return {"status": "healthy"}
+        if url.endswith(":8194/wm/system/pulse"):
+            return {"learning": True, "model": "swm-1", "observations": 4249939}
+        if url.endswith("/domain/observe"):
+            return {"buffered": True, "domain": "awsh_system_seed", "observed": 1}
+        return None
+
+    monkeypatch.setattr(se, "_http_json_probe", fake_probe)
+    res = se.probe_and_seed_world_model(
+        {"host_line": "WSL2 on Windows — distro: awnix", "arch": "x86_64", "windows_volumes": []},
+        {"root": "/repo", "engine": "prospector-snapshot", "n_landmarks": 10, "by_purpose": {"core": 4}},
+    )
+    assert res["seeded_to_wm"] is True
+    assert res["swm_online"] is True
+    assert res["swm_observations"] == 4249939
+    assert any(h.get("X-WM-Token") == "secret-from-file" for h in seen_headers)
+
+
+def test_native_windows_host_reports_wsl2_distros_and_usb_drives(monkeypatch):
+    raw_wsl_utf16 = (
+        "\ufeff  NAME                STATE           VERSION\r\n"
+        "* awnix               Running         2\r\n"
+        "  NVIDIA-Workbench    Stopped         2\r\n"
+    ).encode("utf-16-le")
+    decoded = se._decode_process_bytes(raw_wsl_utf16)
+    parsed = se._parse_wsl_list_verbose(decoded)
+    assert parsed == [
+        {"name": "awnix", "state": "Running", "version": 2, "default": True},
+        {"name": "NVIDIA-Workbench", "state": "Stopped", "version": 2, "default": False},
+    ]
+
+    monkeypatch.setattr(se.sys, "platform", "win32")
+    monkeypatch.setattr(se, "is_wsl", lambda: False)
+    monkeypatch.setattr(se, "is_container", lambda: False)
+    monkeypatch.setattr(se, "_probe_wsl_distros_detailed", lambda: parsed)
+    monkeypatch.setattr(
+        se,
+        "_probe_windows_volumes",
+        lambda: [
+            {"letter": "C", "label": "OS", "fs": "NTFS", "drive_type": "Fixed", "bus_type": "NVMe", "size_gb": 1862, "free_gb": 300.6},
+            {"letter": "F", "label": "", "fs": "", "drive_type": "Removable", "bus_type": "", "size_gb": 0, "free_gb": 0},
+            {"letter": "G", "label": "demo", "fs": "exFAT", "drive_type": "Fixed", "bus_type": "USB", "model": "PNY USB 3.2.2 FD", "partition_style": "MBR", "size_gb": 931.5, "free_gb": 180.0},
+        ],
+    )
+    monkeypatch.setattr(se, "_probe_gpu", lambda: ["NVIDIA GeForce RTX 5090, 32607 MiB"])
+
+    topo = se.probe_host_topology()
+    assert topo["platform"] == "win32"
+    assert topo["is_wsl"] is False
+    assert topo["wsl_default_distro"] == "awnix"
+    assert topo["windows_volumes"][2]["is_usb"] is True
+    assert topo["windows_volumes"][1]["is_removable"] is True
+
+    block = se.format_system_exploration_block({
+        "ok": True,
+        "ts": time.time(),
+        "cwd": "C:\\AitherOS-Fresh",
+        "topology": topo,
+        "workspace_map": {"ok": True, "root": "C:\\AitherOS-Fresh", "engine": "prospector-snapshot", "n_visited": 50, "n_landmarks": 50, "by_purpose": {"core": 20}, "top_landmarks": [{"dir": "AitherOS/services", "purpose": "service"}]},
+        "world_model": {"world_model_url": "https://127.0.0.1:8197", "world_model_online": True, "train_steps": 134576, "seeded_to_wm": True, "router_online": True, "swm_online": True, "swm_observations": 4249939},
+    })
+    assert "Windows (" in block
+    assert "awnix (default, Running, WSL2)" in block
+    assert "wsl -d awnix" in block
+    assert "\\\\wsl.localhost\\awnix" in block
+    assert "G: ('demo' exFAT, USB 'PNY USB 3.2.2 FD' MBR, 180.0/931.5GB free)" in block
+    assert "F: (unformatted, Removable, no media/0GB)" in block
+    assert "SystemWorldModel=:8194 (obs=4249939)" in block
+    assert "NOT mounted in WSL" not in block

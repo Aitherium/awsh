@@ -21,6 +21,7 @@ into sandboxed sessions. Toggle via ``agent.system_exploration`` in ``config.yam
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -52,7 +53,7 @@ _REMOTE_BACKENDS = frozenset({
 _DEFAULT_BUDGET = 24
 _DEFAULT_TTL_S = 300.0
 _DEFAULT_MAX_CHARS = 1650
-_WAIT_TIMEOUT = 3.5
+_WAIT_TIMEOUT = 4.5
 
 # Canonical 13 Prospector purpose rules (mirrored from AitherOS lib/agents/packs/prospector/builder.py).
 _PURPOSE_RULES: tuple[tuple[tuple[str, ...], str], ...] = (
@@ -112,6 +113,19 @@ def _is_enabled() -> bool:
     return True
 
 
+def _decode_process_bytes(raw: bytes) -> str:
+    """Decode subprocess bytes cleanly, handling Windows UTF-16LE output (e.g. ``wsl.exe``)."""
+    if not raw:
+        return ""
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")) or (len(raw) >= 2 and b"\x00" in raw[:64]):
+        try:
+            text = raw.decode("utf-16-le" if not raw.startswith(b"\xfe\xff") else "utf-16-be", errors="replace")
+            return text.lstrip("\ufeff").replace("\x00", "").replace("\r", "").strip()
+        except Exception:
+            pass
+    return raw.decode("utf-8", "replace").lstrip("\ufeff").replace("\x00", "").replace("\r", "").strip()
+
+
 def _run_bounded(cmd: list[str], timeout: float = 2.0) -> tuple[int, str, str]:
     """Run a short subprocess with temp-file capture (pipe-safe on Windows/WSL)."""
     try:
@@ -130,8 +144,8 @@ def _run_bounded(cmd: list[str], timeout: float = 2.0) -> tuple[int, str, str]:
                 return -1, "", "timeout"
             out_f.seek(0)
             err_f.seek(0)
-            stdout = out_f.read().decode("utf-8", "replace").strip()
-            stderr = err_f.read().decode("utf-8", "replace").strip()
+            stdout = _decode_process_bytes(out_f.read())
+            stderr = _decode_process_bytes(err_f.read())
             return proc.returncode, stdout, stderr
     except FileNotFoundError:
         return -1, "", "not found"
@@ -196,7 +210,12 @@ def _find_windows_exe(name: str, win_rel_candidates: tuple[str, ...]) -> Optiona
     found = shutil.which(name)
     if found:
         return found
+    sys_root = (os.environ.get("SystemRoot") or "").strip().rstrip("\\/")
     for rel in win_rel_candidates:
+        if sys_root and rel.lower().startswith("windows/"):
+            cand_sr = os.path.join(sys_root, rel[len("windows/"):])
+            if os.path.isfile(cand_sr):
+                return cand_sr
         for prefix in ("/mnt/c", "/var/mnt/c", "C:"):
             cand = f"{prefix}/{rel}"
             if os.path.isfile(cand):
@@ -230,7 +249,7 @@ def _probe_windows_volumes() -> list[dict[str, Any]]:
         "FreeGB=[math]::Round($_.SizeRemaining/1GB,1)}"
         " } | ConvertTo-Json -Compress"
     )
-    rc, out, _ = _run_bounded([ps, "-NoProfile", "-NonInteractive", "-Command", script], timeout=3.0)
+    rc, out, _ = _run_bounded([ps, "-NoProfile", "-NonInteractive", "-Command", script], timeout=4.0)
     if rc != 0 or not out:
         return []
     try:
@@ -260,15 +279,73 @@ def _probe_windows_volumes() -> list[dict[str, Any]]:
     return volumes
 
 
-def _probe_wsl_distros() -> list[str]:
+def _parse_wsl_list_verbose(text: str) -> list[dict[str, Any]]:
+    """Parse ``wsl.exe -l -v`` output into structured distro entries."""
+    cleaned = text.lstrip("\ufeff").replace("\x00", "").replace("\r", "")
+    rows: list[dict[str, Any]] = []
+    for raw_line in cleaned.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        upper = line.upper()
+        if upper.startswith("NAME") and "STATE" in upper and "VERSION" in upper:
+            continue
+        is_default = line.startswith("*")
+        if is_default:
+            line = line[1:].strip()
+        m = re.match(r"^(.+?)\s{2,}(\S+)\s+(\d+)\s*$", line)
+        if m:
+            rows.append({
+                "name": m.group(1).strip(),
+                "state": m.group(2).strip(),
+                "version": int(m.group(3)),
+                "default": is_default,
+            })
+        else:
+            parts = line.split()
+            if len(parts) >= 3 and parts[-1].isdigit():
+                rows.append({
+                    "name": " ".join(parts[:-2]).strip(),
+                    "state": parts[-2].strip(),
+                    "version": int(parts[-1]),
+                    "default": is_default,
+                })
+            elif parts:
+                rows.append({
+                    "name": line,
+                    "state": "",
+                    "version": None,
+                    "default": is_default,
+                })
+    return rows
+
+
+def _probe_wsl_distros_detailed() -> list[dict[str, Any]]:
+    """Query WSL2 distros with default/state/version metadata via ``wsl.exe -l -v``."""
     wsl_exe = _find_windows_exe("wsl.exe", ("Windows/System32/wsl.exe",))
     if not wsl_exe:
         return []
+    rc, out, _ = _run_bounded([wsl_exe, "-l", "-v"], timeout=1.5)
+    if rc == 0 and out:
+        parsed = _parse_wsl_list_verbose(out)
+        if parsed:
+            return parsed
     rc, out, _ = _run_bounded([wsl_exe, "-l", "-q"], timeout=1.5)
     if rc != 0 or not out:
         return []
-    cleaned = out.replace("\x00", "").replace("\r", "")
-    return [line.strip() for line in cleaned.splitlines() if line.strip()]
+    cleaned = out.lstrip("\ufeff").replace("\x00", "").replace("\r", "")
+    return [
+        {"name": line.strip(), "state": "", "version": None, "default": False}
+        for line in cleaned.splitlines()
+        if line.strip()
+    ]
+
+
+def _probe_wsl_distros() -> list[str]:
+    return [d["name"] for d in _probe_wsl_distros_detailed() if d.get("name")]
+
+
+_DEFAULT_PROBE_WSL_DISTROS = _probe_wsl_distros
 
 
 def _probe_linux_block_devices() -> list[dict[str, Any]]:
@@ -380,23 +457,55 @@ def probe_host_topology() -> dict[str, Any]:
     drvfs_mounts = _parse_wsl_drvfs_mounts() if wsl else []
     win_volumes: list[dict[str, Any]] = []
     wsl_distros: list[str] = []
+    wsl_distro_details: list[dict[str, Any]] = []
     linux_devices: list[dict[str, Any]] = []
     macos_volumes: list[str] = []
 
+    gpus: list[str] = []
     if wsl or sys.platform == "win32":
-        win_volumes = _probe_windows_volumes()
-        wsl_distros = _probe_wsl_distros()
+        from concurrent.futures import ThreadPoolExecutor
+
+        use_detailed_wsl = _probe_wsl_distros is _DEFAULT_PROBE_WSL_DISTROS
+        with ThreadPoolExecutor(max_workers=3, thread_name_prefix="sys-topo") as pool:
+            fut_vols = pool.submit(_probe_windows_volumes)
+            fut_wsl = pool.submit(_probe_wsl_distros_detailed if use_detailed_wsl else _probe_wsl_distros)
+            fut_gpu = pool.submit(_probe_gpu)
+            win_volumes = fut_vols.result()
+            if use_detailed_wsl:
+                wsl_distro_details = fut_wsl.result()
+                wsl_distros = [d["name"] for d in wsl_distro_details if d.get("name")]
+            else:
+                wsl_distros = fut_wsl.result()
+                wsl_distro_details = [
+                    {"name": name, "state": "", "version": None, "default": False}
+                    for name in wsl_distros
+                ]
+            gpus = fut_gpu.result()
     elif sys.platform == "darwin":
         macos_volumes = _probe_macos_volumes()
+        gpus = _probe_gpu()
     else:
         linux_devices = _probe_linux_block_devices()
+        gpus = _probe_gpu()
 
     mounted_by_letter = {m["letter"]: m.get("alias") or m["mount"] for m in drvfs_mounts}
     for vol in win_volumes:
         letter = vol["letter"]
+        bus_u = str(vol.get("bus_type") or "").upper()
+        dtype_l = str(vol.get("drive_type") or "").lower()
+        vol["is_usb"] = bus_u == "USB"
+        vol["is_removable"] = bus_u == "USB" or dtype_l == "removable"
         if wsl:
             vol["wsl_mount"] = mounted_by_letter.get(letter, "")
             vol["mounted_in_wsl"] = bool(vol["wsl_mount"])
+
+    wsl_default_distro = next(
+        (d["name"] for d in wsl_distro_details if d.get("default")),
+        next(
+            (d["name"] for d in wsl_distro_details if str(d.get("state") or "").lower() == "running"),
+            wsl_distros[0] if wsl_distros else "",
+        ),
+    )
 
     return {
         "hostname": socket.gethostname(),
@@ -409,11 +518,13 @@ def probe_host_topology() -> dict[str, Any]:
         "host_line": format_host_os_line(),
         "wsl_distro": wsl_distro,
         "wsl_distros": wsl_distros,
+        "wsl_distro_details": wsl_distro_details,
+        "wsl_default_distro": wsl_default_distro,
         "drvfs_mounts": drvfs_mounts,
         "windows_volumes": win_volumes,
         "linux_devices": linux_devices,
         "macos_volumes": macos_volumes,
-        "gpus": _probe_gpu(),
+        "gpus": gpus,
     }
 
 
@@ -692,12 +803,184 @@ def _prospector_builtin_explore(root_abs: str, budget: int, goal: str = "") -> d
     }
 
 
+def _candidate_root_spellings(root_abs: str) -> list[str]:
+    """Generate canonical POSIX/WSL/Windows spellings for Prospector sha256[:8] lookup."""
+    raw = str(root_abs or "").strip()
+    if not raw:
+        return []
+    candidates: list[str] = []
+
+    def _add(val: str) -> None:
+        v = val.strip()
+        if v and v not in candidates:
+            candidates.append(v)
+
+    try:
+        real = os.path.realpath(raw)
+    except OSError:
+        real = raw
+
+    for base in (real, raw, real.rstrip("/\\"), raw.rstrip("/\\")):
+        _add(base)
+        # WSL /var/mnt/<x>/... <-> /mnt/<x>/... <-> <X>:\... <-> <X>:/...
+        m_wsl = re.match(r"^/(?:var/)?mnt/([a-zA-Z])(?:/(.*))?$", base)
+        if m_wsl:
+            drv = m_wsl.group(1)
+            rest = (m_wsl.group(2) or "").strip("/")
+            _add(f"/var/mnt/{drv.lower()}/{rest}" if rest else f"/var/mnt/{drv.lower()}")
+            _add(f"/mnt/{drv.lower()}/{rest}" if rest else f"/mnt/{drv.lower()}")
+            win_rest = rest.replace("/", "\\")
+            _add(f"{drv.upper()}:\\{win_rest}" if win_rest else f"{drv.upper()}:\\")
+            _add(f"{drv.upper()}:/{rest}" if rest else f"{drv.upper()}:/")
+            _add(f"{drv.lower()}:\\{win_rest}" if win_rest else f"{drv.lower()}:\\")
+        # Windows <X>:\... or <X>:/... <-> WSL /var/mnt/<x>/... and /mnt/<x>/...
+        m_win = re.match(r"^([a-zA-Z]):[\\/](.*)$", base)
+        if m_win:
+            drv = m_win.group(1)
+            rest_posix = m_win.group(2).replace("\\", "/").strip("/")
+            rest_win = rest_posix.replace("/", "\\")
+            _add(f"{drv.upper()}:\\{rest_win}" if rest_win else f"{drv.upper()}:\\")
+            _add(f"{drv.upper()}:/{rest_posix}" if rest_posix else f"{drv.upper()}:/")
+            _add(f"/var/mnt/{drv.lower()}/{rest_posix}" if rest_posix else f"/var/mnt/{drv.lower()}")
+            _add(f"/mnt/{drv.lower()}/{rest_posix}" if rest_posix else f"/mnt/{drv.lower()}")
+    return candidates
+
+
+def _prospector_snapshot_dirs() -> list[Path]:
+    """Candidate Prospector snapshot directories ordered local-ext4-first (<5ms) before 9p/DrvFS."""
+    tenant = "".join(
+        c for c in (os.environ.get("AITHER_TENANT_ID") or "").strip() if c.isalnum() or c in "-_"
+    )[:64]
+    scopes = [s for s in ("_shared", tenant, "platform", "") if s is not None]
+    seen_scopes: list[str] = []
+    for s in scopes:
+        if s not in seen_scopes:
+            seen_scopes.append(s)
+
+    bases: list[Path] = []
+    aither_home = get_aither_home()
+    bases.append(aither_home / "prospector")
+    dot_aither = Path.home() / ".aither" / "prospector"
+    if dot_aither != aither_home / "prospector":
+        bases.append(dot_aither)
+    data_dir = (os.environ.get("AITHER_DATA_DIR") or "").strip()
+    if data_dir:
+        bases.append(Path(data_dir) / "prospector")
+    for fallback_base in (
+        "/var/mnt/c/AitherOS-Fresh/AitherOS/Library/Data/prospector",
+        "/mnt/c/AitherOS-Fresh/AitherOS/Library/Data/prospector",
+        "C:/AitherOS-Fresh/AitherOS/Library/Data/prospector",
+    ):
+        bases.append(Path(fallback_base))
+
+    dirs: list[Path] = []
+    seen: set[str] = set()
+    for base in bases:
+        for scope in seen_scopes:
+            cand = (base / scope) if scope else base
+            key = str(cand)
+            if key not in seen:
+                seen.add(key)
+                dirs.append(cand)
+    return dirs
+
+
+def _load_prospector_landmark_snapshot(root_abs: str, goal: str = "") -> Optional[dict[str, Any]]:
+    """Load a pre-built Prospector ``<sha8>_landmark_snapshot.json`` read-only in <5ms."""
+    t0 = time.perf_counter()
+    spellings = _candidate_root_spellings(root_abs)
+    if not spellings:
+        return None
+    sha8s = list(dict.fromkeys(
+        hashlib.sha256(s.encode("utf-8")).hexdigest()[:8] for s in spellings
+    ))
+    snap_path: Optional[Path] = None
+    for snap_dir in _prospector_snapshot_dirs():
+        if not snap_dir.is_dir():
+            continue
+        for sha8 in sha8s:
+            cand = snap_dir / f"{sha8}_landmark_snapshot.json"
+            if cand.is_file():
+                snap_path = cand
+                break
+        if snap_path is not None:
+            break
+    if snap_path is None:
+        return None
+
+    try:
+        data = json.loads(snap_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        logger.debug("Prospector snapshot read failed (%s): %s", snap_path, exc)
+        return None
+    if not isinstance(data, dict):
+        return None
+    raw_landmarks = data.get("landmarks")
+    if not isinstance(raw_landmarks, list) or not raw_landmarks:
+        return None
+
+    terms = _goal_terms(goal)
+    by_purpose: dict[str, int] = {}
+    scored: list[dict[str, Any]] = []
+    for idx, lm in enumerate(raw_landmarks):
+        if not isinstance(lm, dict):
+            continue
+        rel = str(lm.get("id") or lm.get("name") or ".").replace("\\", "/")
+        parts = [p for p in rel.split("/") if p]
+        if any(p in _EXCLUDE_DIRS for p in parts):
+            continue
+        purpose = str(lm.get("purpose") or "core").strip() or "core"
+        by_purpose[purpose] = by_purpose.get(purpose, 0) + 1
+        files = lm.get("files") if isinstance(lm.get("files"), list) else []
+        symbols = lm.get("symbols") if isinstance(lm.get("symbols"), list) else []
+        rank = lm.get("rank")
+        if terms:
+            hay = (
+                rel + " " + purpose + " "
+                + " ".join(str(f) for f in files[:30]) + " "
+                + " ".join(str(s) for s in symbols[:20])
+            ).lower()
+            hits = sum(1 for t in terms if t in hay)
+            relv = min(1.0, hits / max(1, len(terms)))
+        else:
+            relv = 0.0
+        scored.append({
+            "dir": rel,
+            "purpose": purpose,
+            "landmark": int(rank) if isinstance(rank, int) else idx,
+            "relevance": round(relv, 3),
+            "files": len(files),
+            "_rank": int(rank) if isinstance(rank, int) else 0,
+        })
+
+    if not scored:
+        return None
+    if terms:
+        scored.sort(key=lambda x: (-x["relevance"], -x["_rank"], x["dir"]))
+    else:
+        scored.sort(key=lambda x: (-x["_rank"], x["dir"]))
+    top_out = [{k: v for k, v in item.items() if k != "_rank"} for item in scored[:8]]
+    elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+    return {
+        "ok": True,
+        "root": root_abs,
+        "engine": "prospector-snapshot",
+        "snapshot_path": str(snap_path),
+        "built_at": str(data.get("built_at") or ""),
+        "load_ms": elapsed_ms,
+        "n_visited": len(scored),
+        "n_landmarks": int(data.get("n_landmarks") or len(scored)),
+        "by_purpose": dict(sorted(by_purpose.items(), key=lambda kv: -kv[1])),
+        "top_landmarks": top_out,
+    }
+
+
 def explore_workspace_prospector(
     root: Optional[str] = None,
     budget: int = _DEFAULT_BUDGET,
     goal: str = "",
 ) -> dict[str, Any]:
-    """Explore *root* via awpredict FsCartographer + Prospector (bounded, never raises)."""
+    """Explore *root* via Prospector snapshot (<5ms) or awpredict FsCartographer (bounded, never raises)."""
     target = os.path.abspath(root or os.getcwd())
     if not os.path.isdir(target):
         return {"ok": False, "root": target, "error": "not a directory"}
@@ -706,6 +989,10 @@ def explore_workspace_prospector(
     if _is_huge_filesystem_root(target):
         # Never recursively crawl an entire drive or `/` at startup.
         return _prospector_builtin_explore(target, min(eff_budget, 12), goal=goal)
+
+    snap = _load_prospector_landmark_snapshot(target, goal=goal)
+    if snap is not None:
+        return snap
 
     res = _awpredict_explore_inproc(target, eff_budget, goal=goal)
     if res is not None:
@@ -758,20 +1045,74 @@ def _resolve_world_model_url() -> str:
     return "https://127.0.0.1:8197"
 
 
+_WM_TOKEN_ENV_FILES: tuple[str, ...] = (
+    "/etc/aither/aitheros-world-model.env",
+    "/etc/aither/aitheros-wm-gateway.env",
+    "/etc/aither/aitheros-arc-playground.env",
+)
+
+
+def _read_dotenv_var(path: Path, key: str) -> str:
+    """Read a single KEY=VALUE entry from an env file without logging or caching secrets."""
+    try:
+        if not path.is_file():
+            return ""
+        text = path.read_text(encoding="utf-8-sig", errors="replace")
+    except OSError:
+        return ""
+    prefix = f"{key}="
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export "):].strip()
+        if not line.startswith(prefix):
+            continue
+        val = line[len(prefix):].strip()
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+            val = val[1:-1]
+        return val.strip()
+    return ""
+
+
+def _resolve_world_model_token() -> str:
+    """Resolve ``AITHER_WM_INTERNAL_TOKEN`` from env or platform secret env files (never logged)."""
+    env_tok = (os.environ.get("AITHER_WM_INTERNAL_TOKEN") or "").strip()
+    if env_tok:
+        return env_tok
+    candidates: list[Path] = [
+        get_aither_home() / ".env",
+        Path.home() / ".aither" / ".env",
+        *(Path(p) for p in _WM_TOKEN_ENV_FILES),
+    ]
+    seen: set[str] = set()
+    for path in candidates:
+        key = str(path)
+        if key in seen:
+            continue
+        seen.add(key)
+        tok = _read_dotenv_var(path, "AITHER_WM_INTERNAL_TOKEN")
+        if tok:
+            return tok
+    return ""
+
+
 def probe_and_seed_world_model(
     topology: dict[str, Any],
     workspace_map: dict[str, Any],
 ) -> dict[str, Any]:
-    """Probe AitherWorldModel (:8197) + MicroScheduler (:8150) and record boot observation."""
+    """Probe AitherWorldModel (:8197), SystemWorldModel (:8194), and MicroScheduler (:8150), and record boot observation."""
     wm_url = _resolve_world_model_url()
     wm_health = _http_json_probe(f"{wm_url}/health", timeout=0.8)
     router_health = _http_json_probe("https://127.0.0.1:8150/health", timeout=0.6)
     if router_health is None:
         router_health = _http_json_probe("http://127.0.0.1:8150/health", timeout=0.4)
+    swm_pulse = _http_json_probe("https://127.0.0.1:8194/wm/system/pulse", timeout=0.4)
 
     wm_online = bool(isinstance(wm_health, dict) and (wm_health.get("ok") or wm_health.get("service")))
     seeded = False
-    wm_token = (os.environ.get("AITHER_WM_INTERNAL_TOKEN") or "").strip()
+    wm_token = _resolve_world_model_token()
     if wm_online and wm_token:
         obs_summary = (
             f"host={topology.get('host_line')}|arch={topology.get('arch')}|"
@@ -797,14 +1138,17 @@ def probe_and_seed_world_model(
             headers={"X-WM-Token": wm_token},
             timeout=0.9,
         )
-        seeded = bool(isinstance(res, dict) and res.get("ok"))
+        seeded = bool(isinstance(res, dict) and (res.get("ok") or res.get("buffered")))
 
+    swm_online = bool(isinstance(swm_pulse, dict) and (swm_pulse.get("learning") or swm_pulse.get("model")))
     return {
         "world_model_url": wm_url,
         "world_model_online": wm_online,
         "train_steps": wm_health.get("train_steps") if isinstance(wm_health, dict) else None,
         "seeded_to_wm": seeded,
         "router_online": bool(isinstance(router_health, dict) and router_health.get("status") == "healthy"),
+        "swm_online": swm_online,
+        "swm_observations": swm_pulse.get("observations") if isinstance(swm_pulse, dict) else None,
     }
 
 
@@ -917,9 +1261,33 @@ def format_system_exploration_block(
     lines.append("- Runtime: " + " | ".join(runtime_bits))
 
     # 2. WSL distros (crucial on Windows & inside WSL2)
+    distro_details = topo.get("wsl_distro_details") or []
     distros = topo.get("wsl_distros") or []
-    if distros:
+    if distro_details:
+        rendered_distros: list[str] = []
+        for d in distro_details[:6]:
+            if not isinstance(d, dict) or not d.get("name"):
+                continue
+            tags: list[str] = []
+            if d.get("default"):
+                tags.append("default")
+            if d.get("state"):
+                tags.append(str(d["state"]))
+            if d.get("version"):
+                tags.append(f"WSL{d['version']}")
+            rendered_distros.append(f"{d['name']} ({', '.join(tags)})" if tags else str(d["name"]))
+        if rendered_distros:
+            lines.append("- WSL distros: " + ", ".join(rendered_distros))
+    elif distros:
         lines.append("- WSL distros: " + ", ".join(distros[:6]))
+
+    if not topo.get("is_wsl") and topo.get("platform") == "win32":
+        bridge_distro = topo.get("wsl_default_distro") or (distros[0] if distros else "")
+        if bridge_distro:
+            lines.append(
+                f"- WSL2 bridge: default/active distro `{bridge_distro}` reachable via "
+                f"`wsl -d {bridge_distro}` or `\\\\wsl.localhost\\{bridge_distro}`."
+            )
 
     # 3. Storage & Volumes (explicitly highlights mounted vs unmounted/removable USB drives)
     win_vols = topo.get("windows_volumes") or []
@@ -993,6 +1361,9 @@ def format_system_exploration_block(
         wm_bits.append("AitherWorldModel=offline (using local awpredict/Prospector)")
     if wm.get("router_online"):
         wm_bits.append("AitherMicroScheduler=:8150 healthy")
+    if wm.get("swm_online"):
+        obs = wm.get("swm_observations")
+        wm_bits.append(f"SystemWorldModel=:8194 (obs={obs})" if obs is not None else "SystemWorldModel=:8194 online")
     lines.append("- World Model: " + "; ".join(wm_bits))
 
     text = "\n".join(lines)

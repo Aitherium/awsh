@@ -185,3 +185,79 @@ def test_slash_auth_switch_and_list_dispatch_to_cli_subcommand():
     assert calls[0][-3:] == ["auth", "switch", "dp27148@gmail.com"]
     assert calls[1][-3:] == ["auth", "list", "google-ai-ultra"]
     assert calls[2][-2:] == ["auth", "status"]
+
+
+def test_run_in_tui_terminal_suspends_live_app_on_app_loop(monkeypatch):
+    import asyncio
+    import threading
+    from contextlib import asynccontextmanager
+    from aither_cli import cli_commands_mixin as mix_mod
+
+    events: list[str] = []
+    loop = asyncio.new_event_loop()
+    ready = threading.Event()
+
+    def _loop_runner():
+        asyncio.set_event_loop(loop)
+        ready.set()
+        loop.run_forever()
+
+    t = threading.Thread(target=_loop_runner, daemon=True)
+    t.start()
+    ready.wait(timeout=2.0)
+
+    fake_app = SimpleNamespace(_is_running=True, loop=loop)
+    cli = SimpleNamespace(_app=fake_app)
+
+    @asynccontextmanager
+    async def _fake_in_terminal(render_cli_done: bool = False):
+        events.append(f"enter:{render_cli_done}")
+        try:
+            yield
+        finally:
+            events.append("exit")
+
+    import prompt_toolkit.application as pt_app
+    monkeypatch.setattr(pt_app, "in_terminal", _fake_in_terminal)
+
+    try:
+        res = mix_mod._run_in_tui_terminal(cli, lambda: (events.append("body") or "ok"))
+    finally:
+        loop.call_soon_threadsafe(loop.stop)
+        t.join(timeout=2.0)
+        loop.close()
+
+    assert res == "ok"
+    assert events == ["enter:False", "body", "exit"]
+
+
+@pytest.mark.parametrize("exit_code", [3221225786, -1073741510, 130, -2])
+def test_slash_auth_reports_ctrl_c_cancel_cleanly(monkeypatch, exit_code):
+    from aither_cli import cli_commands_mixin as mix_mod
+
+    printed: list[str] = []
+    cli = _DummyCLI()
+    monkeypatch.setattr(mix_mod, "_cp", lambda *lines: printed.extend(lines))
+    monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/adk" if name == "adk" else None)
+    monkeypatch.setattr("subprocess.run", lambda *_a, **_k: SimpleNamespace(returncode=exit_code))
+
+    cli._handle_login_command("/auth")
+
+    assert any("cancelled" in line.lower() for line in printed), printed
+    assert not any("3221225786" in line for line in printed), printed
+
+
+def test_slash_login_builtin_keyboard_interrupt_reports_cancelled(monkeypatch):
+    from aither_cli import cli_commands_mixin as mix_mod
+
+    printed: list[str] = []
+    cli = _DummyCLI()
+    monkeypatch.setattr(mix_mod, "_cp", lambda *lines: printed.extend(lines))
+    monkeypatch.setattr("shutil.which", lambda _name: None)
+    monkeypatch.setattr(
+        "aither_cli.aither_connect.login_and_sync_aitherium",
+        lambda **_k: (_ for _ in ()).throw(KeyboardInterrupt()),
+    )
+
+    cli._handle_login_command("/auth")
+    assert any("cancelled" in line.lower() for line in printed), printed

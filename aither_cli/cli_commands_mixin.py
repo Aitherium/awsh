@@ -304,6 +304,74 @@ def _print_side_result_panel(cli, *, header_lines, body, title_suffix, empty_not
         width=cli._scrollback_box_width()))
 
 
+# Exit codes representing a user-initiated Ctrl+C / SIGINT interrupt across POSIX and Windows
+# (3221225786 == 0xC000013A == STATUS_CONTROL_C_EXIT; -1073741510 is its signed 32-bit form).
+_AUTH_CANCEL_EXIT_CODES = frozenset({130, -2, 3221225786, -1073741510})
+
+
+def _run_in_tui_terminal(cli, fn):
+    """Run an interactive or terminal-writing callable while cleanly suspending the live TUI.
+
+    Slash commands execute on the background ``process_loop`` thread while ``prompt_toolkit``'s
+    ``Application`` owns the console in raw mode on the main thread. Spawning a child process
+    (e.g. ``adk login``, ``awsh auth add ...``) directly without suspending the app lets raw
+    stdout/stderr collide with TUI header/footer redraws and leaves Win32/POSIX console input
+    in raw mode.
+
+    When ``cli._app`` is running on another thread's asyncio loop, schedules ``in_terminal()``
+    on ``app.loop`` (erasing chrome, detaching input, restoring cooked mode, and shielding the
+    parent loop from SIGINT aimed at the child) while running ``fn()`` in an executor thread.
+    Outside a live TUI (unit tests, non-interactive CLI), invokes ``fn()`` directly.
+    """
+    import asyncio as _asyncio
+    import signal as _signal
+    import threading as _threading
+    from contextlib import nullcontext as _nullcontext
+
+    app = getattr(cli, "_app", None)
+    if app is None or not getattr(app, "_is_running", False):
+        return fn()
+
+    loop = getattr(app, "loop", None)
+    if loop is None or not loop.is_running():
+        return fn()
+
+    try:
+        running_loop = _asyncio.get_running_loop()
+    except RuntimeError:
+        running_loop = None
+    if running_loop is loop:
+        return fn()
+
+    async def _run_suspended():
+        from prompt_toolkit.application import in_terminal
+        from prompt_toolkit.application.current import get_app_or_none, set_app
+
+        app_ctx = _nullcontext() if get_app_or_none() is app else set_app(app)
+        with app_ctx:
+            async with in_terminal(render_cli_done=False):
+                prev_sigint = None
+                installed_sigint = False
+                if _threading.current_thread() is _threading.main_thread():
+                    try:
+                        prev_sigint = _signal.getsignal(_signal.SIGINT)
+                        _signal.signal(_signal.SIGINT, lambda *_a: None)
+                        installed_sigint = True
+                    except Exception:
+                        installed_sigint = False
+                try:
+                    return await loop.run_in_executor(None, fn)
+                finally:
+                    if installed_sigint and prev_sigint is not None:
+                        try:
+                            _signal.signal(_signal.SIGINT, prev_sigint)
+                        except Exception:
+                            pass
+
+    fut = _asyncio.run_coroutine_threadsafe(_run_suspended(), loop)
+    return fut.result()
+
+
 def _refresh_tui_before_print(cli) -> None:
     """Invalidate the running TUI (brief pause for the redraw) then print a blank separator, so
     worker-thread output doesn't overlap the spinner/status bar."""
@@ -1575,9 +1643,13 @@ class CLICommandsMixin(CLICommandsSessionToolsMixin, CLIHandoffMixin, CLIStackCo
             sub_args = [tok for tok in tokens[1:]]
             cmd = [_sys.executable, "-m", "aither_cli.main", "auth", arg, *sub_args]
             try:
-                proc = _sp.run(cmd, check=False)
-                if proc.returncode != 0:
+                proc = _run_in_tui_terminal(self, lambda: _sp.run(cmd, check=False))
+                if proc.returncode in _AUTH_CANCEL_EXIT_CODES:
+                    _cp(f"  ⚠ `awsh auth {arg}` cancelled.")
+                elif proc.returncode != 0:
                     _cp(f"  ✗ `awsh auth {arg}` exited with code {proc.returncode}.")
+            except KeyboardInterrupt:
+                _cp(f"  ⚠ `awsh auth {arg}` cancelled.")
             except Exception as exc:
                 _cp(f"  ✗ Could not run `awsh auth {arg}`: {exc}")
             return
@@ -1605,11 +1677,15 @@ class CLICommandsMixin(CLICommandsSessionToolsMixin, CLIHandoffMixin, CLIStackCo
             if skip_plugin_install:
                 run_kwargs["env"] = {**_os.environ, "AWSH_SKIP_PLUGIN_INSTALL": "1"}
             try:
-                proc = _sp.run(cmd, check=False, **run_kwargs)
+                proc = _run_in_tui_terminal(self, lambda: _sp.run(cmd, check=False, **run_kwargs))
                 if proc.returncode == 0:
                     _cp(f"  ✓ Signed in to `{target}`. Run `/model` to switch to it now.")
+                elif proc.returncode in _AUTH_CANCEL_EXIT_CODES:
+                    _cp(f"  ⚠ Sign-in to `{target}` cancelled.")
                 else:
                     _cp(f"  ✗ Login exited with code {proc.returncode}. Run `awsh auth add {target}` in a shell for full output.")
+            except KeyboardInterrupt:
+                _cp(f"  ⚠ Sign-in to `{target}` cancelled.")
             except Exception as exc:
                 _cp(f"  ✗ Could not launch login for `{target}`: {exc}")
             return
@@ -1624,11 +1700,17 @@ class CLICommandsMixin(CLICommandsSessionToolsMixin, CLIHandoffMixin, CLIStackCo
             _cp("    Tip: for AI subscriptions use `/login google`, `/login codex`, or `/login claude`.")
             adk_ok = False
             try:
-                proc = _sp.run([adk_bin, "login"], check=False)
+                proc = _run_in_tui_terminal(self, lambda: _sp.run([adk_bin, "login"], check=False))
+                if proc.returncode in _AUTH_CANCEL_EXIT_CODES:
+                    _cp("  ⚠ Aitherium sign-in cancelled.")
+                    return
                 if proc.returncode != 0:
                     _cp(f"  ✗ `adk login` exited with code {proc.returncode}.")
                     return
                 adk_ok = True
+            except KeyboardInterrupt:
+                _cp("  ⚠ Aitherium sign-in cancelled.")
+                return
             except Exception as exc:
                 _cp(f"  ⚠ `adk login` failed ({exc}); running built-in Aitherium device-flow login…")
             if adk_ok:
@@ -1644,10 +1726,12 @@ class CLICommandsMixin(CLICommandsSessionToolsMixin, CLIHandoffMixin, CLIStackCo
         from aither_cli.aither_connect import AitheriumAuthError, login_and_sync_aitherium
         try:
             _cp("  ◈ Launching Aitherium RFC 8628 device-flow login…")
-            info = login_and_sync_aitherium(no_browser=no_browser)
+            info = _run_in_tui_terminal(self, lambda: login_and_sync_aitherium(no_browser=no_browser))
             user = info.get("user") if isinstance(info.get("user"), dict) else {}
             who = user.get("email") or user.get("username") or "Aitherium account"
             _cp(f"  ✓ Signed in to Aitherium as {who} and synced workspace settings.")
+        except KeyboardInterrupt:
+            _cp("  ⚠ Aitherium sign-in cancelled.")
         except AitheriumAuthError as exc:
             _cp(f"  ✗ Aitherium sign-in failed: {exc}")
         except Exception as exc:

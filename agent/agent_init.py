@@ -1228,17 +1228,34 @@ def _apply_agent_section(agent, _agent_cfg):
     agent.text_verbosity = _verbosity or None
 
     # Default-on boolean gates: anti-stall guards (notice-only), universal guidance toggles
-    # (ALL models, unlike enforcement), the local toolchain probe, Bot Mode protocol section.
+    # (ALL models, unlike enforcement), the local toolchain probe, system exploration seed,
+    # and Bot Mode protocol section.
     for _key in (
         "stall_guards", "task_completion_guidance", "parallel_tool_call_guidance",
-        "environment_probe", "bot_mode_protocol",
+        "environment_probe", "system_exploration", "bot_mode_protocol",
     ):
         setattr(agent, f"_{_key}", bool(_agent_section.get(_key, True)))
+    try:
+        agent._system_exploration_budget = max(4, min(int(_agent_section.get("system_exploration_budget", 24)), 120))
+    except (TypeError, ValueError):
+        agent._system_exploration_budget = 24
+    try:
+        agent._system_exploration_ttl_s = max(10.0, float(_agent_section.get("system_exploration_ttl_s", 300)))
+    except (TypeError, ValueError):
+        agent._system_exploration_ttl_s = 300.0
     # Warm the probe (~0.5s of subprocesses) off-thread so the first prompt build finds it cached.
     if agent._environment_probe:
         with suppress(Exception):
             from agent.environment_probe import warm_environment_probe_async
             warm_environment_probe_async()
+    # Warm the World Model / awpredict / Prospector system exploration off-thread at session init.
+    if agent._system_exploration:
+        with suppress(Exception):
+            from agent.system_explorer import warm_system_exploration_async
+            warm_system_exploration_async(
+                budget=agent._system_exploration_budget,
+                ttl_s=agent._system_exploration_ttl_s,
+            )
 
     # "Bot Chat" gate hint for hosts that defer the DB title write past the first prompt build.
     agent._session_title_hint = None

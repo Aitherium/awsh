@@ -741,10 +741,14 @@ TELEGRAM_RICH_MESSAGES_HINT = (
 # Environment hints — the machine/OS the agent's tools actually run on
 # (PLATFORM_HINTS describe the messaging channel instead).
 WSL_ENVIRONMENT_HINT = (
-    "You are running inside WSL (Windows Subsystem for Linux). The Windows host filesystem is mounted under /mnt/ — "
-    "/mnt/c/ is the C: drive, /mnt/d/ is D:, etc. The user's Windows files are typically at "
-    "/mnt/c/Users/<username>/Desktop/, Documents/, Downloads/, etc. When the user references Windows paths or desktop "
-    "files, translate to the /mnt/c/ equivalent. You can list /mnt/c/Users/ to discover the Windows username if needed."
+    "You are running inside WSL (Windows Subsystem for Linux) on a Windows host. Mounted Windows drives live under "
+    "/mnt/<letter>/ (on awnix, /mnt is symlinked to /var/mnt, so /mnt/c/ == /var/mnt/c/ is C:, /mnt/d/ is D:, etc.). "
+    "The user's Windows files are typically at /mnt/c/Users/<username>/Desktop/, Documents/, Downloads/, etc. "
+    "Windows host binaries can be called directly via WSL interop (e.g. /mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe "
+    "or /mnt/c/Windows/System32/wsl.exe — always pass `< /dev/null` so Windows `.exe` binaries do not hang on stdin). "
+    "Important: removable USB flash drives and newly attached Windows volumes are NOT automatically mounted under /mnt/ "
+    "in WSL2; inspect all Windows volumes and physical disks via `powershell.exe -NoProfile -Command 'Get-Volume; Get-Disk' < /dev/null` "
+    "and mount an unmounted drive letter in WSL2 with `mount -t drvfs <X>: /mnt/<x>` if needed."
 )
 
 
@@ -916,12 +920,22 @@ def _local_host_hints() -> list[str]:
     """Host OS / home / cwd block for a local terminal backend (tools run on this host)."""
     import platform
 
-    host = (
-        "WSL (Windows Subsystem for Linux)" if is_wsl()
-        else f"Windows ({_windows_marketing_version()})" if sys.platform == "win32"
-        else f"macOS ({platform.mac_ver()[0] or platform.release()})" if sys.platform == "darwin"
-        else f"{platform.system()} ({platform.release()})"
-    )
+    if is_wsl():
+        try:
+            from agent.system_explorer import format_host_os_line
+            host = format_host_os_line()
+        except Exception:
+            host = "WSL (Windows Subsystem for Linux)"
+    elif sys.platform == "win32":
+        host = f"Windows ({_windows_marketing_version()})"
+    elif sys.platform == "darwin":
+        host = f"macOS ({platform.mac_ver()[0] or platform.release()})"
+    else:
+        try:
+            from agent.system_explorer import format_host_os_line
+            host = format_host_os_line()
+        except Exception:
+            host = f"{platform.system()} ({platform.release()})"
     host_lines = [f"Host: {host}", f"User home directory: {os.path.expanduser('~')}"]
     try:
         host_lines.append(f"Current working directory: {resolve_agent_cwd()}")

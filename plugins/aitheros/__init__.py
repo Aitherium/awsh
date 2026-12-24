@@ -1858,7 +1858,42 @@ def _handle_aw(args: dict[str, Any], **_kwargs: Any) -> str:
             if not goal_str or not branches:
                 return _dumps({"ok": False, "error": "Provide goal (target/args.goal) and non-empty args.branches list for mcts_verify"})
             return _dumps(_aw_mcts_verify(goal_str, branches, opts, cwd=cwd, timeout=timeout))
+        if act in ("explore", "system_seed", "seed"):
+            from agent.system_explorer import (
+                explore_workspace_prospector,
+                format_system_exploration_block,
+                run_system_exploration,
+            )
+            budget = int(extra.get("budget") or opts.get("budget") or 32)
+            refresh = bool(extra.get("refresh") or opts.get("refresh") or extra.get("force"))
+            if act in ("system_seed", "seed"):
+                seed = run_system_exploration(cwd=cwd, budget=budget, force=refresh, goal=target or "")
+                seed["summary"] = format_system_exploration_block(seed)
+                return _dumps(seed)
+            root_dir = str(extra.get("root") or (paths[0] if paths else "") or cwd).strip()
+            return _dumps(explore_workspace_prospector(root=root_dir, budget=budget, goal=target or ""))
         return _dumps({"ok": False, "error": f"Unknown awpredict action: {act}"})
+
+    if tool == "prospector":
+        act = (action or "system_seed").strip().lower()
+        from agent.system_explorer import (
+            explore_workspace_prospector,
+            format_system_exploration_block,
+            probe_host_topology,
+            run_system_exploration,
+        )
+        budget = int(extra.get("budget") or opts.get("budget") or 32)
+        refresh = bool(extra.get("refresh") or opts.get("refresh") or extra.get("force"))
+        if act in ("system_seed", "seed", "status"):
+            seed = run_system_exploration(cwd=cwd, budget=budget, force=refresh, goal=target or "")
+            seed["summary"] = format_system_exploration_block(seed)
+            return _dumps(seed)
+        if act in ("explore", "localize", "map"):
+            root_dir = str(extra.get("root") or (paths[0] if paths else "") or cwd).strip()
+            return _dumps(explore_workspace_prospector(root=root_dir, budget=budget, goal=target or ""))
+        if act in ("host", "topology", "drives", "volumes"):
+            return _dumps({"ok": True, "topology": probe_host_topology()})
+        return _dumps({"ok": False, "error": f"Unknown prospector action: {act}. Use system_seed, explore, localize, topology, or status."})
 
     if tool == "awm":
         act = (action or "status").strip().lower()
@@ -2181,16 +2216,16 @@ def _handle_aw(args: dict[str, Any], **_kwargs: Any) -> str:
             return _dumps(run_brick(brick, action=brick_action, target=brick_target))
         return _dumps({"ok": False, "error": f"Unknown bricks action: {act}"})
 
-    return _dumps({"ok": False, "error": f"Unknown aw* tool: {tool}. Expected one of awpredict, awm, awgraph, awrepl, awrecurse, awgit, awrise, awroutine, microsec, awneuron, awmodel, awharness, awengine, awflow, awgov, awwall, awtoll, awrun, awseal, awdive, bricks."})
+    return _dumps({"ok": False, "error": f"Unknown aw* tool: {tool}. Expected one of awpredict, prospector, awm, awgraph, awrepl, awrecurse, awgit, awrise, awroutine, microsec, awneuron, awmodel, awharness, awengine, awflow, awgov, awwall, awtoll, awrun, awseal, awdive, bricks."})
 
 
 _AW_STACK_TOOLS: list[tuple[str, str, dict[str, Any], Any]] = [
     (
         "aither_aw",
-        "Run native AitherOS aw* cognitive, security & umbrella tools (awpredict, awm, awgraph, awrepl, awrecurse, awgit, awrise/awroutine, microsec, awneuron, awmodel, awharness, awengine, awflow, awgov, awwall, awtoll, awrun, awseal, awdive, bricks).",
+        "Run native AitherOS aw* cognitive, security & umbrella tools (awpredict, prospector, awm, awgraph, awrepl, awrecurse, awgit, awrise/awroutine, microsec, awneuron, awmodel, awharness, awengine, awflow, awgov, awwall, awtoll, awrun, awseal, awdive, bricks).",
         {
             "name": "aither_aw",
-            "description": "Unified native AitherOS aw* stack: awpredict, awm, awgraph, awrepl, awrecurse, awgit, awrise/awroutine, microsec, awneuron, awmodel, awharness, awengine, awflow, awgov, awwall, awtoll, awrun, awseal, awdive, bricks.",
+            "description": "Unified native AitherOS aw* stack: awpredict, prospector, awm, awgraph, awrepl, awrecurse, awgit, awrise/awroutine, microsec, awneuron, awmodel, awharness, awengine, awflow, awgov, awwall, awtoll, awrun, awseal, awdive, bricks.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -2198,6 +2233,7 @@ _AW_STACK_TOOLS: list[tuple[str, str, dict[str, Any], Any]] = [
                         "type": "string",
                         "enum": [
                             "awpredict",
+                            "prospector",
                             "awm",
                             "awgraph",
                             "awrepl",

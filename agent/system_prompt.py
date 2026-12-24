@@ -835,6 +835,21 @@ def build_system_prompt_parts(agent: Any, system_message: Optional[str] = None) 
     # Keep the renderer-owned runtime anchor after all user/plugin prose so quoted
     # host examples cannot shadow it during persisted-prompt validation.
     if environment_hints:
+        # Append pre-work World Model / awpredict / Prospector system exploration seed
+        # inside the volatile runtime block (skipped on remote backends & when disabled).
+        if getattr(agent, "_system_exploration", True):
+            try:
+                from agent.system_explorer import get_system_exploration_block
+                _seed_cwd = str(resolve_context_cwd() or resolve_agent_cwd())
+                _seed_block = get_system_exploration_block(
+                    cwd=_seed_cwd,
+                    budget=int(getattr(agent, "_system_exploration_budget", 24) or 24),
+                    ttl_s=float(getattr(agent, "_system_exploration_ttl_s", 300.0) or 300.0),
+                )
+                if _seed_block:
+                    environment_hints = f"{environment_hints}\n\n{_seed_block}"
+            except Exception:
+                pass  # System exploration failure must never block prompt build.
         # Embedder hints are prose too; reserve the delimiter for the renderer.
         environment_hints = environment_hints.replace(_pb.RUNTIME_ENVIRONMENT_HEADING, "> " + _pb.RUNTIME_ENVIRONMENT_HEADING)
         volatile_parts.append(f"{_pb.RUNTIME_ENVIRONMENT_HEADING}\n\n{environment_hints}\n\n{_pb.RUNTIME_ENVIRONMENT_END}")

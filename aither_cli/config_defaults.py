@@ -179,6 +179,13 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # something non-default is detected (no pip module, pip/python mismatch, PEP 668 without
         # uv); zero tokens when clean. Skipped for docker/modal/ssh backends (own probe).
         "environment_probe": True,
+        # Pre-work system exploration seed (World Model / awpredict / Prospector): runs off-thread
+        # at session start to map OS/distro (e.g. awnix inside WSL2 on Windows), mounted & removable
+        # drives/volumes, workspace Prospector landmarks, and live AitherWorldModel status so turn 1
+        # never starts blind. Skipped for remote backends. Env AITHER_SYSTEM_EXPLORATION=0 disables.
+        "system_exploration": True,
+        "system_exploration_budget": 24,
+        "system_exploration_ttl_s": 300,
         # Bot Mode teammate-messaging protocol section (silent unless desktop Bot Mode manages it).
         "bot_mode_protocol": True,
         # Embedder-supplied text appended to the system prompt's environment-hints block, so a host

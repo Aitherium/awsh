@@ -57,6 +57,7 @@ awsh --lite  # standalone Node/Bun cockpit with live terminal avatar
 
 ## Key Capabilities
 
+- **Task Engineering (`Agent Harness + Model`)**: Turn your existing BYOK frontier key (Claude, GPT, Gemini, DeepSeek, or OpenRouter — zero local GPU required via `byok-starter`) or sovereign local GPU (`sovereign` / `balanced`) into a governed multi-surface operating environment with `awsh mode` (`business-desk`, `iris-studio`, `engineering-team`), `awsh egress` iron-proxy key isolation, and turnkey MCP onboarding (`awsh mcp snippet` / `adk mcp deploy`).
 - **3-Pane Single-Tab Cockpit**: Manage sessions, live traces, and conversations inside one terminal tab without juggling windows (`Ctrl+P` command palette, multi-session `/resume`, live `awdesk` sync).
 - **Aitherium-First & Local-First Providers**: Connects directly to your local Aither Router (`127.0.0.1:8150`), `aitherzeal-35b` (`127.0.0.1:8126`), Aitherium Cloud, llama.cpp, vLLM, Ollama, or any OpenAI/Anthropic/Google endpoint — switch anytime with `/model`.
 - **AitherOS Native Toolsets**: Ships first-party `aitheros` gateway/fusion/awsh tools, `mobile_device` bridge, `skills` (`agentskills.io` compatible), code execution, delegation, terminal, web, and memory tools.
@@ -102,10 +103,45 @@ Inside `awsh`, you can also type **`/login google`**, **`/login codex`**, **`/lo
 
 ---
 
+## Task Engineering Modes & Zero-GPU BYOK (`byok-starter`)
+
+`Task Engineering = Agent Harness (Tools, Memory, Security, Approvals, Workflows) + Model (BYOK Frontier or Sovereign Local)`
+
+Start on any laptop with **zero local GPU** using your existing frontier API key, guarded by `awsh egress` iron-proxy so secrets never leak into prompts, and switch between turnkey domain operating modes in one command:
+
+```bash
+# 1. Inspect available Task Engineering operating modes
+awsh mode list
+awsh mode show engineering-team
+
+# 2. Activate a mode with zero-GPU BYOK preset + MCP endpoints
+awsh mode use engineering-team --preset byok-starter --apply-mcp
+# Also available:
+#   awsh mode use business-desk --preset byok-starter    # mode-business-desk
+#   awsh mode use iris-studio --preset byok-starter      # mode-iris-eusyra-studio
+
+# 3. Configure a BYOK frontier key (stored 0600 in ~/.aither/provider_keys.json, never echoed)
+awsh fusion key anthropic     # or: openai | google | deepseek | openrouter
+awsh preset show byok-starter # verify zero-GPU readiness + egress iron-proxy status
+
+# 4. Print copy-paste .mcp.json (mcp.aitherium.com, iris.a30.run/mcp, openaw.org/mcp, opencopilot.dev/mcp)
+awsh mcp snippet
+# Or deploy a self-hosted sealed + egress-firewalled MCP server:
+adk mcp deploy --packs mode-engineering-team --expose local --dry-run
+```
+
+---
+
 ## Everyday Commands
 
 ```bash
 aither                          # Launch interactive 3-pane Aither TUI
+awsh mode list                  # List Task Engineering modes (business-desk, iris-studio, engineering-team)
+awsh mode use engineering-team  # Activate mode pack bundle, recommended preset & MCP endpoints
+awsh preset use byok-starter    # Zero-GPU BYOK frontier preset (Claude / GPT / Gemini / DeepSeek)
+awsh mcp snippet                # Print copy-paste .mcp.json + adk mcp deploy onboarding
+awsh status                     # Show active model, mode, BYOK readiness & MCP surfaces
+awsh doctor                     # Audit config, 0600 provider_keys.json, egress guard & MCP
 aither setup connect            # Sign in to Aitherium / link local node & mesh
 aither model                    # Choose or connect active provider & model
 aither auth add google-ai-ultra # Sign in with Google AI Ultra subscription
@@ -121,7 +157,9 @@ Inside the TUI:
 
 | Command | Action |
 |---|---|
-| `/tutorial` | Print the 5-step quickstart & provider setup cheatsheet |
+| `/tutorial` | Print the 5-step Task Engineering & provider setup cheatsheet |
+| `/mode [list\|show\|use]` | Switch Task Engineering mode (`business-desk`, `iris-studio`, `engineering-team`) |
+| `/preset [list\|use]` | Switch routing preset (`byok-starter`, `balanced`, `sovereign`, `max`) |
 | `/login [google\|codex\|claude\|aitherium]` | Sign in to a subscription or Aitherium account |
 | `/model` | Switch connected provider/model (or select `+ Connect / Sign in…`) |
 | `/cockpit` | Open the 3-pane multi-node Workstation Cockpit |

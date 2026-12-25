@@ -34,6 +34,7 @@ COPILOT_PRESET_CYCLE: tuple[str, ...] = (
 COPILOT_EXEC_MODES: tuple[str, ...] = ("chat", "agent_do", "code_fix")
 
 _PRESET_LABELS: dict[str, str] = {
+    "byok-starter": "BYOK Starter (0-GPU)",
     "sovereign": "Sovereign $0",
     "balanced": "Balanced",
     "max": "Max",

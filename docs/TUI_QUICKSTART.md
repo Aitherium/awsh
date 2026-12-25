@@ -6,13 +6,18 @@ Get from zero to an interactive AitherOS terminal agent connected to your local 
 
 ## Mental Model (Read This First — 15 Seconds)
 
-Three commands cover 95% of setup and switching:
+**Task Engineering = Agent Harness (Tools, Memory, Security, Approvals, Workflows) + Model (BYOK Frontier or Sovereign Local).**
+
+Four commands cover 95% of setup, operating modes, and switching:
 
 | Command | Where to run it | What it does |
 |---|---|---|
-| `awsh model` or `/login <provider>` | Shell or inside TUI | **Connect a new provider** (browser OAuth sign-in, API key, or local GPU / Aither Router). |
-| `/model` | Inside TUI | **Switch between already-connected providers & models** (plus a `+ Connect / Sign in…` row if you want to add another). |
-| `/tutorial` | Inside TUI | Prints this quickstart cheatsheet inside your active session anytime. |
+| `awsh mode list` / `awsh mode use <mode>` | Shell or `/mode` in TUI | **Switch Task Engineering operating mode** (`business-desk`, `iris-studio`, `engineering-team`), pack bundle, preset, and MCP endpoints. |
+| `awsh preset use byok-starter` | Shell or `/preset` in TUI | **Zero-GPU BYOK frontier preset** (Claude, GPT, Gemini, DeepSeek — no local GPU needed, guarded by `awsh egress` iron-proxy). |
+| `awsh model` or `/login <provider>` | Shell or inside TUI | **Connect a new provider** (browser OAuth sign-in, BYOK API key, or local GPU / Aither Router). |
+| `/model` & `/tutorial` | Inside TUI | **Hot-switch connected models** or print the Task Engineering quickstart cheatsheet anytime. |
+
+> **Turnkey MCP Onboarding:** Run `awsh mcp snippet` for copy-paste `.mcp.json` (`mcp.aitherium.com`, `iris.a30.run/mcp`, `openaw.org/mcp`, `opencopilot.dev/mcp`), or `adk mcp deploy --dry-run` to self-host a sealed, egress-firewalled MCP server.
 
 > **Why did `/model` only show `Custom endpoint` on a fresh machine?**
 > `/model` only lists providers that already have credentials on *this* machine. Run `/login google` (or `awsh auth add google-ai-ultra`, `awsh model`, etc.) once per machine — after you sign in, that provider appears in `/model` immediately.

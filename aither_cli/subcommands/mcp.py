@@ -66,4 +66,17 @@ def build_mcp_parser(subparsers, *, cmd_mcp: Callable) -> None:
     mcp_disable_p = mcp_sub.add_parser("disable", help="Disable a configured or plugin MCP server")
     mcp_disable_p.add_argument("name", help="Server name to disable")
 
+    mcp_snip_p = mcp_sub.add_parser(
+        "snippet",
+        aliases=["onboard"],
+        help="Print copy-paste .mcp.json and adk mcp deploy onboarding for Task Engineering",
+    )
+    mcp_snip_p.add_argument(
+        "mode_name",
+        nargs="?",
+        default=None,
+        help="Optional mode (business-desk | iris-studio | engineering-team); omit for all endpoints",
+    )
+    mcp_snip_p.add_argument("--json", dest="as_json", action="store_true", help="Output machine-readable JSON")
+
     mcp_parser.set_defaults(func=cmd_mcp)

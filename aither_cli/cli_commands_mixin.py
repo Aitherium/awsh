@@ -1737,40 +1737,50 @@ class CLICommandsMixin(CLICommandsSessionToolsMixin, CLIHandoffMixin, CLIStackCo
         except Exception as exc:
             _cp(f"  ✗ Aitherium sign-in failed: {exc}")
 
+    def _handle_mode_command(self, cmd_original: str = "") -> None:
+        """Handle ``/mode [list|show <mode>|use <mode> [preset]|mcp-json [mode]]``."""
+        from cli import _cprint, _slash_args
+        from aither_cli.mode_cmd import run_mode_slash_command
+
+        run_mode_slash_command(_slash_args(cmd_original), emit=_cprint)
+
+    def _handle_preset_command(self, cmd_original: str = "") -> None:
+        """Handle ``/preset [list|use <byok-starter|balanced|sovereign|max>]``."""
+        from cli import _cprint, _slash_args
+        from aither_cli.mode_cmd import run_preset_slash_command
+
+        run_preset_slash_command(_slash_args(cmd_original), emit=_cprint)
+
     def _handle_tutorial_command(self, cmd_original: str = "") -> None:
-        """Show the concise 5-step awsh-tui quickstart & provider setup tutorial."""
+        """Show the concise 5-step Task Engineering & awsh-tui quickstart guide."""
         _cp(
             "",
-            "  ◈ awsh-tui Quickstart & Setup Guide",
+            "  ◈ awsh — Task Engineering (Agent Harness + Model) Quickstart",
             "  ───────────────────────────────────────────────────────────────────────",
-            "  1. Connect a Provider or AI Subscription (one-time per machine)",
-            "     • Local GPU / Aither Router ($0):  awsh model  →  Aither Router / Local GPU",
-            "     • Google AI Ultra (Gemini 4):      /login google     (or `awsh auth add google-ai-ultra`)",
-            "     • OpenAI Codex (ChatGPT sub):      /login codex      (or `awsh auth add openai-codex`)",
-            "     • Anthropic (Claude):              /login claude     (or `awsh auth add anthropic`)",
-            "     • Aitherium Account / Mesh:        /login aitherium  (or `adk login`)",
+            "  1. Connect a Frontier BYOK Key (Zero GPU) or Local Sovereign GPU",
+            "     • Zero-GPU BYOK (`byok-starter`):  `awsh preset use byok-starter` + `awsh fusion key anthropic|openai|google|deepseek`",
+            "     • Iron-proxy key isolation:        `awsh egress setup` (injects keys outside prompt context)",
+            "     • Local GPU / Aither Router ($0):  `awsh model` → Aither Router / Local GPU (`sovereign`)",
+            "     • AI Subscriptions (OAuth):        /login google · /login codex · /login claude · /login aitherium",
             "",
-            "  2. Switch Models Anytime",
-            "     • /model                           — pick from connected providers & models",
-            "     • /model gemini-4-neon --global    — switch & save as default",
-            "     • /model aitherzeal-35b --once     — override for the next turn only",
+            "  2. Pick Your Task Engineering Operating Mode",
+            "     • `awsh mode list` / `/mode list`  — business-desk · iris-studio · engineering-team",
+            "     • `awsh mode show engineering-team` — inspect mode pack bundle, preset & MCP endpoints",
+            "     • `awsh mode use <mode> --preset byok-starter --apply-mcp` — activate mode + wire MCP",
             "",
-            "  3. Drive the 3-Pane Workstation Cockpit",
-            "     • /cockpit                         — multi-session & multi-node fleet view",
-            "     • /resume                          — resume recent sessions (`/resume 1,2`)",
-            "     • /diff · /rollback · /ctx         — inspect changes, undo, or manage context",
-            "     • Ctrl+P                           — fuzzy command palette",
+            "  3. Connect Secure MCP & Switch Models Anytime",
+            "     • `awsh mcp snippet`               — copy-paste .mcp.json (`mcp.aitherium.com`, `iris.a30.run/mcp`, `openaw.org/mcp`, `opencopilot.dev/mcp`)",
+            "     • `adk mcp deploy --dry-run`       — turnkey self-deployed sealed + egress-firewalled MCP",
+            "     • `/model` · `/preset` · `/fusion` — hot-switch connected models & presets anytime",
             "",
-            "  4. Aither Copilot Fusion & Discovering Plugins / Packs",
-            "     • Copilot Fusion ($0 local):       awsh model → aither-fusion-sovereign (`aither_fusion` tool)",
-            "     • Browse/install TUI plugins:      `awsh plugins browse` · `awsh plugins search <q>` · `awsh plugins install <name> --enable`",
-            "     • Agent / Skill / Tool Packs:      `adk pack search <q>` · `adk pack install <pack> && adk pack enable <pack>`",
-            "     • Portable Skill Packs:            `adk skills search <q>` · `adk skills install <skill>` (auto-loads in `/skills`)",
-            "     • Live session toggles:            /tools · /skills · /mcp · /plugins · /posture",
+            "  4. Drive the 3-Pane Workstation Cockpit & Packs",
+            "     • `/cockpit` · `/resume` · `/diff` · `/rollback` · `/ctx` · `Ctrl+P`",
+            "     • Agent / Mode Packs:              `adk pack list` · `adk pack enable mode-engineering-team`",
+            "     • Live session toggles:            /tools · /skills · /mcp · /plugins · /mode · /posture",
             "",
             "  5. Diagnostics & Full Docs",
-            "     • Shell checks: `awsh auth status`, `awsh status --deep`, `awsh doctor`, `awkno awsh`",
-            "     • Full guides:  https://docs.aitherium.com/docs/awsh · https://developer.aitherium.com/developers/awsh-tui-setup",
+            "     • Shell checks: `awsh status`, `awsh doctor`, `awsh auth status`, `awkno awsh`",
+            "     • Full guides:  https://docs.aitherium.com/docs/awsh · https://openaw.org · https://opencopilot.dev",
             "",
         )
 

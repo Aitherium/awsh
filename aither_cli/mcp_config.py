@@ -176,6 +176,10 @@ def _redact_probe_exception(exc: BaseException) -> Exception:
 
 _MCP_PRESETS: dict[str, dict[str, Any]] = {
     "codex": {"command": "codex", "args": ["mcp-server"]},
+    "aitherium": {"url": "https://mcp.aitherium.com/mcp"},
+    "iris-studio": {"url": "https://iris.a30.run/mcp"},
+    "openaw": {"url": "https://www.openaw.org/mcp"},
+    "opencopilot": {"url": "https://opencopilot.dev/mcp"},
 }
 
 
@@ -1101,7 +1105,8 @@ def cmd_mcp_list(args=None):
         print()
         _info("Add one with:")
         _info('  aither mcp add <name> --url <endpoint>')
-        _info('  aither mcp add <name> --command <cmd> --args <args...>')
+        _info('  aither mcp add aitherium --preset aitherium   (also: iris-studio, openaw, opencopilot)')
+        _info('  aither mcp snippet                            (copy-paste .mcp.json + adk mcp deploy)')
         print()
         return
 
@@ -1145,6 +1150,8 @@ def cmd_mcp_list(args=None):
             status += color(f" (legacy `disabled` key; `aither config set mcp_servers.{escaped}.enabled true` "
                             "clears it)", Colors.DIM)
         print(f"  {name:<16} {transport:<30} {tools_str:<12} {status}")
+    print()
+    _info("Task Engineering MCP onboarding: `awsh mcp snippet` (.mcp.json)  |  `adk mcp deploy --dry-run`")
     print()
 
 
@@ -1596,11 +1603,39 @@ def cmd_mcp_disable(args):
     return 0
 
 
+def cmd_mcp_snippet(args=None):
+    """Print copy-paste ``.mcp.json`` and ``adk mcp deploy`` onboarding for Task Engineering."""
+    from aither_cli.mode_cmd import build_mcp_client_snippet, resolve_mode_id
+
+    mode_name = getattr(args, "mode_name", None) if args is not None else None
+    if mode_name and not resolve_mode_id(mode_name):
+        _error(f"Unknown mode '{mode_name}'. Choose: business-desk, iris-studio, engineering-team")
+        return 2
+    snippet = build_mcp_client_snippet(mode_name)
+    if getattr(args, "as_json", False):
+        print(json.dumps(snippet, indent=2))
+        return 0
+    print()
+    print(color("  Task Engineering .mcp.json (Claude Code, Cursor, ChatGPT, Antigravity):", Colors.CYAN + Colors.BOLD))
+    print()
+    print(json.dumps(snippet["mcp_json"], indent=2))
+    print()
+    _info("Quick-add into awsh:")
+    for cmd in snippet["add_commands"]:
+        _info(f"  {cmd}")
+    print()
+    _info(f"Turnkey self-deployed secure MCP: {snippet['self_deploy_command']}")
+    print()
+    return 0
+
+
 _MCP_USAGE = (
     "aither mcp                                    Open interactive MCP server picker",
     "aither mcp add <name> <url>                   Add an HTTP server (--auth oauth for OAuth)",
+    "aither mcp add <name> --preset <preset>       Add preset (aitherium, iris-studio, openaw, opencopilot, codex)",
     "aither mcp add <name> -- <cmd> [args...]      Add a stdio server",
     "aither mcp list [--json]                      List configured servers",
+    "aither mcp snippet [mode] [--json]            Print copy-paste .mcp.json & adk mcp deploy command",
     "aither mcp get <name> [--json] [--probe]      Inspect or probe a server",
     "aither mcp enable|disable <name>              Enable or disable a server (config or plugin)",
     "aither mcp remove <name>                      Remove a server",
@@ -1627,6 +1662,7 @@ def mcp_command(args):
         "ls": cmd_mcp_list, "get": cmd_mcp_get, "test": cmd_mcp_test, "configure": cmd_mcp_configure,
         "config": cmd_mcp_configure, "login": cmd_mcp_login, "reauth": cmd_mcp_reauth,
         "logout": cmd_mcp_logout, "enable": cmd_mcp_enable, "disable": cmd_mcp_disable,
+        "snippet": cmd_mcp_snippet, "onboard": cmd_mcp_snippet,
     }.get(action)
     if handler:
         return handler(args)

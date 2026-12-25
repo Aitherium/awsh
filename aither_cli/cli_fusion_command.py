@@ -54,6 +54,12 @@ FUSION_PRESETS: dict[str, dict[str, str]] = {
         "builder": "deepseek:deepseek-flash",
         "closer": "google:gemini-4-neon",
     },
+    "byok-starter": {
+        "fast": "deepseek:deepseek-flash",
+        "architect": "anthropic:claude-opus-5-5",
+        "builder": "openai:gpt-6.2-sol",
+        "closer": "google:gemini-4-neon",
+    },
 }
 
 _PROVIDER_KEY_ENV_MAP: dict[str, tuple[str, str]] = {
@@ -136,11 +142,13 @@ def _build_router_policy_payload(fusion_cfg: dict[str, Any]) -> dict[str, Any]:
 
     resolved_providers = (fast_prov, arch_prov, build_prov, closer_prov)
     allow_cloud_egress = any(p not in ("local", "none", "") for p in resolved_providers)
+    require_local_gpu = any(p == "local" for p in resolved_providers) and fusion_cfg["preset"] not in ("byok-starter", "cloud-byok")
 
     payload: dict[str, Any] = {
         "preset": fusion_cfg["preset"],
         "apply_preset_defaults": True,
         "allow_cloud_egress": allow_cloud_egress,
+        "require_local_gpu": require_local_gpu,
     }
     if fast_model:
         payload["tier0_fast_model"] = fast_model
@@ -481,6 +489,11 @@ def run_fusion_setup_wizard(
     fusion_cfg = _normalize_fusion_config(config)
     out_fn("\nStep 2/2 — Fusion Preset & Tier Models:")
     preset_menu: tuple[tuple[str, str, dict[str, str] | None], ...] = (
+        (
+            "BYOK Starter (Zero-GPU Laptop) — Claude / GPT / Gemini / DeepSeek",
+            "byok-starter",
+            dict(FUSION_PRESETS["byok-starter"]),
+        ),
         (
             "Hybrid Local + DeepSeek V4.1 Flash + Gemini 4 Neon (Recommended)",
             "hybrid-deepseek-neon",

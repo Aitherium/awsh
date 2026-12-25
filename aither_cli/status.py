@@ -400,6 +400,71 @@ def _summary_row(label: str, probe, empty: str) -> None:
     _kv(label, "unknown" if values is None else ", ".join(values) or empty)
 
 
+def _render_task_engineering(ctx):
+    """Render Task Engineering operating mode, zero-GPU ``byok-starter`` readiness, and MCP surfaces."""
+    _section("Task Engineering & BYOK (byok-starter)")
+    try:
+        from aither_cli.mode_cmd import (
+            TASK_ENGINEERING_MCP_ENDPOINTS,
+            get_active_mode_state,
+            get_byok_starter_status,
+        )
+
+        state = get_active_mode_state(ctx.config)
+        byok = get_byok_starter_status(ctx.config)
+        mode_text = f"{state['mode']} ({state['pack']})" if state["mode"] else "unset (`awsh mode list`)"
+        _kv("Mode:", mode_text)
+        _kv("Preset:", f"{byok['active_preset']}  (zero-GPU option: byok-starter)")
+        ready_provs = ", ".join(byok["ready_providers"]) if byok["ready_providers"] else "none yet"
+        _kv_flag("BYOK Starter:", byok["ready"], f"ready ({ready_provs})", "no frontier key (`awsh fusion key <provider>`)")
+        egress = byok["egress_guard"]
+        egress_label = (
+            "running (iron-proxy)"
+            if egress["running"]
+            else ("configured/stopped" if egress["enabled"] else "off (optional: `awsh egress setup`)")
+        )
+        _kv("Egress Guard:", egress_label)
+        mcp_servers = ctx.config.get("mcp_servers") if isinstance(ctx.config.get("mcp_servers"), dict) else {}
+        ep_hosts = ", ".join(ep["url"].replace("https://", "") for ep in TASK_ENGINEERING_MCP_ENDPOINTS.values())
+        _kv("MCP Surfaces:", f"{len(mcp_servers)} configured  |  catalog: {ep_hosts}")
+        _kv("MCP Onboard:", "`awsh mcp snippet` (.mcp.json)  |  `adk mcp deploy --dry-run`")
+    except Exception:
+        _kv("Mode:", "unknown")
+
+
+def _task_engineering_summary_lines(config: dict) -> list[tuple[str, str]]:
+    """Compact summary lines for default ``aither status`` (fail-soft, zero raw secrets)."""
+    try:
+        from aither_cli.mode_cmd import (
+            TASK_ENGINEERING_MCP_ENDPOINTS,
+            get_active_mode_state,
+            get_byok_starter_status,
+        )
+
+        state = get_active_mode_state(config)
+        byok = get_byok_starter_status(config)
+        mode_val = (
+            f"{state['mode']} ({state['pack']}, preset={state['preset']})"
+            if state["mode"]
+            else f"preset={byok['active_preset']} (`awsh mode list`)"
+        )
+        if byok["ready_providers"]:
+            byok_val = f"byok-starter ready ({', '.join(byok['ready_providers'])}; 0-GPU)"
+        elif byok["external_secret_backends"]:
+            byok_val = f"byok-starter ready (secrets: {', '.join(byok['external_secret_backends'])}; 0-GPU)"
+        else:
+            byok_val = "byok-starter (0-GPU; add key via `awsh fusion key <provider>`)"
+        egress = byok["egress_guard"]
+        if egress["running"]:
+            byok_val += " · egress iron-proxy ✓"
+        mcp_servers = config.get("mcp_servers") if isinstance(config.get("mcp_servers"), dict) else {}
+        ep_short = ", ".join(ep["url"].replace("https://", "") for ep in TASK_ENGINEERING_MCP_ENDPOINTS.values())
+        mcp_val = f"{len(mcp_servers)} configured  ({ep_short} · `awsh mcp snippet`)"
+        return [("Mode:", mode_val), ("BYOK:", byok_val), ("MCP:", mcp_val)]
+    except Exception:
+        return []
+
+
 def _render_summary(ctx):
     """Default ``aither status``: one line per component; ``--full`` prints every section."""
     _render_header(ctx)
@@ -408,6 +473,8 @@ def _render_summary(ctx):
     _kv("Model:", _configured_model_label(ctx.config))
     _kv("Provider:", _effective_provider_label())
     _summary_row("Providers:", _authenticated_provider_names, "none connected")
+    for label, value in _task_engineering_summary_lines(ctx.config):
+        _kv(label, value)
     try:
         running, text = _gateway_state()
         _kv_flag("Gateway:", running, text, text)
@@ -422,9 +489,9 @@ def _render_summary(ctx):
 
 # Print order of `aither status`; each renderer takes the shared _StatusContext.
 _SECTIONS = (
-    _render_header, _render_environment, _render_api_keys, _render_auth_providers, _render_nous_gateway,
-    _render_apikey_providers, _render_terminal, _render_platforms, _render_gateway, _render_cron,
-    _render_sessions, _render_deep, _render_footer)
+    _render_header, _render_environment, _render_task_engineering, _render_api_keys, _render_auth_providers,
+    _render_nous_gateway, _render_apikey_providers, _render_terminal, _render_platforms, _render_gateway,
+    _render_cron, _render_sessions, _render_deep, _render_footer)
 
 
 def show_status(args):

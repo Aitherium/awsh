@@ -50,7 +50,12 @@ def build_fusion_parser(subparsers, *, cmd_fusion: Callable) -> None:
     pr_p.set_defaults(func=cmd_fusion)
 
     po_p = fusion_sub.add_parser("policy", help="Inspect or update active Fusion routing/spend policy")
-    po_p.add_argument("--preset", choices=["sovereign", "balanced", "max"], default="", help="Apply Fusion preset")
+    po_p.add_argument(
+        "--preset",
+        choices=["byok-starter", "sovereign", "balanced", "max", "fast", "local-cpu", "hybrid-deepseek-neon", "cloud-byok"],
+        default="",
+        help="Apply Fusion preset (use byok-starter for zero-GPU laptops)",
+    )
     po_p.add_argument("--allow-cloud", dest="allow_cloud_egress", action="store_true", default=None)
     po_p.add_argument("--no-cloud", dest="allow_cloud_egress", action="store_false", default=argparse.SUPPRESS)
     po_p.add_argument("--max-task-usd", dest="max_task_usd", type=float, default=None)
@@ -70,7 +75,11 @@ def build_fusion_parser(subparsers, *, cmd_fusion: Callable) -> None:
 
     rn_p = fusion_sub.add_parser("run", help="Run a coding, QA, or research task through AitherOS Fusion")
     rn_p.add_argument("task", help="Task prompt / goal to execute")
-    rn_p.add_argument("--preset", choices=["sovereign", "balanced", "max"], default="sovereign")
+    rn_p.add_argument(
+        "--preset",
+        choices=["byok-starter", "sovereign", "balanced", "max", "fast", "local-cpu", "hybrid-deepseek-neon", "cloud-byok"],
+        default="sovereign",
+    )
     rn_p.add_argument(
         "--mode",
         choices=["code_edit", "qa", "clean_room", "research", "legal_research", "writing"],

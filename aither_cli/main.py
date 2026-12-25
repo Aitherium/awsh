@@ -335,6 +335,8 @@ from aither_cli.subcommands.fusion import build_fusion_parser
 from aither_cli.subcommands.solve import build_solve_parser
 from aither_cli.subcommands.bricks import build_bricks_parser
 from aither_cli.subcommands.copilot import build_copilot_parser
+from aither_cli.subcommands.mode import build_mode_parser
+from aither_cli.subcommands.preset import build_preset_parser
 
 
 def _require_tty(command_name: str) -> None:
@@ -1723,6 +1725,8 @@ cmd_fusion = _forward_command("cmd_fusion", "aither_cli.cognitive_cli", "cmd_fus
 cmd_solve = _forward_command("cmd_solve", "aither_cli.cognitive_cli", "cmd_solve", forward_return=True, doc="Task solver via :8362 /solve or adk solve.")
 cmd_bricks = _forward_command("cmd_bricks", "aither_cli.cognitive_cli", "cmd_bricks", forward_return=True, doc="Unified cognitive stack & brick management.")
 cmd_copilot = _forward_command("cmd_copilot", "aither_cli.copilot_runtime", "cmd_copilot", forward_return=True, doc="OpenCopilot default runtime & multi-agent workflow plugins.")
+cmd_mode = _forward_command("cmd_mode", "aither_cli.mode_cmd", "cmd_mode", forward_return=True, doc="Task Engineering operating modes (business-desk, iris-studio, engineering-team).")
+cmd_preset = _forward_command("cmd_preset", "aither_cli.mode_cmd", "cmd_preset", forward_return=True, doc="Task Engineering & Fusion routing presets (byok-starter, balanced, sovereign, max).")
 
 
 def cmd_model(args):
@@ -3456,6 +3460,8 @@ def _build_cli_parser():
     build_solve_parser(subparsers, cmd_solve=cmd_solve)
     build_bricks_parser(subparsers, cmd_bricks=cmd_bricks)
     build_copilot_parser(subparsers, cmd_copilot=cmd_copilot)
+    build_mode_parser(subparsers, cmd_mode=cmd_mode)
+    build_preset_parser(subparsers, cmd_preset=cmd_preset)
     build_approvals_parser(subparsers, cmd_approvals=cmd_approvals)
     build_dump_parser(subparsers, cmd_dump=cmd_dump)
     build_debug_parser(subparsers, cmd_debug=cmd_debug)

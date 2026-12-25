@@ -454,6 +454,7 @@ FUSION_CONFIGURE_ACTION = "+ Configure Fusion tiers (Local / DeepSeek Flash / Ne
 COPILOT_FUSION_PRESET_SPECS: tuple[tuple[str, str, str], ...] = (
     # (model_id, fusion_preset_name, human_badge)
     ("aither-fusion-standard", "balanced", "Standard · AitherZeal 35B · 1M auto-routed"),
+    ("aither-fusion-byok-starter", "byok-starter", "Zero-GPU BYOK · Claude / GPT / Gemini / DeepSeek"),
     ("aither-fusion-sovereign", "sovereign", "Local $0 · AitherBits + AitherZeal"),
     ("aither-fusion-balanced", "balanced", "Local fast · DeepSeek V4 Flash · Gemini 4 Neon"),
     ("aither-fusion-max", "max", "Frontier · DeepSeek V4 Flash · Claude Opus 5.5 · Gemini 4 Hydrogen"),
@@ -477,7 +478,7 @@ FUSION_MODEL_TO_PRESET: dict[str, str] = {
 
 # Matches the trailing "  [...]" or " [...]" picker badge emitted by this module.
 _PICKER_BADGE_RE = re.compile(
-    r"\s+\[(?:loaded|on disk|installable|standard|local \$0|local fast|local 4b|1m auto|1m\b|256k\b|128k\b|32k\b|20k\b|frontier|cpu \$0|cloud byok)[^\]]*\]\s*$",
+    r"\s+\[(?:loaded|on disk|installable|standard|zero-gpu byok|local \$0|local fast|local 4b|1m auto|1m\b|256k\b|128k\b|32k\b|20k\b|frontier|cpu \$0|cloud byok)[^\]]*\]\s*$",
     re.IGNORECASE,
 )
 
@@ -632,6 +633,9 @@ def _fusion_preset_readiness_suffix(
             missing.append("DeepSeek/OpenRouter key")
         if not has_google:
             missing.append("Gemini/Ultra")
+    elif preset_name == "byok-starter":
+        if not (has_google or has_ds or has_ant or has_openai or has_or):
+            missing.append("any BYOK key (Claude/GPT/Gemini/DeepSeek)")
     elif preset_name == "max" and not (has_google or has_ds or has_ant or has_openai or has_or):
         missing.append("Gemini/Ultra or BYOK key")
     return "✓ ready" if not missing else "needs " + " + ".join(missing)

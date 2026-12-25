@@ -119,4 +119,5 @@ jobs:
             tests/aither_cli/test_no_provider_names_profile.py \
             tests/aither_cli/test_cli_first_run_setup.py \
             tests/aither_cli/test_setup_reconfigure.py \
-            tests/aither_cli/test_setup_quick_import.py
+            tests/aither_cli/test_setup_quick_import.py \
+            tests/aither_cli/test_task_engineering_modes_byok.py

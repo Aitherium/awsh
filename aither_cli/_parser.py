@@ -131,6 +131,11 @@ Examples:
     {prog} auth priority <p> <t> <n>  Move a pooled credential to priority n (0 = tried first)
     {prog} auth refresh <p> [t]   Refresh a pooled OAuth credential and clear its cooldown
     {prog} model                  Select default model
+    {prog} mode list              List Task Engineering modes (business-desk, iris-studio, engineering-team)
+    {prog} mode use engineering-team --preset byok-starter
+                                  Switch operating mode & zero-GPU BYOK preset
+    {prog} preset list            List routing presets (byok-starter, balanced, sovereign, max)
+    {prog} mcp snippet            Print copy-paste .mcp.json & adk mcp deploy onboarding
     {prog} fallback [list]        Show fallback provider chain
     {prog} fallback add           Add a fallback provider (same picker as `{prog} model`)
     {prog} fallback remove        Remove a fallback provider from the chain

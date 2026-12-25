@@ -482,6 +482,7 @@ def test_fusion_presets_parity_all_seven():
         "local-cpu",
         "hybrid-deepseek-neon",
         "cloud-byok",
+        "byok-starter",
     }
     assert set(FUSION_PRESETS.keys()) == expected_presets
     for name, tiers in FUSION_PRESETS.items():
@@ -491,6 +492,8 @@ def test_fusion_presets_parity_all_seven():
             assert payload["allow_cloud_egress"] is False
         else:
             assert payload["allow_cloud_egress"] is True
+        if name in ("byok-starter", "cloud-byok"):
+            assert payload["require_local_gpu"] is False
 
     assert FUSION_PRESETS["fast"] == {
         "fast": "local:aitherbits-4b-v3-omni",

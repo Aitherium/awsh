@@ -47,6 +47,7 @@ from aither_cli.doctor_platform import (
     _check_web_dashboard_import,
 )
 from aither_cli.doctor_web_surface import _check_web_surface
+from aither_cli.doctor_task_eng import _check_task_engineering
 from aither_cli.doctor_tools import (
     _check_git_and_rg,
     _check_node_and_browser,
@@ -132,7 +133,8 @@ DOCTOR_CHECKS = (
     ('Retired Model', _check_retired_primary_model),
     ('xAI Model Retirement (May 15, 2026)', _check_xai_retirement),
     ('Session Reset (timers removed Sep 7, 2026)', _check_retired_session_reset),
-    ('Auth Providers', _check_auth_providers), ('Dashboard Sign-in', _check_dashboard_sign_in),
+    ('Auth Providers', _check_auth_providers), ('Task Engineering & BYOK', _check_task_engineering),
+    ('Dashboard Sign-in', _check_dashboard_sign_in),
     ('Directory Structure', _check_directory_structure), (None, _check_state_db), (None, _check_cron_store),
     (None, _check_checkpoint_store),
     (None, _check_gateway_supervision), ('Web Surface & Sessions', _check_web_surface),

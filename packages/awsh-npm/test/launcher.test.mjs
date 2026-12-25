@@ -292,3 +292,69 @@ test('main propagates incremented AWSH_NPM_LAUNCHER_DEPTH and sanitized PYTHONPA
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('win32 platform derives semicolon delimiter for PATH and PYTHONPATH even on Linux hosts', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'awsh-npm-win32-delim-'));
+  try {
+    const firstDir = join(root, 'first-bin');
+    const secondDir = join(root, 'second-bin');
+    const shadowDir = join(root, 'shadow');
+    const safeDir = join(root, 'safe');
+    const extraDir = join(root, 'extra');
+    for (const d of [firstDir, secondDir, shadowDir, safeDir, extraDir]) {
+      mkdirSync(d, { recursive: true });
+    }
+
+    const fakeSelf = join(root, 'self-awsh.mjs');
+    writeFileSync(fakeSelf, '#!/usr/bin/env node\n');
+    const winBin = join(secondDir, 'aither.exe');
+    writeFileSync(winBin, 'MZfake-native-binary');
+    writeFileSync(join(shadowDir, 'aither_cli.py'), '# shadowing file\n');
+
+    // candidateBinaryDirs splits PATH on ';' when platform === 'win32'.
+    const dirs = candidateBinaryDirs({ PATH: `${firstDir};${secondDir}` }, root, 'win32');
+    assert.equal(dirs.includes(resolve(firstDir)), true);
+    assert.equal(dirs.includes(resolve(secondDir)), true);
+
+    // findRealAitherBinary splits PATH on ';' when platform === 'win32' and locates aither.exe.
+    const found = findRealAitherBinary({
+      selfPath: fakeSelf,
+      env: { PATH: `${firstDir};${secondDir}` },
+      home: root,
+      platform: 'win32',
+    });
+    assert.equal(found, winBin);
+
+    // sanitizeChildEnv derives ';' from platform: 'win32' (both options-bag and 4th-arg forms).
+    const sanitizedOpts = sanitizeChildEnv(
+      { PYTHONPATH: `${shadowDir};${safeDir};${extraDir}` },
+      { platform: 'win32' },
+    );
+    assert.equal(sanitizedOpts.PYTHONPATH, `${safeDir};${extraDir}`);
+
+    const sanitizedPositional = sanitizeChildEnv(
+      { PYTHONPATH: `${shadowDir};${safeDir}` },
+      existsSync,
+      undefined,
+      'win32',
+    );
+    assert.equal(sanitizedPositional.PYTHONPATH, safeDir);
+
+    // main() propagates platform into sanitizeChildEnv so win32 PYTHONPATH is split on ';'.
+    let seenEnv = null;
+    const code = await main(['--version'], {
+      env: { PYTHONPATH: `${shadowDir};${safeDir}` },
+      platform: 'win32',
+      findBinFn: () => winBin,
+      spawnFn: (_bin, _argv, spawnOpts) => {
+        seenEnv = spawnOpts.env;
+        return { status: 0 };
+      },
+    });
+    assert.equal(code, 0);
+    assert.ok(seenEnv);
+    assert.equal(seenEnv.PYTHONPATH, safeDir);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

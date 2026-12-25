@@ -48,6 +48,11 @@ def _strip_shadowing_sys_path() -> None:
 
 def main():
     """Sanitize import path and delegate to ``aither_cli.main:main``."""
+    # Once the real Python entry point is reached, clear the npm launcher's
+    # recursion guard so legitimate nested ``awsh`` subshell invocations inside
+    # an npm-launched session succeed. Genuine shim-to-shim loops never reach
+    # this module and still abort in ``awsh.mjs`` at depth 1.
+    os.environ.pop("AWSH_NPM_LAUNCHER_DEPTH", None)
     _strip_shadowing_sys_path()
     from aither_cli.main import main as _cli_main
 

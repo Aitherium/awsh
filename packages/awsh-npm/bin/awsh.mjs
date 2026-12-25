@@ -9,7 +9,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { delimiter, dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const RELEASES_API_URL =
@@ -40,12 +40,33 @@ export function safeRealpath(p) {
   }
 }
 
-export function sanitizeChildEnv(env = process.env, existsFn = existsSync, pathDelimiter = delimiter) {
+function delimiterForPlatform(platform = process.platform) {
+  return platform === 'win32' ? ';' : ':';
+}
+
+export function sanitizeChildEnv(
+  env = process.env,
+  existsFnOrOpts = existsSync,
+  pathDelimiter,
+  platform = process.platform,
+) {
+  let existsFn = existsSync;
+  let effectivePlatform = platform;
+  let effectiveDelimiter = pathDelimiter;
+  if (typeof existsFnOrOpts === 'function') {
+    existsFn = existsFnOrOpts;
+  } else if (existsFnOrOpts && typeof existsFnOrOpts === 'object') {
+    existsFn = existsFnOrOpts.existsFn ?? existsSync;
+    effectivePlatform = existsFnOrOpts.platform ?? platform;
+    effectiveDelimiter = existsFnOrOpts.pathDelimiter ?? pathDelimiter;
+  }
+  const delim = effectiveDelimiter ?? delimiterForPlatform(effectivePlatform);
+
   const next = { ...env };
   const raw = next.PYTHONPATH;
   if (typeof raw === 'string' && raw.length > 0) {
     const kept = [];
-    for (const part of raw.split(pathDelimiter)) {
+    for (const part of raw.split(delim)) {
       const trimmed = part.trim();
       if (!trimmed) continue;
       const hasStandaloneFile = existsFn(join(trimmed, 'aither_cli.py'));
@@ -56,7 +77,7 @@ export function sanitizeChildEnv(env = process.env, existsFn = existsSync, pathD
       kept.push(trimmed);
     }
     if (kept.length > 0) {
-      next.PYTHONPATH = kept.join(pathDelimiter);
+      next.PYTHONPATH = kept.join(delim);
     } else {
       delete next.PYTHONPATH;
     }
@@ -64,7 +85,13 @@ export function sanitizeChildEnv(env = process.env, existsFn = existsSync, pathD
   return next;
 }
 
-export function candidateBinaryDirs(env = process.env, home = homedir(), platform = process.platform) {
+export function candidateBinaryDirs(
+  env = process.env,
+  home = homedir(),
+  platform = process.platform,
+  pathDelimiter,
+) {
+  const effectiveDelimiter = pathDelimiter ?? delimiterForPlatform(platform);
   const dirs = [];
   const seen = new Set();
   const add = (d) => {
@@ -85,7 +112,7 @@ export function candidateBinaryDirs(env = process.env, home = homedir(), platfor
     if (env.LOCALAPPDATA) add(join(env.LOCALAPPDATA, 'uv', 'bin'));
   }
   const pathVal = env.PATH || env.Path || '';
-  for (const part of pathVal.split(delimiter)) {
+  for (const part of pathVal.split(effectiveDelimiter)) {
     if (part.trim()) add(part.trim());
   }
   return dirs;
@@ -144,18 +171,20 @@ export function findRealAitherBinary({
   env = process.env,
   home = homedir(),
   platform = process.platform,
+  pathDelimiter,
   existsFn = existsSync,
   realpathFn = safeRealpath,
   readFileFn = readFileSync,
   statFn = statSync,
 } = {}) {
+  const effectiveDelimiter = pathDelimiter ?? delimiterForPlatform(platform);
   const selfReal = realpathFn(selfPath);
   const names =
     platform === 'win32'
       ? ['aither.exe', 'aither-tui.exe', 'awsh.exe']
       : ['aither', 'aither-tui', 'awsh'];
 
-  for (const dir of candidateBinaryDirs(env, home, platform)) {
+  for (const dir of candidateBinaryDirs(env, home, platform, effectiveDelimiter)) {
     for (const name of names) {
       const candidate = join(dir, name);
       if (!existsFn(candidate)) continue;
@@ -303,7 +332,7 @@ export async function main(argv = process.argv.slice(2), opts = {}) {
   }
 
   const childEnv = {
-    ...sanitizeChildEnv(env),
+    ...sanitizeChildEnv(env, { platform }),
     [LAUNCHER_DEPTH_ENV]: String(depth + 1),
   };
   const child = spawnFn(bin, argv, { stdio: 'inherit', env: childEnv });

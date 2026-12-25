@@ -76,6 +76,7 @@ test('findRealAitherBinary skips self symlink and resolves native binary', () =>
 
     const realBin = join(localBin, 'aither');
     writeFileSync(realBin, '#!/bin/sh\necho ok\n');
+    chmodSync(realBin, 0o755);
 
     const found = findRealAitherBinary({
       selfPath: fakeSelf,
@@ -178,6 +179,7 @@ test('findRealAitherBinary skips Volta, pnpm, fnm, and @aitherium/awsh wrapper s
     // Real native binary in UV_TOOL_BIN_DIR
     const realBin = join(uvToolBin, 'aither');
     writeFileSync(realBin, '#!/usr/bin/env python3\nimport awsh_entry\n');
+    chmodSync(realBin, 0o755);
 
     assert.equal(isLauncherShimPath(join(voltaBin, 'awsh'), join(voltaBin, 'awsh')), true);
     assert.equal(isLauncherShimPath(join(pnpmBin, 'aither'), join(pnpmBin, 'aither')), true);
@@ -354,6 +356,54 @@ test('win32 platform derives semicolon delimiter for PATH and PYTHONPATH even on
     assert.equal(code, 0);
     assert.ok(seenEnv);
     assert.equal(seenEnv.PYTHONPATH, safeDir);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('T5-B06: skips directories and non-executable files on PATH and returns non-zero on signal-killed child', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'awsh-npm-t5b06-'));
+  try {
+    const dirFirst = join(root, 'dir-first');
+    const nonExecDir = join(root, 'non-exec');
+    const realDir = join(root, 'real-bin');
+    mkdirSync(join(dirFirst, 'awsh'), { recursive: true });
+    mkdirSync(join(dirFirst, 'aither'), { recursive: true });
+    mkdirSync(nonExecDir, { recursive: true });
+    mkdirSync(realDir, { recursive: true });
+
+    const nonExecFile = join(nonExecDir, 'aither');
+    writeFileSync(nonExecFile, '#!/bin/sh\necho not-exec\n');
+    chmodSync(nonExecFile, 0o644);
+
+    const realBin = join(realDir, 'awsh');
+    writeFileSync(realBin, '#!/bin/sh\necho real-ok\n');
+    chmodSync(realBin, 0o755);
+
+    const fakeSelf = join(root, 'self-awsh.mjs');
+    writeFileSync(fakeSelf, '#!/usr/bin/env node\n');
+
+    const found = findRealAitherBinary({
+      selfPath: fakeSelf,
+      env: { PATH: [dirFirst, nonExecDir, realDir].join(':') },
+      home: root,
+      platform: 'linux',
+    });
+    assert.equal(found, realBin);
+
+    const sigTermCode = await main(['--version'], {
+      env: {},
+      findBinFn: () => realBin,
+      spawnFn: () => ({ status: null, signal: 'SIGTERM' }),
+    });
+    assert.ok(sigTermCode > 128, `expected 128+SIGTERM, got ${sigTermCode}`);
+
+    const unknownSigCode = await main(['--version'], {
+      env: {},
+      findBinFn: () => realBin,
+      spawnFn: () => ({ status: null, signal: 'SIGUNKNOWN' }),
+    });
+    assert.equal(unknownSigCode, 1);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

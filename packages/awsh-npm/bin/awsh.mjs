@@ -7,8 +7,15 @@
  * control directly to it with inherited stdio and exit code.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
+import {
+  accessSync,
+  constants as fsConstants,
+  existsSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+} from 'node:fs';
+import { constants as osConstants, homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -166,6 +173,22 @@ export function isLauncherShimPath(
   return false;
 }
 
+export function isExecutableFile(
+  candidate,
+  { statFn = statSync, accessFn = accessSync, platform = process.platform } = {},
+) {
+  try {
+    const st = statFn(candidate);
+    if (!st || typeof st.isFile !== 'function' || !st.isFile()) return false;
+    if (platform !== 'win32') {
+      accessFn(candidate, fsConstants.X_OK);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function findRealAitherBinary({
   selfPath = fileURLToPath(import.meta.url),
   env = process.env,
@@ -176,6 +199,7 @@ export function findRealAitherBinary({
   realpathFn = safeRealpath,
   readFileFn = readFileSync,
   statFn = statSync,
+  accessFn = accessSync,
 } = {}) {
   const effectiveDelimiter = pathDelimiter ?? delimiterForPlatform(platform);
   const selfReal = realpathFn(selfPath);
@@ -188,6 +212,7 @@ export function findRealAitherBinary({
     for (const name of names) {
       const candidate = join(dir, name);
       if (!existsFn(candidate)) continue;
+      if (!isExecutableFile(candidate, { statFn, accessFn, platform })) continue;
       const candReal = realpathFn(candidate);
       if (isLauncherShimPath(candidate, candReal, { selfReal, readFileFn, statFn })) {
         continue;
@@ -242,7 +267,7 @@ function findUvBinary(env = process.env, home = homedir(), platform = process.pl
   for (const dir of dirs) {
     for (const name of names) {
       const cand = join(dir, name);
-      if (existsSync(cand)) return cand;
+      if (existsSync(cand) && isExecutableFile(cand, { platform })) return cand;
     }
   }
   return null;
@@ -340,7 +365,14 @@ export async function main(argv = process.argv.slice(2), opts = {}) {
     stderr(`[awsh] Failed to launch ${bin}: ${child.error.message}`);
     return 1;
   }
-  return typeof child.status === 'number' ? child.status : 0;
+  if (typeof child.status === 'number') {
+    return child.status;
+  }
+  if (child.signal) {
+    const sigNum = osConstants?.signals?.[child.signal];
+    return typeof sigNum === 'number' && sigNum > 0 ? 128 + sigNum : 1;
+  }
+  return 1;
 }
 
 const isEntrypoint =

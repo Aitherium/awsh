@@ -424,9 +424,9 @@ requires = ["setuptools>=68.0", "wheel>=0.42"]
 build-backend = "setuptools.build_meta"
 
 [project.scripts]
-aither = "aither_cli.main:main"
-awsh = "aither_cli.main:main"
-aither-tui = "aither_cli.main:main"
+aither = "awsh_entry:main"
+awsh = "awsh_entry:main"
+aither-tui = "awsh_entry:main"
 aither-acp = "acp_adapter.entry:main"
 
 [tool.aither_tui]
@@ -441,7 +441,7 @@ opt-in-extras = ["kittentts"]
 # must exist; an update to a tree that lacks one is refused. A change that moves one of these
 # files updates its path here.
 update-startup-files = [
-  "aither_bootstrap.py", "aither_cli/_parser.py", "aither_cli/_launchers.py",
+  "awsh_entry.py", "aither_bootstrap.py", "aither_cli/_parser.py", "aither_cli/_launchers.py",
   "aither_cli/_early_recovery.py", "aither_cli/update_lock.py", "aither_cli/update_custody.py",
   "aither_cli/update_handoff.py", "aither_cli/venv_sync.py", "pm/__init__.py", "pm/environments.py",
   "aither_cli/main.py", "aither_cli/config.py", "aither_cli/__init__.py",

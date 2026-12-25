@@ -147,7 +147,7 @@ def _probe_openrouter() -> ProbeResult:
     if r.status_code == 200:
         return _row(name, "ok")
     detail, issue = _OPENROUTER_STATUS.get(r.status_code, (f"(HTTP {r.status_code})", None))
-    return _row(name, "fail", detail, [issue] if issue else None)
+    return _row(name, "fail", detail, [issue or f"OpenRouter API returned HTTP {r.status_code}"])
 
 
 def _anthropic_probe_base() -> str:
@@ -186,12 +186,17 @@ def _probe_anthropic_gateway(name: str, base: str, key: str) -> ProbeResult:
     *key* is already the one chat sends to *base* (:func:`_anthropic_gateway_key`)."""
     host = urlsplit(base).hostname or base
     if not key:
-        return _row(name, "fail", f"(no key configured for {host})")
+        return _row(name, "fail", f"(no key configured for {host})", [f"Configure an API key for {host}"])
     r = _anthropic_messages_probe(base, key)
     if r.status_code == 200 or _is_anthropic_error_400(r):
         return _row(name, "ok", f"({host})")
     if r.status_code in (401, 403):
-        return _row(name, "fail", f"({host} rejected the key: HTTP {r.status_code})")
+        return _row(
+            name,
+            "fail",
+            f"({host} rejected the key: HTTP {r.status_code})",
+            [f"Check API key for {host} (HTTP {r.status_code})"],
+        )
     return _row(name, "warn", f"(couldn't verify {host}: HTTP {r.status_code})")
 
 
@@ -223,7 +228,13 @@ def _probe_anthropic() -> ProbeResult:
             r = httpx.get(url, headers=headers, timeout=10)
     except Exception as e:
         return _row(name, "warn", f"({e})")
-    return _row(name, *{200: ("ok",), 401: ("fail", "(invalid API key)")}.get(r.status_code, ("warn", "(couldn't verify)")))
+    return _row(
+        name,
+        *{
+            200: ("ok",),
+            401: ("fail", "(invalid API key)", ["Check ANTHROPIC_API_KEY in .env or re-authenticate Anthropic"]),
+        }.get(r.status_code, ("warn", "(couldn't verify)")),
+    )
 
 
 def _probe_apikey_provider(pname, env_vars, default_url, base_env, supports_health_check) -> ProbeResult:
@@ -473,7 +484,12 @@ def _probe_github_token() -> ProbeResult:
     if r.status_code == 401:
         return _row(name, "fail", f"({var} in {where} rejected by api.github.com — expired or revoked)",
                     [f"{var} in {where} is expired or revoked: remove it (gh CLI login is used instead) or paste a fresh token"])
-    return _row(name, "fail", f"(HTTP {r.status_code} from api.github.com)")
+    return _row(
+        name,
+        "fail",
+        f"(HTTP {r.status_code} from api.github.com)",
+        [f"Check {var} in {where} (GitHub API returned HTTP {r.status_code})"],
+    )
 
 
 def build_probes() -> list:

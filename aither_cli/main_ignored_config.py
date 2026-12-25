@@ -25,6 +25,9 @@ _RUNS_IGNORING_CONFIG: dict[str, dict[str, frozenset[Any]]] = {
     "bricks": {"bricks_command": frozenset({None, "status", "probe", "install-plan", "install_plan", "triage", "verify", "attest", "receipts", "list", "outdated"})},
     "router": {"router_command": frozenset({None, "health", "status", "models", "discover", "posture", "policy", "usage", "bricks", "backends", "resolve", "fit", "self-test"})},
     "fusion": {"fusion_command": frozenset({None, "presets", "usage"})},
+    "mode": {"mode_action": frozenset({None, "list", "ls", "show", "mcp-json", "snippet"})},
+    "preset": {"preset_action": frozenset({None, "list", "ls", "show"})},
+    "mcp": {"mcp_action": frozenset({None, "list", "ls", "snippet", "onboard"})},
 }
 
 

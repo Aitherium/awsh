@@ -257,8 +257,8 @@ def _add_top_level_flags(parser: argparse.ArgumentParser) -> None:
               help="Launch the modern TUI instead of the classic REPL")
     inherited(parser, "--native", "--tui-native", dest="tui_native", action="store_true", default=False,
               help="With --tui: use native terminal scrollback and disable mouse tracking")
-    inherited(parser, "--cli", action="store_true", default=False,
-              help="Force the classic prompt_toolkit REPL (overrides display.interface=tui)")
+    inherited(parser, "--cli", "--lite", dest="cli", action="store_true", default=False,
+              help="Force the lightweight classic prompt_toolkit REPL (skips OpenTUI; overrides display.interface=tui)")
     inherited(parser, "--dev", dest="tui_dev", action="store_true", default=False,
               help="With --tui: run TypeScript sources via tsx (skip dist build)")
 
@@ -379,8 +379,8 @@ def _build_chat_parser(subparsers) -> argparse.ArgumentParser:
               help="Launch the modern TUI instead of the classic REPL")
     inherited(chat_parser, "--native", "--tui-native", dest="tui_native", action="store_true", default=SUPPRESS,
               help="Use native terminal scrollback and disable mouse tracking")
-    inherited(chat_parser, "--cli", action="store_true", default=SUPPRESS,
-              help="Force the classic prompt_toolkit REPL (overrides display.interface=tui)")
+    inherited(chat_parser, "--cli", "--lite", dest="cli", action="store_true", default=SUPPRESS,
+              help="Force the lightweight classic prompt_toolkit REPL (skips OpenTUI; overrides display.interface=tui)")
     inherited(chat_parser, "--dev", dest="tui_dev", action="store_true", default=SUPPRESS,
               help="With --tui: run TypeScript sources via tsx (skip dist build)")
     return chat_parser
@@ -451,7 +451,7 @@ def build_top_level_parser(prog: str | None = None):
     resolved_prog = prog or resolve_cli_prog()
     parser = AitherArgumentParser(
         prog=resolved_prog,
-        description="awsh v3 — AitherOS & Wesyn interactive agent TUI (MIT fork of Aither TUI)",
+        description="awsh v4 — AitherOS interactive agent TUI (MIT)",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=_epilogue(resolved_prog),
     )

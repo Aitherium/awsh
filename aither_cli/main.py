@@ -205,7 +205,7 @@ def _wants_tui_early(argv: list[str] | None = None) -> bool:
     """
     if argv is None:
         argv = sys.argv[1:]
-    if "--cli" in argv:
+    if "--cli" in argv or "--lite" in argv:
         return False
     if any(flag in argv for flag in ("--tui", "--native", "--tui-native")):
         return True

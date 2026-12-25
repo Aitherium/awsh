@@ -20,7 +20,9 @@ _env_path = get_env_path()
 load_aither_dotenv(aither_home=_env_path.parent, project_env=PROJECT_ROOT / ".env")
 
 from aither_cli.colors import Colors, color
-from aither_cli.doctor_report import Finding, _section, check_bool, check_info, doctor_check, warn_on_error
+from aither_cli.doctor_report import (
+    Finding, _section, check_bool, check_info, doctor_check, track_doctor_failures, warn_on_error,
+)
 from aither_cli.doctor_connectivity import (
     _has_healthy_oauth_fallback_for_apikey_provider, bedrock_is_configured_provider, build_probes, run_probes,
 )
@@ -119,8 +121,11 @@ def _check_api_connectivity(should_fix: bool, f: Finding) -> None:
     for r in results:
         for glyph, label, detail in r.lines:
             print(f"  {glyph} {label}" + (f" {detail}" if detail else ""))
-        if r.issues and not _has_healthy_oauth_fallback_for_apikey_provider(r.label):
-            f.issues.extend(r.issues)
+        if not _has_healthy_oauth_fallback_for_apikey_provider(r.label):
+            if r.issues:
+                f.issues.extend(r.issues)
+            if any("✗" in str(glyph) for glyph, _lbl, _det in r.lines):
+                f.failures += 1
 
 
 # Ordered (section title, check). None title = check prints its own header (or none); order is user-visible.
@@ -172,7 +177,12 @@ def _print_summary(should_fix: bool, total: Finding) -> None:
     if should_fix and total.fixed > 0:
         print(color("─" * 60, Colors.GREEN))
         print(color(f"  Fixed {total.fixed} issue(s).", Colors.GREEN, Colors.BOLD), end="")
-        print(color(f" {len(remaining)} issue(s) require manual intervention.", Colors.YELLOW, Colors.BOLD) if remaining else "")
+        if remaining:
+            print(color(f" {len(remaining)} issue(s) require manual intervention.", Colors.YELLOW, Colors.BOLD))
+        elif total.failures > 0:
+            print(color(f" {total.failures} check(s) still failed.", Colors.RED, Colors.BOLD))
+        else:
+            print()
         print()
         if remaining:
             print(numbered)
@@ -183,6 +193,9 @@ def _print_summary(should_fix: bool, total: Finding) -> None:
         print(numbered)
         if not should_fix and total.issues:
             print(color("  Tip: run 'awsh doctor --fix' to auto-fix what's possible.", Colors.DIM))
+    elif total.failures > 0:
+        print(color("─" * 60, Colors.RED))
+        print(color(f"  Found {total.failures} failed check(s) above.", Colors.RED, Colors.BOLD))
     else:
         print(color("─" * 60, Colors.GREEN))
         print(color("  All checks passed! 🎉", Colors.GREEN, Colors.BOLD))
@@ -207,10 +220,16 @@ def run_doctor(args):
         for title, check in DOCTOR_CHECKS:
             if title:
                 _section(title)
-            total.merge(check(should_fix))
+            with track_doctor_failures() as emitted_failures:
+                finding = check(should_fix)
+            unresolved_fails = max(0, emitted_failures[0] - (finding.fixed if should_fix else 0))
+            finding.failures += unresolved_fails
+            total.merge(finding)
         # Opt-in live probes run AFTER all static checks (`--live`: real network calls; bounded + read-only).
-        with warn_on_error(""):
-            from aither_cli.doctor_live import maybe_run_live_checks
-            maybe_run_live_checks(args, total.manual_issues)
+        with track_doctor_failures() as live_failures:
+            with warn_on_error(""):
+                from aither_cli.doctor_live import maybe_run_live_checks
+                maybe_run_live_checks(args, total.manual_issues)
+        total.failures += live_failures[0]
     _print_summary(should_fix, total)
-    return int(bool(total.issues or total.manual_issues))
+    return int(bool(total.issues or total.manual_issues or total.failures))

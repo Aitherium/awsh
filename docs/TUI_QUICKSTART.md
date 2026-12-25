@@ -242,4 +242,4 @@ adk skills list                              # List active skills visible inside
 
 - **Web Docs:** [docs.aitherium.com/docs/awsh](https://docs.aitherium.com/docs/awsh)
 - **Unified Releases:** [github.com/Aitherium/awsh/releases](https://github.com/Aitherium/awsh/releases)
-- **Issues:** [github.com/Aitherium/awsh-tui/issues](https://github.com/Aitherium/awsh-tui/issues)
+- **Issues:** [github.com/Aitherium/awsh/issues](https://github.com/Aitherium/awsh/issues)

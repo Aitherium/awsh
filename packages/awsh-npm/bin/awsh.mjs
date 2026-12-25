@@ -7,7 +7,7 @@
  * control directly to it with inherited stdio and exit code.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +17,11 @@ export const RELEASES_API_URL =
 
 export const WHEEL_FALLBACK_URL =
   'https://github.com/Aitherium/awsh/releases/download/v4.6.7/awsh_tui-4.6.7-py3-none-any.whl';
+
+export const LAUNCHER_DEPTH_ENV = 'AWSH_NPM_LAUNCHER_DEPTH';
+export const MAX_LAUNCHER_DEPTH = 1;
+
+const MAX_SHIM_INSPECT_BYTES = 8192;
 
 function readPackageVersion() {
   try {
@@ -35,6 +40,30 @@ export function safeRealpath(p) {
   }
 }
 
+export function sanitizeChildEnv(env = process.env, existsFn = existsSync, pathDelimiter = delimiter) {
+  const next = { ...env };
+  const raw = next.PYTHONPATH;
+  if (typeof raw === 'string' && raw.length > 0) {
+    const kept = [];
+    for (const part of raw.split(pathDelimiter)) {
+      const trimmed = part.trim();
+      if (!trimmed) continue;
+      const hasStandaloneFile = existsFn(join(trimmed, 'aither_cli.py'));
+      const hasPackageInit = existsFn(join(trimmed, 'aither_cli', '__init__.py'));
+      if (hasStandaloneFile && !hasPackageInit) {
+        continue;
+      }
+      kept.push(trimmed);
+    }
+    if (kept.length > 0) {
+      next.PYTHONPATH = kept.join(pathDelimiter);
+    } else {
+      delete next.PYTHONPATH;
+    }
+  }
+  return next;
+}
+
 export function candidateBinaryDirs(env = process.env, home = homedir(), platform = process.platform) {
   const dirs = [];
   const seen = new Set();
@@ -48,6 +77,8 @@ export function candidateBinaryDirs(env = process.env, home = homedir(), platfor
     }
   };
   if (env.AITHER_BIN_DIR) add(env.AITHER_BIN_DIR);
+  if (env.UV_TOOL_BIN_DIR) add(env.UV_TOOL_BIN_DIR);
+  if (env.XDG_BIN_HOME) add(env.XDG_BIN_HOME);
   add(join(home, '.local', 'bin'));
   if (platform === 'win32') {
     if (env.USERPROFILE) add(join(env.USERPROFILE, '.local', 'bin'));
@@ -60,6 +91,54 @@ export function candidateBinaryDirs(env = process.env, home = homedir(), platfor
   return dirs;
 }
 
+export function isLauncherShimPath(
+  candidate,
+  candReal,
+  { selfReal = '', readFileFn = readFileSync, statFn = statSync } = {},
+) {
+  if (selfReal && candReal === selfReal) return true;
+
+  const normCand = String(candidate || '').replace(/\\/g, '/').toLowerCase();
+  const normReal = String(candReal || '').replace(/\\/g, '/').toLowerCase();
+
+  for (const p of [normCand, normReal]) {
+    if (
+      p.includes('/node_modules/@aitherium/awsh/') ||
+      p.endsWith('/packages/awsh-npm/bin/awsh.mjs') ||
+      p.endsWith('/bin/awsh.mjs') ||
+      p.includes('/.volta/bin/') ||
+      p.includes('/volta/bin/') ||
+      p.includes('/.local/share/pnpm/') ||
+      p.includes('/pnpm/') ||
+      p.includes('/.fnm/') ||
+      p.includes('/fnm_multishells/')
+    ) {
+      return true;
+    }
+  }
+
+  // Inspect small wrapper scripts (e.g., pnpm/npm/asdf/mise/Windows shims) for self-references.
+  try {
+    const inspectPath = candReal || candidate;
+    if (typeof statFn === 'function') {
+      const st = statFn(inspectPath);
+      if (st && typeof st.size === 'number' && st.size > MAX_SHIM_INSPECT_BYTES) {
+        return false;
+      }
+    }
+    if (typeof readFileFn === 'function') {
+      const head = String(readFileFn(inspectPath, 'utf8')).slice(0, MAX_SHIM_INSPECT_BYTES);
+      if (!head.includes('\0') && (head.includes('@aitherium/awsh') || head.includes('awsh.mjs'))) {
+        return true;
+      }
+    }
+  } catch {
+    // Non-readable or synthetic path in unit tests — treat as non-shim unless path matched above.
+  }
+
+  return false;
+}
+
 export function findRealAitherBinary({
   selfPath = fileURLToPath(import.meta.url),
   env = process.env,
@@ -67,6 +146,8 @@ export function findRealAitherBinary({
   platform = process.platform,
   existsFn = existsSync,
   realpathFn = safeRealpath,
+  readFileFn = readFileSync,
+  statFn = statSync,
 } = {}) {
   const selfReal = realpathFn(selfPath);
   const names =
@@ -79,14 +160,7 @@ export function findRealAitherBinary({
       const candidate = join(dir, name);
       if (!existsFn(candidate)) continue;
       const candReal = realpathFn(candidate);
-      if (candReal === selfReal) continue;
-      // Skip npm/node shims pointing back into this package.
-      const normReal = candReal.replace(/\\/g, '/');
-      if (
-        normReal.includes('/node_modules/@aitherium/awsh/') ||
-        normReal.endsWith('/packages/awsh-npm/bin/awsh.mjs') ||
-        normReal.endsWith('/bin/awsh.mjs')
-      ) {
+      if (isLauncherShimPath(candidate, candReal, { selfReal, readFileFn, statFn })) {
         continue;
       }
       return candidate;
@@ -133,7 +207,10 @@ export async function resolveLatestWheelUrl({
 
 function findUvBinary(env = process.env, home = homedir(), platform = process.platform) {
   const names = platform === 'win32' ? ['uv.exe', 'uv'] : ['uv'];
-  for (const dir of candidateBinaryDirs(env, home, platform)) {
+  const dirs = [...candidateBinaryDirs(env, home, platform)];
+  const cargoBin = resolve(join(home, '.cargo', 'bin'));
+  if (!dirs.includes(cargoBin)) dirs.push(cargoBin);
+  for (const dir of dirs) {
     for (const name of names) {
       const cand = join(dir, name);
       if (existsSync(cand)) return cand;
@@ -142,60 +219,82 @@ function findUvBinary(env = process.env, home = homedir(), platform = process.pl
   return null;
 }
 
-function ensureUvInstalled(platform = process.platform) {
-  const existing = findUvBinary();
+function ensureUvInstalled(platform = process.platform, env = process.env, home = homedir()) {
+  const existing = findUvBinary(env, home, platform);
   if (existing) return existing;
   console.error('[awsh] Installing uv (one-time Python toolchain bootstrap)...');
   if (platform === 'win32') {
     spawnSync(
       'powershell',
       ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', 'irm https://astral.sh/uv/install.ps1 | iex'],
-      { stdio: 'inherit' },
+      { stdio: 'inherit', env },
     );
   } else {
-    spawnSync('sh', ['-c', 'curl -LsSf https://astral.sh/uv/install.sh | sh'], { stdio: 'inherit' });
+    spawnSync('sh', ['-c', 'curl -LsSf https://astral.sh/uv/install.sh | sh'], { stdio: 'inherit', env });
   }
-  return findUvBinary();
+  return findUvBinary(env, home, platform);
 }
 
-async function installOrUpgradeRuntime({ upgrade = false } = {}) {
-  const uvBin = ensureUvInstalled();
+async function installOrUpgradeRuntime({ upgrade = false, env = process.env, home = homedir(), platform = process.platform } = {}) {
+  const uvBin = ensureUvInstalled(platform, env, home);
   if (!uvBin) {
     console.error('[awsh] Could not install uv automatically. Install manually from https://docs.astral.sh/uv/');
     return false;
   }
-  const wheelUrl = await resolveLatestWheelUrl();
+  const wheelUrl = await resolveLatestWheelUrl({ env });
   const targets = upgrade ? ['awsh-tui', wheelUrl] : [wheelUrl, 'awsh-tui'];
   for (const target of targets) {
     const args = ['tool', 'install', '--force'];
     if (target === 'awsh-tui') args.push('--upgrade');
     args.push(target);
     console.error(`[awsh] ${upgrade ? 'Upgrading' : 'Installing'} awsh-tui (${target})...`);
-    const res = spawnSync(uvBin, args, { stdio: 'inherit' });
+    const res = spawnSync(uvBin, args, { stdio: 'inherit', env });
     if (res.status === 0) return true;
   }
   return false;
 }
 
-export async function main(argv = process.argv.slice(2)) {
+export async function main(argv = process.argv.slice(2), opts = {}) {
+  const {
+    env = process.env,
+    home = homedir(),
+    platform = process.platform,
+    spawnFn = spawnSync,
+    findBinFn = () => findRealAitherBinary({ env, home, platform }),
+    installFn = (installOpts) => installOrUpgradeRuntime({ ...installOpts, env, home, platform }),
+    stderr = console.error,
+    stdout = console.log,
+  } = opts;
+
   if (argv.includes('--launcher-version')) {
-    console.log(`@aitherium/awsh ${readPackageVersion()}`);
+    stdout(`@aitherium/awsh ${readPackageVersion()}`);
     return 0;
+  }
+
+  const parsedDepth = Number.parseInt(String(env[LAUNCHER_DEPTH_ENV] ?? '0'), 10);
+  const depth = Number.isFinite(parsedDepth) && parsedDepth > 0 ? parsedDepth : 0;
+  if (depth >= MAX_LAUNCHER_DEPTH) {
+    stderr(
+      `[awsh] Aborting recursive launcher invocation (${LAUNCHER_DEPTH_ENV}=${depth}).\n` +
+        'Install or repair the native awsh-tui binary directly:\n' +
+        '  uv tool install --force awsh-tui',
+    );
+    return 1;
   }
 
   const wantsUpgrade = argv.length === 1 && (argv[0] === '--upgrade' || argv[0] === '--update');
   if (wantsUpgrade) {
-    const ok = await installOrUpgradeRuntime({ upgrade: true });
+    const ok = await installFn({ upgrade: true });
     return ok ? 0 : 1;
   }
 
-  let bin = findRealAitherBinary();
+  let bin = findBinFn();
   if (!bin) {
-    const ok = await installOrUpgradeRuntime({ upgrade: false });
-    if (ok) bin = findRealAitherBinary();
+    const ok = await installFn({ upgrade: false });
+    if (ok) bin = findBinFn();
   }
   if (!bin) {
-    console.error(
+    stderr(
       '[awsh] Unable to locate or install awsh-tui.\n' +
         'Run: curl -fsSL https://a30.sh/awsh | sh  (macOS/Linux)\n' +
         '  or: irm https://a30.run/awsh | iex       (Windows PowerShell)',
@@ -203,9 +302,13 @@ export async function main(argv = process.argv.slice(2)) {
     return 1;
   }
 
-  const child = spawnSync(bin, argv, { stdio: 'inherit' });
+  const childEnv = {
+    ...sanitizeChildEnv(env),
+    [LAUNCHER_DEPTH_ENV]: String(depth + 1),
+  };
+  const child = spawnFn(bin, argv, { stdio: 'inherit', env: childEnv });
   if (child.error) {
-    console.error(`[awsh] Failed to launch ${bin}: ${child.error.message}`);
+    stderr(`[awsh] Failed to launch ${bin}: ${child.error.message}`);
     return 1;
   }
   return typeof child.status === 'number' ? child.status : 0;

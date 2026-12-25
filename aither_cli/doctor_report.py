@@ -4,16 +4,39 @@ from __future__ import annotations
 
 import functools
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 
 from aither_cli.colors import Colors, color
+
+_ACTIVE_FAIL_COUNT: ContextVar[list[int] | None] = ContextVar("_ACTIVE_FAIL_COUNT", default=None)
+
+
+@contextmanager
+def track_doctor_failures():
+    """Context-scoped counter incremented by every ``check_fail(...)`` call within the block."""
+    counter = [0]
+    token = _ACTIVE_FAIL_COUNT.set(counter)
+    try:
+        yield counter
+    finally:
+        _ACTIVE_FAIL_COUNT.reset(token)
 
 
 def _mark(glyph: str, col: str):
     return lambda text, detail="": print(f"  {color(glyph, col)} {text}" + (f" {color(detail, Colors.DIM)}" if detail else ""))
 
 
-check_ok, check_warn, check_fail = _mark("✓", Colors.GREEN), _mark("⚠", Colors.YELLOW), _mark("✗", Colors.RED)
+check_ok, check_warn = _mark("✓", Colors.GREEN), _mark("⚠", Colors.YELLOW)
+_print_fail = _mark("✗", Colors.RED)
+
+
+def check_fail(text: str, detail: str = "") -> None:
+    """Print a red ``✗`` failure row and record it in any active ``track_doctor_failures`` scope."""
+    _print_fail(text, detail)
+    counter = _ACTIVE_FAIL_COUNT.get()
+    if counter is not None:
+        counter[0] += 1
 
 
 def check_info(text: str):
@@ -58,11 +81,13 @@ class Finding:
     issues: list = field(default_factory=list)
     manual_issues: list = field(default_factory=list)
     fixed: int = 0
+    failures: int = 0
 
     def merge(self, other: Finding) -> None:
         self.issues.extend(other.issues)
         self.manual_issues.extend(other.manual_issues)
         self.fixed += other.fixed
+        self.failures += other.failures
 
 
 def doctor_check(on_error: str | None = None, detail: str = ""):

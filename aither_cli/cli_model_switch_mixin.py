@@ -908,6 +908,23 @@ def _commit_model_switch(
     # stale creation-time model); --once is restored after one turn and never touches the row.
     if not one_turn:
         AitherCLI._persist_model_switch_to_session(cli, result)
+    # Pre-warm the newly selected local model's prefix KV cache off-thread before the next turn.
+    if not getattr(cli, "is_slash_worker", False):
+        try:
+            from agent.local_prefix_prewarm import warm_local_prefix_kv_async
+            warm_local_prefix_kv_async(
+                model=result.new_model or getattr(cli, "model", "") or "",
+                base_url=result.base_url or getattr(cli, "base_url", "") or "",
+                api_key=getattr(cli, "api_key", "") or "local",
+                provider=result.target_provider or getattr(cli, "provider", "") or "",
+                platform="cli",
+                enabled_toolsets=getattr(cli, "enabled_toolsets", None),
+                disabled_toolsets=getattr(cli, "disabled_toolsets", None),
+                ephemeral_system_prompt=getattr(cli, "system_prompt", None) or None,
+                session_id=getattr(cli, "session_id", None),
+            )
+        except Exception:
+            pass
 
 
 def _show_model_picker(cli, ctx, force_refresh: bool) -> None:

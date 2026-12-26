@@ -186,6 +186,12 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "system_exploration": True,
         "system_exploration_budget": 24,
         "system_exploration_ttl_s": 300,
+        # Automatic background prefix-KV prewarm for local loopback endpoints (awzeal-d :8126,
+        # AitherMicroScheduler :8150, etc.): prefills the Turn-1 (system_prompt + tools) prefix
+        # off-thread as soon as an interactive session opens or switches models, so Turn 1 hits
+        # ~99% prefix KV cache instead of waiting 25-45s on cold prefill. Strictly loopback-only
+        # (zero cloud spend). Env AITHER_LOCAL_PREFIX_PREWARM=0 disables.
+        "local_prefix_prewarm": True,
         # Bot Mode teammate-messaging protocol section (silent unless desktop Bot Mode manages it).
         "bot_mode_protocol": True,
         # Embedder-supplied text appended to the system prompt's environment-hints block, so a host

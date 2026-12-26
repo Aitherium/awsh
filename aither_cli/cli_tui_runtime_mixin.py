@@ -336,6 +336,23 @@ class CLITuiRuntimeMixin:
         self.show_banner()
         self._show_security_advisories()
 
+        # Pre-warm local loopback prefix KV cache (awzeal-d / :8150) off-thread while the user
+        # reads the banner and types Turn 1, so Turn 1 hits ~99% prefix KV cache instead of
+        # paying 25-45s of cold prefill after Enter. Strictly loopback-only ($0).
+        with suppress(Exception):
+            from agent.local_prefix_prewarm import warm_local_prefix_kv_async
+            warm_local_prefix_kv_async(
+                model=getattr(self, "model", "") or "",
+                base_url=getattr(self, "base_url", "") or "",
+                api_key=getattr(self, "api_key", "") or "local",
+                provider=getattr(self, "provider", "") or "",
+                platform="cli",
+                enabled_toolsets=getattr(self, "enabled_toolsets", None),
+                disabled_toolsets=getattr(self, "disabled_toolsets", None),
+                ephemeral_system_prompt=getattr(self, "system_prompt", None) or None,
+                session_id=getattr(self, "session_id", None),
+            )
+
         # First-run: an unconfigured install routes into provider onboarding instead of
         # a chat that spins ~30s and fails with a provider-specific error. TTY only. A
         # configured profile whose credential is benched or signed out gets the reason instead.

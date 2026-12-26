@@ -335,10 +335,11 @@ _LOCAL_ROSTER_PREFIXES = (
     "aitherzeal", "aither-zeal",
     "aithergale", "aither-gale",
     "aitherapex", "aither-apex",
+    "aither-fusion",
     "awzeal",
 )
 _LOCAL_PROVIDER_MARKERS = (
-    "awzeal", "local-awzeal", "llamacpp", "llama.cpp", "llama-cpp", "ollama", "lmstudio",
+    "awzeal", "local-awzeal", "aither-router", "llamacpp", "llama.cpp", "llama-cpp", "ollama", "lmstudio",
 )
 
 

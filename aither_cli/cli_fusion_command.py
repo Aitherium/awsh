@@ -13,13 +13,13 @@ FUSION_TIERS: tuple[str, ...] = ("fast", "architect", "builder", "closer")
 
 FUSION_PRESETS: dict[str, dict[str, str]] = {
     "sovereign": {
-        "fast": "local:aitherbits-4b-v3-omni",
-        "architect": "local:aitherzeal-35b-v2",
-        "builder": "local:aitherzeal-35b-v2",
-        "closer": "local:aitherzeal-35b-v2",
+        "fast": "local:aitherzeal-35b",
+        "architect": "local:aitherzeal-35b",
+        "builder": "local:aitherzeal-35b",
+        "closer": "local:aitherzeal-35b",
     },
     "balanced": {
-        "fast": "local:aitherbits-4b-v3-omni",
+        "fast": "local:aitherzeal-35b",
         "architect": "deepseek:deepseek-flash",
         "builder": "deepseek:deepseek-flash",
         "closer": "google-ai-ultra:gemini-4-neon",

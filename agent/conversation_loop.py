@@ -1847,6 +1847,13 @@ def run_conversation(
     from agent.voice_turn_route import end_voice_turn_route
     from tools.vision_tools_history_budget import native_turn_images
 
+    # Yield any in-flight background prefix prewarm immediately so Turn 1 gets 100% GPU with zero contention.
+    try:
+        from agent.local_prefix_prewarm import cancel_in_flight_prewarm
+        cancel_in_flight_prewarm()
+    except Exception:
+        pass
+
     # Steer / redirect / interrupt set this mid-turn; the result reports whether the turn ran untouched.
     agent._turn_user_intervened = False
     turn_tool_tally.reset(agent)

@@ -76,7 +76,7 @@ def test_sync_prewarm_sends_exact_prefix_and_deduplicates():
         assert len(received) == 1
         path, hdrs, body = received[0]
         assert path == "/v1/chat/completions"
-        assert hdrs.get("X-Priority") == "critical"
+        assert hdrs.get("X-Priority") == "normal"
         assert hdrs.get("X-Aither-Prewarm") == "1"
         assert body["max_tokens"] == 1
         assert body["chat_template_kwargs"] == {"enable_thinking": False}
@@ -127,3 +127,50 @@ def test_remote_cloud_url_never_prewarms(monkeypatch):
         model="deepseek-flash", base_url="https://api.deepseek.com/v1", system_prompt="SYS", tools=[],
     )
     assert res == {"ok": False, "skipped": "not_local"}
+
+
+def test_cancel_in_flight_prewarm_aborts_slow_server():
+    started = threading.Event()
+    release = threading.Event()
+
+    class SlowHandler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", "0"))
+            _ = self.rfile.read(length)
+            started.set()
+            release.wait(timeout=10.0)
+
+        def log_message(self, *_args):
+            pass
+
+    srv = HTTPServer(("127.0.0.1", 0), SlowHandler)
+    port = srv.server_address[1]
+    st = threading.Thread(target=srv.serve_forever, daemon=True)
+    st.start()
+    result_box: dict = {}
+
+    def _run():
+        result_box.update(
+            lpp.warm_local_prefix_kv_sync(
+                model="aitherzeal-35b",
+                base_url=f"http://127.0.0.1:{port}/v1",
+                system_prompt="SYS-SLOW",
+                tools=[],
+                timeout_s=10.0,
+                force=True,
+            )
+        )
+
+    th = threading.Thread(target=_run, daemon=True)
+    th.start()
+    try:
+        assert started.wait(timeout=3.0)
+        cancelled = lpp.cancel_in_flight_prewarm()
+        assert cancelled >= 1
+        th.join(timeout=3.0)
+        assert not th.is_alive()
+        assert result_box.get("ok") is False
+    finally:
+        release.set()
+        srv.shutdown()
+        srv.server_close()

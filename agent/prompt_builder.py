@@ -362,7 +362,11 @@ TOOL_USE_ENFORCEMENT_GUIDANCE = (
 # with the tool-use enforcement, execution guidance and Google operational guidance blocks forced on and 5 times with
 # them off: pass rate moved by under 1 point on SWE-bench Verified, SWE-bench Pro and GDPval, and by +3.7 points on
 # Terminal-Bench 2.1, which was not significant per task (p = 0.14).
-TOOL_USE_ENFORCEMENT_MODELS = ("gpt", "codex", "gemini", "gemma", "grok", "glm", "qwen", "deepseek", "muse")
+TOOL_USE_ENFORCEMENT_MODELS = (
+    "gpt", "codex", "gemini", "gemma", "grok", "glm", "qwen", "deepseek", "muse",
+    "aitherzeal", "aither-zeal", "aither-fusion", "aithercore", "aither-core",
+    "aitherapex", "aither-apex", "aither-orchestrator",
+)
 
 # Models that receive OPENAI_MODEL_EXECUTION_GUIDANCE when agent.execution_guidance is "auto" (agentic-eval
 # traces showed the same failure modes; Muse Spark stops after a chat-only turn on defaults). Gemini/Gemma get
@@ -379,6 +383,8 @@ TOOL_USE_ENFORCEMENT_MODELS = ("gpt", "codex", "gemini", "gemma", "grok", "glm",
 EXECUTION_GUIDANCE_MODELS = (
     "gpt", "codex", "grok",
     "deepseek", "kimi", "qwen", "glm", "minimax", "mimo", "mistral", "muse",
+    "aitherzeal", "aither-zeal", "aither-fusion", "aithercore", "aither-core",
+    "aitherapex", "aither-apex", "aither-orchestrator",
 )
 
 # Universal "finish the job" guidance (ALL models): don't stop after a stub, never

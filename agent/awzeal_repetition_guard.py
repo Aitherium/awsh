@@ -23,7 +23,10 @@ from urllib.parse import urlparse
 
 DEFAULT_LOCAL_AITHERCORE_REPEAT_PENALTY: float = 1.08
 DEFAULT_AWZEAL_TEMPERATURE: float = 0.2
-DEFAULT_AWZEAL_PRESENCE_PENALTY: float = 1.0
+# awzeal-d (:8126) runs native AWZEAL_LOOP_STEER=1; applying presence_penalty=1.0 on top of a
+# 13K+ tool-rich system prompt penalizes <tool_call>, [INTENT], and tool-name tokens already
+# present in the prompt and causes tool-call collapse. Keep default 0.0 (env-overridable).
+DEFAULT_AWZEAL_PRESENCE_PENALTY: float = 0.0
 _LOCAL_AWZEAL_PORTS: frozenset[int] = frozenset({10000, 8126, 8124})
 _AWZEAL_MESH_PORTS: frozenset[int] = frozenset({10000, 8124, 8126, 8131, 8150})
 _CGNAT_MESH_NET = ipaddress.ip_network("100.64.0.0/10")

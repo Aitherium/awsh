@@ -24,12 +24,12 @@ Strict guardrails:
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import logging
 import os
 import threading
 import time
-import urllib.request
 from typing import Any, Optional
 from urllib.parse import urlsplit
 
@@ -37,6 +37,7 @@ logger = logging.getLogger(__name__)
 
 _LOCK = threading.Lock()
 _IN_FLIGHT: set[tuple[str, str, str]] = set()
+_ACTIVE_CONNS: set[http.client.HTTPConnection] = set()
 _WARMED_AT: dict[tuple[str, str, str], float] = {}
 _DEFAULT_TTL_S = 90.0
 _DEFAULT_TIMEOUT_S = 60.0
@@ -44,9 +45,37 @@ _FALSE_WORDS = frozenset({"0", "false", "no", "off", "disabled"})
 
 
 def _reset_state_for_tests() -> None:
+    cancel_in_flight_prewarm()
     with _LOCK:
         _IN_FLIGHT.clear()
         _WARMED_AT.clear()
+
+
+def cancel_in_flight_prewarm() -> int:
+    """Abort any in-flight background prewarm socket so a real Turn 1 gets 100% GPU immediately."""
+    with _LOCK:
+        conns = list(_ACTIVE_CONNS)
+        _ACTIVE_CONNS.clear()
+    cancelled = 0
+    for conn in conns:
+        try:
+            sock = getattr(conn, "sock", None)
+            if sock is not None:
+                try:
+                    sock.shutdown(2)
+                except Exception:
+                    pass
+                try:
+                    sock.close()
+                except Exception:
+                    pass
+            conn.close()
+            cancelled += 1
+        except Exception:
+            pass
+    if cancelled:
+        logger.debug("local_prefix_prewarm: cancelled %d in-flight prewarm(s) for active Turn 1", cancelled)
+    return cancelled
 
 
 def is_local_prefix_prewarm_enabled(config: Optional[dict[str, Any]] = None) -> bool:
@@ -186,30 +215,52 @@ def _send_prewarm_request(
     timeout_s: float = _DEFAULT_TIMEOUT_S,
 ) -> dict[str, Any]:
     url = _chat_completions_url(base_url)
+    parts = urlsplit(url)
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     headers = {
         "Content-Type": "application/json",
         "Accept": "application/json",
         "Authorization": f"Bearer {api_key or 'local'}",
-        "X-Priority": "critical",
+        # Normal priority so real interactive Turn 1 (critical) preempts background prewarm on awzeal-d.
+        "X-Priority": "normal",
         "X-Aither-Prewarm": "1",
         "User-Agent": "awsh-prewarm/1.0.0",
     }
-    ctx = None
-    if url.lower().startswith("https://"):
+    is_https = parts.scheme.lower() == "https"
+    host = parts.hostname or "127.0.0.1"
+    port = parts.port or (443 if is_https else 80)
+    path = parts.path or "/v1/chat/completions"
+    if parts.query:
+        path = f"{path}?{parts.query}"
+    if is_https:
         try:
             from aither_cli.aither_connect import _ssl_context_for_url
             ctx = _ssl_context_for_url(url)
         except Exception:
             import ssl
             ctx = ssl._create_unverified_context()
-    req = urllib.request.Request(url, data=body, headers=headers, method="POST")
-    with urllib.request.urlopen(req, timeout=timeout_s, context=ctx) as resp:
+        conn: http.client.HTTPConnection = http.client.HTTPSConnection(host, port, timeout=timeout_s, context=ctx)
+    else:
+        conn = http.client.HTTPConnection(host, port, timeout=timeout_s)
+    with _LOCK:
+        _ACTIVE_CONNS.add(conn)
+    try:
+        conn.request("POST", path, body=body, headers=headers)
+        resp = conn.getresponse()
         raw = resp.read().decode("utf-8", errors="ignore")
+        if resp.status >= 400:
+            raise RuntimeError(f"HTTP {resp.status}: {raw[:120]}")
         try:
             return json.loads(raw) if raw else {}
         except Exception:
             return {}
+    finally:
+        with _LOCK:
+            _ACTIVE_CONNS.discard(conn)
+        try:
+            conn.close()
+        except Exception:
+            pass
 
 
 def warm_local_prefix_kv_sync(

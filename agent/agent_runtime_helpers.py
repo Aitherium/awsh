@@ -2885,10 +2885,17 @@ _INTENT_ACK_ON = {"true", "always", "yes", "on"}
 _INTENT_ACK_OFF = {"false", "never", "no", "off"}
 
 
+_INTENT_ACK_AUTO_LOCAL_MODELS = (
+    "aitherzeal", "aither-zeal", "aither-fusion", "aithercore", "aither-core",
+    "aitherapex", "aither-apex", "aither-orchestrator",
+)
+
+
 def intent_ack_continuation_mode(agent) -> str:
     """Intent-ack continuation mode: ``"off"``, ``"codex_only"`` (workspace acks on codex_responses)
-    or ``"all"``. Mirrors ``agent.tool_use_enforcement``: ``"auto"`` -> codex_only; true-ish -> all;
-    false-ish -> off; ``list`` -> all when a substring matches the active model name, else off."""
+    or ``"all"``. Mirrors ``agent.tool_use_enforcement``: ``"auto"`` -> codex_only (plus local Aither
+    models); true-ish -> all; false-ish -> off; ``list`` -> all when a substring matches the active
+    model name, else off."""
     mode = getattr(agent, "_intent_ack_continuation", "auto")
     if mode is True or (isinstance(mode, str) and mode.lower() in _INTENT_ACK_ON):
         return "all"
@@ -2897,8 +2904,13 @@ def intent_ack_continuation_mode(agent) -> str:
     if isinstance(mode, list):
         model_lower = (agent.model or "").lower()
         return "all" if any(p.lower() in model_lower for p in mode if isinstance(p, str)) else "off"
-    # "auto" or any unrecognised value: historical codex-only behavior.
-    return "codex_only" if agent.api_mode == "codex_responses" else "off"
+    # "auto" or any unrecognised value: codex_responses + local Aither models.
+    if agent.api_mode == "codex_responses":
+        return "codex_only"
+    model_lower = (getattr(agent, "model", None) or "").lower()
+    if any(p in model_lower for p in _INTENT_ACK_AUTO_LOCAL_MODELS):
+        return "all"
+    return "off"
 
 
 def copy_reasoning_content_for_api(agent, source_msg: dict, api_msg: dict) -> None:

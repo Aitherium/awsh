@@ -44,16 +44,113 @@ from tools.memory_tool_store import (
     ENTRY_DELIMITER, FAILURE_CLASS, MEMORY_BLOCK_HEADERS, PATCH_DROP_HINT, MemoryStore, _scan_memory_content)
 
 
-def load_on_disk_store() -> MemoryStore:
+_DEFAULT_MEMORY_CHAR_LIMIT = 2200
+_DEFAULT_USER_CHAR_LIMIT = 1375
+
+# Context-window-scaled defaults when memory_char_limit / user_char_limit is "auto" or unset.
+# Tiers: (max_context_tokens_inclusive, memory_chars, user_chars). Keeps 8K–32K models tight
+# while giving 128K–1M+ models (e.g. aitherzeal-35b 1M, DeepSeek 1M, Gemini 1M) headroom.
+_MEMORY_LIMIT_TIERS: tuple[tuple[int, int, int], ...] = (
+    (32_768, 2_200, 1_375),
+    (131_072, 8_000, 3_000),
+    (524_288, 16_000, 5_000),
+)
+_MEMORY_LIMIT_LARGE_CTX: tuple[int, int] = (24_000, 8_000)
+
+
+def scale_memory_char_limits_for_context(context_length: Optional[int]) -> tuple[int, int]:
+    """Return sensible ``(memory_char_limit, user_char_limit)`` scaled to *context_length*."""
+    try:
+        ctx = int(context_length) if context_length is not None else 0
+    except (TypeError, ValueError):
+        ctx = 0
+    if ctx <= 0:
+        return _DEFAULT_MEMORY_CHAR_LIMIT, _DEFAULT_USER_CHAR_LIMIT
+    for max_ctx, mem_lim, user_lim in _MEMORY_LIMIT_TIERS:
+        if ctx <= max_ctx:
+            return mem_lim, user_lim
+    return _MEMORY_LIMIT_LARGE_CTX
+
+
+def _parse_explicit_char_limit(raw: Any) -> Optional[int]:
+    """Return a positive int when explicitly pinned, or None for ``"auto"`` / unset / non-positive."""
+    if raw is None or isinstance(raw, bool):
+        return None
+    if isinstance(raw, str):
+        s = raw.strip().lower()
+        if not s or s in ("auto", "default", "none"):
+            return None
+        try:
+            val = int(s)
+        except ValueError:
+            return None
+        return val if val > 0 else None
+    try:
+        val = int(raw)
+    except (TypeError, ValueError):
+        return None
+    return val if val > 0 else None
+
+
+def _infer_context_length_from_config(config: Optional[dict[str, Any]]) -> Optional[int]:
+    """Best-effort context_length from config ``model.context_length`` or model metadata."""
+    if not isinstance(config, dict):
+        return None
+    model_cfg = config.get("model")
+    if isinstance(model_cfg, dict):
+        raw_ctx = model_cfg.get("context_length")
+        if raw_ctx is not None and not isinstance(raw_ctx, bool):
+            try:
+                val = int(raw_ctx)
+                if val > 0:
+                    return val
+            except (TypeError, ValueError):
+                pass
+        model_id = str(model_cfg.get("default") or "").strip()
+        if model_id:
+            try:
+                from agent.model_metadata import get_model_context_length
+                inferred = get_model_context_length(
+                    model_id,
+                    base_url=str(model_cfg.get("base_url") or "") or None,
+                    provider=str(model_cfg.get("provider") or "") or None,
+                )
+                if inferred and int(inferred) > 0:
+                    return int(inferred)
+            except Exception:
+                pass
+    return None
+
+
+def resolve_memory_char_limits(
+    config: Optional[dict[str, Any]] = None,
+    *,
+    context_length: Optional[int] = None,
+) -> tuple[int, int]:
+    """Resolve ``(memory_char_limit, user_char_limit)`` honoring explicit pins, else scaling to *context_length*."""
+    mem_cfg = get_builtin_memory_config(config)
+    explicit_mem = _parse_explicit_char_limit(mem_cfg.get("memory_char_limit"))
+    explicit_user = _parse_explicit_char_limit(mem_cfg.get("user_char_limit"))
+    if explicit_mem is not None and explicit_user is not None:
+        return explicit_mem, explicit_user
+    eff_ctx = context_length if (context_length is not None and context_length > 0) else _infer_context_length_from_config(config)
+    auto_mem, auto_user = scale_memory_char_limits_for_context(eff_ctx)
+    return (
+        explicit_mem if explicit_mem is not None else auto_mem,
+        explicit_user if explicit_user is not None else auto_user,
+    )
+
+
+def load_on_disk_store(*, context_length: Optional[int] = None) -> MemoryStore:
     """Fresh on-disk MemoryStore with configured limits/flags for contexts with no live
     agent (gateway, Desktop, ``/memory``) so approvals enforce the SAME caps as
     ``agent_init``. Falls back to defaults if config can't load; never raises."""
     try:
         from aither_cli.config import load_config
         config = load_config() or {}
-        mem_cfg = get_builtin_memory_config(config)
+        mem_limit, user_limit = resolve_memory_char_limits(config, context_length=context_length)
         memory_enabled, user_profile_enabled = get_builtin_memory_store_flags(config)
-        store = MemoryStore(int(mem_cfg.get("memory_char_limit", 2200)), int(mem_cfg.get("user_char_limit", 1375)),
+        store = MemoryStore(mem_limit, user_limit,
                             memory_enabled=memory_enabled, user_profile_enabled=user_profile_enabled)
     except Exception:
         store = MemoryStore()  # config optional — fall back to defaults rather than break /memory

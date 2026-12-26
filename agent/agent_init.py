@@ -1165,6 +1165,7 @@ def _init_memory(agent, _agent_cfg, skip_memory, platform, memory_manager=None):
         with suppress(Exception):
             from tools.memory_tool import (
                 MemoryStore, get_builtin_memory_config, get_builtin_memory_store_flags,
+                resolve_memory_char_limits,
             )
             mem_config = get_builtin_memory_config(_agent_cfg)
             agent._memory_enabled, agent._user_profile_enabled = get_builtin_memory_store_flags(
@@ -1177,9 +1178,10 @@ def _init_memory(agent, _agent_cfg, skip_memory, platform, memory_manager=None):
                 agent._memory_enabled = agent._user_profile_enabled = False
             agent._memory_nudge_interval = int(mem_config.get("nudge_interval", 10))
             if agent._memory_enabled or agent._user_profile_enabled:
+                _mem_lim, _user_lim = resolve_memory_char_limits(_agent_cfg)
                 agent._memory_store = MemoryStore(
-                    memory_char_limit=mem_config.get("memory_char_limit", 2200),
-                    user_char_limit=mem_config.get("user_char_limit", 1375),
+                    memory_char_limit=_mem_lim,
+                    user_char_limit=_user_lim,
                     memory_enabled=agent._memory_enabled,
                     user_profile_enabled=agent._user_profile_enabled,
                 )
@@ -2165,6 +2167,16 @@ def init_agent(
     )
     _build_context_engine(agent, _agent_cfg, cs, _custom_providers, _effective_context_length, session_db,
                           persistence=persistence)
+    if getattr(agent, "_memory_store", None) is not None:
+        with suppress(Exception):
+            from tools.memory_tool import resolve_memory_char_limits
+            _detected_ctx = (
+                getattr(getattr(agent, "context_compressor", None), "context_length", None)
+                or _effective_context_length
+            )
+            _mem_lim, _user_lim = resolve_memory_char_limits(_agent_cfg, context_length=_detected_ctx)
+            agent._memory_store.memory_char_limit = _mem_lim
+            agent._memory_store.user_char_limit = _user_lim
     _configure_ollama_num_ctx(agent, _model_cfg, _config_context_length)
     _enforce_minimum_context(agent)
     _warn_nonagentic_aither_model(agent)

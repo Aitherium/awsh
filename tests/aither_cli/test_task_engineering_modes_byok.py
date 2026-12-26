@@ -245,3 +245,52 @@ def test_parser_wires_mode_preset_and_mcp_snippet() -> None:
     assert ns_mcp.mcp_action == "snippet"
     assert ns_mcp.mode_name == "iris-studio"
     assert ns_mcp.as_json is True
+
+
+def test_lite_flag_aliases_classic_cli_and_disables_early_tui() -> None:
+    from aither_cli.main import _build_cli_parser, _wants_tui_early
+
+    parser, _sub = _build_cli_parser()
+
+    ns_top = parser.parse_args(["--lite"])
+    assert ns_top.cli is True
+
+    ns_chat = parser.parse_args(["chat", "--lite"])
+    assert ns_chat.cli is True
+
+    assert _wants_tui_early(["--lite"]) is False
+    assert _wants_tui_early(["chat", "--lite"]) is False
+
+
+def test_safe_mode_allows_readonly_mode_preset_and_mcp_snippet(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    _isolated_home(tmp_path, monkeypatch)
+    monkeypatch.setenv("AITHER_IGNORE_USER_CONFIG", "1")
+    from aither_cli.main import _build_cli_parser
+    from aither_cli.main_ignored_config import _runs_ignoring_config, run_command
+
+    parser, _sub = _build_cli_parser()
+
+    for argv in (
+        ["--safe-mode", "mode", "list", "--json"],
+        ["--ignore-user-config", "preset", "show", "byok-starter", "--json"],
+        ["--safe-mode", "mcp", "snippet", "--json"],
+    ):
+        ns = parser.parse_args(argv)
+        assert _runs_ignoring_config(ns) is True
+        rc = run_command(ns)
+        assert rc == 0
+        out = capsys.readouterr().out
+        assert out.strip()
+
+    # Mutating mode/preset commands remain blocked when user config is ignored.
+    ns_mut_mode = parser.parse_args(["--safe-mode", "mode", "use", "engineering-team"])
+    ns_mut_preset = parser.parse_args(["--safe-mode", "preset", "use", "byok-starter"])
+    assert _runs_ignoring_config(ns_mut_mode) is False
+    assert _runs_ignoring_config(ns_mut_preset) is False
+    with pytest.raises(SystemExit) as exc_info:
+        run_command(ns_mut_mode)
+    assert exc_info.value.code == 1
+    capsys.readouterr()
+

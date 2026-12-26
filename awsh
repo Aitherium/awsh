@@ -7,5 +7,5 @@ subcommands such as `gateway`, `cron`, and `doctor`.
 """
 
 if __name__ == "__main__":
-    from aither_cli.main import main
+    from awsh_entry import main
     main()

@@ -1831,7 +1831,7 @@ def _check_wheel_update() -> None:
         print(f"✓ Aither TUI is up to date (v{_cur}, latest PyPI: v{latest}).")
     else:
         print(f"◈ Update available: Aither TUI v{_cur} → v{latest}")
-        print("  Run: aither update  (or: uv tool install --upgrade awsh-tui)")
+        print("  Run: awsh --upgrade  (or: uv tool upgrade awsh-tui)")
 
 
 def _fetch_latest_wheel_info(cur_ver: str) -> tuple[str, str, str]:

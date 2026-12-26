@@ -50,7 +50,8 @@ aither
 ```bash
 npm i -g @aitherium/awsh
 awsh         # launches awsh-tui (auto-bootstraps via uv if missing)
-awsh --lite  # standalone Node/Bun cockpit with live terminal avatar
+awsh --cli      # lightweight classic prompt_toolkit REPL (skips OpenTUI)
+awsh --upgrade  # upgrade awsh-tui to the latest release via uv
 ```
 
 ---
@@ -178,7 +179,7 @@ Inside the TUI:
 - **Web Docs:** [docs.aitherium.com/docs/awsh](https://docs.aitherium.com/docs/awsh)
 - **Unified Releases & Binaries:** [github.com/Aitherium/awsh/releases](https://github.com/Aitherium/awsh/releases)
 - **Forum:** [app.aitherium.com/forum](https://app.aitherium.com/forum)
-- **Issues:** [github.com/Aitherium/awsh-tui/issues](https://github.com/Aitherium/awsh-tui/issues)
+- **Issues:** [github.com/Aitherium/awsh/issues](https://github.com/Aitherium/awsh/issues)
 
 ---
 

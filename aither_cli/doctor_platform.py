@@ -51,7 +51,11 @@ def _sqlite_upgrade_hint(install_method: str | None = None) -> str:
     method = install_method or detect_install_method(PROJECT_ROOT)
     cmd = recommended_update_command_for_method(method)
     action = cmd if is_nix_install_method(method) else {  # nix: prose guidance, not a shell command
-        "docker": f"run `{cmd}`, then recreate all awsh containers", "apt": f"run `{cmd}`"}.get(method, "run `awsh update`")
+        "docker": f"run `{cmd}`, then recreate all awsh containers",
+        "apt": f"run `{cmd}`",
+        "uv": f"run `{cmd}` (or `awsh --upgrade`)",
+        "pip": f"run `{cmd}` (or `awsh --upgrade`)",
+    }.get(method, "run `awsh update`")
     return f"({action}; fixed versions: 3.51.3+ / 3.50.7 / 3.44.6 — see https://sqlite.org/wal.html#walresetbug)"
 
 

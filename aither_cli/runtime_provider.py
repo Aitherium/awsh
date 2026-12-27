@@ -1484,8 +1484,10 @@ def resolve_runtime_provider(*, requested: Optional[str] = None, explicit_api_ke
         from aither_cli.aither_connect import (
             is_hosted_aitherium_url,
             is_local_or_private_url,
+            is_loopback_url,
             is_offline_mode,
             read_aither_shared_config,
+            refresh_loopback_model_if_mismatched,
         )
         from aither_cli.runtime_provider_missing_key import NO_KEY_PLACEHOLDER
 
@@ -1507,6 +1509,17 @@ def resolve_runtime_provider(*, requested: Optional[str] = None, explicit_api_ke
                 if _shared_cfg.get("default_model"):
                     runtime["model"] = _shared_cfg["default_model"]
                 _final_base = _shared_url
+
+        if _final_base and is_loopback_url(_final_base) and not target_model:
+            _saved_m = str(runtime.get("model") or "").strip()
+            _live_m = refresh_loopback_model_if_mismatched(
+                _final_base,
+                _saved_m,
+                api_key=str(runtime.get("api_key") or ""),
+                timeout=0.8,
+            )
+            if _live_m and _live_m != _saved_m:
+                runtime["model"] = _live_m
 
         if is_offline_mode():
             _rt_prov = str(runtime.get("provider") or "").strip().lower()

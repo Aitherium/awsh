@@ -23,7 +23,7 @@ export const RELEASES_API_URL =
   'https://api.github.com/repos/Aitherium/awsh/releases/latest';
 
 export const WHEEL_FALLBACK_URL =
-  'https://github.com/Aitherium/awsh/releases/download/v4.6.8/awsh_tui-4.6.8-py3-none-any.whl';
+  'https://github.com/Aitherium/awsh/releases/download/v4.6.9/awsh_tui-4.6.9-py3-none-any.whl';
 
 export const LAUNCHER_DEPTH_ENV = 'AWSH_NPM_LAUNCHER_DEPTH';
 export const MAX_LAUNCHER_DEPTH = 1;

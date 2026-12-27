@@ -27,14 +27,84 @@ _SESSION_CWD: ContextVar = ContextVar("AITHER_SESSION_CWD", default=_UNSET)
 _PACKAGE_ROOT = Path(project_root_str())
 
 
+_PACKAGE_INSTALL_MARKERS = frozenset({"site-packages", "dist-packages"})
+
+
+def is_package_install_dir(path: str | Path | None) -> bool:
+    """True when *path* points into a Python/uv/pipx package install directory (e.g.
+    ``site-packages``, ``dist-packages``, ``uv/tools``, ``pipx/venvs``) that must NEVER be
+    advertised as a user's working directory."""
+    raw = str(path or "").strip()
+    if not raw:
+        return False
+    try:
+        p = Path(raw).expanduser()
+        parts = tuple(part.lower() for part in p.parts)
+    except Exception:
+        return False
+    if any(part in _PACKAGE_INSTALL_MARKERS for part in parts):
+        return True
+    for i in range(len(parts) - 1):
+        pair = (parts[i], parts[i + 1])
+        if pair in (("uv", "tools"), ("pipx", "venvs")):
+            return True
+    return False
+
+
 def _is_install_tree(p: Path) -> bool:
     """True only when ``p`` IS the package root or sits inside it — ancestors
     (a home dir containing the checkout) are legitimate workspaces."""
+    if is_package_install_dir(p):
+        return True
     try:
         p = p.resolve()
     except Exception:
         return False
     return p == _PACKAGE_ROOT or _PACKAGE_ROOT in p.parents
+
+
+def resolve_safe_working_dir(agent: Any = None) -> str:
+    """Return the user's real working directory, rejecting package install dirs (``site-packages``,
+    ``uv/tools``, daemon-rooted ``_PACKAGE_ROOT``) and falling back to caller CWD / ``$PWD`` / home."""
+    candidates: list[tuple[str, bool]] = []
+    if agent is not None:
+        agent_cwd = getattr(agent, "session_cwd", None)
+        if isinstance(agent_cwd, str) and agent_cwd.strip():
+            candidates.append((agent_cwd.strip(), False))
+    scwd = scoped_session_cwd()
+    if scwd:
+        candidates.append((scwd, False))
+    tcwd = scope_terminal_cwd().strip()
+    if tcwd:
+        candidates.append((tcwd, False))
+    pwd_env = (os.environ.get("PWD") or "").strip()
+    if pwd_env:
+        candidates.append((pwd_env, True))
+    proc_cwd = process_cwd().strip()
+    if proc_cwd:
+        candidates.append((proc_cwd, True))
+
+    for cand, check_install_tree in candidates:
+        if is_package_install_dir(cand):
+            continue
+        if check_install_tree:
+            try:
+                p = Path(cand).expanduser()
+                if not p.is_dir():
+                    continue
+                if _is_install_tree(p):
+                    continue
+            except Exception:
+                continue
+        return cand
+
+    try:
+        home_str = str(Path.home())
+        if home_str and not is_package_install_dir(home_str):
+            return home_str
+    except Exception:
+        pass
+    return ""
 
 
 def set_session_cwd(cwd: str | None) -> Token:

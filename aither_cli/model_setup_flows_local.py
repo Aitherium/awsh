@@ -110,26 +110,58 @@ def probe_local_awzeal_environment(*, api_url: str = _LOCAL_AWZEAL_URL) -> dict[
     )
     native_libs = [str(p) for p in lib_candidates if p.is_file()]
 
+    serve_script_candidates = (
+        Path("/opt/awzeal/awzeal_serve.py"),
+        Path("/opt/awzeal/awzeal_qwen4_v2_serve.py"),
+        home / "awzeal-dyn" / "awzeal_serve.py",
+        home / "awzeal-dyn" / "awzeal_qwen4_v2_serve.py",
+        home / ".aither" / "awzeal" / "awzeal_serve.py",
+    )
+    serve_scripts = [str(p) for p in serve_script_candidates if p.is_file()]
+
+    # Only real awzeal runtime binaries count as an installed awzeal engine — having `adk` on PATH
+    # alone (e.g. clean CPU-only Linux host) does NOT mean awzeal is available.
     binaries: list[str] = []
-    for tool in ("awzeal-d", "awzeal-serve", "adk"):
+    for tool in ("awzeal-d", "awzeal-serve"):
         found = shutil.which(tool)
         if found:
             binaries.append(found)
-    local_bin_awzeal = home / ".local" / "bin" / "awzeal-d"
-    if local_bin_awzeal.is_file() and str(local_bin_awzeal) not in binaries:
-        binaries.append(str(local_bin_awzeal))
+    for local_bin_name in ("awzeal-d", "awzeal-serve"):
+        local_bin_awzeal = home / ".local" / "bin" / local_bin_name
+        if local_bin_awzeal.is_file() and str(local_bin_awzeal) not in binaries:
+            binaries.append(str(local_bin_awzeal))
 
-    detected = bool(health or on_disk_map or units or native_libs or binaries)
+    adk_binary = shutil.which("adk")
+    if not adk_binary:
+        for candidate in (home / ".local" / "bin" / "adk", home / ".aither" / "bin" / "adk"):
+            if candidate.is_file():
+                adk_binary = str(candidate)
+                break
+
+    runtime_installed = bool(health or units or native_libs or binaries or serve_scripts)
+    detected = bool(runtime_installed or on_disk_map)
     return {
         "detected": detected,
+        "runtime_installed": runtime_installed,
         "health": health,
         "on_disk_map": on_disk_map,
         "extra_ggufs": extra_ggufs,
         "units": units,
         "native_libs": native_libs,
         "binaries": binaries,
+        "serve_scripts": serve_scripts,
+        "adk_binary": adk_binary,
         "api_url": api_url,
     }
+
+
+def has_awzeal_runtime(awzeal_env: dict[str, Any] | None = None) -> bool:
+    """True only when a runnable native ``awzeal`` engine (live server, systemd unit, shared lib,
+    ``awzeal-d``/``awzeal-serve``, or ``awzeal_serve.py``) is actually available on this host."""
+    env = awzeal_env if isinstance(awzeal_env, dict) else probe_local_awzeal_environment()
+    if "runtime_installed" in env:
+        return bool(env["runtime_installed"])
+    return bool(env.get("detected"))
 
 
 def awzeal_local_available() -> bool:
@@ -363,6 +395,9 @@ def _format_awzeal_choice_label(
 
 def _model_flow_local_awzeal(config, awzeal_env: dict[str, Any], current_model: str = "") -> None:
     """Native ``awzeal``-first local setup presenting Aither's 5-family roster first."""
+    if not has_awzeal_runtime(awzeal_env):
+        _model_flow_local_bonsai(config, awzeal_env, current_model=current_model)
+        return
     del current_model
     from aither_cli.aither_model_roster import (
         AITHER_5_FAMILY_ROSTER,
@@ -635,15 +670,212 @@ def _model_flow_local_llamacpp(config, current_model: str = "", *, exclude_aithe
         print(f"Default model set to: {name} (via Local models · llama.cpp)")
 
 
+_BONSAI_LOCAL_CHOICES: tuple[tuple[str, str, str], ...] = (
+    ("bonsai2-4b", "Bonsai-2 4B", "CPU-ready · recommended via adk bonsai-local · tool calling"),
+    ("bonsai2-2b", "Bonsai-2 2B", "lightweight · faster on 4–8 GB RAM via adk bonsai-local"),
+)
+
+
+def _find_adk_binary(awzeal_env: dict[str, Any] | None = None) -> str | None:
+    if isinstance(awzeal_env, dict) and awzeal_env.get("adk_binary"):
+        return str(awzeal_env["adk_binary"])
+    found = shutil.which("adk")
+    if found:
+        return found
+    home = Path.home()
+    for candidate in (home / ".local" / "bin" / "adk", home / ".aither" / "bin" / "adk"):
+        if candidate.is_file():
+            return str(candidate)
+    return None
+
+
+def _persist_local_bonsai_default(
+    config: dict | None,
+    *,
+    base_url: str,
+    model_id: str,
+    provider_name: str = "Local Bonsai (adk bonsai-local)",
+) -> None:
+    """Persist ``adk bonsai-local`` endpoint and model to ``tui/config.yaml`` and ``~/.aither/config.json``."""
+    from aither_cli.config import load_config, save_config
+    from aither_cli.providers import custom_provider_slug
+
+    cfg = config if isinstance(config, dict) else (load_config() or {})
+    if not cfg:
+        try:
+            loaded = load_config()
+            if isinstance(loaded, dict):
+                cfg.update(loaded)
+        except Exception:
+            pass
+
+    target_url = base_url.strip() or "http://127.0.0.1:8090/v1"
+    target_norm = target_url.rstrip("/").lower()
+    clean_model = model_id.strip() or "bonsai2-4b"
+
+    custom_list = cfg.get("custom_providers")
+    if not isinstance(custom_list, list):
+        custom_list = []
+        cfg["custom_providers"] = custom_list
+
+    matched = None
+    for entry in custom_list:
+        if not isinstance(entry, dict):
+            continue
+        eurl = str(entry.get("base_url") or entry.get("url") or "").strip().rstrip("/").lower()
+        if eurl == target_norm:
+            matched = entry
+            break
+
+    if matched is None:
+        matched = {
+            "name": provider_name,
+            "base_url": target_url,
+            "api_key": "no-key-required",
+            "model": clean_model,
+        }
+        custom_list.insert(0, matched)
+    else:
+        matched["base_url"] = target_url
+        matched["model"] = clean_model
+        if not matched.get("api_key"):
+            matched["api_key"] = "no-key-required"
+
+    slug = custom_provider_slug(str(matched.get("name") or provider_name).strip())
+    cfg["model"] = {
+        "provider": slug,
+        "default": clean_model,
+        "base_url": target_url,
+        "api_mode": "chat_completions",
+    }
+    try:
+        save_config(cfg)
+    except Exception:
+        pass
+
+    # Keep ~/.aither/config.json in sync so oneshot + gateway both resolve the local Bonsai server.
+    try:
+        import json
+
+        cfg_json_path = Path.home() / ".aither" / "config.json"
+        cfg_json_path.parent.mkdir(parents=True, exist_ok=True)
+        existing: dict[str, Any] = {}
+        if cfg_json_path.is_file():
+            raw = json.loads(cfg_json_path.read_text(encoding="utf-8-sig"))
+            if isinstance(raw, dict):
+                existing = raw
+        existing["inference_url"] = target_url
+        existing["local_inference_url"] = target_url
+        existing["default_model"] = clean_model
+        cfg_json_path.write_text(json.dumps(existing, indent=2) + "\n", encoding="utf-8")
+    except Exception:
+        pass
+
+
+def _resolve_bonsai_local_endpoint(default_model: str) -> tuple[str, str]:
+    """Read the live endpoint/model written by ``adk bonsai-local`` (or probe loopback)."""
+    from aither_cli.aither_connect import (
+        is_local_or_private_url,
+        read_aither_config_json,
+        refresh_loopback_model_if_mismatched,
+    )
+
+    cfg_json = read_aither_config_json()
+    base_url = ""
+    for key in ("inference_url", "local_inference_url"):
+        val = str(cfg_json.get(key) or "").strip()
+        if val and is_local_or_private_url(val):
+            base_url = val
+            break
+    if not base_url:
+        base_url = "http://127.0.0.1:8090/v1"
+    saved_model = str(cfg_json.get("default_model") or default_model).strip() or default_model
+    live_model = refresh_loopback_model_if_mismatched(base_url, saved_model, timeout=1.0)
+    return base_url, live_model or saved_model
+
+
+def _model_flow_local_bonsai(config, awzeal_env: dict[str, Any], current_model: str = "") -> None:
+    """CPU-safe local setup when native ``awzeal`` is not installed on the machine.
+
+    Recommends and wires ``bonsai2-4b`` via ``adk bonsai-local`` instead of downloading an
+    unloadable ``AitherBits-4B-v3-Omni`` weight that requires ``awzeal``.
+    """
+    del current_model
+    import subprocess
+    from aither_cli.aither_model_roster import probe_host_memory_mb
+    from aither_cli.main_provider_setup import _prompt_provider_choice
+    from aither_cli.setup import prompt_yes_no
+
+    vram_mb, ram_mb, gpu_name = probe_host_memory_mb()
+    gpu_prefix = f"{gpu_name} · " if gpu_name else ""
+    vram_str = f"{vram_mb / 1024:.1f} GiB GPU memory" if vram_mb > 0 else "CPU-only"
+    ram_str = f"{ram_mb / 1024:.1f} GiB RAM" if ram_mb > 0 else "RAM unknown"
+    print(f"  Machine:  {gpu_prefix}{vram_str} · {ram_str}")
+    print("  Engine:   bonsai-local (native CPU/local via `adk bonsai-local` · no awzeal runtime installed)")
+    print()
+
+    labels: list[str] = []
+    for idx_opt, (mid, display, desc) in enumerate(_BONSAI_LOCAL_CHOICES):
+        prefix = "★ " if idx_opt == 0 else "  "
+        labels.append(f"{prefix}{display} ({mid}) — {desc}")
+
+    third_party_idx: int | None = None
+    if local_models_available():
+        third_party_idx = len(labels)
+        labels.append(_THIRD_PARTY_OPTION)
+    leave_idx = len(labels)
+    labels.append("Leave unchanged")
+
+    idx = _prompt_provider_choice(
+        labels,
+        default=0,
+        title="Select a local CPU-ready model (★ recommended for this machine):",
+    )
+    if idx is None or idx == leave_idx:
+        print("No change.")
+        return
+    if third_party_idx is not None and idx == third_party_idx:
+        _model_flow_local_llamacpp(config, exclude_aither=True)
+        return
+
+    chosen_id, chosen_display, _ = _BONSAI_LOCAL_CHOICES[idx]
+    adk_bin = _find_adk_binary(awzeal_env)
+    if not adk_bin:
+        print("  ✗ `adk` CLI was not found on PATH.")
+        print(f"    Install awdk (`pip install awdk`) and run: adk bonsai-local --model {chosen_id} --backend cpu")
+        return
+
+    backend = "cpu" if vram_mb <= 0 else "auto"
+    if not prompt_yes_no(f"  Download & start {chosen_display} ({chosen_id}) via `adk bonsai-local --backend {backend}`?", True):
+        print("No change.")
+        return
+
+    cmd = [adk_bin, "bonsai-local", "--model", chosen_id, "--backend", backend]
+    try:
+        res = subprocess.run(cmd, check=False)
+    except Exception as exc:
+        print(f"  ✗ Failed to run `adk bonsai-local`: {exc}")
+        return
+
+    if getattr(res, "returncode", 1) != 0:
+        print(f"  ✗ `adk bonsai-local` exited with status {getattr(res, 'returncode', 1)}.")
+        print(f"    Retry manually with: adk bonsai-local --model {chosen_id} --backend {backend}")
+        return
+
+    base_url, live_model = _resolve_bonsai_local_endpoint(chosen_id)
+    _persist_local_bonsai_default(config, base_url=base_url, model_id=live_model)
+    print(f"  ✓ Default model set to: {chosen_display} ({live_model}) via adk bonsai-local ({base_url})")
+
+
 def _model_flow_local(config, current_model=""):
     """Pick a local AI model sized for this machine and make it the default.
 
-    Probes native ``awzeal`` FIRST and presents Aither's 5-family roster with accurate hardware
-    fit and ``[loaded]``/``[on disk]``/``[installable]`` badges. Third-party ``llama.cpp`` models
-    stay available only as an explicit secondary option.
+    Probes native ``awzeal`` FIRST and presents Aither's 5-family roster ONLY when a runnable
+    ``awzeal`` engine is actually installed. On CPU-only / non-awzeal hosts, recommends and wires
+    ``bonsai2-4b`` via ``adk bonsai-local`` instead of downloading an unloadable AitherBits weight.
     """
     awzeal_env = probe_local_awzeal_environment()
-    if awzeal_env.get("detected"):
+    if has_awzeal_runtime(awzeal_env):
         _model_flow_local_awzeal(config, awzeal_env, current_model=current_model)
         return
 
@@ -664,4 +896,4 @@ def _model_flow_local(config, current_model=""):
     except Exception:
         pass
 
-    _model_flow_local_awzeal(config, awzeal_env, current_model=current_model)
+    _model_flow_local_bonsai(config, awzeal_env, current_model=current_model)

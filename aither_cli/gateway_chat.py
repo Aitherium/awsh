@@ -240,6 +240,12 @@ async def run_gateway_chat(args, emitter=None):
             parameters = contract.get("parameters", [])
             policy = _requested_policy(args)
             policy.pop("source", None)
+            if not policy.get("model") and not bypass_launch(args):
+                from aither_cli.gateway_connection import _refresh_local_model_from_live_server
+
+                refreshed_local_model = await asyncio.to_thread(_refresh_local_model_from_live_server)
+                if refreshed_local_model:
+                    policy["model"] = refreshed_local_model
             if create_if_missing:
                 policy["title"] = title
             policy.update(env_launch_flags())
@@ -415,29 +421,53 @@ def launch_from_args(args) -> int:
             args.query_file = None
         if getattr(args, "oneshot", None) is not None and not str(args.oneshot).strip():
             return failed("-z/--oneshot requires a non-empty prompt", 2)
-        from aither_cli.oneshot_http import run_direct_http_oneshot, should_use_direct_http_oneshot
-        if should_use_direct_http_oneshot(args):
-            rc = run_direct_http_oneshot(args, emitter=emitter)
-            if rc is not None:
-                return rc
-        _register_terminal_process()
-        from aither_cli.gateway_chat_startup import ensure_launch_provider
-        if emitter is None:
-            if not ensure_launch_provider(args):
-                return 0
-        else:
-            # Setup guidance is human text and the guard exits on a non-TTY: both must become
-            # stderr diagnostics + a failed ``result`` when stdout is machine-readable.
+        _is_single_query = bool(
+            getattr(args, "query", None) or getattr(args, "q", None) or getattr(args, "oneshot", None)
+        )
+        _prev_local_turn = os.environ.get("AITHER_LOCAL_ONLY_TURN")
+        _set_local_turn = False
+        if _is_single_query:
             try:
-                with contextlib.redirect_stdout(sys.stderr):
-                    configured = ensure_launch_provider(args)
-            except SystemExit:
-                configured = False
-            if not configured:
-                return failed("credentials or agent init failed", 1)
-        if not (getattr(args, "query", None) or getattr(args, "q", None) or getattr(args, "oneshot", None) or sys.stdin.isatty()):
-            raise GatewayClientError("Noninteractive chat requires --query or --oneshot")
-        return asyncio.run(run_gateway_chat(args, emitter=emitter))
+                from aither_cli.aither_connect import active_config_uses_local_endpoint, is_local_or_private_url
+
+                _explicit_b = (getattr(args, "base_url", None) or "").strip()
+                if (_explicit_b and is_local_or_private_url(_explicit_b)) or (
+                    not _explicit_b and active_config_uses_local_endpoint()
+                ):
+                    os.environ["AITHER_LOCAL_ONLY_TURN"] = "1"
+                    _set_local_turn = True
+            except Exception:
+                pass
+        try:
+            from aither_cli.oneshot_http import run_direct_http_oneshot, should_use_direct_http_oneshot
+            if should_use_direct_http_oneshot(args):
+                rc = run_direct_http_oneshot(args, emitter=emitter)
+                if rc is not None:
+                    return rc
+            _register_terminal_process()
+            from aither_cli.gateway_chat_startup import ensure_launch_provider
+            if emitter is None:
+                if not ensure_launch_provider(args):
+                    return 0
+            else:
+                # Setup guidance is human text and the guard exits on a non-TTY: both must become
+                # stderr diagnostics + a failed ``result`` when stdout is machine-readable.
+                try:
+                    with contextlib.redirect_stdout(sys.stderr):
+                        configured = ensure_launch_provider(args)
+                except SystemExit:
+                    configured = False
+                if not configured:
+                    return failed("credentials or agent init failed", 1)
+            if not (getattr(args, "query", None) or getattr(args, "q", None) or getattr(args, "oneshot", None) or sys.stdin.isatty()):
+                raise GatewayClientError("Noninteractive chat requires --query or --oneshot")
+            return asyncio.run(run_gateway_chat(args, emitter=emitter))
+        finally:
+            if _set_local_turn:
+                if _prev_local_turn is None:
+                    os.environ.pop("AITHER_LOCAL_ONLY_TURN", None)
+                else:
+                    os.environ["AITHER_LOCAL_ONLY_TURN"] = _prev_local_turn
     except (GatewayClientError, OSError, TimeoutError, WebSocketException) as exc:
         # WebSocket errors can embed credential URLs/remote bodies.
         message = str(exc) if isinstance(exc, GatewayClientError) else "Gateway connection/read failed; no local fallback"

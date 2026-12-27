@@ -328,7 +328,9 @@ def build_compact_system_prompt_parts(
         context_parts.append(trimmed)
 
     volatile_parts: list[str] = []
-    cwd = getattr(agent, "session_cwd", None) or os.getcwd()
+    from agent.runtime_cwd import resolve_safe_working_dir
+
+    cwd = resolve_safe_working_dir(agent)
     if cwd:
         volatile_parts.append(f"Working directory: {cwd}")
 

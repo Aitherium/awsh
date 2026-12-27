@@ -62,6 +62,141 @@ def is_offline_mode() -> bool:
     return (os.environ.get("AITHER_OFFLINE") or "").strip().lower() in ("1", "true", "yes", "on")
 
 
+def is_local_only_turn() -> bool:
+    """True during a single local-only CLI turn or when background remote fetches are disabled."""
+    for var in ("AITHER_LOCAL_ONLY_TURN", "AITHER_NO_BACKGROUND_FETCH"):
+        if (os.environ.get(var) or "").strip().lower() in ("1", "true", "yes", "on"):
+            return True
+    return False
+
+
+def should_suppress_background_catalog_fetches(*, base_url: str | None = None) -> bool:
+    """True when background remote catalog/update/model-list HTTP fetches must be skipped."""
+    if is_offline_mode() or is_local_only_turn():
+        return True
+    if base_url and is_local_or_private_url(base_url):
+        return True
+    return False
+
+
+def active_config_uses_local_endpoint() -> bool:
+    """True when the active saved inference URL in ``tui/config.yaml`` or ``~/.aither/config.json`` is local/private."""
+    try:
+        from aither_cli.config import load_config_readonly
+
+        cfg = load_config_readonly() or {}
+        model_cfg = cfg.get("model") if isinstance(cfg, dict) else None
+        if isinstance(model_cfg, dict):
+            base = str(model_cfg.get("base_url") or "").strip()
+            if base:
+                if is_local_or_private_url(base):
+                    return True
+                # If tui/config.yaml has a stale hosted URL, still check config.json below.
+                if not is_hosted_aitherium_url(base):
+                    return False
+            prov = str(model_cfg.get("provider") or "").strip().lower()
+            if prov in ("llamacpp", "ollama", "lmstudio", "local"):
+                return True
+    except Exception:
+        pass
+    try:
+        cfg_json = read_aither_config_json()
+        for key in ("inference_url", "local_inference_url"):
+            val = str(cfg_json.get(key) or "").strip()
+            if val:
+                return is_local_or_private_url(val)
+    except Exception:
+        pass
+    return False
+
+
+def is_loopback_url(url: str | None) -> bool:
+    """True strictly for loopback HTTP(S) URLs (``127.0.0.1``, ``localhost``, ``::1``)."""
+    raw = str(url or "").strip()
+    if not raw:
+        return False
+    host = (urllib.parse.urlparse(raw).hostname or "").strip().lower().strip("[]")
+    if host in ("127.0.0.1", "localhost", "::1"):
+        return True
+    try:
+        return bool(ipaddress.ip_address(host).is_loopback)
+    except ValueError:
+        return False
+
+
+def refresh_loopback_model_if_mismatched(
+    base_url: str,
+    saved_model: str,
+    *,
+    api_key: str = "",
+    timeout: float = 1.0,
+) -> str:
+    """On a local loopback OpenAI-compatible server, verify *saved_model* against live ``/v1/models``.
+
+    If the live server answers 200 with a non-empty model list and *saved_model* is missing or not
+    served by that instance, return the live server's first available model ID instead of letting
+    downstream requests fail or hang on a stale model name.
+    """
+    cleaned_saved = str(saved_model or "").strip()
+    if not is_loopback_url(base_url):
+        return cleaned_saved
+    cleaned_base = str(base_url or "").strip().rstrip("/")
+    if cleaned_base.endswith("/chat/completions"):
+        cleaned_base = cleaned_base[: -len("/chat/completions")].rstrip("/")
+    parsed = urllib.parse.urlparse(cleaned_base)
+    path = (parsed.path or "").rstrip("/")
+    models_url = f"{cleaned_base}/v1/models" if path in ("", "/") else f"{cleaned_base}/models"
+
+    headers = {
+        "User-Agent": "AitherOS-awsh/1.0",
+        "Accept": "application/json",
+        "X-Priority": "critical",
+        "X-Caller-Priority": "0",
+    }
+    tok = str(api_key or "").strip()
+    if tok and tok.lower() not in {"no-key-required", "aither-local", "not-needed", "lm-studio", "ollama"}:
+        if not (tok.lower().startswith("env:") or (tok.startswith("${") and tok.endswith("}"))):
+            headers["Authorization"] = f"Bearer {tok}"
+
+    ctx = _ssl_context_for_url(models_url)
+    try:
+        req = urllib.request.Request(models_url, headers=headers, method="GET")
+        with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
+            if not (200 <= resp.status < 300):
+                return cleaned_saved
+            payload = json.loads(resp.read().decode("utf-8", errors="replace"))
+    except Exception:
+        return cleaned_saved
+
+    raw_items = payload.get("data") if isinstance(payload, dict) else None
+    if not isinstance(raw_items, list):
+        return cleaned_saved
+
+    preferred: list[str] = []
+    fallback: list[str] = []
+    all_ids: list[str] = []
+    for item in raw_items:
+        if not isinstance(item, dict):
+            continue
+        mid = str(item.get("id") or "").strip()
+        if not mid or item.get("accessible") is False:
+            continue
+        am = item.get("aither")
+        if isinstance(am, dict) and (am.get("available") is False or am.get("parked") or am.get("alias_of")):
+            continue
+        all_ids.append(mid)
+        fallback.append(mid)
+        if mid.lower() != "default":
+            preferred.append(mid)
+
+    live_ids = preferred or fallback
+    if not live_ids:
+        return cleaned_saved
+    if cleaned_saved and cleaned_saved.lower() in {m.lower() for m in all_ids}:
+        return cleaned_saved
+    return live_ids[0]
+
+
 def is_local_or_private_url(url: str | None) -> bool:
     """True when *url* targets loopback, RFC1918/LAN private IP, link-local, AitherMesh CGNAT, or ``.local``/``.internal``."""
     raw = str(url or "").strip()

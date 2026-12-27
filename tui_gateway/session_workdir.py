@@ -46,11 +46,18 @@ def _completion_cwd(params: dict | None = None) -> str:
     # A session bound to another profile resolves its workspace from THAT profile's config before the launch profile's
     # env var; the dashboard's in-memory gateway does NOT inherit the PTY child's bridged TERMINAL_CWD, so a configured
     # terminal.cwd is read directly.
+    from agent.runtime_cwd import is_package_install_dir, resolve_safe_working_dir
+
+    if client_cwd and is_package_install_dir(client_cwd):
+        client_cwd = None
+    if session_cwd and is_package_install_dir(session_cwd):
+        session_cwd = None
+    safe_fallback_cwd = resolve_safe_working_dir() or os.getcwd()
     named_ssh = profile_home is not None and _cwd_is_remote(profile_home)
     raw = str(client_cwd or session_cwd or _profile_default_cwd(profile_home)
               # A named ssh profile never inherits the LAUNCH profile's host cwd: its remote default is ~.
               or ("~" if named_ssh else "") or _launch_configured_cwd()
-              or os.environ.get("TERMINAL_CWD") or _sandbox_workspace_cwd(None) or os.getcwd())
+              or os.environ.get("TERMINAL_CWD") or _sandbox_workspace_cwd(None) or safe_fallback_cwd)
     # An ssh cwd lives on the remote host: host expansion/isdir cannot vouch for it, and ``~`` names the REMOTE
     # user's home, never this host's. The launch profile keeps main's host fast path for everything else.
     if named_ssh:
@@ -59,7 +66,7 @@ def _completion_cwd(params: dict | None = None) -> str:
         return raw
     with contextlib.suppress(Exception):
         resolved = os.path.abspath(os.path.expanduser(raw))
-        if os.path.isdir(resolved):
+        if os.path.isdir(resolved) and not is_package_install_dir(resolved):
             return resolved
     if profile_home is None and _is_remote_cwd_shape(raw) and _cwd_is_remote(None):
         return raw
@@ -68,7 +75,7 @@ def _completion_cwd(params: dict | None = None) -> str:
     # "inside the workspace", so attachments were never staged into the mounted dir (#103147).
     if _is_container_path(raw) and _bound_terminal_backend(profile_home) != "local":
         return raw
-    return os.getcwd()
+    return safe_fallback_cwd
 
 
 def _workdir_terminal_cfg(key: str) -> str:

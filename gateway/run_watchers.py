@@ -459,11 +459,13 @@ class GatewaySessionWatchersMixin(GatewayAutoResumeMixin):
     async def _model_catalog_refresh_watcher(self) -> None:
         """Refresh the /model picker's remote catalogs every TTL window. The picker itself only
         refreshes on a cold/stale open, so if nobody opens ``/model`` the cache never updates."""
+        from aither_cli.aither_connect import active_config_uses_local_endpoint, should_suppress_background_catalog_fetches
         from aither_cli.model_catalog import refresh_catalogs, refresh_interval_seconds
         await asyncio.sleep(30)  # let startup settle
         while self._running:
             try:
-                await asyncio.to_thread(refresh_catalogs)
+                if not should_suppress_background_catalog_fetches() and not active_config_uses_local_endpoint():
+                    await asyncio.to_thread(refresh_catalogs)
             except Exception as exc:
                 logger.debug("Model catalog refresh failed: %s", exc)
             try:

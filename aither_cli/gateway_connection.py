@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import queue
 import threading
 import time
@@ -230,6 +231,74 @@ class SessionState:
             listener(self.usage)
 
 
+def _is_recoverable_gateway_timeout(exc: BaseException | None) -> bool:
+    if exc is None:
+        return False
+    if isinstance(exc, TimeoutError):
+        return True
+    reason = str(getattr(exc, "reason_code", "") or "").strip().lower()
+    if reason in {"deadline", "control_timeout"}:
+        return True
+    msg = str(exc).lower()
+    return "timed out" in msg or "control_timeout" in msg or ": deadline" in msg
+
+
+def _recycle_stuck_local_gateway(timeout: float = 10.0) -> bool:
+    """Terminate an unresponsive local gateway daemon so the next dial spawns a fresh one.
+
+    Returns True only when a stale/hung local gateway was actually found and stopped (never
+    returns True for remote URLs or when no local gateway artifact existed on disk).
+    """
+    if os.environ.get("AITHER_TUI_GATEWAY_URL", "").strip():
+        return False
+    try:
+        from aither_constants import get_aither_home
+        from aither_cli.gateway_runtime import gateway_profile_home
+        from aither_cli.gateway_runtime_replace import replace_unresponsive_owner
+
+        home = gateway_profile_home(get_aither_home())
+        has_artifact = any(
+            (home / name).exists() for name in ("gateway.pid", "gateway.lock", "gateway.sock")
+        )
+        if not has_artifact:
+            return False
+        refusal = replace_unresponsive_owner(home, deadline=time.monotonic() + max(1.0, timeout))
+        return refusal is None
+    except Exception:
+        logger.debug("stuck local gateway recycle failed", exc_info=True)
+        return False
+
+
+def _refresh_local_model_from_live_server() -> str | None:
+    """If the active profile points to a local loopback endpoint whose live ``/v1/models`` does
+    not match the saved model name, persist the live model ID to ``tui/config.yaml`` and return it."""
+    try:
+        from aither_cli.aither_connect import is_loopback_url, refresh_loopback_model_if_mismatched
+        from aither_cli.config import load_config, save_config
+
+        cfg = load_config()
+        if not isinstance(cfg, dict):
+            return None
+        model_cfg = cfg.get("model")
+        if not isinstance(model_cfg, dict):
+            return None
+        base_url = str(model_cfg.get("base_url") or "").strip()
+        saved_model = str(model_cfg.get("default") or "").strip()
+        if not base_url or not is_loopback_url(base_url):
+            return None
+        live_model = refresh_loopback_model_if_mismatched(base_url, saved_model, timeout=1.0)
+        if live_model and live_model != saved_model:
+            model_cfg["default"] = live_model
+            cfg["model"] = model_cfg
+            save_config(cfg)
+            logger.info("Refreshed mismatched local loopback model %r -> %r (%s)", saved_model, live_model, base_url)
+            return live_model
+        return None
+    except Exception:
+        logger.debug("local loopback model refresh skipped", exc_info=True)
+        return None
+
+
 class GatewayConnection:
     _shared = None
     _shared_lock = threading.Lock()
@@ -288,9 +357,29 @@ class GatewayConnection:
             state = self.states[session_id] = SessionState(session_id)
         return state
 
+    def _reset_after_stale_recycle(self) -> None:
+        """Stop the hung dial thread (best-effort) and clear connection state for one clean retry."""
+        loop, stop = self.loop, self._stop
+        if loop is not None and stop is not None and not self.closed:
+            try:
+                loop.call_soon_threadsafe(stop.set)
+            except RuntimeError:
+                pass
+        thread = self._thread
+        if thread is not None and thread.is_alive() and thread is not threading.current_thread():
+            thread.join(2.0)
+        with self._start_lock:
+            self._error = None
+            self._ready.clear()
+            self.closed = False
+            self.client = None
+            self._live = None
+            self._thread = None
+
     # -- lifecycle ---------------------------------------------------------------------------
     def start(self, timeout=90):
         deadline = time.monotonic() + timeout
+        retried_stale = False
         while True:
             with self._start_lock:
                 if self.final:
@@ -315,8 +404,25 @@ class GatewayConnection:
                     thread.start()
             # Every caller waits out a dial in progress, its own or another thread's.
             if not self._ready.wait(max(deadline - time.monotonic(), 0)):
+                if not retried_stale and not self._detached and _recycle_stuck_local_gateway():
+                    retried_stale = True
+                    _refresh_local_model_from_live_server()
+                    self._reset_after_stale_recycle()
+                    deadline = time.monotonic() + min(max(timeout, 5.0), 30.0)
+                    continue
                 raise GatewayClientError("Gateway connection timed out; no local fallback")
             if self._error is not None:
+                if (
+                    not retried_stale
+                    and not self._detached
+                    and _is_recoverable_gateway_timeout(self._error)
+                    and _recycle_stuck_local_gateway()
+                ):
+                    retried_stale = True
+                    _refresh_local_model_from_live_server()
+                    self._reset_after_stale_recycle()
+                    deadline = time.monotonic() + min(max(timeout, 5.0), 30.0)
+                    continue
                 raise self._error
             if self.client is not None or self.final:
                 return

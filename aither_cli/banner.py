@@ -284,6 +284,14 @@ def prefetch_update_check():
     if _skip_background_prefetch():
         _update_check_done.set()
         return
+    try:
+        from aither_cli.aither_connect import should_suppress_background_catalog_fetches
+
+        if should_suppress_background_catalog_fetches():
+            _update_check_done.set()
+            return
+    except Exception:
+        pass
 
     def _run():
         global _update_result

@@ -604,6 +604,7 @@ def ensure_gateway_runtime(profile_home: str | Path, *, timeout: float | None = 
     # start the replacement this call owes the client.
     retiring = False
     replaced: set[Path] = set()
+    control_timeouts = 0
     delay = 0.025
     try:
         while True:
@@ -627,7 +628,19 @@ def ensure_gateway_runtime(profile_home: str | Path, *, timeout: float | None = 
             observed = _upgrade_sessions_only(home, observed, deadline, replaced, full=not (idle_exit or sessions_only))
             observed = _recycle_stale_code_owner(home, observed, deadline, replaced)
             if observed.reason_code == "control_timeout":
+                control_timeouts += 1
+                threshold = 1 if (timeout is not None and timeout <= 5.0) else 2
+                if not requested and home not in replaced and control_timeouts >= threshold:
+                    from aither_cli import gateway_runtime_replace as replace
+
+                    replaced.add(home)
+                    if replace.replace_unresponsive_owner(home, deadline=deadline) is None:
+                        retiring, requested, child = True, False, None
+                        waiting.clear()
+                        control_timeouts = 0
+                        time.sleep(min(0.1, remaining(deadline)))
                 continue  # the probe used its whole budget; the next one raises unless extended
+            control_timeouts = 0
             if observed.state == "draining" and observed.reason_code in _RETIRING:
                 retiring, requested, child = True, False, None
                 waiting.clear()

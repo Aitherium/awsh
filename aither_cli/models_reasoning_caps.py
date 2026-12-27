@@ -213,6 +213,13 @@ def _fetch_caps(src: _CapsSource, timeout: float = 6.0, *, force: bool = False) 
     cached = src.get("cache")
     if cached is not None and not force:
         return cached
+    try:
+        from aither_cli.aither_connect import should_suppress_background_catalog_fetches
+
+        if should_suppress_background_catalog_fetches():
+            return cached
+    except Exception:
+        pass
     failed_at = src.get("failed_at")
     if failed_at is not None and (time.monotonic() - failed_at) < 60:
         return None
@@ -249,6 +256,13 @@ def _model_caps(src: _CapsSource, model_id: Optional[str], *, timeout: float, al
 
 
 def _warm_caps_async(src: _CapsSource) -> None:
+    try:
+        from aither_cli.aither_connect import should_suppress_background_catalog_fetches
+
+        if should_suppress_background_catalog_fetches():
+            return
+    except Exception:
+        pass
     if src.get("warm_started") or _caps_cached(src) is not None:
         return
     src.set("warm_started", True)

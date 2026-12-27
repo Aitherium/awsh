@@ -1,4 +1,4 @@
-"""Regression tests for Second Wave audit findings in Aitherium/awsh (v4.6.8).
+"""Regression tests for Second Wave & Final Report audit findings in Aitherium/awsh (v4.6.8–v4.6.9).
 
 Covers:
   - P0-4: No silent cloud failover to mcp.aitherium.com when a local endpoint is configured & down;
@@ -502,3 +502,314 @@ def test_p1_9_small_context_bounds_timeouts_and_salvages_without_refusal(monkeyp
     combined_text = "\n".join(str(m.get("content") or "") for m in salvaged)
     assert "FALCON-9421" in combined_text
     assert "What was the secret codeword?" in combined_text
+
+
+# ---------------------------------------------------------------------------
+# N11: CPU-only hosts without awzeal recommend bonsai2-4b via adk bonsai-local
+# ---------------------------------------------------------------------------
+
+
+def test_n11_probe_does_not_treat_bare_adk_as_awzeal_runtime(tmp_path, monkeypatch):
+    import aither_cli.model_setup_flows_local as mfl
+
+    fake_home = tmp_path / "home"
+    fake_home.mkdir()
+    monkeypatch.setattr(Path, "home", lambda: fake_home)
+    monkeypatch.setattr("aither_cli.aither_model_roster._in_unisolated_home_test", lambda: False)
+    monkeypatch.setattr("aither_cli.aither_model_roster.probe_loopback_health", lambda *a, **k: None)
+    monkeypatch.setattr("aither_cli.aither_model_roster.scan_local_aither_ggufs", lambda: ({}, []))
+    monkeypatch.setattr(
+        mfl.shutil,
+        "which",
+        lambda name: "/usr/local/bin/adk" if name == "adk" else None,
+    )
+    # Ensure /opt/awzeal scripts are not seen on host running tests
+    orig_is_file = Path.is_file
+    monkeypatch.setattr(
+        Path,
+        "is_file",
+        lambda self: False if "awzeal" in str(self) else orig_is_file(self),
+    )
+
+    env = mfl.probe_local_awzeal_environment()
+    assert env["runtime_installed"] is False
+    assert env["detected"] is False
+    assert env["adk_binary"] == "/usr/local/bin/adk"
+    assert mfl.has_awzeal_runtime(env) is False
+
+
+def test_n11_cpu_host_without_awzeal_recommends_and_wires_bonsai2_4b_not_aitherbits(tmp_path, monkeypatch, capsys):
+    import subprocess
+    import aither_cli.main_provider_setup as provider_setup
+    import aither_cli.model_setup_flows_local as mfl
+    from aither_cli import setup
+
+    user_home = tmp_path / "home"
+    tui_home = user_home / ".aither" / "tui"
+    tui_home.mkdir(parents=True)
+    monkeypatch.setattr(Path, "home", lambda: user_home)
+    monkeypatch.setenv("AITHER_HOME", str(tui_home))
+
+    monkeypatch.setattr(
+        mfl,
+        "probe_local_awzeal_environment",
+        lambda **_kw: {
+            "detected": False,
+            "runtime_installed": False,
+            "health": None,
+            "on_disk_map": {},
+            "extra_ggufs": [],
+            "units": [],
+            "native_libs": [],
+            "binaries": [],
+            "serve_scripts": [],
+            "adk_binary": "/usr/local/bin/adk",
+            "api_url": "http://127.0.0.1:10000/v1",
+        },
+    )
+    monkeypatch.setattr("aither_cli.aither_model_roster.probe_host_memory_mb", lambda: (0, 16384, ""))
+    monkeypatch.setattr(mfl, "local_models_available", lambda: True)
+    monkeypatch.setattr(
+        "aither_cli.web_routers.local_models.local_models_status",
+        lambda: {"runtime_installed": False, "models": []},
+    )
+    monkeypatch.setattr(
+        "aither_cli.web_routers.local_models.local_models_catalog",
+        lambda: {"models": []},
+    )
+    monkeypatch.setattr(
+        "aither_cli.aither_model_roster.install_local_aither_model",
+        lambda *a, **k: (_ for _ in ()).throw(AssertionError("Must not download AitherBits without awzeal")),
+    )
+
+    seen_labels: list[str] = []
+    monkeypatch.setattr(
+        provider_setup,
+        "_prompt_provider_choice",
+        lambda labels, default=0, title="": (seen_labels.extend(labels) or default),
+    )
+    monkeypatch.setattr(setup, "prompt_yes_no", lambda q, default=True: True)
+
+    with _StubModelServer(model_id="bonsai2-4b") as srv:
+        ran_cmds: list[list[str]] = []
+
+        def _fake_run(cmd, **kw):
+            ran_cmds.append(list(cmd))
+            # Simulate adk bonsai-local writing ~/.aither/config.json
+            (user_home / ".aither" / "config.json").write_text(
+                json.dumps({"inference_url": srv.base_url, "default_model": "bonsai2-4b"}),
+                encoding="utf-8",
+            )
+            return SimpleNamespace(returncode=0)
+
+        monkeypatch.setattr(subprocess, "run", _fake_run)
+        saved_cfgs: list[dict] = []
+        monkeypatch.setattr("aither_cli.config.save_config", lambda cfg: saved_cfgs.append(dict(cfg)))
+
+        cfg: dict = {}
+        mfl._model_flow_local(cfg, "")
+
+    out = capsys.readouterr().out
+    assert seen_labels[0].startswith("★ Bonsai-2 4B (bonsai2-4b)")
+    assert not any("AitherBits-4B-v3-Omni" in lbl for lbl in seen_labels)
+    assert ran_cmds == [["/usr/local/bin/adk", "bonsai-local", "--model", "bonsai2-4b", "--backend", "cpu"]]
+    assert cfg["model"]["default"] == "bonsai2-4b"
+    assert cfg["model"]["base_url"] == srv.base_url
+    assert saved_cfgs
+    assert "bonsai-local" in out
+
+
+# ---------------------------------------------------------------------------
+# N7: Compact system prompt rejects package install dirs as working directory
+# ---------------------------------------------------------------------------
+
+
+def test_n7_small_context_never_emits_site_packages_or_uv_tools_as_cwd(tmp_path, monkeypatch):
+    from agent.runtime_cwd import clear_session_cwd, is_package_install_dir, set_session_cwd
+    from agent.small_context import build_compact_system_prompt_parts
+
+    fake_pkg_dir = tmp_path / ".local" / "share" / "uv" / "tools" / "awsh-tui" / "lib" / "python3.13" / "site-packages"
+    fake_pkg_dir.mkdir(parents=True)
+    caller_dir = tmp_path / "my-project"
+    caller_dir.mkdir()
+
+    assert is_package_install_dir(fake_pkg_dir) is True
+    assert is_package_install_dir(tmp_path / ".local" / "share" / "uv" / "tools" / "awsh-tui") is True
+    assert is_package_install_dir(caller_dir) is False
+
+    # Even when process cwd AND stale agent.session_cwd point into site-packages/uv/tools,
+    # build_compact_system_prompt_parts falls back to caller $PWD (never site-packages!).
+    monkeypatch.chdir(fake_pkg_dir)
+    monkeypatch.setenv("PWD", str(caller_dir))
+    monkeypatch.delenv("TERMINAL_CWD", raising=False)
+    clear_session_cwd()
+
+    stale_agent = SimpleNamespace(session_cwd=str(fake_pkg_dir), valid_tool_names={"write_file"})
+    parts = build_compact_system_prompt_parts(stale_agent, None, 8192)
+    assert f"Working directory: {caller_dir}" in parts["volatile"]
+    assert "site-packages" not in parts["volatile"]
+    assert "uv/tools" not in parts["volatile"]
+
+    # Explicit scoped session_cwd for caller workspace always wins cleanly
+    tok = set_session_cwd(str(caller_dir))
+    try:
+        agent_none = SimpleNamespace(session_cwd=None, valid_tool_names={"read_file"})
+        parts2 = build_compact_system_prompt_parts(agent_none, None, 8192)
+        assert f"Working directory: {caller_dir}" in parts2["volatile"]
+    finally:
+        from agent.runtime_cwd import reset_session_cwd
+
+        reset_session_cwd(tok)
+
+
+# ---------------------------------------------------------------------------
+# N13: Local loopback direct HTTP timeout = 300s & tools before config.yaml
+# ---------------------------------------------------------------------------
+
+
+def test_n13_local_timeout_300s_and_no_zero_tool_hijack_before_tui_config(tmp_path, monkeypatch):
+    from aither_cli import oneshot_http
+
+    # 1. Local loopback/private endpoints default to 300s; remote cloud stays 60s; env override wins
+    monkeypatch.delenv("AITHER_ONESHOT_TIMEOUT", raising=False)
+    plain_args = _base_oneshot_args()
+    assert oneshot_http._resolve_timeout_seconds(plain_args, base_url="http://127.0.0.1:8090/v1") == 300.0
+    assert oneshot_http._resolve_timeout_seconds(plain_args, base_url="http://localhost:11434/v1") == 300.0
+    assert oneshot_http._resolve_timeout_seconds(plain_args, base_url="https://api.openai.com/v1") == 60.0
+
+    monkeypatch.setenv("AITHER_ONESHOT_TIMEOUT", "180")
+    assert oneshot_http._resolve_timeout_seconds(plain_args, base_url="http://127.0.0.1:8090/v1") == 180.0
+    monkeypatch.delenv("AITHER_ONESHOT_TIMEOUT", raising=False)
+
+    # 2. Before ~/.aither/tui/config.yaml exists:
+    #    - -t / --toolsets NEVER routes to zero-tool direct HTTP
+    #    - tool-requiring prompts NEVER route to zero-tool direct HTTP
+    #    - saved ~/.aither/config.json local inference_url routes `chat -q` to tool-enabled gateway
+    user_home = tmp_path / "home"
+    tui_home = user_home / ".aither" / "tui"
+    tui_home.mkdir(parents=True)
+    monkeypatch.setattr(Path, "home", lambda: user_home)
+    monkeypatch.setenv("AITHER_HOME", str(tui_home))
+    monkeypatch.setattr(oneshot_http, "_ready_gateway_exists", lambda: False)
+    monkeypatch.setattr(oneshot_http, "_stdio_is_tty", lambda: False)
+
+    assert oneshot_http.should_use_direct_http_oneshot(
+        _base_oneshot_args(oneshot="say hi", base_url="http://127.0.0.1:8090/v1", toolsets="file")
+    ) is False
+    assert oneshot_http.should_use_direct_http_oneshot(
+        _base_oneshot_args(oneshot="say hi", base_url="http://127.0.0.1:8090/v1", t="file")
+    ) is False
+    assert oneshot_http.should_use_direct_http_oneshot(
+        _base_oneshot_args(oneshot="What files are in this directory?", base_url="http://127.0.0.1:8090/v1")
+    ) is False
+
+    # With ~/.aither/config.json pointing to local Bonsai (and NO tui/config.yaml yet),
+    # `awsh chat -q "hello"` yields to the gateway loop so tools remain available.
+    (user_home / ".aither" / "config.json").write_text(
+        json.dumps({"inference_url": "http://127.0.0.1:8090/v1", "default_model": "bonsai2-4b"}),
+        encoding="utf-8",
+    )
+    chat_q_args = _base_oneshot_args(oneshot=None, oneshot_exit=False, query="hello")
+    assert oneshot_http.should_use_direct_http_oneshot(chat_q_args) is False
+
+
+# ---------------------------------------------------------------------------
+# N16: Stuck gateway daemon auto-restart & mismatched local model refresh
+# ---------------------------------------------------------------------------
+
+
+def test_n16_gateway_connection_restarts_hung_daemon_and_refreshes_mismatched_local_model(tmp_path, monkeypatch):
+    import asyncio
+    from contextlib import asynccontextmanager
+    from aither_cli import gateway_connection as gc
+    from aither_cli.aither_connect import refresh_loopback_model_if_mismatched
+
+    # 1. Mismatched saved model on local loopback refreshes cleanly to live /v1/models
+    with _StubModelServer(model_id="bonsai2-4b-live") as srv:
+        assert refresh_loopback_model_if_mismatched(srv.base_url, "stale-wrong-model") == "bonsai2-4b-live"
+        assert refresh_loopback_model_if_mismatched(srv.base_url, "bonsai2-4b-live") == "bonsai2-4b-live"
+
+    # 2. GatewayConnection.start() recycles a hung local gateway ONCE and succeeds on retry
+    attempts = 0
+    recycled: list[bool] = []
+    refreshed: list[bool] = []
+
+    class _FakeClient:
+        def __init__(self):
+            self.events = asyncio.Queue()
+
+    @asynccontextmanager
+    async def _flaky_connect():
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            # First dial hangs forever (simulating wedged background daemon)
+            await asyncio.sleep(10.0)
+        yield _FakeClient()
+
+    monkeypatch.setattr(gc, "_recycle_stuck_local_gateway", lambda timeout=10.0: (recycled.append(True) or True))
+    monkeypatch.setattr(gc, "_refresh_local_model_from_live_server", lambda: (refreshed.append(True) or "bonsai2-4b-live"))
+
+    conn = gc.GatewayConnection(connect=_flaky_connect)
+    try:
+        conn.start(timeout=0.15)
+        assert attempts == 2
+        assert len(recycled) == 1
+        assert len(refreshed) == 1
+        assert conn.client is not None
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------------------
+# N19: AITHER_OFFLINE=1 & local-only turns suppress background catalog fetches
+# ---------------------------------------------------------------------------
+
+
+def test_n19_offline_and_local_only_turn_suppress_all_background_catalog_fetches(tmp_path, monkeypatch):
+    import urllib.request
+    import requests
+    from agent import models_dev
+    from aither_cli import model_catalog, models, models_pricing, models_reasoning_caps, plugin_catalog
+    from aither_cli.local_runtime import catalog as local_rt_catalog
+
+    tui_home = tmp_path / "tui"
+    tui_home.mkdir()
+    monkeypatch.setenv("AITHER_HOME", str(tui_home))
+
+    network_calls: list[str] = []
+
+    def _boom_urlopen(req, *a, **kw):
+        url = req.full_url if hasattr(req, "full_url") else str(req)
+        network_calls.append(url)
+        raise AssertionError(f"Unexpected network call via urlopen: {url}")
+
+    def _boom_requests_get(url, *a, **kw):
+        network_calls.append(str(url))
+        raise AssertionError(f"Unexpected network call via requests.get: {url}")
+
+    monkeypatch.setattr(urllib.request, "urlopen", _boom_urlopen)
+    monkeypatch.setattr(requests, "get", _boom_requests_get)
+
+    # Test both AITHER_OFFLINE=1 and AITHER_LOCAL_ONLY_TURN=1
+    for env_key in ("AITHER_OFFLINE", "AITHER_LOCAL_ONLY_TURN"):
+        monkeypatch.delenv("AITHER_OFFLINE", raising=False)
+        monkeypatch.delenv("AITHER_LOCAL_ONLY_TURN", raising=False)
+        monkeypatch.setenv(env_key, "1")
+
+        # Reset caches so cold paths would normally attempt HTTP
+        model_catalog.reset_cache()
+        monkeypatch.setattr(models_dev, "_models_dev_cache", {})
+        monkeypatch.setattr(models_dev, "_models_dev_cache_time", 0.0)
+        monkeypatch.setattr(local_rt_catalog, "_last_refresh_attempt", None)
+
+        assert models_dev.fetch_models_dev(force_refresh=True, allow_network=True) == {}
+        assert model_catalog.get_catalog(force_refresh=True) == {}
+        assert model_catalog.refresh_catalogs() is False
+        assert isinstance(models.fetch_openrouter_models(force_refresh=True), list)
+        assert models_pricing.fetch_models_with_pricing(force_refresh=True) == {}
+        assert models_reasoning_caps._fetch_caps(models_reasoning_caps._OPENROUTER_CAPS, force=True) is None
+        assert local_rt_catalog.refresh_catalog(force=True) is False
+        assert plugin_catalog.fetch_live_catalog(force=True) is None
+        assert network_calls == [], f"{env_key}=1 leaked HTTP requests: {network_calls}"
+

@@ -20,9 +20,11 @@ from aither_cli.aither_connect import (
     is_copilot_fusion_route,
     is_hosted_aitherium_url,
     is_local_or_private_url,
+    is_loopback_url,
     is_offline_mode,
     read_aither_auth_json,
     read_aither_config_json,
+    refresh_loopback_model_if_mismatched,
     resolve_copilot_fusion_fallback,
 )
 from aither_cli.local_discovery import is_placeholder_local_key
@@ -81,7 +83,20 @@ def _has_configured_user_profile(args: Any) -> bool:
         user_cfg = loaded if isinstance(loaded, dict) else {}
     except Exception:
         user_cfg = {}
-    return _has_configured_profile_or_env(user_cfg)
+    if _has_configured_profile_or_env(user_cfg):
+        return True
+    # Also honor a saved local inference_url in ~/.aither/config.json (e.g. written by
+    # `adk bonsai-local` before `~/.aither/tui/config.yaml` exists) so `awsh chat -q` gets
+    # the full tool-enabled agent loop instead of silently dropping into zero-tool direct HTTP.
+    try:
+        cfg_json = read_aither_config_json()
+        for key in ("inference_url", "local_inference_url"):
+            val = str(cfg_json.get(key) or "").strip()
+            if val and is_local_or_private_url(val):
+                return True
+    except Exception:
+        pass
+    return False
 
 
 def _has_explicit_cli_route(args: Any) -> bool:
@@ -110,11 +125,13 @@ def _ready_gateway_exists() -> bool:
 _TOOL_ACTION_PROMPT_RE = re.compile(
     r"(?is)"
     r"(?:"
-    r"\b(?:create|write|save|edit|modify|update|patch|append|delete|remove|rename|move|mkdir|touch|read|inspect|open|list)\b"
+    r"\b(?:create|write|save|edit|modify|update|patch|append|delete|remove|rename|move|mkdir|touch|read|inspect|open|list|make|fix|check|find|show|print|search|grep)\b"
     r"[^\n]{0,60}"
-    r"\b(?:file|files|folder|directory|dir|script|code|module|patch|path|disk|repo|repository|current directory)\b"
+    r"\b(?:file|files|folder|directory|dir|script|code|codebase|module|patch|path|disk|repo|repository|current directory|working directory|workspace)\b"
     r"|"
-    r"\b(?:create|write|save|edit|modify|patch|delete|remove|read|cat|open)\b"
+    r"\b(?:what|which)\s+(?:files|folders|directories)\b"
+    r"|"
+    r"\b(?:create|write|save|edit|modify|patch|delete|remove|read|cat|open|check|show|fix|inspect|make)\b"
     r"[^\n]{0,40}"
     r"[\w./-]+\.(?:txt|py|js|ts|mjs|cjs|json|yaml|yml|toml|md|sh|bash|html|css|c|cpp|h|rs|go|java|rb|sql|env|cfg|ini|csv|log|xml)\b"
     r"|"
@@ -168,6 +185,8 @@ def should_use_direct_http_oneshot(args: Any) -> bool:
         "checkpoints",
         "pass_session_id",
         "toolsets",
+        "toolset",
+        "t",
         "skills",
         "yolo",
     ):
@@ -176,7 +195,8 @@ def should_use_direct_http_oneshot(args: Any) -> bool:
 
     # Never hijack file/code/shell prompts onto the zero-tool direct completion path,
     # where a small model would hallucinate file creation and exit 0 with nothing written.
-    if _prompt_requires_tools(prompt_text):
+    full_prompt_text = prompt_text or _extract_oneshot_prompt(args, include_q_alias=True)
+    if _prompt_requires_tools(full_prompt_text):
         return False
 
     if os.environ.get("AITHER_KANBAN_TASK", "").strip():
@@ -448,6 +468,8 @@ def resolve_oneshot_http_target(args: Any) -> dict[str, Any] | None:
                 )
                 if not model:
                     model = _default_model_for_url(rt_base, rt_key)
+                elif not explicit_model and is_loopback_url(rt_base):
+                    model = refresh_loopback_model_if_mismatched(rt_base, model, api_key=rt_key, timeout=1.0)
                 return {
                     "provider": rt_prov,
                     "base_url": rt_base,
@@ -673,7 +695,11 @@ def _read_sse_stream(resp: Any, *, on_delta: Any = None) -> tuple[str, dict[str,
     return "".join(chunks), usage
 
 
-def _resolve_timeout_seconds(args: Any) -> float:
+_LOCAL_ONESHOT_DEFAULT_TIMEOUT = 300.0
+_REMOTE_ONESHOT_DEFAULT_TIMEOUT = 60.0
+
+
+def _resolve_timeout_seconds(args: Any, *, base_url: str = "") -> float:
     budget = getattr(args, "run_budget", None)
     if budget is not None:
         try:
@@ -690,7 +716,9 @@ def _resolve_timeout_seconds(args: Any) -> float:
                 return val
         except ValueError:
             pass
-    return 60.0
+    if base_url and is_local_or_private_url(base_url):
+        return _LOCAL_ONESHOT_DEFAULT_TIMEOUT
+    return _REMOTE_ONESHOT_DEFAULT_TIMEOUT
 
 
 def run_direct_http_oneshot(args: Any, *, emitter: Any = None) -> int | None:
@@ -729,8 +757,8 @@ def run_direct_http_oneshot(args: Any, *, emitter: Any = None) -> int | None:
         else (getattr(args, "query", None) or getattr(args, "q", None) or getattr(args, "prompt", None) or "")
     )
     prompt = str(prompt)
-    timeout = _resolve_timeout_seconds(args)
     chat_url = target["chat_url"]
+    timeout = _resolve_timeout_seconds(args, base_url=str(target.get("base_url") or chat_url))
     api_key = expand_env_secret_ref(str(target.get("api_key") or ""))
     model = str(target.get("model") or "")
     stream = bool(target.get("stream", False)) or (emitter is not None)

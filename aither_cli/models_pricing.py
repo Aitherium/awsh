@@ -246,6 +246,14 @@ def fetch_models_with_pricing(
         cached = _cached_catalog(cache_key)
         if cached is not None:
             return cached
+    try:
+        from aither_cli.aither_connect import is_local_or_private_url, should_suppress_background_catalog_fetches
+
+        if should_suppress_background_catalog_fetches() and not is_local_or_private_url(url_root):
+            cached = _cached_catalog(cache_key)
+            return cached if cached is not None else {}
+    except Exception:
+        pass
 
     url = url_root + "/v1/models"
     headers = {"Accept": "application/json", "User-Agent": aither_user_agent()}

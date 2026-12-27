@@ -404,6 +404,13 @@ def refresh_catalog(force: bool = False) -> bool:
     (offline, GitHub down, unreadable schema) leaves the running catalog untouched and retries
     after the TTL. Returns True when a fetched document replaced the catalog."""
     global CATALOG, _last_refresh_attempt
+    try:
+        from aither_cli.aither_connect import should_suppress_background_catalog_fetches
+
+        if should_suppress_background_catalog_fetches():
+            return False
+    except Exception:
+        pass
 
     now = time.monotonic()
     with _refresh_lock:
@@ -426,6 +433,13 @@ def refresh_catalog(force: bool = False) -> bool:
 def refresh_catalog_soon() -> None:
     """TTL-gated background refresh; returns immediately. The current request serves the catalog
     it already has — the refresh lands for the next one."""
+    try:
+        from aither_cli.aither_connect import should_suppress_background_catalog_fetches
+
+        if should_suppress_background_catalog_fetches():
+            return
+    except Exception:
+        pass
     last = _last_refresh_attempt
     if last is not None and time.monotonic() - last < _REFRESH_TTL_S:
         return

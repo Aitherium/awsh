@@ -170,3 +170,80 @@ def replace_incompatible_owner(home: Path, *, deadline: float) -> str | None:
     except (PermissionError, OSError):
         return "owner_did_not_exit" if not _wait_gone(pid, 0) else None
     return None if _wait_gone(pid, _FORCED_STOP_SECONDS) else "owner_did_not_exit"
+
+
+def replace_unresponsive_owner(home: Path, *, deadline: float) -> str | None:
+    """Terminate a wedged/hung local gateway daemon on *home* whose control socket timed out.
+
+    Unlike :func:`replace_incompatible_owner`, this does not call ``_identify`` (which blocks or
+    times out on a hung daemon). Instead it verifies the PID recorded in ``gateway.pid`` /
+    ``gateway.lock`` against this install's home and live start time, writes the planned-stop
+    marker, sends SIGTERM then SIGKILL if still wedged, and cleans up a stale ``gateway.sock``.
+    Returns ``None`` when the hung owner is gone (or none was alive), else a refusal code.
+    """
+    from gateway.status import (
+        _get_process_start_time,
+        _live_pid_from_record,
+        _read_json_file,
+        _record_matches_live_gateway_pid,
+        recorded_gateway_home_conflicts,
+        terminate_pid,
+    )
+
+    resolved_home = home.resolve()
+    if not _within_install(resolved_home, _install_root()):
+        return "foreign_install"
+
+    target_pid: int | None = None
+    target_start: Any = None
+    for fname in ("gateway.pid", "gateway.lock"):
+        record = _read_json_file(resolved_home / fname, bare_pid_ok=True)
+        if not isinstance(record, dict):
+            continue
+        if record.get("supervisor") == "external":
+            return "owner_busy"
+        pid = _live_pid_from_record(record)
+        if pid is None or pid <= 1 or pid in {os.getpid(), os.getppid()}:
+            continue
+        recorded_start = record.get("start_time")
+        live_start = _get_process_start_time(pid)
+        if recorded_start is None or live_start is None or recorded_start != live_start:
+            continue
+        if recorded_gateway_home_conflicts(record, expected_home=resolved_home):
+            continue
+        if not _record_matches_live_gateway_pid(record, pid):
+            continue
+        target_pid = pid
+        target_start = live_start
+        break
+
+    if target_pid is None:
+        # No live verified gateway PID — remove any stale socket so a fresh gateway can bind cleanly.
+        sock_path = resolved_home / "gateway.sock"
+        try:
+            if sock_path.exists() or sock_path.is_socket():
+                sock_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return None
+
+    _write_planned_stop(resolved_home, target_pid, target_start)
+    budget = max(0.5, deadline - time.monotonic())
+    graceful = min(4.0, max(0.5, budget * 0.5))
+    try:
+        if os.name != "nt":
+            terminate_pid(target_pid, expected_start_time=target_start)
+        if not _wait_gone(target_pid, graceful):
+            terminate_pid(target_pid, force=True, expected_start_time=target_start)
+            if not _wait_gone(target_pid, min(3.0, max(0.5, deadline - time.monotonic()))):
+                return "owner_did_not_exit"
+    except ProcessLookupError:
+        pass
+    except (PermissionError, OSError):
+        return "owner_did_not_exit" if not _wait_gone(target_pid, 0) else None
+
+    try:
+        (resolved_home / "gateway.sock").unlink(missing_ok=True)
+    except OSError:
+        pass
+    return None

@@ -4045,6 +4045,13 @@ def _housekeeping_plugin_update_check() -> None:
     plugins.auto_update_check_hours, read-only, receipt-surfaced; the
     opt-in auto-apply rides the manual update pipeline. A network error
     costs one warning and a stamped marker — never an apply."""
+    try:
+        from aither_cli.aither_connect import should_suppress_background_catalog_fetches
+
+        if should_suppress_background_catalog_fetches():
+            return
+    except Exception:
+        pass
     from aither_cli.plugins_cadence import maybe_run_gateway_check
 
     maybe_run_gateway_check(log=logger)

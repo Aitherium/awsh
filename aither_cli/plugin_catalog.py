@@ -552,6 +552,13 @@ def fetch_live_catalog(*, force: bool = False) -> Optional[dict[str, Any]]:
     if not force and time.time() < _live_fetch_failed_until:
         return _stale_live_cache(cache)
     try:
+        from aither_cli.aither_connect import should_suppress_background_catalog_fetches
+
+        if should_suppress_background_catalog_fetches():
+            return _stale_live_cache(cache)
+    except Exception:
+        pass
+    try:
         import httpx
         from aither_constants import mkdir_under_aither_home
         from utils import atomic_write_text

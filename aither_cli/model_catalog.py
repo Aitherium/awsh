@@ -215,6 +215,13 @@ _catalog_swr_inflight: set[str] = set()
 
 def _spawn_catalog_swr_refresh(url: str) -> None:
     """Refresh the catalog manifest off-thread (fire-and-forget, deduped per cache path)."""
+    try:
+        from aither_cli.aither_connect import should_suppress_background_catalog_fetches
+
+        if should_suppress_background_catalog_fetches():
+            return
+    except Exception:
+        pass
     inflight_key = str(_cache_path())
     with _catalog_swr_lock:
         if inflight_key in _catalog_swr_inflight:
@@ -276,6 +283,15 @@ def get_catalog(*, force_refresh: bool = False) -> dict[str, Any]:
 
     if not force_refresh and disk_data is None and _backing_off("manifest", cfg["url"]):
         return {}
+    try:
+        from aither_cli.aither_connect import should_suppress_background_catalog_fetches
+
+        if should_suppress_background_catalog_fetches():
+            if disk_data is not None:
+                return _remember(disk_data, disk_mtime)
+            return {}
+    except Exception:
+        pass
     fetched = _fetch_manifest_with_fallback(cfg["url"], DEFAULT_FETCH_TIMEOUT)
     _note_fetch_result("manifest", cfg["url"], fetched is not None)
     if fetched is not None:
@@ -298,6 +314,13 @@ def refresh_catalogs() -> bool:
     """Force-refresh every remote catalog the picker reads (manifest, OpenRouter live list, and the
     Nous Portal recommendations for a Nous account, the only reader), writing each disk cache so the
     next ``/model`` open in ANY process sees them. Blocking; run it off the event loop."""
+    try:
+        from aither_cli.aither_connect import should_suppress_background_catalog_fetches
+
+        if should_suppress_background_catalog_fetches():
+            return False
+    except Exception:
+        pass
     if not _load_catalog_config()["enabled"]:
         return False
     clear_fetch_backoff()  # provider overrides are re-asked too, not only the forced manifest
@@ -331,6 +354,13 @@ def _fetch_provider_override(provider: str) -> dict[str, Any] | None:
     # Overrides are usually third-party self-hosted: skip the disk cache, re-request every call
     # (except during a failure backoff; the caller then falls back to the main manifest).
     override_url = override_url.strip()
+    try:
+        from aither_cli.aither_connect import is_local_or_private_url, should_suppress_background_catalog_fetches
+
+        if should_suppress_background_catalog_fetches() and not is_local_or_private_url(override_url):
+            return None
+    except Exception:
+        pass
     if _backing_off("override", override_url):
         return None
     data = _fetch_manifest(override_url, DEFAULT_FETCH_TIMEOUT)

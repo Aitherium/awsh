@@ -664,6 +664,14 @@ def fetch_openrouter_models(
 
     # Cold process: serve from the persisted disk cache when fresh so the
     # picker doesn't re-download the full ~686KB catalog on every open.
+    if not cache_only:
+        try:
+            from aither_cli.aither_connect import should_suppress_background_catalog_fetches
+
+            if should_suppress_background_catalog_fetches():
+                cache_only = True
+        except Exception:
+            pass
     if not force_refresh:
         disk = _read_openrouter_catalog_disk(allow_stale=cache_only)
         if disk:

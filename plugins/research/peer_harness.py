@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import concurrent.futures
 import html
+import ipaddress
 import json
 import os
 import re
@@ -41,15 +42,34 @@ _TEMPORAL_RE = re.compile(
 _THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 
 
+_CGNAT_NET = ipaddress.ip_network("100.64.0.0/10")
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
 def _ssl_ctx(url: str) -> ssl.SSLContext | None:
-    if not url.lower().startswith("https://"):
+    try:
+        parsed = urllib.parse.urlparse(url)
+    except ValueError:
+        return ssl.create_default_context()
+    if parsed.scheme.lower() != "https":
         return None
-    host = (urllib.parse.urlparse(url).hostname or "").lower()
-    if host in ("127.0.0.1", "localhost", "::1") or host.startswith("100."):
+    host = (parsed.hostname or "").strip().lower().rstrip(".")
+    relax = host in _LOOPBACK_HOSTS
+    if not relax and host:
+        try:
+            ip = ipaddress.ip_address(host)
+            if isinstance(ip, ipaddress.IPv4Address) and ip in _CGNAT_NET:
+                relax = True
+        except ValueError:
+            pass
+    if relax:
         ctx = ssl.create_default_context()
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
         return ctx
+    ca_bundle = (os.environ.get("AITHER_CA_BUNDLE") or "").strip()
+    if ca_bundle and os.path.isfile(ca_bundle):
+        return ssl.create_default_context(cafile=ca_bundle)
     return ssl.create_default_context()
 
 
@@ -162,10 +182,10 @@ def _read_aither_fallback_cfg() -> tuple[str, str, str]:
         if not h:
             continue
         p = os.path.join(os.path.expanduser(h), "config.yaml")
-        if not os.path.isfile(p):
+        if not os.path.isfile(p):  # config-reader: ok — standalone plugin fallback without config_backend
             continue
         try:
-            text = open(p, encoding="utf-8", errors="ignore").read()
+            text = open(p, encoding="utf-8-sig", errors="ignore").read()  # config-reader: ok — standalone plugin fallback without config_backend
             base_m = re.search(r"^\s*base_url:\s*['\"]?([^\s'\"]+)", text, re.MULTILINE)
             model_m = re.search(r"^\s*model:\s*['\"]?([^\s'\"]+)", text, re.MULTILINE)
             key_m = re.search(r"^\s*api_key:\s*['\"]?([^\s'\"]+)", text, re.MULTILINE)
@@ -500,7 +520,7 @@ def _follow_statutory_crossrefs(
     retrieved_laws: list[tuple[str, str, str]],
     *,
     register_source: Callable[..., int],
-    board: "PeerBoard",
+    board: PeerBoard,
     emit: Callable[[dict[str, Any]], None],
     max_hops: int = 2,
 ) -> list[dict[str, str]]:

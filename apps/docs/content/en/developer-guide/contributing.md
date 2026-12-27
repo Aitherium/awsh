@@ -491,7 +491,7 @@ When you ask Aither to review a PR in a repository that has `.agents/checks/`, t
 
 ## Reporting Issues
 
-- Use [GitHub Issues](https://github.com/Aitherium/awsh-tui/issues)
+- Use [GitHub Issues](https://github.com/Aitherium/awsh/issues)
 - Include: OS, Python version, Aither version (`aither --version`), full error traceback
 - Include steps to reproduce
 - Check existing issues before creating duplicates

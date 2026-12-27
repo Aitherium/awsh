@@ -91,6 +91,12 @@ def _aither_platform_home() -> Path:
     override = (os.environ.get("AITHER_HOME_OVERRIDE") or "").strip()
     if override:
         return Path(override).expanduser() / ".aither"
+    raw_home = (os.environ.get("AITHER_HOME") or "").strip()
+    if raw_home:
+        p = Path(raw_home).expanduser()
+        if p.name == "tui" and p.parent.name == ".aither":
+            return p.parent
+        return p
     return Path.home() / ".aither"
 
 
@@ -126,7 +132,7 @@ def _resolve_platform_gateway_url() -> str:
     cfg_path = aither_dir / "config.json"
     if cfg_path.is_file():
         try:
-            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
             if isinstance(cfg, dict):
                 for key in ("gateway_api_url", "mcp_url", "api_url"):
                     cand = _normalize_platform_gateway_url(cfg.get(key))
@@ -141,7 +147,7 @@ def _resolve_platform_gateway_url() -> str:
     auth_path = aither_dir / "auth.json"
     if auth_path.is_file():
         try:
-            auth = json.loads(auth_path.read_text(encoding="utf-8"))
+            auth = json.loads(auth_path.read_text(encoding="utf-8-sig"))
             if isinstance(auth, dict):
                 profs = auth.get("profiles") if isinstance(auth.get("profiles"), dict) else {}
                 active = auth.get("active_profile")
@@ -172,7 +178,7 @@ def _resolve_platform_bearer() -> str:
     sb_path = aither_dir / "session-bearer"
     if sb_path.is_file():
         try:
-            tok = sb_path.read_text(encoding="utf-8").strip()
+            tok = sb_path.read_text(encoding="utf-8-sig").strip()
             if tok and not tok.startswith("aither_root_local"):
                 return tok
         except OSError:
@@ -181,33 +187,20 @@ def _resolve_platform_bearer() -> str:
     auth_path = aither_dir / "auth.json"
     if auth_path.is_file():
         try:
-            auth = json.loads(auth_path.read_text(encoding="utf-8"))
+            auth = json.loads(auth_path.read_text(encoding="utf-8-sig"))
             if isinstance(auth, dict):
-                profs = auth.get("profiles") if isinstance(auth.get("profiles"), dict) else {}
-                active = auth.get("active_profile")
-                order: list[Any] = []
-                if isinstance(active, str) and active != "local":
-                    order.append(active)
-                for k in ("access_token", "token", "api_key", "bearer"):
-                    tok = str(auth.get(k) or "").strip()
-                    if tok and not tok.startswith("aither_root_local"):
-                        return tok
-                order.extend(["idp.aitherium.com", "api.aitherium.com", "gateway.aitherium.com"])
-                order.extend(list(profs.keys()))
-                for pname in order:
-                    pobj = profs.get(pname) if isinstance(pname, str) and pname != "local" else None
-                    if isinstance(pobj, dict):
-                        for k in ("access_token", "token", "api_key", "bearer"):
-                            tok = str(pobj.get(k) or "").strip()
-                            if tok and not tok.startswith("aither_root_local"):
-                                return tok
-        except Exception:
+                from aither_cli._onboarding_helpers import extract_auth_json_bearer
+
+                tok = extract_auth_json_bearer(auth)
+                if tok:
+                    return tok
+        except (OSError, ValueError):
             pass
 
     cfg_path = aither_dir / "config.json"
     if cfg_path.is_file():
         try:
-            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
             if isinstance(cfg, dict):
                 for k in ("api_key", "access_token", "token"):
                     tok = str(cfg.get(k) or "").strip()

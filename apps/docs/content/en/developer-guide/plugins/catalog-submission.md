@@ -306,7 +306,7 @@ changed or removed, open a PR on its file. Owners keep control of their entries.
 ## Asking for a hook
 
 If your plugin needs something the plugin surface doesn't offer, open an issue
-on [aither-agent](https://github.com/Aitherium/awsh-tui/issues)
+on [aither-agent](https://github.com/Aitherium/awsh/issues)
 describing what you need and why. We would much rather add a proper seam than
 list a patch, and a plugin that will use the hook is exactly the concrete
 consumer a new hook needs.

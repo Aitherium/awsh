@@ -1559,7 +1559,7 @@ def _switch_provider_label(st: _Switch) -> str:
     if st.target_provider == "custom" and st.current_base_url:
         label = (
             "Aitherium Gateway (Cloud API)"
-            if base_url_host_matches(st.current_base_url, "gateway.aitherium.com")
+            if any(base_url_host_matches(st.current_base_url, h) for h in ("api.aitherium.com", "mcp.aitherium.com", "gateway.aitherium.com"))
             else "Custom endpoint"
         )
     if st.target_provider.startswith("custom:"):

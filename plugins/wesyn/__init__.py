@@ -1,16 +1,15 @@
 """Wesyn Security, AitherZeal LoRA & Company Brain plugin for awsh-tui / Aither v1.0+.
 
 Bundles all 16 tools from the official ``wesyn`` awpack (v0.2.1) with zero external
-monorepo checkout required. Automatically resolves tenant context (``tnt_garg`` on
-GargBot hosts via ``~/.aither/workspace.json`` / ``desk-tenant.json`` / hostname)
-and local AitherZeal endpoint (``:10000`` on awnix RTX 5070 laptops or ``:8126``).
+monorepo checkout required. Automatically resolves tenant context from ``WESYN_TENANT``
+or ``~/.aither/workspace.json`` / ``desk-tenant.json`` and local AitherZeal endpoint
+(``:10000`` or ``:8126``).
 """
 
 from __future__ import annotations
 
 import json
 import os
-import socket
 import urllib.request
 from pathlib import Path
 from typing import Any, Callable
@@ -19,7 +18,7 @@ from . import _tools
 
 
 def _detect_default_tenant() -> str:
-    """Resolve active tenant from env, ~/.aither workspace descriptors, or hostname."""
+    """Resolve active tenant strictly from WESYN_TENANT or ~/.aither workspace descriptors."""
     env_t = (os.environ.get("WESYN_TENANT") or "").strip().lower()
     if env_t:
         return env_t
@@ -34,25 +33,19 @@ def _detect_default_tenant() -> str:
         try:
             if not p.is_file():
                 continue
-            doc = json.loads(p.read_text(encoding="utf-8"))
+            doc = json.loads(p.read_text(encoding="utf-8-sig"))
             if not isinstance(doc, dict):
                 continue
             tid = str(doc.get("tenant_id") or doc.get("tenant") or "").strip().lower()
-            slug = str(doc.get("slug") or doc.get("brand") or "").strip().lower()
             if tid:
                 return tid
-            if "garg" in slug:
-                return "tnt_garg"
         except Exception:
             continue
-    host = socket.gethostname().lower()
-    if host.startswith("garg") or "-garg" in host:
-        return "tnt_garg"
     return ""
 
 
 def _detect_default_zeal_url() -> str:
-    """Pick the active local AitherZeal endpoint (:8126 desktop or :10000 awnix laptop)."""
+    """Pick the active local AitherZeal endpoint (:10000 or :8126)."""
     env_u = (os.environ.get("WESYN_ZEAL_URL") or "").strip()
     if env_u:
         return env_u.rstrip("/")
@@ -181,7 +174,7 @@ _TOOLS: list[tuple[str, str, dict[str, Any], Callable[..., str]]] = [
         "Search the tenant-isolated Company Brain for internal workspace knowledge and context.",
         {
             "name": "wesyn_brain_query",
-            "description": "Query the tenant-isolated Company Brain (automatically scoped to active tenant such as tnt_garg).",
+            "description": "Query the tenant-isolated Company Brain (automatically scoped to the active workspace tenant).",
             "parameters": {
                 "type": "object",
                 "properties": {

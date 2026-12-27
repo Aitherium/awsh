@@ -4,7 +4,7 @@ Replaces raw IP/model guessing and upstream Aither's standalone ``aither-gateway
 with live Aitherium platform integration:
 
 - Authenticates via ``adk login`` (RFC 8628 device flow -> ``~/.aither/auth.json``).
-- Connects to the live Aitherium Platform Gateway (``https://gateway.aitherium.com/v1``)
+- Connects to the live Aitherium Platform Gateway (``https://api.aitherium.com/v1``)
   and fetches the REAL live accessible model catalog from ``/v1/models``.
 - Separates Aitherium Cloud Gateway, AitherMesh Direct GPU, and true On-Device local
   runtimes so phone/CPU setups never get bogus 35B server defaults.
@@ -30,7 +30,10 @@ from pathlib import Path
 from typing import Any, Optional
 
 
-AITHERIUM_GATEWAY_URL = "https://gateway.aitherium.com/v1"
+AITHERIUM_IDENTITY_URL = "https://idp.aitherium.com"
+AITHERIUM_API_URL = "https://api.aitherium.com"
+AITHERIUM_APP_URL = "https://app.aitherium.com"
+AITHERIUM_GATEWAY_URL = "https://api.aitherium.com/v1"
 AITHERIUM_MCP_V1_URL = "https://mcp.aitherium.com/v1"
 AITHERIUM_MCP_URL = "https://mcp.aitherium.com/mcp"
 AITHERIUM_MCP_HEALTH_URL = "https://mcp.aitherium.com/health"
@@ -40,17 +43,27 @@ LOCAL_FUSION_HTTP_URL = "http://127.0.0.1:8150/v1"
 AITHERBITS_MODEL_ID = "aitherbits-4b-v2"
 AITHERBITS_LABEL = "AitherBits-4B-v2 (2.40 GiB PTQ1_0 on-device CPU/Edge)"
 
+AUTH_PROFILE_LOOKUP_ORDER: tuple[str, ...] = (
+    "portal",
+    "cloud",
+    "local",
+    "api.aitherium.com",
+    "idp.aitherium.com",
+    "mcp.aitherium.com",
+    "gateway.aitherium.com",
+)
+
 _AITHERMESH_NET = ipaddress.ip_network("100.64.0.0/10")
 
 AITHER_MESH_ENDPOINTS: tuple[tuple[str, str], ...] = (
     ("https://127.0.0.1:8150/v1", "Local Aither Router & Copilot Fusion (:8150 TLS)"),
     ("https://fusion.a30.services/v1", "Aither Copilot Fusion (fusion.a30.services)"),
-    ("http://127.0.0.1:10000/v1", "Local RTX 5070 AitherZeal-35B (:10000)"),
-    ("http://127.0.0.1:8126/v1", "Local RTX 5090 AitherZeal-35B (:8126)"),
+    ("http://127.0.0.1:10000/v1", "Local AitherZeal (:10000)"),
+    ("http://127.0.0.1:8126/v1", "Local AitherZeal (:8126)"),
 )
 
 ON_DEVICE_ENDPOINTS: tuple[tuple[str, str], ...] = (
-    ("http://127.0.0.1:10000/v1", "On-device awnix RTX 5070 AitherZeal (:10000)"),
+    ("http://127.0.0.1:10000/v1", "On-device AitherZeal (:10000)"),
     ("http://127.0.0.1:8126/v1", "On-device awzeal / AitherZeal (:8126)"),
     ("http://127.0.0.1:8080/v1", "On-device llama-server (:8080)"),
     ("http://127.0.0.1:11434/v1", "On-device Ollama (:11434)"),
@@ -288,37 +301,18 @@ def read_aither_auth_json(path: Path | None = None) -> dict[str, str]:
     if not auth_path.is_file():
         return empty
     try:
-        data: Any = json.loads(auth_path.read_text(encoding="utf-8"))
+        data: Any = json.loads(auth_path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return empty
     if not isinstance(data, dict):
         return empty
-
-    raw_flat_tok = data.get("access_token") if isinstance(data.get("access_token"), str) else data.get("token")
-    flat_tok = raw_flat_tok.strip() if isinstance(raw_flat_tok, str) else ""
-    if flat_tok:
-        raw_base = (
-            data.get("base_url")
-            or data.get("api_url")
-            or data.get("gateway_inference_url")
-            or data.get("inference_url")
-            or data.get("identity_url")
-            or ""
-        )
-        raw_prof = data.get("active_profile")
-        return {
-            "token": flat_tok,
-            "base_url": raw_base.strip() if isinstance(raw_base, str) else "",
-            "profile": raw_prof.strip() if isinstance(raw_prof, str) and raw_prof.strip() else "default",
-        }
 
     profiles = data.get("profiles")
     if isinstance(profiles, dict):
         active_raw = data.get("active_profile")
         active = active_raw.strip() if isinstance(active_raw, str) else ""
         order = ([active] if active in profiles else []) + [
-            k for k in ("idp.aitherium.com", "gateway.aitherium.com", "api.aitherium.com", "cloud", "local")
-            if k in profiles
+            k for k in AUTH_PROFILE_LOOKUP_ORDER if k in profiles
         ] + list(profiles.keys())
         seen: set[str] = set()
         for name in order:
@@ -347,6 +341,24 @@ def read_aither_auth_json(path: Path | None = None) -> dict[str, str]:
                     "base_url": raw_base.strip() if isinstance(raw_base, str) else "",
                     "profile": name,
                 }
+
+    raw_flat_tok = data.get("access_token") if isinstance(data.get("access_token"), str) else data.get("token")
+    flat_tok = raw_flat_tok.strip() if isinstance(raw_flat_tok, str) else ""
+    if flat_tok:
+        raw_base = (
+            data.get("base_url")
+            or data.get("api_url")
+            or data.get("gateway_inference_url")
+            or data.get("inference_url")
+            or data.get("identity_url")
+            or ""
+        )
+        raw_prof = data.get("active_profile")
+        return {
+            "token": flat_tok,
+            "base_url": raw_base.strip() if isinstance(raw_base, str) else "",
+            "profile": raw_prof.strip() if isinstance(raw_prof, str) and raw_prof.strip() else "default",
+        }
     return empty
 
 
@@ -379,7 +391,7 @@ def read_aither_configured_origins(aither_dir: Path | None = None) -> list[str]:
     auth_path = base_dir / "auth.json"
     if auth_path.is_file():
         try:
-            auth_raw: Any = json.loads(auth_path.read_text(encoding="utf-8"))
+            auth_raw: Any = json.loads(auth_path.read_text(encoding="utf-8-sig"))
         except (OSError, ValueError):
             auth_raw = None
         if isinstance(auth_raw, dict):
@@ -424,10 +436,21 @@ def read_aither_config_json(path: Path | None = None) -> dict[str, Any]:
     if not cfg_path.is_file():
         return {}
     try:
-        data: Any = json.loads(cfg_path.read_text(encoding="utf-8"))
+        data: Any = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
+
+
+def resolve_aitherium_gateway_url() -> str:
+    """Resolve the active Aitherium Cloud OpenAI-compatible gateway URL."""
+    from aither_cli._onboarding_helpers import resolve_aitherium_gateway_url_impl
+
+    return resolve_aitherium_gateway_url_impl(
+        read_config_fn=read_aither_config_json,
+        normalize_v1_fn=_normalize_v1_url,
+        default_url=AITHERIUM_GATEWAY_URL,
+    )
 
 
 def check_aither_mcp_gateway(token: str = "", timeout: float = 4.0) -> dict[str, Any]:
@@ -493,7 +516,7 @@ def configure_aither_mcp_servers(config: dict, token: str = "") -> list[str]:
     if isinstance(plugins_cfg, dict):
         plugins_cfg["aitheros"] = {
             "enabled": True,
-            "gateway_url": "https://gateway.aitherium.com",
+            "gateway_url": AITHERIUM_API_URL,
             "mcp_url": AITHERIUM_MCP_URL,
         }
 
@@ -504,7 +527,7 @@ def configure_aither_mcp_servers(config: dict, token: str = "") -> list[str]:
     config["disabled_toolsets"] = disabled
 
     return [
-        "plugins.aitheros (5-tool lean orchestrator -> gateway.aitherium.com + mcp.aitherium.com)",
+        "plugins.aitheros (5-tool lean orchestrator -> api.aitherium.com + mcp.aitherium.com)",
     ]
 
 
@@ -869,7 +892,7 @@ def _read_dotenv_vars(env_path: Path) -> dict[str, str]:
     if not env_path.is_file():
         return out
     try:
-        for raw_line in env_path.read_text(encoding="utf-8", errors="replace").splitlines():
+        for raw_line in env_path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
             line = raw_line.strip()
             if not line or line.startswith("#") or "=" not in line:
                 continue
@@ -893,7 +916,7 @@ def _read_provider_keys_json(path: Path | None = None) -> dict[str, str]:
     if not pk_path.is_file():
         return {}
     try:
-        data = json.loads(pk_path.read_text(encoding="utf-8"))
+        data = json.loads(pk_path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return {}
     if not isinstance(data, dict):
@@ -928,7 +951,7 @@ def _discover_aither_bearer_token() -> str:
     bearer_path = _aither_dir() / "session-bearer"
     if bearer_path.is_file():
         try:
-            tok = bearer_path.read_text(encoding="utf-8").strip()
+            tok = bearer_path.read_text(encoding="utf-8-sig").strip()
             if tok:
                 return tok
         except OSError:
@@ -962,7 +985,7 @@ def _has_google_ai_ultra_oauth() -> bool:
         p = pool_dir / rel_path
         if p.is_file():
             try:
-                data = json.loads(p.read_text(encoding="utf-8"))
+                data = json.loads(p.read_text(encoding="utf-8-sig"))
                 if isinstance(data, dict):
                     accts = data.get("accounts")
                     if isinstance(accts, (list, dict)) and len(accts) > 0:
@@ -1417,45 +1440,16 @@ _MESH_PEER_PORTS: tuple[tuple[str, int, str], ...] = (
 
 
 def _normalize_host_endpoint(raw: str, *, scheme: str, default_port: int) -> str:
-    """Turn a host, host:port, or full URL into an OpenAI-compatible ``.../v1`` endpoint."""
-    val = raw.strip().rstrip("/")
-    if val.startswith(("http://", "https://")):
-        return val if val.endswith("/v1") else f"{val}/v1"
-    tail = val.rsplit("]", 1)[-1] if val.startswith("[") else val
-    host_port = val if ":" in tail else f"{val}:{default_port}"
-    return f"{scheme}://{host_port}/v1"
+    from aither_cli._onboarding_helpers import normalize_host_endpoint
+
+    return normalize_host_endpoint(raw, scheme=scheme, default_port=default_port)
 
 
 def _mesh_probe_candidates() -> tuple[tuple[str, str], ...]:
     """Build local + dynamically enrolled AitherMesh & env-override probe candidates."""
-    candidates: list[tuple[str, str]] = list(AITHER_MESH_ENDPOINTS)
-    seen: set[str] = {url for url, _ in candidates}
+    from aither_cli._onboarding_helpers import mesh_probe_candidates_impl
 
-    def _add(url: str, label: str) -> None:
-        if url not in seen:
-            seen.add(url)
-            candidates.append((url, label))
-
-    router_host = os.environ.get("AITHER_ROUTER_HOST", "").strip()
-    if router_host:
-        router_url = _normalize_host_endpoint(router_host, scheme="https", default_port=8150)
-        _add(router_url, f"AitherMesh Router & Copilot Fusion ({router_host}:8150 TLS)")
-
-    spark_host = os.environ.get("AITHER_SPARK_HOST", "").strip()
-    if spark_host:
-        spark_url = _normalize_host_endpoint(spark_host, scheme="http", default_port=8124)
-        _add(spark_url, f"DGX Spark AitherZeal-35B ({spark_host}:8124)")
-
-    try:
-        from aither_cli.local_discovery import _enrolled_mesh_peers
-        peers = _enrolled_mesh_peers()
-    except (ImportError, OSError, ValueError):
-        peers = []
-    for _slug, peer_label, host in peers:
-        for scheme, port, role in _MESH_PEER_PORTS:
-            _add(f"{scheme}://{host}:{port}/v1", f"AitherMesh · {peer_label} {role} ({host}:{port})")
-
-    return tuple(candidates)
+    return mesh_probe_candidates_impl(base_endpoints=AITHER_MESH_ENDPOINTS, peer_ports=_MESH_PEER_PORTS)
 
 
 def probe_aither_local_and_mesh(
@@ -1568,27 +1562,42 @@ def setup_aither_connect(config: dict) -> None:
 
     if mode_pick == 0:
         auth = read_aither_auth_json()
-        status, models = fetch_live_models(AITHERIUM_GATEWAY_URL, token=auth["token"], timeout=6.0)
+        gw_url = resolve_aitherium_gateway_url()
+        status, models = fetch_live_models(gw_url, token=auth["token"], timeout=6.0)
         if not auth["token"] or status == "auth_required":
             print_info("Sign in with your browser to connect your Aitherium account.")
             if prompt_yes_no("Open Aitherium sign-in now?", default=True):
                 _run_adk_login_interactive()
                 auth = read_aither_auth_json()
-                status, models = fetch_live_models(AITHERIUM_GATEWAY_URL, token=auth["token"], timeout=6.0)
+                status, models = fetch_live_models(gw_url, token=auth["token"], timeout=6.0)
 
+        if status not in ("live", "auth_required") and gw_url != AITHERIUM_MCP_V1_URL:
+            fb_status, fb_models = fetch_live_models(AITHERIUM_MCP_V1_URL, token=auth["token"], timeout=5.0)
+            if fb_status in ("live", "auth_required"):
+                gw_url, status, models = AITHERIUM_MCP_V1_URL, fb_status, fb_models
+
+        already_verified = False
+        allow_unreachable = False
         if status == "live" and models:
             print_success(f"Signed in to Aitherium ({len(models)} models available).")
             model_id = _choose_model_from_live_list(models, models[0][0])
+            already_verified = True
         else:
             print_warning(
-                f"Aitherium cloud gateway could not be reached right now ({status}). "
-                f"Using default '{AITHERBITS_MODEL_ID}' — you can switch anytime with /model."
+                f"Aitherium endpoint {gw_url} could not be reached right now ({status})."
             )
+            if not prompt_yes_no(
+                f"Aitherium endpoint {gw_url} is unreachable ({status}). Save configuration anyway?",
+                default=False,
+            ):
+                print_info("Cancelled without modifying your configuration or .env.")
+                return
+            allow_unreachable = True
             model_id = _choose_model_from_live_list(
                 [("aitherzeal-35b", "AitherZeal-35B (flagship)"), (AITHERBITS_MODEL_ID, AITHERBITS_LABEL)],
                 AITHERBITS_MODEL_ID,
             )
-        base_url = AITHERIUM_GATEWAY_URL
+        base_url = gw_url
         api_key = auth["token"] or "aither-free"
 
     elif mode_pick == 1:
@@ -1598,6 +1607,8 @@ def setup_aither_connect(config: dict) -> None:
             return
         provider, base_url, model_id, context_length = picked
         api_key = auth["token"] or "no-key-required"
+        already_verified = False
+        allow_unreachable = False
 
     elif mode_pick == 2:
         if awzeal_local_available() or local_models_available():
@@ -1605,6 +1616,8 @@ def setup_aither_connect(config: dict) -> None:
             return
         probes = probe_endpoints(ON_DEVICE_ENDPOINTS, timeout=1.5)
         live = [p for p in probes if p["status"] == "live"]
+        already_verified = False
+        allow_unreachable = False
         if not live:
             print_warning(
                 "No local AI server is running on this computer yet. "
@@ -1621,16 +1634,29 @@ def setup_aither_connect(config: dict) -> None:
             chosen = live[ep_pick]
             base_url = chosen["url"]
             model_id = _choose_model_from_live_list(chosen["models"], AITHERBITS_MODEL_ID)
+            already_verified = True
         api_key = "no-key-required"
 
     else:
-        base_url = (prompt("Custom OpenAI-compatible URL", AITHERIUM_GATEWAY_URL) or AITHERIUM_GATEWAY_URL).strip()
+        default_gw = resolve_aitherium_gateway_url()
+        base_url = (prompt("Custom OpenAI-compatible URL", default_gw) or default_gw).strip()
         api_key = (prompt("API key (leave blank if local / not needed)", "", password=True) or "no-key-required").strip()
-        _, models = fetch_live_models(
+        custom_status, models = fetch_live_models(
             base_url,
             token="" if api_key in ("aither-local", "no-key-required") else api_key,
             timeout=4.0,
         )
+        already_verified = custom_status in ("live", "auth_required")
+        allow_unreachable = False
+        if not already_verified:
+            print_warning(f"Endpoint {base_url} did not respond cleanly ({custom_status}).")
+            if not prompt_yes_no(
+                f"Save unreachable endpoint {base_url} anyway?",
+                default=False,
+            ):
+                print_info("Cancelled without modifying your configuration or .env.")
+                return
+            allow_unreachable = True
         model_id = _choose_model_from_live_list(models, AUTO_CONNECT_DEFAULT_MODEL)
 
     wired_mcp = apply_aither_connection(
@@ -1640,10 +1666,33 @@ def setup_aither_connect(config: dict) -> None:
         api_key=api_key,
         provider=provider,
         context_length=context_length,
+        validate_reachability=not already_verified,
+        allow_unreachable=allow_unreachable,
     )
     print_success(f"Connected Aither -> {base_url} (model: {model_id}).")
     if wired_mcp:
         print_success(f"Connected tools: {', '.join(wired_mcp)}")
+
+
+from aither_cli._onboarding_helpers import EndpointUnreachableError
+
+
+def validate_endpoint_reachability(
+    base_url: str,
+    *,
+    token: str = "",
+    timeout: float = 4.0,
+) -> tuple[bool, str, str]:
+    """Verify *base_url* is a valid, reachable HTTP(S) endpoint before persisting it."""
+    from aither_cli._onboarding_helpers import validate_endpoint_reachability_impl
+
+    return validate_endpoint_reachability_impl(
+        base_url,
+        probe_fn=probe_live_models_with_fallback,
+        ssl_ctx_fn=_ssl_context_for_url,
+        token=token,
+        timeout=timeout,
+    )
 
 
 def apply_aither_connection(
@@ -1654,9 +1703,32 @@ def apply_aither_connection(
     api_key: str,
     provider: str = "custom",
     context_length: int | None = None,
+    validate_reachability: bool = True,
+    allow_unreachable: bool = False,
+    probe_timeout: float = 4.0,
 ) -> list[str]:
     """Persist an Aither Router / Local GPU / Aitherium Gateway connection cleanly."""
     from aither_cli.config import save_config, save_env_value
+
+    skip_env = (os.environ.get("AITHER_SKIP_ENDPOINT_VALIDATION") or "").strip().lower() in {  # health: allow HX002 -- cross-repo endpoint validation override
+        "1", "true", "yes", "on",
+    }
+    if validate_reachability and not allow_unreachable and not skip_env:
+        probe_tok = "" if api_key in ("aither-local", "no-key-required", "aither-free") else api_key
+        reachable, status, eff_url = validate_endpoint_reachability(
+            base_url,
+            token=probe_tok,
+            timeout=probe_timeout,
+        )
+        if not reachable:
+            raise EndpointUnreachableError(
+                f"Refusing to persist unreachable endpoint {base_url} ({status}). "
+                "Set AITHER_SKIP_ENDPOINT_VALIDATION=1 or pass allow_unreachable=True to override.",
+                url=base_url,
+                status=status,
+            )
+        if eff_url:
+            base_url = eff_url
 
     resolved_ctx = context_length or (65536 if "35b" in model_id or "coding" in model_id else 32768)
     config["model"] = {
@@ -1681,7 +1753,7 @@ def apply_aither_connection(
     save_config(config)
     save_env_value("OPENAI_BASE_URL", base_url)
     save_env_value("OPENAI_API_KEY", api_key)
-    save_env_value("AITHER_GATEWAY_URL", "https://gateway.aitherium.com")
+    save_env_value("AITHER_GATEWAY_URL", AITHERIUM_API_URL)
     save_env_value("AITHER_MCP_URL", AITHERIUM_MCP_URL)
     if auth_now["token"]:
         save_env_value("AITHER_AUTH_TOKEN", auth_now["token"])
@@ -1701,28 +1773,9 @@ def run_aither_connect_wizard(config: dict | None = None) -> None:
 
 def _stop_stale_local_daemon() -> None:
     """Terminate any idle auto-started local session daemon after config changes."""
-    import os
-    import signal
-    try:
-        from aither_cli.config import get_aither_home
-        home = get_aither_home()
-    except Exception:
-        home = _aither_dir() / "tui"
-    pid_file = home / "gateway.pid"
-    if pid_file.is_file():
-        try:
-            raw = pid_file.read_text(encoding="utf-8").strip()
-            pid = int(json.loads(raw).get("pid", 0)) if raw.startswith("{") else int(raw)
-            if pid > 1 and pid != os.getpid():
-                os.kill(pid, signal.SIGTERM)
-        except Exception:
-            pass
-    for stale in (home / "gateway.sock", pid_file):
-        try:
-            if stale.exists():
-                stale.unlink()
-        except OSError:
-            pass
+    from aither_cli._onboarding_helpers import stop_stale_local_daemon_impl
+
+    stop_stale_local_daemon_impl(_aither_dir())
 
 
 AUTO_CONNECT_DEFAULT_MODEL = AITHERBITS_MODEL_ID
@@ -1741,106 +1794,36 @@ _RECONCILE_CLOUD_PROVIDERS = (
 
 
 def _is_local_or_mesh_url(url: str) -> bool:
-    host = (urllib.parse.urlparse(str(url or "").strip()).hostname or "").strip().lower().strip("[]")
-    if host in {"127.0.0.1", "localhost", "::1"}:
-        return True
-    try:
-        return ipaddress.ip_address(host) in _AITHERMESH_NET
-    except ValueError:
-        return False
+    from aither_cli._onboarding_helpers import is_local_or_mesh_url_impl
+
+    return is_local_or_mesh_url_impl(url)
 
 
 def _is_auxiliary_npc_endpoint(ep) -> bool:
-    """True for small local game-NPC / sidecar servers (e.g. xybrid-local 350M-1B) that should
-    not outrank an already-authenticated primary coding/chat provider."""
-    name_low = str(getattr(ep, "name", "") or "").lower()
-    if "xybrid" in name_low:
-        return True
-    models = tuple(getattr(ep, "models", ()) or ())
-    if models and all(("npc" in m.lower() or "350m" in m.lower()) for m in models):
-        return True
-    return False
+    from aither_cli._onboarding_helpers import is_auxiliary_npc_endpoint_impl
+
+    return is_auxiliary_npc_endpoint_impl(ep)
 
 
 def _evict_provider_models_cache_for_url(base_url: str) -> None:
     """Remove stale cached model lists for *base_url* from provider_models_cache.json."""
-    target = str(base_url or "").strip().rstrip("/").lower()
-    if not target:
-        return
-    try:
-        from aither_cli.config import get_aither_home
-        cache_path = Path(get_aither_home()) / "provider_models_cache.json"
-    except Exception:
-        cache_path = _aither_dir() / "tui" / "provider_models_cache.json"
-    if not cache_path.is_file():
-        return
-    try:
-        data = json.loads(cache_path.read_text(encoding="utf-8"))
-        if not isinstance(data, dict):
-            return
-        prefix = f"custom:{target}"
-        drop_keys = [k for k in data if str(k).lower().startswith(prefix)]
-        if drop_keys:
-            for k in drop_keys:
-                data.pop(k, None)
-            cache_path.write_text(json.dumps(data), encoding="utf-8")
-    except (OSError, ValueError):
-        pass
+    from aither_cli._onboarding_helpers import evict_provider_models_cache_impl
+
+    evict_provider_models_cache_impl(base_url, _aither_dir())
 
 
 def _refresh_custom_provider_entry(config: dict, base_url: str, live_ids: list[str]) -> bool:
     """Keep matching ``custom_providers`` entries aligned with live ``/v1/models``."""
-    target = str(base_url or "").strip().rstrip("/").lower()
-    cprovs = config.get("custom_providers")
-    if not target or not isinstance(cprovs, list) or not live_ids:
-        return False
-    live_lower = {m.lower() for m in live_ids}
-    primary = live_ids[0]
-    changed = False
-    for entry in cprovs:
-        if not isinstance(entry, dict):
-            continue
-        ebase = str(entry.get("base_url") or "").strip().rstrip("/").lower()
-        if ebase != target:
-            continue
-        cur_m = str(entry.get("model") or "").strip()
-        if cur_m and cur_m.lower() not in live_lower:
-            entry["model"] = primary
-            changed = True
-        models_val = entry.get("models")
-        if isinstance(models_val, dict):
-            stale_keys = [k for k in models_val if str(k).lower() not in live_lower]
-            if stale_keys or primary not in models_val:
-                entry["models"] = {mid: {} for mid in live_ids}
-                changed = True
-        elif isinstance(models_val, list):
-            if any(str(k).lower() not in live_lower for k in models_val) or primary not in models_val:
-                entry["models"] = list(live_ids)
-                changed = True
-    return changed
+    from aither_cli._onboarding_helpers import refresh_custom_provider_entry_impl
+
+    return refresh_custom_provider_entry_impl(config, base_url, live_ids)
 
 
 def _pick_first_authenticated_provider() -> Optional[tuple[str, str]]:
     """Return ``(provider, default_model)`` for the first already-authenticated non-local provider."""
-    try:
-        from aither_cli.runtime_provider import resolve_runtime_provider
-        from aither_cli.models import get_default_model_for_provider
-    except Exception:
-        return None
-    for cand_prov in _RECONCILE_CLOUD_PROVIDERS:
-        try:
-            rt = resolve_runtime_provider(requested=cand_prov)
-        except Exception:
-            continue
-        if not isinstance(rt, dict):
-            continue
-        has_creds = bool(rt.get("api_key") or rt.get("credential_pool"))
-        if not has_creds:
-            continue
-        cand_model = str(rt.get("model") or get_default_model_for_provider(cand_prov) or "").strip()
-        if cand_model:
-            return cand_prov, cand_model
-    return None
+    from aither_cli._onboarding_helpers import pick_first_authenticated_provider_impl
+
+    return pick_first_authenticated_provider_impl(_RECONCILE_CLOUD_PROVIDERS)
 
 
 def reconcile_unavailable_default_model(
@@ -1909,38 +1892,21 @@ def reconcile_unavailable_default_model(
     ]
 
     if is_fusion and status != "live":
-        fb = resolve_copilot_fusion_fallback(requested_model=cur_model, config=config)
-        if fb:
-            new_block: dict[str, Any] = {
-                "provider": fb["provider"],
-                "default": fb["model"],
-            }
-            if fb.get("base_url"):
-                new_block["base_url"] = fb["base_url"]
-            if fb.get("api_mode"):
-                new_block["api_mode"] = fb["api_mode"]
-            config["model"] = new_block
-            try:
-                save_config(config)
-            except (OSError, ValueError):
-                return None
-            _evict_provider_models_cache_for_url(probe_url)
-            if not quiet:
-                sys.stderr.write(
-                    f"\033[36m◈ Aither\033[0m \033[2m— '{probe_url}' unavailable ({status}); "
-                    f"routed Copilot Fusion to {fb['reason']}. Use /fusion or /model to change.\033[0m\n"
-                )
-                sys.stderr.flush()
-            return {
-                "reason": "fusion_fallback",
-                "old_provider": cur_provider,
-                "old_model": cur_model,
-                "old_base_url": probe_url,
-                "provider": fb["provider"],
-                "new_model": fb["model"],
-                "base_url": fb.get("base_url") or "",
-                "tier": fb.get("tier") or "",
-            }
+        from aither_cli._onboarding_helpers import apply_fusion_fallback_reconcile
+
+        res = apply_fusion_fallback_reconcile(
+            config=config,
+            cur_provider=cur_provider,
+            cur_model=cur_model,
+            probe_url=probe_url,
+            status=status,
+            quiet=quiet,
+            resolve_fallback_fn=resolve_copilot_fusion_fallback,
+            save_config_fn=save_config,
+            evict_cache_fn=_evict_provider_models_cache_for_url,
+        )
+        if res is not None:
+            return res
 
     # Case 1: Configured local/mesh endpoint IS reachable and serving models.
     if status == "live" and live_ids:
@@ -2012,14 +1978,21 @@ def reconcile_unavailable_default_model(
         else:
             auth = read_aither_auth_json()
             if auth.get("token"):
+                gw_url = resolve_aitherium_gateway_url()
                 gw_status, gw_models = fetch_live_models(
-                    AITHERIUM_GATEWAY_URL, token=auth["token"], timeout=2.5
+                    gw_url, token=auth["token"], timeout=2.5
                 )
+                if (gw_status != "live" or not gw_models) and gw_url != AITHERIUM_MCP_V1_URL:
+                    fb_status, fb_models = fetch_live_models(
+                        AITHERIUM_MCP_V1_URL, token=auth["token"], timeout=2.5
+                    )
+                    if fb_status == "live" and fb_models:
+                        gw_url, gw_status, gw_models = AITHERIUM_MCP_V1_URL, fb_status, fb_models
                 if gw_status == "live" and gw_models:
                     new_provider = "custom"
-                    new_base_url = AITHERIUM_GATEWAY_URL
+                    new_base_url = gw_url
                     new_model = gw_models[0][0]
-                    display_target = AITHERIUM_GATEWAY_URL
+                    display_target = gw_url
             if not new_model and aux_eps:
                 ep = aux_eps[0]
                 new_provider = ep.slug
@@ -2089,9 +2062,11 @@ def _shared_config_candidates(path: Path | None, *, allow_in_tests: bool) -> lis
         # Honor monkeypatched Path.home() or redirected HOME in isolated tests without reading the host home.
         with contextlib.suppress(ImportError, KeyError, OSError):
             import pwd
-            real_home = Path(pwd.getpwuid(os.getuid()).pw_dir).resolve()
-            if user_home.resolve() != real_home:
-                candidates.append(user_home / ".aither" / "config.json")
+            _getuid = getattr(os, "getuid", None)
+            if _getuid is not None:
+                real_home = Path(pwd.getpwuid(_getuid()).pw_dir).resolve()
+                if user_home.resolve() != real_home:
+                    candidates.append(user_home / ".aither" / "config.json")
     return candidates
 
 
@@ -2106,7 +2081,7 @@ def read_aither_shared_config(path: Path | None = None, *, allow_in_tests: bool 
     if cfg_path is None:
         return empty
     try:
-        data: Any = json.loads(cfg_path.read_text(encoding="utf-8"))
+        data: Any = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return empty
     if not isinstance(data, dict):
@@ -2216,15 +2191,23 @@ def auto_connect_from_aither_auth(*, quiet: bool = False) -> bool:
         if offline:
             return False
         chosen_provider = "custom"
-        chosen_url = AITHERIUM_GATEWAY_URL
+        chosen_url = resolve_aitherium_gateway_url()
         env_model = (os.environ.get("AITHER_DEFAULT_MODEL") or "").strip()
         if env_model:
             model_id = env_model
         else:
             gw_status, gw_models = fetch_live_models(
-                AITHERIUM_GATEWAY_URL, token=auth["token"], timeout=3.0
+                chosen_url, token=auth["token"], timeout=3.0
             )
-            model_id = gw_models[0][0] if (gw_status == "live" and gw_models) else AUTO_CONNECT_DEFAULT_MODEL
+            if gw_status != "live" and chosen_url != AITHERIUM_MCP_V1_URL:
+                fb_status, fb_models = fetch_live_models(
+                    AITHERIUM_MCP_V1_URL, token=auth["token"], timeout=3.0
+                )
+                if fb_status == "live":
+                    chosen_url, gw_status, gw_models = AITHERIUM_MCP_V1_URL, fb_status, fb_models
+            if gw_status != "live":
+                return False
+            model_id = gw_models[0][0] if gw_models else AUTO_CONNECT_DEFAULT_MODEL
         ctx_len = 65536 if "35b" in model_id or "coding" in model_id else 32768
         display_target = chosen_url
 
@@ -2258,9 +2241,6 @@ def auto_connect_from_aither_auth(*, quiet: bool = False) -> bool:
     return True
 
 
-AITHERIUM_IDENTITY_URL = "https://idp.aitherium.com"
-AITHERIUM_API_URL = "https://api.aitherium.com"
-AITHERIUM_APP_URL = "https://app.aitherium.com"
 _AWSH_HTTP_UA = "AitherOS-awsh/1.0"
 
 
@@ -2595,7 +2575,7 @@ def persist_aitherium_login(
     existing_auth: dict[str, Any] = {}
     if auth_path.is_file():
         try:
-            loaded = json.loads(auth_path.read_text(encoding="utf-8"))
+            loaded = json.loads(auth_path.read_text(encoding="utf-8-sig"))
             if isinstance(loaded, dict):
                 existing_auth = loaded
         except (OSError, ValueError):
@@ -2620,8 +2600,13 @@ def persist_aitherium_login(
         "user": user_obj,
         "scopes": result.get("scopes") if isinstance(result.get("scopes"), list) else [],
     }
+    cleaned_existing = {
+        k: v
+        for k, v in existing_auth.items()
+        if k not in ("access_token", "token", "api_key", "bearer", "base_url")
+    }
     auth_payload = {
-        **existing_auth,
+        **cleaned_existing,
         "version": 1,
         "active_profile": prof_key,
         "active_tenant_id": tenant_id,
@@ -2662,7 +2647,7 @@ def persist_aitherium_login(
     shell_existing: dict[str, str] = {}
     if shell_path.is_file():
         try:
-            for line in shell_path.read_text(encoding="utf-8").splitlines():
+            for line in shell_path.read_text(encoding="utf-8-sig").splitlines():
                 stripped = line.strip()
                 if not stripped or stripped.startswith("#") or ":" not in line:
                     continue
@@ -2914,7 +2899,7 @@ def logout_aitherium(aither_dir: Path | None = None) -> bool:
     auth_path = base_dir / "auth.json"
     if auth_path.is_file():
         try:
-            data = json.loads(auth_path.read_text(encoding="utf-8"))
+            data = json.loads(auth_path.read_text(encoding="utf-8-sig"))
             if isinstance(data, dict):
                 active = data.pop("active_profile", None)
                 data.pop("active_tenant_id", None)

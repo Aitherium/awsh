@@ -1,89 +1,108 @@
-# awsh quickstart
+# `awsh` 5-Minute Quickstart (v4.6.7+, MIT)
 
-This takes about five minutes. You need awsh installed first; see
-[installation.md](installation.md).
+Get running with `awsh` / `aither` in five minutes using verified v4 CLI commands. If you have not installed `awsh-tui` yet, start with [installation.md](installation.md).
 
-## 1. Ask a question
+---
 
-```bash
-awsh "what does this error mean: EADDRINUSE 127.0.0.1:8001"
-```
-
-When you give awsh a message, it answers once and exits. When you give it
-nothing, it opens the interactive shell:
+## 1. Launch Interactive Mode or Run a One-Shot Query
 
 ```bash
-awsh
+# Full-screen 3-pane OpenTUI (default)
+aither               # or: awsh
+
+# Classic line-mode terminal REPL
+awsh --cli
+
+# One-shot scripted prompt (exits after answering)
+awsh -z "explain EADDRINUSE on 127.0.0.1:8001"
+
+# Pipe stdin into a one-shot query
+git diff | awsh chat --query-file - --oneshot
 ```
 
-Each line you type in the shell goes one of three ways:
+---
 
-| you type | what happens |
-|---|---|
-| `/help` | a slash command, run locally |
-| `!git status` | a shell escape, run by PowerShell 7 (`pwsh`, which must be on `PATH`); `!!` repeats the last one |
-| anything else | a question for the backend |
+## 2. Connect a Provider (Zero-GPU BYOK, Local Endpoint, or OAuth)
 
-While an answer is streaming, you can type a correction and it steers the
-same turn. `/` and `!` lines still run as commands while a turn is
-generating. They are never read as steering text.
-
-## 2. See which backend answered
-
-awsh picks a backend in this order and prints the one it chose:
-
-1. an endpoint you pinned (`--gateway`, `AITHER_API_URL`, or `api_url` in
-   `~/.aither/shell.yaml`)
-2. a local agent daemon on `127.0.0.1:9001`
-3. a local Genesis on `127.0.0.1:8001`
-4. the public cloud gateway (`https://gateway.aitherium.com`), which needs
-   you to sign in
-
-If you have no local stack and no account, use a provider key directly:
+### Zero-GPU BYOK (Claude, OpenAI, Gemini, DeepSeek, OpenRouter)
 
 ```bash
-export DEEPSEEK_API_KEY=...        # your own key; awsh never stores it
-awsh --deepseek "explain this regex: ^(\w+):\s*(.+)$"
+awsh preset use byok-starter
+awsh fusion key anthropic      # or: openai | google | deepseek | openrouter
+awsh preset show byok-starter  # verifies masked 0600 keys in ~/.aither/provider_keys.json
 ```
 
-## 3. Sign in (cloud only)
+### Direct OpenAI-Compatible Endpoint Override (`--base-url` / `--api-key`)
+
+Connect straight to Ollama, llama.cpp, vLLM, LM Studio, or any OpenAI-compatible server without modifying `config.yaml`:
 
 ```bash
-awsh login        # device flow: open the printed link and confirm the code
-awsh whoami       # the identity your requests actually carry
+awsh --base-url http://127.0.0.1:8000/v1 --model <model-id>
+# With an explicit bearer key (never persisted to disk):
+awsh --base-url https://api.example.com/v1 --api-key "$API_KEY" --model <model-id>
 ```
 
-## 4. Use it from scripts
+### Interactive Provider & Local GPU Discovery
 
 ```bash
-git diff | awsh -p "review this diff" --output-format json
+awsh model
 ```
 
-`-p` reads the prompt from its argument, from piped stdin, or both. It prints
-one answer and exits 0 on success or 1 on error. The JSON format is described
-in [api-reference.md](api-reference.md#headless-output).
+### Google Gemini / Google AI Ultra
 
-## 5. Keep the conversation
+- **Gemini API key (zero plugins required):** `awsh auth add google --api-key <GEMINI_API_KEY>` (or `awsh fusion key google`)
+- **Google AI Ultra OAuth subscription:** install the optional `google` plugin first, then sign in:
+  ```bash
+  awsh plugins install google --enable --yes-deps
+  awsh auth add google-ai-ultra
+  ```
+
+---
+
+## 3. Connect Your Aitherium Account (Optional)
+
+Link this machine to Aitherium Cloud (`https://api.aitherium.com/v1` / `https://mcp.aitherium.com`) via RFC 8628 device flow:
 
 ```bash
-awsh --continue          # resume the most recent session
-awsh --resume <id>       # resume a specific one
+aither setup connect
 ```
 
-Transcripts live in `~/.aither/sessions`.
+Credentials are stored with `0600` permissions in `~/.aither/auth.json` (active profile resolved in priority order: `active_profile` -> `portal` -> `cloud` -> `local` -> URL-keyed profiles).
 
-## 6. Answer mistyped lines in your own shell (optional)
+---
+
+## 4. Activate a Task Engineering Mode & Packs
 
 ```bash
-eval "$(awsh init bash)"                          # bash / zsh
-awsh init pwsh | Out-String | Invoke-Expression   # PowerShell
+# Browse and activate a Task Engineering operating mode
+awsh mode list
+awsh mode use engineering-team --preset byok-starter --apply-mcp
+
+# Install before enabling adk pack bundles (canonical hyphenated slugs)
+adk pack install mode-engineering-team && adk pack enable mode-engineering-team
+adk pack install opencopilot-dev && adk pack enable opencopilot-dev
+
+# Or have awsh install & enable the mode's pack automatically when `adk` is on PATH:
+awsh mode use engineering-team --preset byok-starter --apply-pack
 ```
 
-After this, typing a question where a command would go gets you an answer
-instead of `command not found`. Add the line to your profile to keep it.
+---
 
-## Next
+## 5. Resume Sessions & Run Diagnostics
 
-- [configuration.md](configuration.md): every setting and environment variable
-- [plugin-development.md](plugin-development.md): add a brain pack with its own commands
-- [troubleshooting.md](troubleshooting.md): what the common errors mean
+```bash
+awsh -c                        # continue the most recent session
+awsh --resume latest           # resume by session id or 'latest'
+awsh status                    # active model, mode, BYOK readiness & MCP surfaces
+awsh doctor                    # audit config (~/.aither/tui/config.yaml), permissions & tools
+awsh --version
+```
+
+---
+
+## Next Steps
+
+- **Full TUI & Slash-Command Walkthrough:** [TUI_QUICKSTART.md](TUI_QUICKSTART.md)
+- **Installation & Source Builds:** [installation.md](installation.md)
+- **Web Documentation:** [docs.aitherium.com/docs/awsh](https://docs.aitherium.com/docs/awsh)
+- **Issues & Bug Reports:** [github.com/Aitherium/awsh/issues](https://github.com/Aitherium/awsh/issues)

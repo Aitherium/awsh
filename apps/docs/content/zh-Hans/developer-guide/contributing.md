@@ -231,7 +231,7 @@ fix(security): prevent shell injection in sudo password piping
 
 ## 报告问题
 
-- 使用 [GitHub Issues](https://github.com/Aitherium/awsh-tui/issues)
+- 使用 [GitHub Issues](https://github.com/Aitherium/awsh/issues)
 - 请包含：操作系统、Python 版本、Aither 版本（`aither --version`）、完整错误堆栈
 - 包含复现步骤
 - 创建前请检查是否已有重复 issue

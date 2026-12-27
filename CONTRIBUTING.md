@@ -24,10 +24,10 @@ A quick search before you build saves your time and keeps the PR queue clean —
 
 - **Search both open *and* merged PRs and issues** for your topic or error symptom — the duplicate-check in the PR template fires at review time, after you've already done the work:
   ```bash
-  gh search issues --repo Aitherium/awsh-tui "<your terms>"
-  gh search prs --repo Aitherium/awsh-tui --state all "<your terms>"
+  gh search issues --repo Aitherium/awsh "<your terms>"
+  gh search prs --repo Aitherium/awsh --state all "<your terms>"
   ```
-  Or use the web UI: [issues](https://github.com/Aitherium/awsh-tui/issues?q=) · [PRs (all states)](https://github.com/Aitherium/awsh-tui/pulls?q=is%3Apr).
+  Or use the web UI: [issues](https://github.com/Aitherium/awsh/issues?q=) · [PRs (all states)](https://github.com/Aitherium/awsh/pulls?q=is%3Apr).
 - **The issue tracker can lag the code.** Many requested features are already implemented in-tree, so also search the source (`search_files`, or your editor's grep) for the capability before proposing it.
 - **If an open PR already addresses it**, consider reviewing or improving that one instead of opening a competing duplicate.
 - **For larger work**, comment on the issue to signal you're working on it, so others don't start the same thing.
@@ -117,7 +117,7 @@ The rules that most often send a submission back: the plugin must extend Aither 
 | Requirement | Notes |
 |-------------|-------|
 | **Git** | With the `git-lfs` extension installed |
-| **Python 3.14** | The project requires `>=3.14,<3.15`; PM provides the pinned interpreter |
+| **Python 3.11–3.14** | The project requires `>=3.11,<3.15` (PM pins Python 3.14 for the full workspace) |
 | **Node.js** | Use the PM pin, or a version accepted by root `package.json`: `>=26` |
 | **pnpm** | Exactly the `pm/lock.json` pin; `source ./activate` provides it |
 
@@ -201,7 +201,7 @@ and when `VITEST_MAX_WORKERS` or `--maxWorkers` chooses the size.
 
 ### Manual development and test environment
 
-Use the [PM developer workflow](apps/docs/content/en/reference/package-management.md#developer-workflow) to prepare Python 3.14 (`>=3.14,<3.15`) first.
+Use the [PM developer workflow](apps/docs/content/en/reference/package-management.md#developer-workflow) to prepare a supported Python interpreter (`>=3.11,<3.15`; PM pins Python 3.14 for the full workspace) first.
 Run these commands from that checkout with its prepared Python. Keep the same
 development `AITHER_HOME`. PM must be able to start before it can build another
 environment. On Windows, initialize the native C++ build environment for your
@@ -1084,7 +1084,7 @@ test(tools): add unit tests for file_operations
 
 ## Reporting Issues
 
-- Use [GitHub Issues](https://github.com/Aitherium/awsh-tui/issues)
+- Use [GitHub Issues](https://github.com/Aitherium/awsh/issues)
 - Include: OS, Python version, Aither version (`aither --version`), full error traceback
 - Include steps to reproduce
 - Check existing issues before creating duplicates

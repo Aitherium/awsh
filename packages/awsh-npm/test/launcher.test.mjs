@@ -126,6 +126,20 @@ test('WHEEL_FALLBACK_URL matches package.json version 4.6.9 and forwards unified
   }
 });
 
+test('main handles --launcher-version cleanly without spawning', async () => {
+  const code = await main(['--launcher-version']);
+  assert.equal(code, 0);
+});
+
+test('main rejects retired --lite flag with exit code 2 before bootstrapping', async () => {
+  const errors = [];
+  const code = await main(['--lite'], { stderr: (...args) => errors.push(args.join(' ')) });
+  assert.equal(code, 2);
+  const msg = errors.join('\n');
+  assert.equal(msg.includes('--lite'), true);
+  assert.equal(msg.includes('awsh-tui'), true);
+});
+
 test('candidateBinaryDirs prioritizes AITHER_BIN_DIR > UV_TOOL_BIN_DIR > XDG_BIN_HOME > ~/.local/bin > PATH', () => {
   const home = '/fake/home';
   const dirs = candidateBinaryDirs(

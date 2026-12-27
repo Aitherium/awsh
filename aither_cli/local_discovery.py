@@ -179,7 +179,7 @@ def _enrolled_mesh_peers() -> list[tuple[str, str, str]]:
     if not path.is_file():
         return []
     try:
-        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return []
     raw_nodes = doc.get("nodes") if isinstance(doc, dict) else None
@@ -568,7 +568,7 @@ def _candidate_for_slug(raw_slug: str) -> Optional[_ProbeCandidate]:
 
 
 def resolve_discovered_endpoint(name_or_slug: str) -> Optional[DiscoveredEndpoint]:
-    """Resolve a discovered provider slug (e.g. ``custom:local-awzeal-10000`` or ``custom:mesh-dgx-spark-8124``).
+    """Resolve a discovered provider slug (e.g. ``custom:local-awzeal-10000`` or ``custom:mesh-peer-gpu-8124``).
 
     Checks the warm discovery cache first; on a cold process start (such as reloading a saved
     ``config.yaml``), resolves the deterministic endpoint definition directly without blocking

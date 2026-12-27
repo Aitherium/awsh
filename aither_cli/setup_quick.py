@@ -1,6 +1,6 @@
-"""Streamlined setup flows: the Nous Portal one-shot (`aither portal`), first-time quick setup,
-Blank Slate setup and the `--quick` missing-items pass. Names from setup.py are imported lazily
-per function so test patches on ``aither_cli.setup`` take effect."""
+"""Streamlined setup flows: first-time quick setup, Blank Slate setup, the `--quick` missing-items
+pass, and the optional third-party Nous Portal one-shot (`aither portal`). Names from setup.py
+are imported lazily per function so test patches on ``aither_cli.setup`` take effect."""
 
 import contextlib
 import logging
@@ -55,13 +55,13 @@ def _run_nous_flow(config: dict, *, context: str, cancel_exc: tuple, cancel_line
 
 
 def _run_portal_one_shot(config: dict) -> None:
-    """One-shot Nous Portal setup (``aither setup --portal`` / ``aither portal``)."""
+    """One-shot optional third-party Nous Portal setup (``aither setup --portal`` / ``aither portal``)."""
     from aither_cli.setup import _info, _print_banner, _record_setup_completed, print_error, print_info, print_success
-    _print_banner("│     ◈ Aither Setup — Portal (one-shot)                  │")
-    _info(None, "  One subscription, 300+ models, plus the Tool Gateway:",
-          "    web search, image generation, TTS, browser automation",
-          "    — all routed through your Nous Portal sub.", None,
-          "  Sign up: https://portal.nousresearch.com/manage-subscription", None)
+    _print_banner("│     ◈ Aither Setup — Nous Portal (optional provider)    │")
+    _info(None, "  Optional third-party provider (Nous Research Portal):",
+          "    300+ hosted models + Tool Gateway routed through a Nous subscription.", None,
+          "  For native Aitherium Cloud or local GPUs, run `aither setup connect`.",
+          "  Optional Nous Portal signup: https://portal.nousresearch.com/manage-subscription", None)
 
     def _on_error(exc: Exception) -> None:
         from aither_cli.auth_error_copy import provider_setup_failure_lines
@@ -103,12 +103,12 @@ def _imported_model_label(config: dict) -> str:
 
 
 def _quick_setup_nous_portal(config: dict) -> None:
-    """Quick Setup's Nous Portal step: OAuth login + model selection (provider set to "nous" by the save)."""
+    """Quick Setup's optional Nous Portal step: OAuth login + model selection (provider set to "nous" by the save)."""
     from aither_cli.setup import _info, print_header, print_info, print_warning
-    print_header("Nous Portal", gap=True)
-    _info("One subscription, 300+ models, plus the Tool Gateway:",
-          "  web search, image generation, TTS, browser automation.",
-          "Sign up: https://portal.nousresearch.com/manage-subscription", None)
+    print_header("Nous Portal (Optional Provider)", gap=True)
+    _info("Optional third-party Nous Research Portal subscription (300+ models + Tool Gateway).",
+          "For native Aitherium Cloud or local GPUs, run `aither setup connect`.",
+          "Optional signup: https://portal.nousresearch.com/manage-subscription", None)
 
     def _on_error(exc: Exception) -> None:
         from aither_cli.auth_error_copy import provider_setup_failure_lines
@@ -140,8 +140,9 @@ def _claim_free_tier(config: dict) -> None:
         print_success(f"Free tier ready: {anon_auth.GUEST_MODEL}. No account or API key needed.")
         return
     print_warning(reason)
-    rest = [key for key, _label in _POWER_ROWS[2:]]
-    pick = prompt_choice("Set up a model another way:", [label for _key, label in _POWER_ROWS[2:]], 0)
+    fallback_rows = [(k, lbl) for k, lbl in _POWER_ROWS if k not in ("imported", "local_detected")]
+    rest = [key for key, _label in fallback_rows]
+    pick = prompt_choice("Set up a model another way:", [label for _key, label in fallback_rows], 0)
     _POWER_FLOWS[rest[pick]](config)
 
 
@@ -286,13 +287,19 @@ def _print_first_run_primer(config: dict) -> None:
     print()
 
 
-def _run_first_time_quick_setup(config: dict, aither_home, is_existing: bool, power: str = "portal"):
+def _run_first_time_quick_setup(config: dict, aither_home, is_existing: bool, power: str = "aither"):
     """First run after one answer to "How do you want to power Aither?" (*power*, a ``_POWER_ROWS``
     key): set up that model, give everything else its recommended default (terminal runs locally,
     no messaging, no service), then print where to go next."""
     from aither_cli.setup import _apply_default_agent_settings, save_config
 
-    _POWER_FLOWS[power](config)
+    flow = _POWER_FLOWS.get(power)
+    if flow is None:
+        if power == "portal":
+            flow = _quick_setup_nous_portal
+        else:
+            raise ValueError(f"Unknown quick-setup power choice: {power!r}")
+    flow(config)
     _apply_default_agent_settings(config)
     save_config(config)
     _print_first_run_primer(config)

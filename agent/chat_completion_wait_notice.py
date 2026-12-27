@@ -11,6 +11,7 @@ retry policy live with the watchdogs; this is presentation only.
 import http.client
 import json
 import math
+import os
 import ssl
 import urllib.request
 from typing import Any, Optional, Sequence
@@ -42,9 +43,40 @@ _PROGRESS_BAR_WIDTH = 10
 _SSE_PREFILL_COMMENT_PREFIX = "aither-prefill"
 _ROUTER_PREFILL_PORTS = (8150, 8151)
 _DEFAULT_DIRECT_AWZEAL_HEALTH_URLS: tuple[tuple[str, str], ...] = (
-    ("awzeal-5090", "http://127.0.0.1:8126/health"),
-    ("awzeal-spark", "http://100.64.0.1:8124/health"),
+    ("awzeal-local", "http://127.0.0.1:8126/health"),
 )
+
+
+def _resolve_direct_awzeal_health_urls() -> tuple[tuple[str, str], ...]:
+    """Return loopback default plus any user-configured remote GPU health endpoints."""
+    urls: list[tuple[str, str]] = list(_DEFAULT_DIRECT_AWZEAL_HEALTH_URLS)
+    raw_list = (os.environ.get("AITHER_AWZEAL_HEALTH_URLS") or "").strip()  # health: allow HX002 -- cross-repo AitherOS GPU health endpoint override
+    if raw_list:
+        for idx, item in enumerate(raw_list.split(","), start=1):
+            entry = item.strip()
+            if not entry:
+                continue
+            if "=" in entry and not entry.startswith(("http://", "https://")):
+                label, url = entry.split("=", 1)
+                urls.append((label.strip() or f"awzeal-peer-{idx}", url.strip()))
+            else:
+                urls.append((f"awzeal-peer-{idx}", entry))
+    remote_host = (
+        os.environ.get("AITHER_REMOTE_GPU_HOST")  # health: allow HX002 -- cross-repo AitherOS remote GPU host override
+        or os.environ.get("AITHER_SPARK_HOST")
+        or ""
+    ).strip()
+    if remote_host:
+        if remote_host.startswith(("http://", "https://")):
+            peer_url = remote_host.rstrip("/")
+            if not peer_url.endswith("/health"):
+                peer_url = f"{peer_url}/health"
+        else:
+            host_port = remote_host if ":" in remote_host else f"{remote_host}:8124"
+            peer_url = f"http://{host_port}/health"
+        if all(existing_url != peer_url for _, existing_url in urls):
+            urls.append(("awzeal-peer", peer_url))
+    return tuple(urls)
 
 
 def _to_float(value: Any) -> Optional[float]:
@@ -270,7 +302,7 @@ def format_aither_progress(progress: Any) -> Optional[str]:
     - Cold or uncached prefill:
       ``prefilling 4.2K/14.8K (28%) [███░░░░░░░] · 180 tok/s · ~59s left``
     - Large prompts with backend label:
-      ``prefilling 124K/296K (42%) [████░░░░░░] · 465 tok/s · ~6m10s left (awzeal-5090)``
+      ``prefilling 124K/296K (42%) [████░░░░░░] · 465 tok/s · ~6m10s left (awzeal-local)``
     - Omits tok/s when ``tps`` is missing/0, and omits ETA when ``tps`` is missing/0 or ``done >= total``.
     """
     norm = _normalize_progress_dict(progress)
@@ -592,7 +624,8 @@ def probe_local_prefill_progress(
     - Strictly loopback-only for ``base_url`` (never probes cloud/remote origins).
     - Against Aither Router (``:8150`` / ``:8151`` or ``service == "AitherMicroScheduler"``):
       polls ``GET <origin>/v1/prefill/status`` first, falling back to direct ``awzeal-d``
-      ``/health`` endpoints (``127.0.0.1:8126`` RTX 5090 and ``100.64.0.1:8124`` Spark).
+      ``/health`` endpoints (``127.0.0.1:8126`` local GPU and any user-configured
+      ``AITHER_AWZEAL_HEALTH_URLS`` / ``AITHER_REMOTE_GPU_HOST`` peers).
     - Against direct local servers (``:10000``, ``:8126``, etc.): probes ``GET <origin>/health``.
     """
     origin_info = _origin_for_loopback(str(base_url or ""))
@@ -612,7 +645,7 @@ def probe_local_prefill_progress(
         direct_urls = (
             fallback_health_urls
             if fallback_health_urls is not None
-            else _DEFAULT_DIRECT_AWZEAL_HEALTH_URLS
+            else _resolve_direct_awzeal_health_urls()
         )
         return _probe_direct_awzeal_backends(direct_urls, timeout=timeout, est_tokens=est_tokens)
 
@@ -641,7 +674,7 @@ def probe_local_prefill_progress(
         direct_urls = (
             fallback_health_urls
             if fallback_health_urls is not None
-            else _DEFAULT_DIRECT_AWZEAL_HEALTH_URLS
+            else _resolve_direct_awzeal_health_urls()
         )
         return _probe_direct_awzeal_backends(direct_urls, timeout=timeout, est_tokens=est_tokens)
 

@@ -1,85 +1,104 @@
-# Installing awsh
+# Installing `awsh` (`awsh-tui`)
 
-awsh ships as one program with three command names: `awsh`, `aither` and
-`aither-shell`. They are the same binary, so any of them works in the examples
-below.
+`awsh` is the **MIT-licensed** AitherOS interactive AI agent shell and 3-pane OpenTUI cockpit (`Aitherium/awsh`, [LICENSE](../LICENSE)). Installing `awsh-tui` provides four CLI entrypoints: `aither`, `awsh`, `aither-tui`, and `aither-acp`.
 
-## npm (every platform with Node)
+---
+
+## 1. One-Line Installer (Recommended)
+
+Installs `uv` (if needed) and `awsh-tui` with the bundled OpenTUI runtime.
+
+**macOS / Linux / WSL2 / Pixel Terminal:**
+
+```bash
+curl -fsSL https://a30.sh/awsh | sh
+export PATH="$HOME/.local/bin:$PATH"   # required in the current shell if ~/.local/bin is not yet on PATH
+aither --version
+```
+
+**Windows (native PowerShell — no WSL required):**
+
+```powershell
+irm https://a30.run/awsh | iex
+aither --version
+```
+
+---
+
+## 2. Python / `uv` (`awsh-tui` on PyPI)
+
+Requires Python **3.11–3.14** (`uv` downloads and manages Python automatically):
+
+```bash
+uv tool install awsh-tui
+export PATH="$HOME/.local/bin:$PATH"   # or open a new shell
+aither --version
+```
+
+Or with `pip` inside a virtual environment:
+
+```bash
+pip install awsh-tui
+```
+
+> **Warning — PyPI package name collision:** Always install **`awsh-tui`**. **Do not run `pip install awsh`** — the unscoped `awsh` package on PyPI is an unrelated third-party AWS EC2 SSH tool.
+
+---
+
+## 3. npm Front-Door Launcher (`@aitherium/awsh`)
+
+Requires Node.js >= 18. Installs a thin, MIT-licensed Node launcher (`awsh`, `aither`, `aither-tui`) that locates or auto-bootstraps `awsh-tui` via `uv`:
 
 ```bash
 npm i -g @aitherium/awsh
-awsh --version
+awsh --launcher-version
+awsh                  # launches the 3-pane OpenTUI (auto-bootstraps via uv if missing)
+awsh --cli            # classic terminal REPL mode
+awsh --upgrade        # upgrade the underlying awsh-tui runtime via uv
 ```
 
-This needs Node 18 or newer (`engines.node` in `package.json`). The release
-workflow also publishes a legacy mirror, `@aitherium/shell-cli`, which may be
-older. Prefer `@aitherium/awsh`. There is no package called plain `awsh` on npm.
+---
 
-## Standalone binary (no Node)
+## 4. Building & Running from Source (Contributors & `main` Features)
 
-Each release attaches single-file executables compiled with `bun`:
+> **Release alignment note (`v4.6.7` vs `main`):** Tagged releases on PyPI (`awsh-tui==4.6.7`) and npm (`@aitherium/awsh@4.6.7`) track `v4.6.7`, while `main` includes newer unreleased commits (including `awsh mode`, `byok-starter`, `awsh mcp snippet`, and `awsh auth switch`). To install straight from `main`:
+>
+> ```bash
+> uv tool install --force "git+https://github.com/Aitherium/awsh.git"
+> ```
 
-| platform | asset |
-|---|---|
-| Linux x64 | `aither-shell-linux-x64` |
-| macOS Apple Silicon | `aither-shell-macos-arm64` |
-| Windows x64 | `aither-shell-win64.exe` |
-
-They are mirrored to the public release `shell-v<version>` at
-`https://github.com/Aitherium/awdk/releases`, next to a `SHA256SUMS.txt`.
-Check the digest before you run the binary:
+**Full PM-managed contributor checkout (Python + OpenTUI / Node + pnpm):**
 
 ```bash
-v=1.17.0
-curl -fsSLO https://github.com/Aitherium/awdk/releases/download/shell-v$v/aither-shell-linux-x64
-curl -fsSL  https://github.com/Aitherium/awdk/releases/download/shell-v$v/SHA256SUMS.txt \
-  | grep aither-shell-linux-x64 | sha256sum -c -
-install -m 755 aither-shell-linux-x64 ~/.local/bin/awsh
+# macOS / Linux / WSL2
+git clone https://github.com/Aitherium/awsh.git && cd awsh
+./setup-aither.sh
+source ./activate
+pnpm install --frozen-lockfile
+aither --version
 ```
 
-No binary is built for Intel macOS or Linux arm64. On those machines, use npm.
+```powershell
+# Windows (PowerShell)
+git clone https://github.com/Aitherium/awsh.git; cd awsh
+.\setup-aither.ps1
+. .\activate.ps1
+aither --version
+```
 
-## Homebrew
-
-The formula is `packaging/brew/awsh.rb` in the
-[awdk repository](https://github.com/Aitherium/awdk). It is a binary formula: it
-downloads the release asset above, checks its sha256, and installs `awsh` with
-`aither` and `aither-shell` links to it.
+**Lightweight Python-only dev environment (Python 3.11–3.14):**
 
 ```bash
-brew tap aitherium/tap
-brew install awsh
+uv venv --python ">=3.11,<3.15" .venv
+uv pip install --python .venv/bin/python -e . pytest pytest-asyncio
 ```
 
-The tap installs the formula only after it has been copied into
-`Aitherium/homebrew-tap`. Until then, run
-`brew install --formula ./packaging/brew/awsh.rb` from an awdk checkout.
+---
 
-## conda
+## 5. Upgrading, Diagnostics & Next Steps
 
-The recipe is `packaging/conda/awsh/meta.yaml` in the awdk repository. It is not on conda-forge,
-because conda-forge requires an OSI licence and awsh is BUSL-1.1. Build it
-into a local channel like this:
-
-```bash
-conda build packaging/conda/awsh
-conda install --use-local awsh
-```
-
-## winget
-
-The manifests are in `packaging/winget/` in the awdk repository
-(`Aitherium.AitherShell`).
-
-## Staying in lockstep
-
-The brew formula and the conda recipe pin the same version and the same
-digests. A test fails when they drift apart, when a digest is a placeholder,
-or when a URL names an asset the release does not upload. When you bump
-either file, copy the digests from the release's `SHA256SUMS.txt`, never from a build log.
-
-## After installing
-
-Continue with [quickstart.md](quickstart.md). To make a mistyped line in your
-own shell become a question, see `awsh init` in
-[configuration.md](configuration.md#shell-integration-omnibox).
+- Upgrade installed runtime: `aither update` (or `uv tool upgrade awsh-tui`, or `awsh --upgrade` via npm launcher)
+- Verify environment health: `awsh status` and `awsh doctor`
+- Continue to the **[5-Minute Quickstart](quickstart.md)** or **[TUI Setup & Provider Tutorial](TUI_QUICKSTART.md)**
+- Report issues at **[github.com/Aitherium/awsh/issues](https://github.com/Aitherium/awsh/issues)**
+- License: **MIT** ([LICENSE](../LICENSE))

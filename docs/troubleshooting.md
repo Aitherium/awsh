@@ -1,5 +1,7 @@
 # Troubleshooting awsh
 
+> **Note (v4 `awsh-tui`):** For current v4 MIT `awsh-tui` diagnostics, run `awsh doctor` / `awsh status --deep` and see [TUI_QUICKSTART.md](TUI_QUICKSTART.md#step-5--troubleshooting-cheatsheet).
+
 Each heading below is a message awsh prints, or a symptom you would see. Look
 up the message you got.
 
@@ -30,7 +32,7 @@ take the turn.
 The URL you configured serves a web page, not an OpenAI-compatible `/v1`.
 Point `llm_url` or `--gateway` at a host that answers
 `POST /v1/chat/completions`. The default cloud edge is
-`https://gateway.aitherium.com`.
+`https://api.aitherium.com`.
 
 ## `~/.aither/shell.yaml` seems to be ignored
 

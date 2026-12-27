@@ -1,5 +1,7 @@
 # awsh reference
 
+> **Note (v4 `awsh-tui`):** This page archives the legacy v3 flag reference. For current v4 MIT `awsh-tui` commands and flags, run `awsh --help` or see [quickstart.md](quickstart.md) and [TUI_QUICKSTART.md](TUI_QUICKSTART.md).
+
 This page covers the command line, the subcommands, the built-in slash
 commands and the headless output format. For settings, see
 [configuration.md](configuration.md).
@@ -25,7 +27,7 @@ through.
 | `-s`, `--safety <level>` | `unrestricted`, `casual` or `professional` |
 | `--private` | keep the prompt out of logs and training capture |
 | `-i`, `--image <path>` | attach an image. Repeatable |
-| `--gateway [url]` | thin-client mode against a gateway (default `https://gateway.aitherium.com`). Forces raw inference |
+| `--gateway [url]` | thin-client mode against a gateway (default `https://api.aitherium.com`). Forces raw inference |
 | `--inference-mode <mode>` | `auto`, `genesis` or `raw` |
 | `--deepseek [variant]` | talk straight to DeepSeek (`flash`, `reasoner` or a model id) |
 | `--kimi`, `--moonshot [variant]` | talk straight to Moonshot (`k3`, `max` or a model id) |

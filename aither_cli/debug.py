@@ -647,9 +647,8 @@ def _run_debug_share_nous(args, *, log_lines: int, redact: bool) -> None:
     print("\nShare this private link with the Nous team — only Nous staff "
           "(via Google login) can open it.\n"
           "\nPick up the discussion in:\n"
-          "  GitHub Issues        https://github.com/Aitherium/awsh-tui/issues\n"
-          "  Aitherium Docs       https://aitherium.io/docs/awsh\n"
-          "  GitHub Issues        https://github.com/Aitherium/awsh-tui/issues")
+          "  GitHub Issues        https://github.com/Aitherium/awsh/issues\n"
+          "  Aitherium Docs       https://docs.aitherium.com/docs/awsh")
 
 
 def run_debug_delete(args):

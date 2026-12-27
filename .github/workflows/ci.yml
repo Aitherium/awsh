@@ -77,14 +77,14 @@ jobs:
           assert len(aitheros_tools) == 5, f"expected 5 aitheros tools, got {len(aitheros_tools)}: {aitheros_tools}"
           assert len(wesyn_tools) == 16, f"expected 16 wesyn tools, got {len(wesyn_tools)}: {wesyn_tools}"
           assert load_skin("aither").name == "aither"
-          assert load_skin("garg").name == "garg"
+          assert load_skin("wesyn").name == "wesyn"
           from aither_cli.main_tui_launch import _find_bundled_tui
           bundled = _find_bundled_tui()
           assert bundled is not None and bundled.is_file(), "bundled ui-tui entry.js missing from wheel"
           assert (bundled.parent / "package.json").is_file(), "bundled ui-tui package.json missing"
           assert (bundled.parent / "scripts" / "gateway_bootstrap.py").is_file(), "gateway_bootstrap.py missing"
           assert (bundled.parent / "scripts" / "clipboard_image.py").is_file(), "clipboard_image.py missing"
-          print(f"SMOKE PASS: aitheros={len(aitheros_tools)}, wesyn={len(wesyn_tools)}, skins=['aither', 'garg'], tui={bundled}")
+          print(f"SMOKE PASS: aitheros={len(aitheros_tools)}, wesyn={len(wesyn_tools)}, skins=['aither', 'wesyn'], tui={bundled}")
           PY
 
           for bin_name in aither awsh aither-tui; do

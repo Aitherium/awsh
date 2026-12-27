@@ -1156,7 +1156,10 @@ def _lap_bare_custom_row(b: _PickerBuild, custom_providers: list | None) -> None
         pass
     row_name = (
         "Aitherium Gateway (Cloud API)"
-        if base_url_host_matches(api_url, "gateway.aitherium.com")
+        if any(
+            base_url_host_matches(api_url, h)
+            for h in ("api.aitherium.com", "mcp.aitherium.com", "gateway.aitherium.com")
+        )
         else "Custom endpoint"
     )
     b.add_endpoint_row(

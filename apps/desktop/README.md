@@ -264,7 +264,7 @@ Remove-Item -Recurse -Force "$env:LOCALAPPDATA\aither\aither-agent\venv"
 
 - 💬 [Discord](https://discord.gg/NousResearch)
 - 📖 [Documentation](https://aitherium.io/docs/awsh)
-- 🐛 [Issues](https://github.com/Aitherium/awsh-tui/issues)
+- 🐛 [Issues](https://github.com/Aitherium/awsh/issues)
 
 ---
 

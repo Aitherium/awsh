@@ -17,6 +17,7 @@ import logging
 import os
 import ssl
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Any
 
@@ -168,6 +169,34 @@ def format_live_mesh_pool_lines(router_url: str = "http://127.0.0.1:8150") -> li
     return lines
 
 
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def _ssl_context_for_url(url: str) -> ssl.SSLContext | None:
+    """Return an SSLContext for *url* (None for plain HTTP).
+
+    Only strict loopback hostnames (127.0.0.1, localhost, ::1) relax TLS
+    verification for local self-signed routers. All other HTTPS URLs strictly
+    verify certificates (honoring AITHER_CA_BUNDLE when set).
+    """
+    try:
+        parsed = urllib.parse.urlparse(url)
+    except ValueError:
+        return ssl.create_default_context()
+    if parsed.scheme.lower() != "https":
+        return None
+    host = (parsed.hostname or "").strip().lower().rstrip(".")
+    if host in _LOOPBACK_HOSTS:
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        return ctx
+    ca_bundle = (os.environ.get("AITHER_CA_BUNDLE") or "").strip()
+    if ca_bundle and os.path.isfile(ca_bundle):
+        return ssl.create_default_context(cafile=ca_bundle)
+    return ssl.create_default_context()
+
+
 def probe_live_fusion_router_health(timeout: float = 1.5) -> dict[str, Any]:
     """Fast loopback read of ``:8150/health`` (cached in router memory, ~5ms) for live models + exact max_ctx."""
     env_url = (os.environ.get("AITHER_ROUTER_URL") or "").strip().rstrip("/")
@@ -175,9 +204,7 @@ def probe_live_fusion_router_health(timeout: float = 1.5) -> dict[str, Any]:
         return {}
     candidates = [env_url.removesuffix("/v1")] if env_url else ["https://127.0.0.1:8150", "http://127.0.0.1:8150"]
     for base in candidates:
-        ctx = None
-        if base.startswith("https://127.0.0.1") or base.startswith("https://localhost"):
-            ctx = ssl._create_unverified_context()
+        ctx = _ssl_context_for_url(base)
         try:
             req = urllib.request.Request(f"{base}/health", headers={"Accept": "application/json"})
             with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:

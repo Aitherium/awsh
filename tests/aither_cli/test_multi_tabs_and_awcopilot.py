@@ -261,3 +261,184 @@ def test_single_tab_keeps_tab_1_label_across_repeated_renders(monkeypatch):
     text = "".join(str(frag[1]) for frag in frags if len(frag) >= 2)
     assert mgr.tabs[0].title == "Tab 1"
     assert "1:Tab 1" in text and "1:Tab 2" not in text
+
+
+@pytest.mark.parametrize(
+    "remote_url",
+    [
+        "https://api.example.com/v1/fusion/policy",
+        "https://router.evil-test.example:8443/v1/fusion/policy",
+        "HTTPS://api.example.com/v1/fusion/policy",
+        "https://127.0.0.1.evil.example/v1/fusion/policy",
+        "https://localhost.evil.com/v1/fusion/policy",
+        "https://127.0.0.1.nip.io/v1/fusion/policy",
+        "https://evil-localhost.com/v1/fusion/policy",
+        "https://localhost./v1/fusion/policy",
+        "https://127.0.0.1@evil.example/v1/fusion/policy",
+        "https://100.64.0.1:8150/v1/fusion/policy",
+        "https://192.168.1.10:8150/v1/fusion/policy",
+        "https://[::ffff:127.0.0.1]:8150/v1/fusion/policy",
+        "https://[::1]@evil.example:8150/v1/fusion/policy",
+        "https://[invalid:8150/v1/fusion/policy",
+        "https://",
+    ],
+)
+def test_awcopilot_bridge_enforces_strict_tls_for_non_loopback_https(remote_url: str, monkeypatch) -> None:
+    import ssl
+
+    monkeypatch.delenv("AITHER_VERIFY_INTERNAL_TLS", raising=False)
+    ctx = bridge._ssl_context_for_url(remote_url)
+    assert ctx is not None
+    assert ctx.verify_mode == ssl.CERT_REQUIRED
+    assert ctx.check_hostname is True
+
+    # Calling _ssl_context_for_loopback directly with a non-loopback or malformed URL also fails closed.
+    ctx_direct = bridge._ssl_context_for_loopback(remote_url)
+    assert ctx_direct.verify_mode == ssl.CERT_REQUIRED
+    assert ctx_direct.check_hostname is True
+
+
+def test_awcopilot_bridge_rejects_ipv4_mapped_ipv6_loopback() -> None:
+    assert bridge._is_loopback_host("::ffff:127.0.0.1") is False
+    assert bridge._is_loopback_host("[::ffff:127.0.0.1]") is False
+    assert bridge._is_loopback_host("127.0.0.1") is True
+    assert bridge._is_loopback_host("localhost") is True
+    assert bridge._is_loopback_host("::1") is True
+    assert bridge._is_loopback_host("[::1]") is True
+
+
+@pytest.mark.parametrize(
+    "router_url",
+    [
+        "https://localhost.evil.com",
+        "https://[::ffff:127.0.0.1]:8150",
+    ],
+)
+def test_awcopilot_bridge_router_request_passes_strict_tls_for_remote_url(
+    router_url: str,
+    monkeypatch,
+) -> None:
+    import ssl
+
+    monkeypatch.delenv("AITHER_VERIFY_INTERNAL_TLS", raising=False)
+    monkeypatch.setenv("AITHER_ROUTER_URL", router_url)
+    monkeypatch.delenv("AWROUTER_URL", raising=False)
+
+    observed: list[tuple[str, object]] = []
+
+    class _FakeResp:
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self) -> bytes:
+            return b'{"ok": true}'
+
+    def _fake_urlopen(req, timeout=None, context=None):
+        observed.append((req.full_url, context))
+        return _FakeResp()
+
+    with patch("urllib.request.urlopen", side_effect=_fake_urlopen):
+        status, data, base = bridge._router_request("/v1/fusion/policy")
+
+    assert status == 200
+    assert data == {"ok": True}
+    assert base == router_url
+    assert len(observed) == 1
+    ctx = observed[0][1]
+    assert isinstance(ctx, ssl.SSLContext)
+    assert ctx.verify_mode == ssl.CERT_REQUIRED
+    assert ctx.check_hostname is True
+
+
+@pytest.mark.parametrize(
+    "malformed_url",
+    [
+        "https://[::1]@evil.example:8150",
+        "https://[invalid:8150",
+    ],
+)
+def test_awcopilot_bridge_router_request_handles_malformed_ipv6_url_without_crash(
+    malformed_url: str,
+    monkeypatch,
+) -> None:
+    import ssl
+
+    monkeypatch.delenv("AITHER_VERIFY_INTERNAL_TLS", raising=False)
+    monkeypatch.setenv("AITHER_ROUTER_URL", malformed_url)
+    monkeypatch.delenv("AWROUTER_URL", raising=False)
+
+    observed: list[tuple[str, object]] = []
+
+    def _fail_urlopen(req, timeout=None, context=None):
+        observed.append((req.full_url, context))
+        raise OSError("refused")
+
+    with patch("urllib.request.urlopen", side_effect=_fail_urlopen):
+        status, data, base = bridge._router_request("/v1/fusion/policy")
+
+    assert (status, data, base) == (0, None, "")
+    for seen_url, ctx in observed:
+        if seen_url.startswith(malformed_url):
+            assert isinstance(ctx, ssl.SSLContext)
+            assert ctx.verify_mode == ssl.CERT_REQUIRED
+            assert ctx.check_hostname is True
+
+
+@pytest.mark.parametrize(
+    "loopback_url",
+    [
+        "https://127.0.0.1:8150/v1/fusion/policy",
+        "https://localhost:8150/v1/fusion/policy",
+        "https://LOCALHOST:8150/v1/fusion/policy",
+        "https://[::1]:8150/v1/fusion/policy",
+    ],
+)
+def test_awcopilot_bridge_loopback_tls_and_strict_override(loopback_url: str, monkeypatch) -> None:
+    import ssl
+
+    monkeypatch.delenv("AITHER_VERIFY_INTERNAL_TLS", raising=False)
+    ctx_relaxed = bridge._ssl_context_for_url(loopback_url)
+    assert ctx_relaxed is not None
+    assert ctx_relaxed.verify_mode == ssl.CERT_NONE
+    assert ctx_relaxed.check_hostname is False
+
+    monkeypatch.setenv("AITHER_VERIFY_INTERNAL_TLS", "1")
+    ctx_strict = bridge._ssl_context_for_url(loopback_url)
+    assert ctx_strict is not None
+    assert ctx_strict.verify_mode == ssl.CERT_REQUIRED
+    assert ctx_strict.check_hostname is True
+
+
+def test_awcopilot_bridge_plain_http_passes_no_ssl_context() -> None:
+    assert bridge._ssl_context_for_url("http://127.0.0.1:8150/v1/fusion/policy") is None
+    assert bridge._ssl_context_for_url("http://api.example.com/v1/fusion/policy") is None
+
+
+def test_awcopilot_preset_cycle_starts_with_byok_starter_and_wraps(tmp_path) -> None:
+    import json
+
+    assert bridge.COPILOT_PRESET_CYCLE[0] == "byok-starter"
+
+    with patch.object(bridge, "_router_request", return_value=(0, None, "")):
+        ok, nxt, msg = bridge.cycle_copilot_preset(current="unknown-preset", aither_home=tmp_path)
+        assert ok, msg
+        assert nxt == "byok-starter"
+
+        runtime = json.loads((tmp_path / "copilot_runtime.json").read_text(encoding="utf-8"))
+        assert runtime["fusion_preset"] == "byok-starter"
+
+        cur = nxt
+        visited = [cur]
+        for _ in range(len(bridge.COPILOT_PRESET_CYCLE)):
+            ok, cur, msg = bridge.cycle_copilot_preset(current=cur, aither_home=tmp_path)
+            assert ok, msg
+            visited.append(cur)
+
+    assert visited[:-1] == list(bridge.COPILOT_PRESET_CYCLE)
+    assert visited[-1] == "byok-starter"
+

@@ -1,5 +1,7 @@
 # Configuring awsh
 
+> **Note (v4 `awsh-tui`):** This page describes legacy v3 `shell.yaml` / TypeScript settings. For current v4 MIT `awsh-tui` configuration (`~/.aither/tui/config.yaml`, `~/.aither/auth.json`, and `awsh setup connect`), see [TUI_QUICKSTART.md](TUI_QUICKSTART.md) and [quickstart.md](quickstart.md).
+
 Settings come from three places. A command-line flag wins over an environment
 variable, and an environment variable wins over the config file. Every name
 on this page appears in `src/config.ts` or `src/main.ts`, and a test fails if
@@ -46,7 +48,7 @@ over to the cloud automatically.
 | `AITHER_INFERENCE_MODE` | same as `inference_mode` |
 | `AITHER_AGENT` | same as `default_agent` |
 | `AITHER_MODEL` | same as `model` |
-| `AITHER_CLOUD_URL` | cloud failover edge (default `https://gateway.aitherium.com`) |
+| `AITHER_CLOUD_URL` | cloud failover edge (default `https://api.aitherium.com`) |
 | `AITHER_CLOUD_MCP_URL` | cloud MCP edge (default `<cloud>/mcp`) |
 | `AITHER_CLOUD_IDENTITY_URL` | cloud device-login edge (default `https://idp.aitherium.com`) |
 | `AITHER_REQUIRE_AUTH` | set to `1` to refuse the automatic local root profile and require a real sign-in |

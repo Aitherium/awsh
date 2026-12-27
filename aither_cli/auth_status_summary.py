@@ -45,9 +45,11 @@ def _aither_auth_json_path() -> Path | None:
         return user_home / ".aither" / "auth.json"
     with contextlib.suppress(ImportError, KeyError, OSError):
         import pwd
-        real_home = Path(pwd.getpwuid(os.getuid()).pw_dir).resolve()
-        if user_home.resolve() != real_home:
-            return user_home / ".aither" / "auth.json"
+        _getuid = getattr(os, "getuid", None)
+        if _getuid is not None:
+            real_home = Path(pwd.getpwuid(_getuid()).pw_dir).resolve()
+            if user_home.resolve() != real_home:
+                return user_home / ".aither" / "auth.json"
     return None
 
 
@@ -253,7 +255,7 @@ def handle_aitherium_auth_add(args: Any) -> None:
         payload: dict[str, Any] = {}
         if auth_path.is_file():
             with contextlib.suppress(OSError, ValueError):
-                loaded = json.loads(auth_path.read_text(encoding="utf-8"))
+                loaded = json.loads(auth_path.read_text(encoding="utf-8-sig"))
                 if isinstance(loaded, dict):
                     payload = loaded
         payload["access_token"] = token
@@ -286,7 +288,7 @@ def handle_google_auth_add(args: Any, provider: str) -> None:
         save_env_value("GEMINI_API_KEY", key)
         print("Saved GEMINI_API_KEY to .env.")
         if not _google_plugin_loaded("gemini"):
-            print("Note: enable the Google provider plugin with `aither plugins install google --enable` to use Gemini directly.")
+            print("Note: enable the Google provider plugin with `awsh plugins install google --enable` to use Gemini directly, or use `awsh fusion key google` for BYOK Fusion.")
         return
 
     if sys.stdin.isatty() and not _in_test_isolation():
@@ -299,11 +301,12 @@ def handle_google_auth_add(args: Any, provider: str) -> None:
     if provider in GOOGLE_ULTRA_ALIASES:
         raise SystemExit(
             "Google AI Ultra OAuth requires the 'google' provider plugin (or the local Google AI Plan bridge on :8287). "
-            "Install it with `aither plugins install google --enable`, then run `aither auth add google-ai-ultra` "
-            "in an interactive terminal — or configure `adk backend set google-ai-plan`."
+            "Install it with `awsh plugins install google --enable`, then run `awsh auth add google-ai-ultra` "
+            "in an interactive terminal — or use a Gemini API key directly with "
+            "`awsh auth add google --api-key <GEMINI_API_KEY>` / `awsh fusion key google`."
         )
     raise SystemExit(
-        "Google Gemini requires the 'google' provider plugin and a Gemini API key. "
-        "Run `aither plugins install google --enable`, then pass `aither auth add gemini --api-key <GEMINI_API_KEY>` "
-        "(or set GEMINI_API_KEY in .env)."
+        "Google Gemini requires either the 'google' provider plugin (`awsh plugins install google --enable`) "
+        "or a Gemini API key passed directly via `awsh auth add google --api-key <GEMINI_API_KEY>` "
+        "/ `awsh fusion key google` (or set GEMINI_API_KEY in .env)."
     )

@@ -4,8 +4,13 @@ import type { GatewayRpc } from './app/interfaces.js'
 import { t } from './i18n/runtime.js'
 
 export function localCreationOptions(env = process.env): Record<string, unknown> {
+  const nonBlank = (value?: string) => value?.trim() || undefined
   const fields: Record<string, string | undefined> = {
-    model: env.AITHER_MODEL, provider: env.AITHER_TUI_PROVIDER, cwd: env.AITHER_CWD
+    model: nonBlank(env.AITHER_MODEL),
+    provider: nonBlank(env.AITHER_TUI_PROVIDER),
+    base_url: nonBlank(env.AITHER_TUI_BASE_URL),
+    api_key: nonBlank(env.AITHER_TUI_API_KEY),
+    cwd: env.AITHER_CWD?.trim() ? env.AITHER_CWD : undefined
   }
 
   const options: Record<string, unknown> = Object.fromEntries(Object.entries(fields).filter(([, value]) => value))
@@ -55,7 +60,9 @@ export function localCreationOptions(env = process.env): Record<string, unknown>
  *  `setup.runtime_check` resolves that provider; it counts only with a model, the launch's `-m` or the
  *  profile's, since a session created without one cannot be restored (#146478). */
 export async function launchRouteServes(rpc: GatewayRpc, env = process.env): Promise<boolean> {
-  const { model, provider } = localCreationOptions(env)
+  const { base_url, model, provider } = localCreationOptions(env)
+
+  if (base_url) { return true }
 
   if (!provider) { return false }
 

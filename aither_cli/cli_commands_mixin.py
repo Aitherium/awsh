@@ -1561,7 +1561,7 @@ class CLICommandsMixin(CLICommandsSessionToolsMixin, CLIHandoffMixin, CLIStackCo
         return threading.Thread(target=run, daemon=True, name=name)
 
     def _handle_posture_command(self, cmd_original: str = "") -> None:
-        """Show live GPU-wide model posture across RTX 5090 + DGX Spark + Plane-1 + collision guard."""
+        """Show live GPU-wide model posture across local GPU, remote mesh peer, Plane-1, and collision guard."""
         import json as _json
         from plugins.aitheros import _handle_router
 
@@ -1570,8 +1570,8 @@ class CLICommandsMixin(CLICommandsSessionToolsMixin, CLIHandoffMixin, CLIStackCo
         except Exception as exc:
             return _cp(f"  ✗ Could not read GPU posture: {exc}")
 
-        r5090 = data.get("rtx5090") or {}
-        spark = data.get("dgx_spark") or {}
+        local_gpu = data.get("local_gpu") or {}
+        remote_gpu = data.get("remote_gpu") or {}
         cb = data.get("plane1_chatterbox") or {}
         guard = data.get("render_guard") or {}
         mods = data.get("by_modality") or {}
@@ -1579,8 +1579,8 @@ class CLICommandsMixin(CLICommandsSessionToolsMixin, CLIHandoffMixin, CLIStackCo
         lines = [
             "",
             f"  ◈ AitherOS GPU Model Posture · active: {data.get('posture') or 'awzeal-fusion'}",
-            f"    RTX 5090:      free {r5090.get('free_mib', '?')} / {r5090.get('total_mib', '?')} MiB · leased {r5090.get('leased_mib', 0)} MiB · Windows commit {r5090.get('host_commit_pct', '?')}% ({r5090.get('host_commit_used_gb', '?')}/{r5090.get('host_commit_limit_gb', '?')} GB)",
-            f"    DGX Spark:     {spark.get('host', 'dgx-spark')} · awzeal-35b={'live' if spark.get('awzeal_35b_live') else 'unknown'} · code-embed={'live' if spark.get('code_embed_live') else 'unknown'} ({spark.get('code_embed_vram_mib', '?')} MiB)",
+            f"    Local GPU:     free {local_gpu.get('free_mib', '?')} / {local_gpu.get('total_mib', '?')} MiB · leased {local_gpu.get('leased_mib', 0)} MiB · host commit {local_gpu.get('host_commit_pct', '?')}% ({local_gpu.get('host_commit_used_gb', '?')}/{local_gpu.get('host_commit_limit_gb', '?')} GB)",
+            f"    Remote GPU:    {remote_gpu.get('host') or 'unconfigured'} · awzeal-35b={'live' if remote_gpu.get('awzeal_35b_live') else 'unknown'} · code-embed={'live' if remote_gpu.get('code_embed_live') else 'unknown'} ({remote_gpu.get('code_embed_vram_mib', '?')} MiB)",
             f"    Plane-1 Voice: Chatterbox-Turbo ready={cb.get('ready')} loaded={cb.get('loaded')} vram={cb.get('vram_mb', 0.0)} MiB idle ({cb.get('voices_count', 0)} voices, {cb.get('synth_count', 0)} synths)",
         ]
         for mod in ("LLM", "Embeddings", "Voice", "Image/Video", "TRT/3D"):
@@ -1591,9 +1591,9 @@ class CLICommandsMixin(CLICommandsSessionToolsMixin, CLIHandoffMixin, CLIStackCo
 
         if guard.get("blocked"):
             reasons = "; ".join(guard.get("reasons") or [])
-            lines.append(f"    ⚠ Render Guard: BLOCKED local 5090 image/video renders — {reasons}")
+            lines.append(f"    ⚠ Render Guard: BLOCKED local GPU image/video renders — {reasons}")
         else:
-            lines.append("    ✓ Render Guard: CLEAR (safe for local 5090 image/video renders)")
+            lines.append("    ✓ Render Guard: CLEAR (safe for local GPU image/video renders)")
         lines.append("")
         _cp(*lines)
 
@@ -1775,7 +1775,7 @@ class CLICommandsMixin(CLICommandsSessionToolsMixin, CLIHandoffMixin, CLIStackCo
             "",
             "  4. Drive the 3-Pane Workstation Cockpit & Packs",
             "     • `/cockpit` · `/resume` · `/diff` · `/rollback` · `/ctx` · `Ctrl+P`",
-            "     • Agent / Mode Packs:              `adk pack list` · `adk pack enable mode-engineering-team`",
+            "     • Agent / Mode Packs:              `adk pack list` · `adk pack install mode-engineering-team && adk pack enable mode-engineering-team`",
             "     • Live session toggles:            /tools · /skills · /mcp · /plugins · /mode · /posture",
             "",
             "  5. Diagnostics & Full Docs",

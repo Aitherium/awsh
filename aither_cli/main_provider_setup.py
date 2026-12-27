@@ -977,8 +977,18 @@ def _build_provider_picker_rows(config: dict, active: str, provider_labels: dict
         ordered.append((key, label, members))
 
     def _is_aither_custom(info: dict[str, str]) -> bool:
-        hay = f"{info.get('name', '')} {info.get('base_url', '')}".lower()
-        return any(tok in hay for tok in ("aither", "127.0.0.1:8150", "127.0.0.1:8126", "100.64.0."))
+        base_url = str(info.get("base_url") or "")
+        hay = f"{info.get('name', '')} {base_url}".lower()
+        if any(tok in hay for tok in ("aither", "127.0.0.1:8150", "127.0.0.1:8126")):
+            return True
+        try:
+            import ipaddress
+            from urllib.parse import urlparse
+
+            host = (urlparse(base_url).hostname or "").strip().strip("[]")
+            return bool(host and ipaddress.ip_address(host) in ipaddress.ip_network("100.64.0.0/10"))
+        except ValueError:
+            return False
 
     # Put Aitherium / Aither Router / AitherZeal local & fleet providers FIRST (#1-#3),
     # never buried at #39 behind third-party providers.

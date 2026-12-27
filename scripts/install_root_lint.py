@@ -205,16 +205,24 @@ def read_baseline(path: Path = BASELINE) -> dict[str, dict[str, int]]:
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
+def _baseline_count(baseline: dict[str, dict[str, int]], kind: str, rel: str) -> int:
+    section = baseline.get(kind, {})
+    if rel in section:
+        return section[rel]
+    return section.get(current_path(rel), 0)
+
+
 def regressions(current: dict[str, dict[str, int]], baseline: dict[str, dict[str, int]]) -> list[str]:
-    return [f"{kind}: {current_path(rel)} ({n}, baseline {baseline.get(kind, {}).get(rel, 0)})" for kind in KINDS
-            for rel, n in current[kind].items() if n > baseline.get(kind, {}).get(rel, 0)]
+    return [f"{kind}: {current_path(rel)} ({n}, baseline {_baseline_count(baseline, kind, rel)})" for kind in KINDS
+            for rel, n in current[kind].items() if n > _baseline_count(baseline, kind, rel)]
 
 
 def moved_climbs(found: dict[str, list[str]], baseline: dict[str, dict[str, int]]) -> list[str]:
     """Climbs in moved files the baseline knew as root climbs, that no longer reach the root. A new file
     in a moved package climbing to the package is not one: only baselined files climbed to the root."""
     known = set(baseline.get("root_from_file", {})) - {OWNER}
-    return [site for site in found[MOVED] if original_path(site.rsplit(":", 1)[0]) in known]
+    return [site for site in found[MOVED]
+            if original_path(site.rsplit(":", 1)[0]) in known or current_path(site.rsplit(":", 1)[0]) in known]
 
 
 def run_check(

@@ -107,7 +107,7 @@ def _read_aither_config_dict() -> dict[str, Any]:
     if not os.path.isfile(p):
         return {}
     try:
-        data = json.loads(open(p, encoding="utf-8").read())
+        data = json.loads(open(p, encoding="utf-8-sig").read())
         return data if isinstance(data, dict) else {}
     except Exception:
         return {}
@@ -398,7 +398,7 @@ def cmd_bricks(args: Any) -> int:
         cand_file = str(getattr(args, "candidates_file", "") or "").strip()
         if cand_file:
             try:
-                with open(cand_file, encoding="utf-8") as fh:
+                with open(cand_file, encoding="utf-8-sig") as fh:
                     raw_cands = json.loads(fh.read())
             except Exception as exc:
                 err = {"ok": False, "error": f"Failed to read candidates file {cand_file}: {exc}"}
@@ -656,7 +656,7 @@ def _resolve_fusion_bearer() -> str:
     sb_path = os.path.join(aither_dir, "session-bearer")
     if os.path.isfile(sb_path):
         try:
-            tok = open(sb_path, encoding="utf-8").read().strip()
+            tok = open(sb_path, encoding="utf-8-sig").read().strip()
             if tok and not tok.startswith("aither_root_local"):
                 return tok
         except Exception:
@@ -664,14 +664,22 @@ def _resolve_fusion_bearer() -> str:
     auth_path = os.path.join(aither_dir, "auth.json")
     if os.path.isfile(auth_path):
         try:
-            raw = json.loads(open(auth_path, encoding="utf-8").read())
+            raw = json.loads(open(auth_path, encoding="utf-8-sig").read())
             if isinstance(raw, dict):
                 for k in ("access_token", "token", "gateway_token", "api_key", "bearer"):
                     v = str(raw.get(k) or "").strip()
                     if v and not v.startswith("aither_root_local"):
                         return v
                 profs = raw.get("profiles") if isinstance(raw.get("profiles"), dict) else {}
-                order = [raw.get("active_profile"), "idp.aitherium.com", "api.aitherium.com", "gateway.aitherium.com"] + list(profs.keys())
+                order = [
+                    raw.get("active_profile"),
+                    "portal",
+                    "cloud",
+                    "api.aitherium.com",
+                    "idp.aitherium.com",
+                    "mcp.aitherium.com",
+                    "gateway.aitherium.com",
+                ] + list(profs.keys())
                 for pname in order:
                     pobj = profs.get(pname) if isinstance(pname, str) and pname != "local" else None
                     if isinstance(pobj, dict):

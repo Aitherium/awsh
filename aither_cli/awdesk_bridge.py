@@ -30,7 +30,7 @@ _AWDESK_COOLDOWN_S = 20.0
 _awdesk_dead_until = 0.0
 _awdesk_url_cache: tuple[float, str] = (0.0, "")
 _harness_url_cache: tuple[float, str] = (0.0, "")
-_fleet_nodes_cache: tuple[float, list["FleetNode"]] = (0.0, [])
+_fleet_nodes_cache: tuple[float, list[FleetNode]] = (0.0, [])
 _lock = threading.Lock()
 _AITHERMESH_NET = ipaddress.ip_network("100.64.0.0/10")
 
@@ -166,7 +166,7 @@ def harness_token() -> str:
     if tok:
         return tok
     try:
-        return (Path.home() / ".aither" / "harness_token").read_text(encoding="utf-8").strip()
+        return (Path.home() / ".aither" / "harness_token").read_text(encoding="utf-8-sig").strip()
     except OSError:
         return ""
 
@@ -197,9 +197,9 @@ def _cloud_auth_token() -> str:
     if env_tok:
         return env_tok
     try:
-        raw = json.loads((Path.home() / ".aither" / "auth.json").read_text(encoding="utf-8"))
-        if isinstance(raw, dict):
-            return str(raw.get("access_token") or raw.get("token") or "").strip()
+        from aither_cli.aither_connect import read_aither_auth_json
+
+        return read_aither_auth_json().get("token", "").strip()
     except Exception:
         pass
     return ""
@@ -274,7 +274,7 @@ def _load_configured_fleet_nodes() -> list[dict[str, str]]:
     if not cfg_path.is_file():
         return []
     try:
-        raw = json.loads(cfg_path.read_text(encoding="utf-8"))
+        raw = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
     except Exception:
         return []
     items = raw.get("nodes") if isinstance(raw, dict) else raw
@@ -616,7 +616,7 @@ def send_to_harness_session(
         (f"/sessions/{session_id}/input", {"text": text}),
         (f"/sessions/{session_id}/send", {"text": text, "message": text}),
     ):
-        status, data = _http_json(f"{url}{path}", method="POST", body=payload, token=tok, timeout=3.5)
+        status, _data = _http_json(f"{url}{path}", method="POST", body=payload, token=tok, timeout=3.5)
         if 200 <= status < 300:
             _TRACE_RING.record("session", f"steer:{session_id[:8]}", text[:100], session_id=session_id)
             return True, f"Sent to {session_id[:12]}"

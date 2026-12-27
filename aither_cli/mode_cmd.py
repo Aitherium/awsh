@@ -15,7 +15,9 @@ from __future__ import annotations
 import json
 import os
 import shlex
+import shutil
 import stat
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any, Callable
@@ -88,7 +90,7 @@ TASK_ENGINEERING_MODES: dict[str, dict[str, Any]] = {
         ),
         "mcp_endpoints": ("aitherium", "openaw"),
         "quickstart_commands": (
-            "adk pack enable mode-business-desk",
+            "adk pack install mode-business-desk && adk pack enable mode-business-desk",
             "awsh mode use business-desk --preset byok-starter",
             "adk mcp deploy --packs mode-business-desk --dry-run",
         ),
@@ -102,7 +104,7 @@ TASK_ENGINEERING_MODES: dict[str, dict[str, Any]] = {
         "copilot_workflow": "creative-studio",
         "description": (
             "Creator studio for art, music, music videos, 3D avatars, and DarkMatter films "
-            "via BYOK (Gemini/OpenAI/Claude) or sovereign RTX 5090."
+            "via BYOK (Gemini/OpenAI/Claude) or sovereign local GPU."
         ),
         "member_packs": (
             "iris-studio",
@@ -112,7 +114,7 @@ TASK_ENGINEERING_MODES: dict[str, dict[str, Any]] = {
         ),
         "mcp_endpoints": ("iris-studio", "aitherium", "openaw"),
         "quickstart_commands": (
-            "adk pack enable mode-iris-eusyra-studio",
+            "adk pack install mode-iris-eusyra-studio && adk pack enable mode-iris-eusyra-studio",
             "awsh mode use iris-studio --preset byok-starter",
             "adk mcp deploy --packs mode-iris-eusyra-studio --dry-run",
         ),
@@ -141,12 +143,137 @@ TASK_ENGINEERING_MODES: dict[str, dict[str, Any]] = {
         ),
         "mcp_endpoints": ("opencopilot", "aitherium", "openaw", "iris-studio"),
         "quickstart_commands": (
-            "adk pack enable mode-engineering-team",
+            "adk pack install mode-engineering-team && adk pack enable mode-engineering-team",
             "awsh mode use engineering-team --preset byok-starter",
             "adk mcp deploy --packs mode-engineering-team --dry-run",
         ),
     },
 }
+
+_PACK_SLUG_ALIASES: dict[str, str] = {
+    "opencopilot.dev": "opencopilot-dev",
+    "mode.business-desk": "mode-business-desk",
+    "mode.iris-eusyra-studio": "mode-iris-eusyra-studio",
+    "mode.engineering-team": "mode-engineering-team",
+}
+
+
+def normalize_pack_slug(slug: str) -> str:
+    """Normalize legacy dotted pack slugs to canonical hyphenated catalog slugs."""
+    cleaned = str(slug or "").strip()
+    return _PACK_SLUG_ALIASES.get(cleaned.lower(), cleaned)
+
+
+def ensure_mode_pack_enabled(
+    pack_slug: str,
+    *,
+    auto_install: bool = True,
+    timeout: float = 60.0,
+) -> dict[str, Any]:
+    """Ensure a mode pack is installed before enabling it via ``adk``.
+
+    Never crashes if ``adk`` is absent on PATH; returns a structured status dict
+    with an actionable fallback command.
+    """
+    pack = normalize_pack_slug(pack_slug)
+    cmd_hint = f"adk pack install {pack} && adk pack enable {pack}"
+    adk_bin = shutil.which("adk")
+    if not adk_bin:
+        return {
+            "ok": False,
+            "pack": pack,
+            "installed": False,
+            "enabled": False,
+            "adk_available": False,
+            "error": f"`adk` CLI not found on PATH. Install `awdk`, then run: {cmd_hint}",
+            "command": cmd_hint,
+        }
+
+    installed_locally = (_aither_shared_dir() / "packs" / pack).exists()
+    did_install = False
+
+    if not installed_locally and auto_install:
+        try:
+            inst = subprocess.run(
+                [adk_bin, "pack", "install", pack],
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            return {
+                "ok": False,
+                "pack": pack,
+                "installed": False,
+                "enabled": False,
+                "adk_available": True,
+                "error": str(exc),
+                "command": cmd_hint,
+            }
+        if inst.returncode != 0:
+            detail = (inst.stderr or inst.stdout or f"adk pack install {pack} exited {inst.returncode}").strip()
+            return {
+                "ok": False,
+                "pack": pack,
+                "installed": False,
+                "enabled": False,
+                "adk_available": True,
+                "error": detail,
+                "command": cmd_hint,
+            }
+        did_install = True
+
+    try:
+        en = subprocess.run(
+            [adk_bin, "pack", "enable", pack],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {
+            "ok": False,
+            "pack": pack,
+            "installed": installed_locally or did_install,
+            "enabled": False,
+            "adk_available": True,
+            "error": str(exc),
+            "command": cmd_hint,
+        }
+
+    if en.returncode != 0 and auto_install and not did_install:
+        try:
+            inst_retry = subprocess.run(
+                [adk_bin, "pack", "install", pack],
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                check=False,
+            )
+            if inst_retry.returncode == 0:
+                did_install = True
+                en = subprocess.run(
+                    [adk_bin, "pack", "enable", pack],
+                    capture_output=True,
+                    text=True,
+                    timeout=timeout,
+                    check=False,
+                )
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+    err_detail = "" if en.returncode == 0 else (en.stderr or en.stdout or f"adk pack enable {pack} exited {en.returncode}").strip()
+    return {
+        "ok": en.returncode == 0,
+        "pack": pack,
+        "installed": installed_locally or did_install or en.returncode == 0,
+        "enabled": en.returncode == 0,
+        "adk_available": True,
+        "error": err_detail,
+        "command": cmd_hint,
+    }
 
 _MODE_ALIASES: dict[str, str] = {
     "business-desk": "business-desk",
@@ -480,6 +607,7 @@ def apply_task_engineering_mode(
     preset: str | None = None,
     apply_mcp: bool = False,
     sync_router: bool = False,
+    apply_pack: bool = False,
 ) -> dict[str, Any]:
     """Activate and persist a Task Engineering operating mode cleanly."""
     from aither_cli.cli_fusion_command import FUSION_PRESETS, _sync_fusion_policy_to_router
@@ -542,8 +670,9 @@ def apply_task_engineering_mode(
 
     router_synced = _sync_fusion_policy_to_router(fusion_cfg) if sync_router else False
     byok = get_byok_starter_status(config)
+    pack_status = ensure_mode_pack_enabled(spec["pack"]) if apply_pack else None
 
-    return {
+    result: dict[str, Any] = {
         "ok": True,
         "mode": mode_id,
         "label": spec["label"],
@@ -558,6 +687,9 @@ def apply_task_engineering_mode(
         "state_file": str(state_file),
         "mcp_json": build_mcp_client_snippet(mode_id)["mcp_json"],
     }
+    if pack_status is not None:
+        result["pack_status"] = pack_status
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -584,8 +716,8 @@ def _print_mode_list(active_mode: str | None, *, emit: Callable[[str], Any] = pr
         emit(f"      MCP         : {eps}")
         emit(f"      Summary     : {spec['description']}")
     emit("")
-    emit(color("  Commands: awsh mode show <mode>  |  awsh mode use <mode> [--preset byok-starter] [--apply-mcp]", Colors.DIM))
-    emit(color("            awsh mode mcp-json [mode]  |  adk pack enable <mode-pack>  |  adk mcp deploy --dry-run", Colors.DIM))
+    emit(color("  Commands: awsh mode show <mode>  |  awsh mode use <mode> [--preset byok-starter] [--apply-mcp] [--apply-pack]", Colors.DIM))
+    emit(color("            awsh mode mcp-json [mode]  |  adk pack install <mode-pack> && adk pack enable <mode-pack>  |  adk mcp deploy --dry-run", Colors.DIM))
     emit("")
 
 
@@ -623,6 +755,14 @@ def _print_mode_detail(detail: dict[str, Any], byok: dict[str, Any], *, emit: Ca
     emit("")
 
 
+def _emit_mode_error(err: str, *, as_json: bool) -> int:
+    if as_json:
+        _emit_json({"ok": False, "error": err})
+    else:
+        print(color(f"  ✗ {err}", Colors.RED), file=sys.stderr)
+    return 2
+
+
 def cmd_mode(args: Any) -> int:
     """Handler for ``awsh mode <list|show|use|mcp-json>``."""
     action = str(getattr(args, "mode_action", None) or "list").strip().lower()
@@ -642,12 +782,7 @@ def cmd_mode(args: Any) -> int:
         target_raw = getattr(args, "mode_name", None) or active_mode or "engineering-team"
         mode_id = resolve_mode_id(target_raw)
         if not mode_id:
-            err = f"Unknown mode {target_raw!r}. Choose one of: {', '.join(TASK_ENGINEERING_MODES)}"
-            if as_json:
-                _emit_json({"ok": False, "error": err})
-            else:
-                print(color(f"  ✗ {err}", Colors.RED), file=sys.stderr)
-            return 2
+            return _emit_mode_error(f"Unknown mode {target_raw!r}. Choose one of: {', '.join(TASK_ENGINEERING_MODES)}", as_json=as_json)
         detail = _mode_detail_dict(mode_id, active_mode=active_mode)
         byok = get_byok_starter_status()
         if as_json:
@@ -663,12 +798,7 @@ def cmd_mode(args: Any) -> int:
     if action in ("mcp-json", "snippet"):
         target_raw = getattr(args, "mode_name", None) or active_mode
         if target_raw and not resolve_mode_id(target_raw):
-            err = f"Unknown mode {target_raw!r}. Choose one of: {', '.join(TASK_ENGINEERING_MODES)}"
-            if as_json:
-                _emit_json({"ok": False, "error": err})
-            else:
-                print(color(f"  ✗ {err}", Colors.RED), file=sys.stderr)
-            return 2
+            return _emit_mode_error(f"Unknown mode {target_raw!r}. Choose one of: {', '.join(TASK_ENGINEERING_MODES)}", as_json=as_json)
         snippet = build_mcp_client_snippet(target_raw)
         if as_json:
             _emit_json({"ok": True, **snippet})
@@ -680,20 +810,17 @@ def cmd_mode(args: Any) -> int:
     if action == "use":
         target_raw = str(getattr(args, "mode_name", "") or "").strip()
         if not target_raw:
-            err = f"Usage: awsh mode use <{'|'.join(TASK_ENGINEERING_MODES)}>"
-            if as_json:
-                _emit_json({"ok": False, "error": err})
-            else:
-                print(color(f"  ✗ {err}", Colors.RED), file=sys.stderr)
-            return 2
+            return _emit_mode_error(f"Usage: awsh mode use <{'|'.join(TASK_ENGINEERING_MODES)}>", as_json=as_json)
         preset_override = str(getattr(args, "preset", "") or "").strip() or None
         apply_mcp = bool(getattr(args, "apply_mcp", False))
         sync_router = bool(getattr(args, "sync_router", False))
+        apply_pack = bool(getattr(args, "apply_pack", False))
         res = apply_task_engineering_mode(
             target_raw,
             preset=preset_override,
             apply_mcp=apply_mcp,
             sync_router=sync_router,
+            apply_pack=apply_pack,
         )
         if as_json:
             _emit_json(res)
@@ -703,7 +830,13 @@ def cmd_mode(args: Any) -> int:
             return 2
         print()
         print(color(f"  ✓ Active Task Engineering mode: {res['mode']} ({res['label']})", Colors.GREEN, Colors.BOLD))
-        print(f"    Pack bundle : {res['pack']}  (`adk pack enable {res['pack']}`)")
+        print(f"    Pack bundle : {res['pack']}  (`adk pack install {res['pack']} && adk pack enable {res['pack']}`)")
+        if "pack_status" in res:
+            pst = res["pack_status"]
+            if pst.get("ok"):
+                print(color(f"    Pack enabled: ✓ {pst['pack']}", Colors.GREEN))
+            else:
+                print(color(f"    Pack status : ○ {pst.get('error') or pst.get('command')}", Colors.YELLOW))
         print(f"    Preset      : {res['preset']}" + (" (synced to :8150)" if res["router_synced"] else ""))
         eps = ", ".join(ep["url"] for ep in res["mcp_endpoints"])
         print(f"    MCP         : {eps}")

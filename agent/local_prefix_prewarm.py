@@ -238,7 +238,7 @@ def _send_prewarm_request(
             ctx = _ssl_context_for_url(url)
         except Exception:
             import ssl
-            ctx = ssl._create_unverified_context()
+            ctx = ssl.create_default_context()
         conn: http.client.HTTPConnection = http.client.HTTPSConnection(host, port, timeout=timeout_s, context=ctx)
     else:
         conn = http.client.HTTPConnection(host, port, timeout=timeout_s)

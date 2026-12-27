@@ -85,7 +85,7 @@ def test_sync_prewarm_sends_exact_prefix_and_deduplicates():
         assert body["tools"] == tools
 
         # Second call within TTL deduplicates without hitting server again
-        res2 = lpp.warm_local_prefix_kv_sync(
+        _res2 = lpp.warm_local_prefix_kv_sync(
             model="aitherzeal-35b",
             base_url=f"http://127.0.0.1:{port}/v1",
             system_prompt="You are Aither.",

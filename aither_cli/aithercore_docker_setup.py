@@ -5,7 +5,7 @@ Presents the complete canonical Aitherium model lineup across all 5 families:
   - **AitherBits** (4B-v3-Omni / 4B-v2 — CPU & GPU)
   - **AitherZeal-35B** (LB2 / 128E / v2.1 / Orchestrator / Engineer — NVIDIA CUDA MoE)
   - **AitherGale** (95B / 422B Mistral-5 MoE — workstation/cluster)
-  - **AitherApex** (552B DeepSeek-V4.1 MoE — 64 GB+ RAM / DGX Spark / cluster)
+  - **AitherApex** (552B DeepSeek-V4.1 MoE — 64 GB+ RAM / unified workstations / cluster)
 
 Supports pressing Enter for the hardware-sized recommended default, selecting one or
 multiple runnable models (e.g. ``1,3,6`` or ``all``) to pre-stage in volume
@@ -147,11 +147,11 @@ WORKSTATION_MODELS: list[dict[str, str]] = [
             "  https://huggingface.co/Aitherium/AitherGale-95B-PTQ1_0\n"
             "  https://huggingface.co/Aitherium/AitherGale-422B-MixedV3-Hadamard"
         ),
-        "note": "Mistral-5 / Nemochonk MoE weights; run on 32 GB+ RTX 5090 or 192 GB unified workstations.",
+        "note": "Mistral-5 / Nemochonk MoE weights; run on 32 GB+ GPUs or 192 GB unified workstations.",
     },
     {
         "name": "AitherApex-552B",
-        "summary": "232.3–313.4 GB · DeepSeek-V4.1 MoE (64 GB+ RAM io_uring / DGX Spark)",
+        "summary": "232.3–313.4 GB · DeepSeek-V4.1 MoE (64 GB+ RAM io_uring / unified workstations)",
         "repos": (
             "https://huggingface.co/Aitherium/AitherApex-552B-1214-MixedV3-Hadamard\n"
             "  https://huggingface.co/Aitherium/AitherApex-552B-1214-PTQ1_0-Full384"
@@ -262,7 +262,7 @@ def discover_mounted_cartridges() -> list[dict[str, Any]]:
     if not reg_path.is_file():
         return []
     try:
-        reg = json.loads(reg_path.read_text(encoding="utf-8"))
+        reg = json.loads(reg_path.read_text(encoding="utf-8-sig"))
         mounted = reg.get("mounted") if isinstance(reg, dict) else {}
         out: list[dict[str, Any]] = []
         if isinstance(mounted, dict):
@@ -531,7 +531,15 @@ def setup_aithercore_docker(
         if not _prestage_extra_model(runtime, image, extra["preset"]):
             print_warning(f"Could not pre-cache {extra['name']} right now; continuing with {active_tier['name']}.")
 
-    subprocess.run([runtime, "rm", "-f", CONTAINER_NAME], capture_output=True, text=True, check=False)
+    subprocess.run(
+        [runtime, "rm", "-f", CONTAINER_NAME],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+        timeout=30,
+    )
 
     run_cmd = build_container_run_cmd(
         runtime,
@@ -545,7 +553,9 @@ def setup_aithercore_docker(
         f"Starting {active_tier['name']} on http://127.0.0.1:{port}/v1 "
         f"(kv_quant={kv_quant}, ctx={ctx}; first boot downloads + SHA-256 checks weights into volume `aithercore-models`)..."
     )
-    start_r = subprocess.run(run_cmd, capture_output=True, text=True, check=False)
+    start_r = subprocess.run(
+        run_cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False, timeout=120
+    )
     if start_r.returncode != 0:
         print_error((start_r.stderr or start_r.stdout or "Failed to start Aither container").strip())
         return False

@@ -325,6 +325,14 @@ export async function main(argv = process.argv.slice(2), opts = {}) {
     return 0;
   }
 
+  if (argv.includes('--lite')) {
+    stderr(
+      '[awsh] `--lite` was retired when awsh unified on v4 (awsh-tui).\n' +
+        'Run `awsh` (or `aither`) for the unified OpenTUI, `awsh --cli` for the classic REPL, or `awsh --upgrade` to update.',
+    );
+    return 2;
+  }
+
   const parsedDepth = Number.parseInt(String(env[LAUNCHER_DEPTH_ENV] ?? '0'), 10);
   const depth = Number.isFinite(parsedDepth) && parsedDepth > 0 ? parsedDepth : 0;
   if (depth >= MAX_LAUNCHER_DEPTH) {
@@ -350,8 +358,8 @@ export async function main(argv = process.argv.slice(2), opts = {}) {
   if (!bin) {
     stderr(
       '[awsh] Unable to locate or install awsh-tui.\n' +
-        'Run: curl -fsSL https://a30.sh/awsh | sh  (macOS/Linux)\n' +
-        '  or: irm https://a30.run/awsh | iex       (Windows PowerShell)',
+        'Run: curl -fsSL https://a30.sh/awsh | sh && export PATH="$HOME/.local/bin:$PATH"  (macOS/Linux)\n' +
+        '  or: irm https://a30.run/awsh | iex                                               (Windows PowerShell)',
     );
     return 1;
   }

@@ -245,17 +245,32 @@ async def test_documented_env_opt_ins_ride_the_classic_create_and_bypass_needs_a
 
 @pytest.mark.asyncio
 async def test_launch_key_flags_are_never_silently_dropped(monkeypatch, tmp_path, capsys):
-    """N23: `--tui` cannot carry --api-key/--base-url/--reasoning into Ink's create yet, so it
-    refuses them (exit 2) instead of running on the profile's endpoint; classic chat re-supplies
+    """N23 / AWSH-04: `--tui` still refuses --reasoning (exit 2) while cleanly forwarding
+    --base-url and --api-key to _launch_tui (never silently dropped); classic chat re-supplies
     the launch key on resume (an owner restart revoked it) and `/new` keeps it."""
     from contextlib import asynccontextmanager
-    from aither_cli import gateway_chat, gateway_chat_commands, main as main_mod
+    from aither_cli import gateway_chat, gateway_chat_commands, gateway_runtime_attach, main as main_mod
     from aither_cli.gateway_chat_view import GatewayChatView
-    monkeypatch.setattr(main_mod, "_launch_tui", lambda *_a, **_k: pytest.fail("TUI launched without the flags"))
-    for flag in ("api_key", "base_url", "reasoning"):
-        with pytest.raises(SystemExit) as refused:
-            main_mod.cmd_chat(argparse.Namespace(tui=True, **{flag: "x"}))
-        assert refused.value.code == 2 and "--" + flag.replace("_", "-") in capsys.readouterr().err
+    launched = []
+    prewarm_calls = []
+    monkeypatch.setenv("AITHER_HOME", str(tmp_path))
+    monkeypatch.setenv("AITHER_PREWARM_DAEMON", "0")
+    monkeypatch.setattr(gateway_runtime_attach, "prewarm_gateway", lambda home, **_k: prewarm_calls.append(home))
+    monkeypatch.setattr(main_mod, "_launch_tui", lambda *a, **k: launched.append((a, k)))
+    monkeypatch.setattr(main_mod, "_apply_copilot_workflow_startup", lambda _a: None)
+    with pytest.raises(SystemExit) as refused:
+        main_mod.cmd_chat(argparse.Namespace(tui=True, reasoning="high"))
+    assert refused.value.code == 2 and "--reasoning" in capsys.readouterr().err
+    assert not launched
+    monkeypatch.setattr(main_mod, "_pin_kanban_board_env", lambda: None)
+    monkeypatch.setattr(main_mod, "_start_chat_background_prefetch", lambda: None)
+    monkeypatch.setattr(main_mod, "_confirm_startup_expensive_model_override", lambda _a: None)
+    monkeypatch.setattr("aither_cli.observability.shared_metrics_consent.offer_consent_before_chat", lambda _a: None)
+    main_mod.cmd_chat(argparse.Namespace(tui=True, base_url="http://127.0.0.1:8080/v1", api_key="k"))
+    assert len(launched) == 1
+    assert launched[0][1]["base_url"] == "http://127.0.0.1:8080/v1"
+    assert launched[0][1]["api_key"] == "k"
+    assert len(prewarm_calls) == 1
     calls = []
 
     class Peer:

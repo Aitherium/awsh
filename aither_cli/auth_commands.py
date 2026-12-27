@@ -642,26 +642,36 @@ def _resolve_auth_add_provider(args) -> tuple[str, str, str, bool]:
     raw_low = (raw_provider or "").strip().lower()
     requested_type = str(getattr(args, "auth_type", "") or "").strip().lower()
     has_api_key = bool(str(getattr(args, "api_key", None) or "").strip())
+    if raw_low in ("google", "google-gemini", "google-ai-studio", "gemini") and (
+        has_api_key or requested_type in ("api_key", "api-key")
+    ):
+        return raw_provider, "gemini", requested_type, has_api_key
     if raw_low in _GOOGLE_ULTRA_ALIASES and requested_type not in ("api_key", "api-key") and not has_api_key:
         return raw_provider, "google-ai-ultra", requested_type, has_api_key
     return raw_provider, _typed_provider(raw_provider), requested_type, has_api_key
 
 
+def _handle_aitherium_add_dispatch(args) -> None:
+    if (
+        getattr(args, "api_key", None) is None
+        and not getattr(args, "portal_url", None)
+        and not getattr(args, "no_browser", False)
+        and not sys.stdin.isatty()
+    ):
+        from aither_cli.auth_status_summary import handle_aitherium_auth_add
+
+        handle_aitherium_auth_add(args)
+        return
+    _auth_add_aitherium(args)
+
+
 def auth_add_command(args) -> None:
     raw_provider, provider, requested_type, has_api_key = _resolve_auth_add_provider(args)
     if provider in _AITHERIUM_ALIASES:
-        if (
-            getattr(args, "api_key", None) is None
-            and not getattr(args, "portal_url", None)
-            and not getattr(args, "no_browser", False)
-            and not sys.stdin.isatty()
-        ):
-            from aither_cli.auth_status_summary import handle_aitherium_auth_add
-            handle_aitherium_auth_add(args)
-            return
-        _auth_add_aitherium(args)
+        _handle_aitherium_add_dispatch(args)
         return
-    provider = _normalize_google_alias(provider)
+    if not has_api_key and requested_type not in ("api_key", "api-key"):
+        provider = _normalize_google_alias(provider)
     if dispatch_plugin_auth("add", args, provider):
         return
     if provider in _GOOGLE_PLUGIN_PROVIDERS and provider not in PROVIDER_REGISTRY:
@@ -686,8 +696,10 @@ def auth_add_command(args) -> None:
             return
         if provider == "gemini" and provider not in PROVIDER_REGISTRY:
             raise SystemExit(
-                "Unknown provider 'gemini'. Google Gemini moved out of core into the 'google' plugin: "
-                "install it with `awsh plugins install google`."
+                "Google Gemini requires either the external 'google' provider plugin "
+                "(`awsh plugins install google --enable`) or an API key via "
+                "`awsh auth add google --api-key <GEMINI_API_KEY>` / `awsh fusion key google` "
+                "(or set GEMINI_API_KEY in .env)."
             )
         if provider != "gemini" and requested_type not in ("api_key", "api-key"):
             _fallback_google_ai_plan_auth(args, provider)
@@ -1404,7 +1416,25 @@ def auth_logout_command(args) -> None:
         else:
             print("No active Aitherium session found.")
         return
+    if provider:
+        provider = _normalize_google_alias(provider)
     if dispatch_plugin_auth("logout", args, provider or ""):
+        return
+    if provider in _GOOGLE_PLUGIN_PROVIDERS and provider not in PROVIDER_REGISTRY:
+        cleared = 0
+        for pool_name in ("google-ai-ultra", "gemini"):
+            pool = load_pool(pool_name)
+            while pool.entries():
+                if pool.remove_index(0) is None:
+                    break
+                cleared += 1
+        if cleared:
+            print(f"Cleared {cleared} stored Google credential(s).")
+        else:
+            print(
+                "No Google credentials stored (if using the external Google provider plugin, "
+                "run `awsh plugins install google --enable`, or unset GEMINI_API_KEY)."
+            )
         return
     if moved := _moved_auth_hint("logout", provider or ""):
         raise SystemExit(moved)

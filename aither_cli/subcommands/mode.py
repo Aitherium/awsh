@@ -64,6 +64,13 @@ def build_mode_parser(subparsers, *, cmd_mode: Callable) -> None:
         default=False,
         help="Push the selected preset to local Aither Router (:8150/v1/fusion/policy)",
     )
+    use_p.add_argument(
+        "--apply-pack",
+        dest="apply_pack",
+        action="store_true",
+        default=False,
+        help="Install (if needed) and enable this mode's adk pack bundle via 'adk pack install && adk pack enable'",
+    )
     use_p.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
     use_p.set_defaults(func=cmd_mode)
 

@@ -479,6 +479,9 @@ def _hermetic_environment(tmp_path, tmp_path_factory, monkeypatch):
     # makes ensure() raise FeatureUnavailable immediately instead.
     # extras tests override this var in both directions.
     monkeypatch.setenv("AITHER_DISABLE_LAZY_INSTALLS", "1")
+    # Prevent cmd_chat()'s fire-and-forget prewarm_gateway() thread from racing
+    # past per-test _live_system_guard teardown and spawning detached daemons.
+    monkeypatch.setenv("AITHER_PREWARM_DAEMON", "0")
 
     # 5. Reset plugin singleton so tests don't leak plugins from
     #    ~/.aither/tui/plugins/ (which, per step 3, is now empty — but the

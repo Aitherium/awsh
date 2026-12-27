@@ -1,7 +1,8 @@
 import { canonicalRequest, canonicalResult, sharedControlParams } from '@aither/shared/gateway-canonical'
 import { expect, it } from 'vitest'
 
-import { localCreationOptions } from '../launchOptions.js'
+import type { GatewayRpc } from '../app/interfaces.js'
+import { launchRouteServes, localCreationOptions } from '../launchOptions.js'
 
 it.each(['AITHER_SAFE_MODE', 'AITHER_IGNORE_USER_CONFIG'])('carries %s on the launching session policy', flag => {
   const field = flag === 'AITHER_SAFE_MODE' ? 'safe_mode' : 'ignore_user_config'
@@ -66,4 +67,65 @@ it('sends the launcher\'s client environment (LC-8, T3) only to a gateway that t
   for (const raw of ['not json', '[]', '{"PATH": 1}']) {
     expect(localCreationOptions({ AITHER_TUI_CLIENT_ENV: raw } as NodeJS.ProcessEnv)).not.toHaveProperty('client_env')
   }
+})
+
+it('carries AITHER_TUI_BASE_URL and AITHER_TUI_API_KEY onto session.create', () => {
+  const options = localCreationOptions({
+    AITHER_TUI_BASE_URL: 'http://127.0.0.1:8080/v1',
+    AITHER_TUI_API_KEY: 'sk-launch-test',
+    AITHER_MODEL: 'local-model',
+  } as NodeJS.ProcessEnv)
+  expect(options).toMatchObject({
+    base_url: 'http://127.0.0.1:8080/v1',
+    api_key: 'sk-launch-test',
+    model: 'local-model',
+  })
+  const contract = { sources: ['tui'], parameters: ['request_id', 'source', 'base_url', 'api_key', 'model'] }
+  expect(canonicalRequest('session.create', { request_id: 'r', ...options }, contract).params).toMatchObject({
+    base_url: 'http://127.0.0.1:8080/v1',
+    api_key: 'sk-launch-test',
+    model: 'local-model',
+  })
+})
+
+it('trims launch env overrides and ignores whitespace-only AITHER_TUI_BASE_URL / AITHER_TUI_API_KEY', async () => {
+  expect(localCreationOptions({
+    AITHER_TUI_BASE_URL: '   ',
+    AITHER_TUI_API_KEY: ' \t\n ',
+    AITHER_MODEL: '   ',
+    AITHER_TUI_PROVIDER: '   ',
+    AITHER_CWD: '   ',
+  } as NodeJS.ProcessEnv)).toEqual({})
+
+  let rpcCalls = 0
+  const fakeRpc: GatewayRpc = async () => {
+    rpcCalls += 1
+    return null
+  }
+
+  expect(await launchRouteServes(fakeRpc, {
+    AITHER_TUI_BASE_URL: '   ',
+    AITHER_TUI_API_KEY: '   ',
+    AITHER_TUI_PROVIDER: '   ',
+  } as NodeJS.ProcessEnv)).toBe(false)
+  expect(rpcCalls).toBe(0)
+
+  expect(localCreationOptions({
+    AITHER_TUI_BASE_URL: '  http://127.0.0.1:8080/v1  ',
+    AITHER_TUI_API_KEY: '  sk-trimmed  ',
+    AITHER_MODEL: '  local-model  ',
+    AITHER_TUI_PROVIDER: '  custom  ',
+    AITHER_CWD: '/tmp/project',
+  } as NodeJS.ProcessEnv)).toEqual({
+    base_url: 'http://127.0.0.1:8080/v1',
+    api_key: 'sk-trimmed',
+    model: 'local-model',
+    provider: 'custom',
+    cwd: '/tmp/project',
+  })
+
+  expect(await launchRouteServes(fakeRpc, {
+    AITHER_TUI_BASE_URL: '  http://127.0.0.1:8080/v1  ',
+  } as NodeJS.ProcessEnv)).toBe(true)
+  expect(rpcCalls).toBe(0)
 })

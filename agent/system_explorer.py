@@ -36,6 +36,7 @@ import tempfile
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, Optional
@@ -156,7 +157,7 @@ def _run_bounded(cmd: list[str], timeout: float = 2.0) -> tuple[int, str, str]:
 def _read_os_release(path: str = "/etc/os-release") -> dict[str, str]:
     info: dict[str, str] = {}
     try:
-        text = Path(path).read_text(encoding="utf-8", errors="replace")
+        text = Path(path).read_text(encoding="utf-8-sig", errors="replace")
     except OSError:
         return info
     for line in text.splitlines():
@@ -179,7 +180,7 @@ def _parse_wsl_drvfs_mounts(mounts_path: str = "/proc/mounts") -> list[dict[str,
     except OSError:
         pass
     try:
-        text = Path(mounts_path).read_text(encoding="utf-8", errors="replace")
+        text = Path(mounts_path).read_text(encoding="utf-8-sig", errors="replace")
     except OSError:
         return mounts
     for line in text.splitlines():
@@ -558,19 +559,19 @@ def _awpredict_explore_inproc(root_abs: str, budget: int, goal: str = "") -> Opt
     """Run real awpredict.explorer.FsCartographer + HistogramEncoder + MapMemory in-process."""
     extra_paths = [
         os.environ.get("AITHER_AWPREDICT_PATH", "").strip(),
-        "/var/mnt/c/AitherOS-Fresh/AitherOS/packages/awpredict",
-        "/mnt/c/AitherOS-Fresh/AitherOS/packages/awpredict",
-        "C:/AitherOS-Fresh/AitherOS/packages/awpredict",
     ]
+    aitheros_root = os.environ.get("AITHEROS_ROOT", "").strip()
+    if aitheros_root:
+        extra_paths.append(os.path.join(aitheros_root, "packages", "awpredict"))
     for cand in extra_paths:
         if cand and os.path.isdir(os.path.join(cand, "awpredict")) and cand not in sys.path:
             sys.path.append(cand)
 
     try:
-        import numpy as np  # noqa: PLC0415
-        from awpredict.adapters.obs_adapter import StructuredAdapter  # noqa: PLC0415
-        from awpredict.explorer import FsCartographer, HistogramEncoder, observe_dir  # noqa: PLC0415
-        from awpredict.memory import MapMemory  # noqa: PLC0415
+        import numpy as np
+        from awpredict.adapters.obs_adapter import StructuredAdapter
+        from awpredict.explorer import FsCartographer, HistogramEncoder, observe_dir
+        from awpredict.memory import MapMemory
     except Exception:
         return None
 
@@ -686,8 +687,7 @@ def _awpredict_explore_subprocess(root_abs: str, budget: int, goal: str = "") ->
         "import json, os, sys\n"
         "root, budget, goal = sys.argv[1], int(sys.argv[2]), sys.argv[3]\n"
         "for p in (os.environ.get('AITHER_AWPREDICT_PATH',''), "
-        "'/var/mnt/c/AitherOS-Fresh/AitherOS/packages/awpredict', "
-        "'/mnt/c/AitherOS-Fresh/AitherOS/packages/awpredict'):\n"
+        "(os.path.join(os.environ['AITHEROS_ROOT'], 'packages', 'awpredict') if os.environ.get('AITHEROS_ROOT') else '')):\n"
         "    if p and os.path.isdir(os.path.join(p, 'awpredict')) and p not in sys.path: sys.path.append(p)\n"
         "import numpy as np\n"
         "from awpredict.adapters.obs_adapter import StructuredAdapter\n"
@@ -866,12 +866,6 @@ def _prospector_snapshot_dirs() -> list[Path]:
     data_dir = (os.environ.get("AITHER_DATA_DIR") or "").strip()
     if data_dir:
         bases.append(Path(data_dir) / "prospector")
-    for fallback_base in (
-        "/var/mnt/c/AitherOS-Fresh/AitherOS/Library/Data/prospector",
-        "/mnt/c/AitherOS-Fresh/AitherOS/Library/Data/prospector",
-        "C:/AitherOS-Fresh/AitherOS/Library/Data/prospector",
-    ):
-        bases.append(Path(fallback_base))
 
     dirs: list[Path] = []
     seen: set[str] = set()
@@ -909,7 +903,7 @@ def _load_prospector_landmark_snapshot(root_abs: str, goal: str = "") -> Optiona
         return None
 
     try:
-        data = json.loads(snap_path.read_text(encoding="utf-8"))
+        data = json.loads(snap_path.read_text(encoding="utf-8-sig"))
     except Exception as exc:
         logger.debug("Prospector snapshot read failed (%s): %s", snap_path, exc)
         return None
@@ -1003,6 +997,34 @@ def explore_workspace_prospector(
     return _prospector_builtin_explore(target, eff_budget, goal=goal)
 
 
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def _ssl_context_for_url(url: str) -> Optional[ssl.SSLContext]:
+    """Return an SSLContext for *url* (None for plain HTTP).
+
+    Only strict loopback hostnames (127.0.0.1, localhost, ::1) relax TLS
+    verification for local self-signed services. All other HTTPS URLs strictly
+    verify certificates (honoring AITHER_CA_BUNDLE when set).
+    """
+    try:
+        parsed = urllib.parse.urlparse(url)
+    except ValueError:
+        return ssl.create_default_context()
+    if parsed.scheme.lower() != "https":
+        return None
+    host = (parsed.hostname or "").strip().lower().rstrip(".")
+    if host in _LOOPBACK_HOSTS:
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        return ctx
+    ca_bundle = (os.environ.get("AITHER_CA_BUNDLE") or "").strip()
+    if ca_bundle and os.path.isfile(ca_bundle):
+        return ssl.create_default_context(cafile=ca_bundle)
+    return ssl.create_default_context()
+
+
 def _http_json_probe(
     url: str,
     *,
@@ -1018,9 +1040,7 @@ def _http_json_probe(
     if headers:
         req_headers.update(headers)
     req = urllib.request.Request(url, data=data, headers=req_headers, method=method)
-    ctx = None
-    if url.startswith("https://127.0.0.1") or url.startswith("https://localhost"):
-        ctx = ssl._create_unverified_context()
+    ctx = _ssl_context_for_url(url)
     try:
         with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
             if resp.status >= 400:
@@ -1037,7 +1057,7 @@ def _resolve_world_model_url() -> str:
     cfg_path = Path(os.path.expanduser("~/.aither/config.json"))
     if cfg_path.is_file():
         try:
-            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
             if isinstance(cfg, dict) and cfg.get("world_model_url"):
                 return str(cfg["world_model_url"]).strip().rstrip("/")
         except Exception:
@@ -1161,7 +1181,7 @@ def _load_disk_cache(cwd_key: str, ttl_s: float) -> Optional[dict[str, Any]]:
     if not path.is_file():
         return None
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
         if not isinstance(data, dict):
             return None
         entry = data.get(cwd_key)
@@ -1182,7 +1202,7 @@ def _save_disk_cache(cwd_key: str, seed: dict[str, Any]) -> None:
         existing: dict[str, Any] = {}
         if path.is_file():
             try:
-                loaded = json.loads(path.read_text(encoding="utf-8"))
+                loaded = json.loads(path.read_text(encoding="utf-8-sig"))
                 if isinstance(loaded, dict):
                     existing = loaded
             except Exception:

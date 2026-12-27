@@ -108,7 +108,7 @@ def _load_auth_context() -> dict[str, Any]:
     file_token = ""
     if auth_path.exists():
         try:
-            raw = json.loads(auth_path.read_text(encoding="utf-8"))
+            raw = json.loads(auth_path.read_text(encoding="utf-8-sig"))
             if isinstance(raw, dict):
                 profile_name = str(raw.get("active_profile") or "")
                 profiles = raw.get("profiles")
@@ -564,7 +564,7 @@ def _query_qdrant_company_brain(
     """Query the live Qdrant `company_brain_<tenant>` collection via scroll + keyword match."""
     qbase = _qdrant_url()
     collection = f"company_brain_{tenant_id}"
-    st_info, info, err_info = _http_json(f"{qbase}/collections/{urllib.parse.quote(collection, safe='')}", timeout=4)
+    st_info, info, _err_info = _http_json(f"{qbase}/collections/{urllib.parse.quote(collection, safe='')}", timeout=4)
     if st_info != 200 or not isinstance(info, dict):
         return None
 
@@ -688,11 +688,10 @@ def wesyn_brain_query(
     if qdrant_res is not None:
         return json.dumps(qdrant_res)
 
-    # 3. Local TenantCompanyBrain fallback (matches core.appliance-ops)
-    for root in (
-        Path("/var/mnt/e/AitherOS-Fresh/AitherOS"),
-        Path("/var/mnt/c/AitherOS-Fresh/AitherOS"),
-    ):
+    # 3. Local TenantCompanyBrain fallback (opt-in via AITHEROS_ROOT)
+    env_aitheros = (os.environ.get("AITHEROS_ROOT") or "").strip()
+    if env_aitheros:
+        root = Path(env_aitheros).expanduser()
         if root.exists() and str(root) not in sys.path:
             sys.path.insert(0, str(root))
     try:
@@ -808,6 +807,9 @@ def _probe_gpus() -> list[dict[str, Any]]:
             [smi, "--query-gpu=name,memory.total,compute_cap", "--format=csv,noheader"],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
             timeout=5,
         )
         if res.returncode != 0:
@@ -892,8 +894,6 @@ def _locate_awzeal_tool_script(script_name: str, dest_dir: Path | None = None) -
     candidates.extend([
         Path.home() / ".aither" / "aitherzeal" / "tools" / script_name,
         Path("/opt/awzeal/tools") / script_name,
-        Path("/var/mnt/e/AitherOS-Fresh/awzeal-core/tools") / script_name,
-        Path("/var/mnt/c/AitherOS-Fresh/awzeal-core/tools") / script_name,
     ])
     for c in candidates:
         if c.exists() and c.is_file():
@@ -1210,7 +1210,9 @@ def wesyn_lora_train(
     if offline:
         env["HF_HUB_OFFLINE"] = "1"
     try:
-        proc = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=3600)
+        proc = subprocess.run(
+            cmd, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False, timeout=3600
+        )
         return json.dumps({
             "ok": proc.returncode == 0,
             "returncode": proc.returncode,
@@ -1289,7 +1291,9 @@ def wesyn_lora_convert(
 
     dst.parent.mkdir(parents=True, exist_ok=True)
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+        proc = subprocess.run(
+            cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False, timeout=600
+        )
         res: dict[str, Any] = {
             "ok": proc.returncode == 0 and dst.exists(),
             "returncode": proc.returncode,

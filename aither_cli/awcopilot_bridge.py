@@ -12,6 +12,7 @@ Provides:
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import ssl
@@ -25,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 COPILOT_PRESET_CYCLE: tuple[str, ...] = (
+    "byok-starter",
     "sovereign",
     "balanced",
     "max",
@@ -74,11 +76,73 @@ def _copilot_runtime_path(aither_home: Path | None = None) -> Path:
     return (aither_home or _aither_home()) / "copilot_runtime.json"
 
 
-def _ssl_context_for_loopback() -> ssl.SSLContext:
+def _is_loopback_host(hostname: str | None) -> bool:
+    """Return True strictly for loopback hosts (localhost, 127.0.0.0/8, ::1)."""
+    if not hostname:
+        return False
+    host = hostname.strip().lower().strip("[]")
+    if host == "localhost":
+        return True
+    try:
+        addr = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    if isinstance(addr, ipaddress.IPv4Address):
+        return addr.is_loopback
+    if isinstance(addr, ipaddress.IPv6Address):
+        return addr == ipaddress.IPv6Address("::1")
+    return False
+
+
+def _ssl_context_for_loopback(url: str | None = None) -> ssl.SSLContext:
+    """Return a relaxed SSLContext strictly for loopback self-signed routers.
+
+    When *url* is provided and does not target a loopback host (or when
+    ``AITHER_VERIFY_INTERNAL_TLS`` is truthy), fails closed with
+    ``ssl.create_default_context()`` (``CERT_REQUIRED`` + ``check_hostname=True``).
+    """
+    verify_internal = os.environ.get("AITHER_VERIFY_INTERNAL_TLS", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+    if verify_internal:
+        return ssl.create_default_context()
+    if url is not None:
+        try:
+            parsed = urllib.parse.urlparse(url)
+            hostname = parsed.hostname
+        except ValueError:
+            return ssl.create_default_context()
+        if not _is_loopback_host(hostname):
+            return ssl.create_default_context()
     ctx = ssl.create_default_context()
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
     return ctx
+
+
+def _ssl_context_for_url(url: str) -> ssl.SSLContext | None:
+    """Return an SSLContext suited to *url* (None for non-HTTPS schemes).
+
+    Enforces strict default TLS verification (``CERT_REQUIRED`` + ``check_hostname=True``)
+    for ALL non-loopback HTTPS URLs (including subdomain spoofs, IPv4-mapped IPv6,
+    malformed IPv6 URLs, and CGNAT/LAN IPs).
+    """
+    try:
+        parsed = urllib.parse.urlparse(url)
+        scheme = parsed.scheme.lower()
+        hostname = parsed.hostname
+    except ValueError:
+        if isinstance(url, str) and url.strip().lower().startswith("http://"):
+            return None
+        return ssl.create_default_context()
+    if scheme != "https":
+        return None
+    if _is_loopback_host(hostname):
+        return _ssl_context_for_loopback(url)
+    return ssl.create_default_context()
 
 
 def _router_base_candidates() -> list[str]:
@@ -117,9 +181,9 @@ def _router_request(
 
     for base in _router_base_candidates():
         url = f"{base}{path}"
-        req = urllib.request.Request(url, data=body, headers=headers, method=method)
-        ctx = _ssl_context_for_loopback() if url.startswith("https://") else None
         try:
+            req = urllib.request.Request(url, data=body, headers=headers, method=method)
+            ctx = _ssl_context_for_url(url)
             with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
                 raw = resp.read().decode("utf-8", errors="replace")
                 try:
@@ -143,7 +207,7 @@ def _read_runtime_json(aither_home: Path | None = None) -> dict[str, Any]:
     if not path.is_file():
         return {}
     try:
-        data = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+        data = json.loads(path.read_text(encoding="utf-8-sig", errors="replace"))
         return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
@@ -440,14 +504,22 @@ def set_copilot_preset(
     """Update Fusion preset across config.yaml, local :8150 Router, and ~/.aither/copilot_runtime.json."""
     norm = (preset or "").strip().lower()
     if not norm:
-        return False, "Preset name required (sovereign, balanced, max, hybrid-deepseek-neon, fast, local-cpu)"
+        return False, "Preset name required (byok-starter, sovereign, balanced, max, hybrid-deepseek-neon, fast, local-cpu)"
 
     from aither_cli.cli_fusion_command import FUSION_PRESETS
 
     if norm not in FUSION_PRESETS:
         return False, f"Unknown preset '{norm}'. Choose from: {', '.join(FUSION_PRESETS)}"
 
-    caps = {"sovereign": 0.0, "fast": 0.0, "local-cpu": 0.0, "balanced": 1.5, "hybrid-deepseek-neon": 1.0, "max": 5.0}
+    caps = {
+        "byok-starter": 1.5,
+        "sovereign": 0.0,
+        "fast": 0.0,
+        "local-cpu": 0.0,
+        "balanced": 1.5,
+        "hybrid-deepseek-neon": 1.0,
+        "max": 5.0,
+    }
     cap = caps.get(norm, 1.5) if max_task_usd is None else float(max_task_usd)
 
     # 1. Persist to config.yaml when running against default home.
@@ -625,14 +697,20 @@ def _pid_alive(pid: int) -> bool:
     if pid <= 0:
         return False
     try:
-        os.kill(pid, 0)
-        return True
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    except OSError:
-        return False
+        import psutil
+        return bool(psutil.pid_exists(pid))
+    except ImportError:
+        if os.name == "nt":
+            return False
+        try:
+            os.kill(pid, 0)  # windows-footgun: ok — guarded by os.name != "nt" fallback when psutil is absent
+            return True
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+        except OSError:
+            return False
 
 
 def _safe_sid(session_id: str) -> str:
@@ -737,7 +815,7 @@ def list_awsh_sessions(
         if path.name.endswith(".tmp"):
             continue
         try:
-            data = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+            data = json.loads(path.read_text(encoding="utf-8-sig", errors="replace"))
         except (OSError, ValueError):
             continue
         if not isinstance(data, dict):
@@ -797,7 +875,7 @@ def drain_awsh_inbox(session_id: str, *, aither_home: Path | None = None) -> lis
         return []
     messages: list[dict[str, Any]] = []
     try:
-        for line in tmp.read_text(encoding="utf-8", errors="replace").splitlines():
+        for line in tmp.read_text(encoding="utf-8-sig", errors="replace").splitlines():
             line = line.strip()
             if not line:
                 continue

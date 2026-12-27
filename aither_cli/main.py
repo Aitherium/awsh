@@ -1461,7 +1461,7 @@ def _first_run_setup_guard(args) -> None:
     sys.exit(1)
 
 
-# args attr -> (kwarg, default) passed through to _launch_tui / cli.main; only cli.main takes --api-key/--base-url.
+# args attr -> (kwarg, default) passed through to _launch_tui / cli.main; --api-key/--base-url are passed to both.
 _CHAT_PASSTHROUGH = (
     ("provider", None), ("toolsets", None), ("skills", None), ("verbose", None),
     ("quiet", False), ("query", None), ("image", None), ("resume", None),
@@ -1565,7 +1565,7 @@ def cmd_chat(args):
         _first_run_setup_guard(args)
         return
 
-    if (provider_configured or has_explicit_route) and not user_config_ignored():
+    if (provider_configured or explicit_cli_provider) and not user_config_ignored():
         # Boot the session daemon NOW so its multi-second start overlaps the CLI's own imports.
         try:
             from aither_cli.gateway_runtime_attach import prewarm_gateway
@@ -1609,9 +1609,12 @@ def cmd_chat(args):
             tui_dev=getattr(args, "tui_dev", False),
             native_mode=getattr(args, "tui_native", False) or None,
             model=getattr(args, "model", None),
+            base_url=getattr(args, "base_url", None),
+            api_key=getattr(args, "api_key", None),
             accept_hooks=getattr(args, "accept_hooks", False),
             **passthrough,
         )
+        return
 
     from aither_cli.main_query_file import _read_query_file
     _read_query_file(args)
@@ -1749,7 +1752,7 @@ def cmd_model(args):
 
 
 def _model_flow_aither_router(config, current_model=""):
-    """Quick flow #1: Auto-probe Aither Router (:8150 HTTP/TLS), RTX 5090 (:8126), and DGX Spark (:8124)."""
+    """Quick flow #1: Auto-probe Aither Router (:8150 HTTP/TLS), local GPU (:8126), and enrolled AitherMesh peers."""
     from aither_cli.aither_connect import (
         AUTO_CONNECT_DEFAULT_MODEL,
         apply_aither_connection,
@@ -1763,24 +1766,36 @@ def _model_flow_aither_router(config, current_model=""):
         print_warning,
         prompt,
         prompt_choice,
+        prompt_yes_no,
     )
 
     auth = read_aither_auth_json()
-    print_info("Probing Aither Router (:8150), local RTX 5090 (:8126), and enrolled AitherMesh GPUs...")
+    print_info("Probing Aither Router (:8150), local GPU (:8126), and enrolled AitherMesh GPUs...")
     probes = probe_aither_local_and_mesh(token=auth["token"], timeout=2.0)
     live = [p for p in probes if p["status"] == "live"]
+    already_verified = False
+    allow_unreachable = False
     if not live:
         print_warning(
-            "No local or AitherMesh GPU endpoint responded (:8150, :8126 5090, enrolled AitherMesh GPUs)."
+            "No local or AitherMesh GPU endpoint responded (:8150, :8126 local GPU, enrolled AitherMesh GPUs)."
         )
         base_url = (prompt("Aither Router / GPU OpenAI base URL", "https://127.0.0.1:8150/v1") or "https://127.0.0.1:8150/v1").strip()
-        base_url, _, models = probe_live_models_with_fallback(base_url, token=auth["token"], timeout=3.0)
+        base_url, probe_status, models = probe_live_models_with_fallback(base_url, token=auth["token"], timeout=3.0)
+        if probe_status in ("live", "auth_required"):
+            already_verified = True
+        else:
+            print_warning(f"Endpoint {base_url} did not respond cleanly ({probe_status}).")
+            if not prompt_yes_no(f"Save unreachable endpoint {base_url} anyway?", default=False):
+                print_info("Cancelled without modifying your configuration or .env.")
+                return
+            allow_unreachable = True
     else:
         ep_labels = [f"{p['label']} — LIVE ({len(p['models'])} models)" for p in live]
         ep_pick = 0 if len(live) == 1 else prompt_choice("Select a live Aither Router / GPU node:", ep_labels, 0)
         chosen = live[ep_pick]
         base_url = chosen["url"]
         models = chosen["models"]
+        already_verified = True
 
     default_model = AUTO_CONNECT_DEFAULT_MODEL
     if models:
@@ -1794,7 +1809,14 @@ def _model_flow_aither_router(config, current_model=""):
         model_id = (prompt("Model ID", current_model or default_model) or default_model).strip()
 
     api_key = auth["token"] or "aither-local"
-    wired_mcp = apply_aither_connection(config, base_url=base_url, model_id=model_id, api_key=api_key)
+    wired_mcp = apply_aither_connection(
+        config,
+        base_url=base_url,
+        model_id=model_id,
+        api_key=api_key,
+        validate_reachability=not already_verified,
+        allow_unreachable=allow_unreachable,
+    )
     print_success(f"Connected Aither TUI -> {base_url} (model: {model_id}).")
     print_success(f"Wired AitherOS tools: {', '.join(wired_mcp)}")
 
@@ -1804,14 +1826,16 @@ def _model_flow_aitherium_account(config, current_model=""):
     from aither_cli.aither_connect import (
         AITHERBITS_LABEL,
         AITHERBITS_MODEL_ID,
-        AITHERIUM_GATEWAY_URL,
+        AITHERIUM_MCP_V1_URL,
         AUTO_CONNECT_DEFAULT_MODEL,
         _run_adk_login_interactive,
         apply_aither_connection,
         fetch_live_models,
         read_aither_auth_json,
+        resolve_aitherium_gateway_url,
     )
     from aither_cli.setup import (
+        print_info,
         print_success,
         print_warning,
         prompt,
@@ -1820,35 +1844,57 @@ def _model_flow_aitherium_account(config, current_model=""):
     )
 
     auth = read_aither_auth_json()
-    status, models = fetch_live_models(AITHERIUM_GATEWAY_URL, token=auth["token"], timeout=6.0)
+    gw_url = resolve_aitherium_gateway_url()
+    status, models = fetch_live_models(gw_url, token=auth["token"], timeout=6.0)
     if not auth["token"] or status == "auth_required":
         print_warning("Sign in to your Aitherium Account via RFC 8628 OAuth device flow (`adk login`).")
         if prompt_yes_no("Run `adk login` now?", default=True):
             _run_adk_login_interactive()
             auth = read_aither_auth_json()
-            status, models = fetch_live_models(AITHERIUM_GATEWAY_URL, token=auth["token"], timeout=6.0)
+            status, models = fetch_live_models(gw_url, token=auth["token"], timeout=6.0)
 
+    if status not in ("live", "auth_required") and gw_url != AITHERIUM_MCP_V1_URL:
+        fb_status, fb_models = fetch_live_models(AITHERIUM_MCP_V1_URL, token=auth["token"], timeout=5.0)
+        if fb_status in ("live", "auth_required"):
+            gw_url, status, models = AITHERIUM_MCP_V1_URL, fb_status, fb_models
+
+    already_verified = False
+    allow_unreachable = False
     if status == "live" and models:
-        print_success(f"Connected to {AITHERIUM_GATEWAY_URL} ({len(models)} live models available).")
+        print_success(f"Connected to {gw_url} ({len(models)} live models available).")
         ids = [m[0] for m in models]
         default_idx = ids.index(AUTO_CONNECT_DEFAULT_MODEL) if AUTO_CONNECT_DEFAULT_MODEL in ids else 0
         labels = [f"{mid}  —  {disp}" if disp and disp != mid else mid for mid, disp in models]
         labels.append("Enter custom model ID")
         pick = prompt_choice("Select a live model:", labels, default_idx)
         model_id = models[pick][0] if pick < len(models) else (prompt("Model ID", AUTO_CONNECT_DEFAULT_MODEL) or AUTO_CONNECT_DEFAULT_MODEL).strip()
+        already_verified = True
     else:
         print_warning(
-            f"Gateway probe returned '{status}'. Selecting default '{AUTO_CONNECT_DEFAULT_MODEL}' "
-            "(run `adk login` anytime for full catalog)."
+            f"Gateway probe to {gw_url} returned '{status}'."
         )
+        if not prompt_yes_no(
+            f"Aitherium endpoint {gw_url} is unreachable ({status}). Save configuration anyway?",
+            default=False,
+        ):
+            print_info("Cancelled without modifying your configuration or .env.")
+            return
+        allow_unreachable = True
         fallback = [(AUTO_CONNECT_DEFAULT_MODEL, "AitherZeal-35B (flagship)"), (AITHERBITS_MODEL_ID, AITHERBITS_LABEL)]
         labels = [f"{mid}  —  {disp}" for mid, disp in fallback]
         pick = prompt_choice("Select a model:", labels, 0)
         model_id = fallback[pick][0]
 
     api_key = auth["token"] or "aither-free"
-    wired_mcp = apply_aither_connection(config, base_url=AITHERIUM_GATEWAY_URL, model_id=model_id, api_key=api_key)
-    print_success(f"Connected Aither TUI -> {AITHERIUM_GATEWAY_URL} (model: {model_id}).")
+    wired_mcp = apply_aither_connection(
+        config,
+        base_url=gw_url,
+        model_id=model_id,
+        api_key=api_key,
+        validate_reachability=not already_verified,
+        allow_unreachable=allow_unreachable,
+    )
+    print_success(f"Connected Aither TUI -> {gw_url} (model: {model_id}).")
     print_success(f"Wired AitherOS tools: {', '.join(wired_mcp)}")
 
 
@@ -1950,75 +1996,14 @@ _GOOGLE_PLUGIN_PINNED_SHA = "006253fa6fd766b05461b44b28aa613111be701b"
 
 def _ensure_google_provider_plugin(*, timeout: float = 30.0, quiet: bool = False) -> bool:
     """Install and enable the official Google Gemini/AI Ultra model-provider plugin if absent."""
-    import signal
-    import subprocess as _sp
-    import time
+    from aither_cli._onboarding_helpers import ensure_google_provider_plugin_impl
 
-    if os.environ.get("AWSH_SKIP_PLUGIN_INSTALL", "").strip() == "1":
-        return False
-
-    if not quiet:
-        print("  Installing official Google Gemini / Google AI Ultra provider plugin…")
-    base_cmd = [sys.executable, "-m", "aither_cli.main", "plugins", "install"]
-    budget = max(0.5, float(timeout))
-    deadline = time.monotonic() + budget
-    for args in (
-        ["google", "--enable", "--yes-deps"],
-        [_GOOGLE_PLUGIN_GIT_URL, "--ref", _GOOGLE_PLUGIN_PINNED_SHA, "--enable", "--yes-deps"],
-    ):
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            break
-        popen_kwargs: dict = {}
-        if os.name == "nt":
-            popen_kwargs["creationflags"] = getattr(_sp, "CREATE_NEW_PROCESS_GROUP", 0)
-        else:
-            popen_kwargs["start_new_session"] = True
-        try:
-            proc = _sp.Popen(base_cmd + args, **popen_kwargs)
-        except OSError:
-            continue
-        try:
-            rc = proc.wait(timeout=remaining)
-        except _sp.TimeoutExpired:
-            try:
-                if os.name != "nt":
-                    os.killpg(proc.pid, signal.SIGKILL)
-                else:
-                    proc.kill()
-            except OSError:
-                try:
-                    proc.kill()
-                except OSError:
-                    pass
-            try:
-                proc.wait(timeout=2.0)
-            except Exception:
-                pass
-            break
-        except Exception:
-            try:
-                proc.kill()
-                proc.wait(timeout=1.0)
-            except Exception:
-                pass
-            continue
-        if rc == 0:
-            try:
-                import providers as _providers_mod
-                if hasattr(_providers_mod, "reload_plugins"):
-                    _providers_mod.reload_plugins()
-            except Exception:
-                pass
-            try:
-                from aither_cli.auth_plugin_providers import sync_plugin_provider_registry
-                sync_plugin_provider_registry()
-            except Exception:
-                pass
-            return True
-        if deadline - time.monotonic() <= 0.5:
-            break
-    return False
+    return ensure_google_provider_plugin_impl(
+        git_url=_GOOGLE_PLUGIN_GIT_URL,
+        pinned_sha=_GOOGLE_PLUGIN_PINNED_SHA,
+        timeout=timeout,
+        quiet=quiet,
+    )
 
 
 def _pick_provider(config, active, provider_labels, custom_provider_map):

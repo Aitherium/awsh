@@ -7,7 +7,7 @@
   <a href="https://www.npmjs.com/package/@aitherium/awsh"><img src="https://img.shields.io/npm/v/@aitherium/awsh?style=for-the-badge&color=00B8D4&label=npm" alt="npm"></a>
   <a href="https://github.com/Aitherium/awsh/releases"><img src="https://img.shields.io/github/v/release/Aitherium/awsh?style=for-the-badge&color=00B8D4" alt="Release"></a>
   <a href="https://github.com/Aitherium/awsh/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="License: MIT"></a>
-  <a href="https://aitherium.io/docs/awsh"><img src="https://img.shields.io/badge/Docs-aitherium.io%2Fdocs%2Fawsh-111827?style=for-the-badge" alt="Documentation"></a>
+  <a href="https://docs.aitherium.com/docs/awsh"><img src="https://img.shields.io/badge/Docs-docs.aitherium.com-111827?style=for-the-badge" alt="Documentation"></a>
 </p>
 
 ## One Unified MIT Repo, Every Install Surface
@@ -18,7 +18,7 @@
 | **PyPI (`uv` / `pip`)** | [`awsh-tui`](https://pypi.org/project/awsh-tui/) | MIT | Full Python runtime, bundled OpenTUI, `aither` / `awsh` / `aither-tui` / `aither-acp` |
 | **npm** | [`@aitherium/awsh`](https://www.npmjs.com/package/@aitherium/awsh) (`packages/awsh-npm/`) | MIT | Zero-dependency Node launcher that auto-installs and runs `awsh-tui` |
 
-*(Legacy v3 BUSL-1.1 TypeScript AitherShell history is preserved on branch [`archive/v3-aithershell`](https://github.com/Aitherium/awsh/tree/archive/v3-aithershell); historical `awsh-tui` v4.2–v4.4 releases remain archived read-only at [`Aitherium/awsh-tui`](https://github.com/Aitherium/awsh-tui).)*
+*(Legacy v3 TypeScript AitherShell history is preserved on branch [`archive/v3-aithershell`](https://github.com/Aitherium/awsh/tree/archive/v3-aithershell); historical `awsh-tui` v4.2–v4.4 releases remain archived read-only at [`Aitherium/awsh-tui`](https://github.com/Aitherium/awsh-tui).)*
 
 ---
 
@@ -29,7 +29,9 @@
 **macOS / Linux / WSL2 / Pixel Terminal:**
 
 ```bash
-curl -fsSL https://a30.sh/awsh | sh && aither
+curl -fsSL https://a30.sh/awsh | sh
+export PATH="$HOME/.local/bin:$PATH"   # or open a new terminal
+aither
 ```
 
 **Windows (native PowerShell):**
@@ -45,13 +47,16 @@ uv tool install awsh-tui
 aither
 ```
 
+> **PyPI package name note:** Install **`awsh-tui`** (`uv tool install awsh-tui` or `pip install awsh-tui`). **Do not run `pip install awsh`** — the unscoped `awsh` package on PyPI is an unrelated third-party AWS EC2 SSH tool.
+
 ### npm Front-Door Launcher
 
 ```bash
 npm i -g @aitherium/awsh
-awsh         # launches awsh-tui (auto-bootstraps via uv if missing)
-awsh --cli      # lightweight classic prompt_toolkit REPL (skips OpenTUI)
-awsh --upgrade  # upgrade awsh-tui to the latest release via uv
+awsh                   # launches awsh-tui (auto-bootstraps via uv if missing)
+awsh --cli             # lightweight classic prompt_toolkit REPL (skips OpenTUI)
+awsh --upgrade         # upgrade awsh-tui to the latest release via uv
+awsh --launcher-version
 ```
 
 ---
@@ -74,11 +79,13 @@ awsh --upgrade  # upgrade awsh-tui to the latest release via uv
 On a fresh machine, `/model` only lists providers that are already authenticated locally. Connect any combination of local GPUs and frontier subscriptions once per machine:
 
 ```bash
-# Local GPU / Aither Router ($0 sovereign — auto-probes :8150, :8126, DGX Spark)
+# Local GPU / Aither Router ($0 sovereign — auto-probes :8150, :8126, or local peers)
 awsh model
 
-# Google AI Ultra subscription (Gemini 4 Neon / Hydrogen / Carbon via Google OAuth)
+# Google Gemini / Google AI Ultra (install optional google plugin first for OAuth)
+awsh plugins install google --enable --yes-deps
 awsh auth add google-ai-ultra
+# Or use a Gemini API key directly with zero plugins: awsh auth add google --api-key <GEMINI_API_KEY> (or awsh fusion key google)
 
 # OpenAI Codex (ChatGPT Plus / Pro OAuth)
 awsh auth add openai-codex
@@ -86,10 +93,11 @@ awsh auth add openai-codex
 # Anthropic (Claude OAuth or API key)
 awsh auth add anthropic
 
-# Aither Copilot Fusion ($0 local multi-tier: RTX 5090 + DGX Spark + Ignis verifier)
+# Aither Copilot Fusion ($0 local multi-tier GPU + enrolled mesh peers + Ignis verifier)
 awsh model   # -> Aither Copilot Fusion (aither-fusion-sovereign / balanced / max)
 
 # Discover & install additional plugins, Tool Packs, Agent Packs & Skill Packs
+# (canonical pack slugs use hyphens, e.g. opencopilot-dev, mode-engineering-team; install before enabling)
 awsh plugins browse && awsh plugins install <name> --enable
 adk pack search <query> && adk pack install <pack> && adk pack enable <pack>
 adk skills search <query> && adk skills install <skill>
@@ -127,6 +135,8 @@ awsh preset show byok-starter # verify zero-GPU readiness + egress iron-proxy st
 
 # 4. Print copy-paste .mcp.json (mcp.aitherium.com, iris.a30.run/mcp, openaw.org/mcp, opencopilot.dev/mcp)
 awsh mcp snippet
+# Install + enable a mode pack bundle (canonical hyphenated slugs, e.g. mode-engineering-team, opencopilot-dev):
+adk pack install mode-engineering-team && adk pack enable mode-engineering-team
 # Or deploy a self-hosted sealed + egress-firewalled MCP server:
 adk mcp deploy --packs mode-engineering-team --expose local --dry-run
 ```
@@ -145,7 +155,7 @@ awsh status                     # Show active model, mode, BYOK readiness & MCP 
 awsh doctor                     # Audit config, 0600 provider_keys.json, egress guard & MCP
 aither setup connect            # Sign in to Aitherium / link local node & mesh
 aither model                    # Choose or connect active provider & model
-aither auth add google-ai-ultra # Sign in with Google AI Ultra subscription
+aither auth add google-ai-ultra # Sign in with Google AI Ultra (requires google plugin; or use --api-key for Gemini BYOK)
 aither auth status              # Check connected provider credentials
 aither plugins list             # Inspect installed plugins (`google`, `aitheros`, …)
 aither sessions list            # List resumable local & gateway sessions
@@ -173,9 +183,47 @@ Inside the TUI:
 
 ---
 
+## Contributing & Building from Source
+
+> **Release alignment note (`v4.6.7` vs `main`):** Published packages on PyPI (`awsh-tui==4.6.7`) and npm (`@aitherium/awsh@4.6.7`) track tag `v4.6.7`, while `main` includes newer unreleased commits (such as Task Engineering `awsh mode`, zero-GPU `byok-starter`, `awsh mcp snippet`, `awsh auth switch`, and live prefill progress). To install directly from `main`, run `uv tool install --force "git+https://github.com/Aitherium/awsh.git"`, or develop locally using the setup scripts below.
+
+**Full PM-managed toolchain (Python + OpenTUI / Node + pnpm):**
+
+Note: the root `package.json` enforces the pinned `pnpm` version from `pm/lock.json` (not plain `npm install`).
+
+```bash
+# macOS / Linux / WSL2
+git clone https://github.com/Aitherium/awsh.git && cd awsh
+./setup-aither.sh        # stages pinned uv + Python + Node + pnpm via pm/lock.json
+source ./activate        # activates checkout-scoped `aither` / `awsh` in this shell
+pnpm install --frozen-lockfile
+aither --version
+```
+
+```powershell
+# Windows (PowerShell)
+git clone https://github.com/Aitherium/awsh.git; cd awsh
+.\setup-aither.ps1
+. .\activate.ps1
+aither --version
+```
+
+**Lightweight Python-only dev environment (Python 3.11–3.14, matching CI):**
+
+```bash
+uv venv --python ">=3.11,<3.15" .venv
+uv pip install --python .venv/bin/python -e . pytest pytest-asyncio
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for `just` developer recipes, lint checks, and test runners.
+
+---
+
 ## Documentation & Community
 
-- **Quickstart & Provider Setup:** [docs/TUI_QUICKSTART.md](docs/TUI_QUICKSTART.md)
+- **Installation Guide:** [docs/installation.md](docs/installation.md)
+- **5-Minute Quickstart:** [docs/quickstart.md](docs/quickstart.md)
+- **TUI Quickstart & Provider Setup:** [docs/TUI_QUICKSTART.md](docs/TUI_QUICKSTART.md)
 - **Web Docs:** [docs.aitherium.com/docs/awsh](https://docs.aitherium.com/docs/awsh)
 - **Unified Releases & Binaries:** [github.com/Aitherium/awsh/releases](https://github.com/Aitherium/awsh/releases)
 - **Forum:** [app.aitherium.com/forum](https://app.aitherium.com/forum)

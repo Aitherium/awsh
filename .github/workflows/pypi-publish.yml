@@ -52,7 +52,7 @@ jobs:
           assert sum(1 for _, t in reg if t == 'aw_stack') == 1
           assert sum(1 for _, t in reg if t == 'wesyn') == 16
           assert load_skin('aither').name == 'aither'
-          assert load_skin('garg').name == 'garg'
+          assert load_skin('wesyn').name == 'wesyn'
           bundled = _find_bundled_tui()
           assert bundled is not None and bundled.is_file(), 'bundled tui_dist/entry.js missing'
           assert (bundled.parent / 'package.json').is_file()

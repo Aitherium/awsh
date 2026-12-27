@@ -71,7 +71,7 @@ Esto no es una barra de calidad — es una decisión de acoplamiento y mantenimi
 
 ### Preparar el entorno
 
-Se requieren Git y git-lfs. PM proporciona Python 3.14 (`>=3.14,<3.15`) y las herramientas fijadas.
+Se requieren Git y git-lfs. El proyecto requiere Python `>=3.11,<3.15` (PM fija Python 3.14 para el espacio de trabajo completo) y las herramientas fijadas.
 Sigue el [flujo de desarrollo de PM](apps/docs/content/en/reference/package-management.md#developer-workflow).
 Selecciona un `AITHER_HOME` de desarrollo antes de preparar el checkout.
 
@@ -565,7 +565,7 @@ test(tools): añadir tests unitarios para file_operations
 
 ## Reportar Issues
 
-- Usa [GitHub Issues](https://github.com/Aitherium/awsh-tui/issues)
+- Usa [GitHub Issues](https://github.com/Aitherium/awsh/issues)
 - Incluye: SO, versión de Python, versión de Aither (`aither --version`), traza de error completa
 - Incluye pasos para reproducir
 - Verifica los issues existentes antes de crear duplicados

@@ -11,6 +11,7 @@ import os
 import shutil
 import subprocess
 import sys
+import urllib.parse
 
 from pathlib import Path
 from typing import Optional
@@ -340,9 +341,9 @@ def _require_bypass_model(env: dict, model: Optional[str], resume_session_id: Op
 
 
 # Launch flags the Ink client cannot carry into session.create yet. Refused (exit 2, as classic
-# chat refuses unsupported flags), never dropped: a dropped --api-key/--base-url would silently
-# run the session on the profile's own endpoint and credentials.
-_TUI_UNFORWARDED = {"api_key": "--api-key", "base_url": "--base-url", "reasoning": "--reasoning"}
+# chat refuses unsupported flags), never dropped. --base-url and --api-key are forwarded via
+# AITHER_TUI_BASE_URL / AITHER_TUI_API_KEY (see localCreationOptions in ui-tui/src/launchOptions.ts).
+_TUI_UNFORWARDED = {"reasoning": "--reasoning"}
 
 
 def _refuse_unforwarded_tui_flags(args) -> None:
@@ -350,9 +351,65 @@ def _refuse_unforwarded_tui_flags(args) -> None:
     if flags:
         print(f"Error: Unsupported --tui options: {', '.join(flags)}. No session was started.\n"
               f"  Use classic chat for this launch: aither chat --cli {' '.join(flags)} ...\n"
-              "  Or set model.base_url / agent.reasoning_effort in config.yaml (/reasoning in the TUI).",
+              "  Or set agent.reasoning_effort in config.yaml (/reasoning in the TUI).",
               file=sys.stderr)
         raise SystemExit(2)
+
+
+def _has_control_chars(value: str) -> bool:
+    return any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in value)
+
+
+def _validate_tui_base_url(base_url: str) -> str:
+    """Validate --base-url before launching Node (matches gateway/session_policy.py rules)."""
+    raw = str(base_url)
+    cleaned = raw.strip()
+    invalid = (
+        not cleaned
+        or _has_control_chars(raw)
+        or any(ch.isspace() or ord(ch) < 0x20 or ord(ch) == 0x7F for ch in cleaned)
+    )
+    parsed = None
+    port = None
+    if not invalid:
+        try:
+            parsed = urllib.parse.urlsplit(cleaned)
+            port = parsed.port
+        except ValueError:
+            invalid = True
+    if (
+        invalid
+        or parsed is None
+        or parsed.scheme.lower() not in {"http", "https"}
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+        or "?" in cleaned
+        or "#" in cleaned
+        or (port is not None and not (1 <= port <= 65535))
+    ):
+        print(
+            f"Error: Invalid --base-url {cleaned!r}: expected an http(s):// URL with a valid "
+            "hostname/port and no whitespace, control characters, embedded credentials, query string, or fragment.",
+            file=sys.stderr,
+        )
+        raise SystemExit(2)
+    return cleaned
+
+
+def _validate_tui_api_key(api_key: str) -> str:
+    """Validate --api-key before launching Node without echoing the secret."""
+    raw = str(api_key)
+    cleaned = raw.strip()
+    if not cleaned or _has_control_chars(raw):
+        print(
+            "Error: Invalid --api-key: must be a non-empty single-line string without control characters.",
+            file=sys.stderr,
+        )
+        raise SystemExit(2)
+    return cleaned
 
 
 # How long a launch notice holds the TUI back; then it starts anyway, so a terminal nobody
@@ -417,8 +474,11 @@ def _launch_tui(
     provider: Optional[str] = None, toolsets: object = None, skills: object = None,
     verbose: Optional[bool] = None, quiet: bool = False, query: Optional[str] = None,
     image: Optional[str] = None, worktree: bool = False, checkpoints: bool = False,
-    pass_session_id: bool = False, max_turns: Optional[int] = None, accept_hooks: bool = False):
+    pass_session_id: bool = False, max_turns: Optional[int] = None, accept_hooks: bool = False,
+    base_url: Optional[str] = None, api_key: Optional[str] = None):
     """Replace current process with the TUI."""
+    clean_base_url = _validate_tui_base_url(base_url) if base_url is not None else None
+    clean_api_key = _validate_tui_api_key(api_key) if api_key is not None else None
     from aither_cli.main import PROJECT_ROOT
     tui_dir = PROJECT_ROOT / "ui-tui"
 
@@ -482,6 +542,18 @@ def _launch_tui(
     # PATH / venv / AITHER_* values the user exported.
     from aither_cli.gateway_chat import shell_client_env
     env["AITHER_TUI_CLIENT_ENV"] = json.dumps(shell_client_env())
+
+    # Scrub stale inherited launch endpoint/key hand-offs so an outer TUI never
+    # leaks them to a nested launch. Setting clean_api_key AFTER shell_client_env()
+    # ensures the launch key never enters AITHER_TUI_CLIENT_ENV.
+    env.pop("AITHER_TUI_BASE_URL", None)
+    env.pop("AITHER_TUI_API_KEY", None)
+    if clean_base_url:
+        env["AITHER_TUI_BASE_URL"] = clean_base_url
+        env["OPENAI_BASE_URL"] = clean_base_url
+    if clean_api_key:
+        env["AITHER_TUI_API_KEY"] = clean_api_key
+        env["OPENAI_API_KEY"] = clean_api_key
 
     skills_value = ""
     if skills:

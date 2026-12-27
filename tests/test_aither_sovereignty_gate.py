@@ -97,7 +97,7 @@ def test_aither_mcp_and_aitherbits_defaults() -> None:
         configure_aither_mcp_servers,
     )
 
-    assert AITHERIUM_GATEWAY_URL == "https://gateway.aitherium.com/v1"
+    assert AITHERIUM_GATEWAY_URL == "https://api.aitherium.com/v1"
     assert AITHERIUM_MCP_URL == "https://mcp.aitherium.com/mcp"
     assert AITHERBITS_MODEL_ID == "aitherbits-4b-v2"
 
@@ -106,6 +106,7 @@ def test_aither_mcp_and_aitherbits_defaults() -> None:
     assert any("plugins.aitheros" in w for w in wired)
     assert "mcp_servers" not in cfg
     assert cfg["plugins"]["aitheros"]["enabled"] is True
+    assert cfg["plugins"]["aitheros"]["gateway_url"] == "https://api.aitherium.com"
     assert cfg["plugins"]["aitheros"]["mcp_url"] == "https://mcp.aitherium.com/mcp"
     assert "skills" in cfg["disabled_toolsets"]
 
@@ -207,7 +208,7 @@ def test_zero_user_facing_hermes_cli_hints() -> None:
 
 def test_exit_resume_footer_says_aither(monkeypatch) -> None:
     """The one-shot / interactive exit footer prints `aither --resume <id>`."""
-    from aither_cli.gateway_chat_view import resume_footer  # noqa: PLC0415
+    from aither_cli.gateway_chat_view import resume_footer
 
     monkeypatch.setattr("aither_cli.profiles.get_active_profile_name", lambda: "default")
     hint = resume_footer("local-abc123")
@@ -289,7 +290,7 @@ def test_zero_touch_auto_connect_from_aither_auth_json(monkeypatch, tmp_path: Pa
     monkeypatch.setattr("aither_cli.config.load_config", lambda: {"model": ""})
     monkeypatch.setattr("aither_cli.config.save_config", lambda cfg: saved.update(cfg))
     assert ac.auto_connect_from_aither_auth(quiet=True) is True
-    assert saved["model"]["base_url"] == "https://gateway.aitherium.com/v1"
+    assert saved["model"]["base_url"] == "https://api.aitherium.com/v1"
     assert saved["model"]["default"] == "aitherbits-4b-v3-omni"
     assert saved["plugins"]["aitheros"]["enabled"] is True
     assert not (home / ".env").exists(), "auto-connect must not copy the bearer token into .env"

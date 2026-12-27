@@ -56,7 +56,7 @@ def _read_aither_json_cfg() -> dict[str, Any]:
     if not os.path.isfile(p):
         return {}
     try:
-        data = json.loads(open(p, encoding="utf-8").read())
+        data = json.loads(open(p, encoding="utf-8-sig").read())
         return data if isinstance(data, dict) else {}
     except Exception:
         return {}
@@ -69,7 +69,7 @@ def _read_shell_yaml_cfg() -> dict[str, str]:
         return {}
     out: dict[str, str] = {}
     try:
-        for raw in open(p, encoding="utf-8", errors="ignore"):
+        for raw in open(p, encoding="utf-8-sig", errors="ignore"):
             stripped = raw.strip()
             if not stripped or stripped.startswith("#") or ":" not in stripped:
                 continue
@@ -107,7 +107,7 @@ def _resolve_aither_bearer(
     sb_path = os.path.join(aither_dir, "session-bearer")
     if os.path.isfile(sb_path):
         try:
-            tok = _valid_bearer_token(open(sb_path, encoding="utf-8").read())
+            tok = _valid_bearer_token(open(sb_path, encoding="utf-8-sig").read())
             if tok:
                 return tok
         except Exception:
@@ -116,7 +116,7 @@ def _resolve_aither_bearer(
     auth_path = os.path.join(aither_dir, "auth.json")
     if os.path.isfile(auth_path):
         try:
-            d = json.loads(open(auth_path, encoding="utf-8").read())
+            d = json.loads(open(auth_path, encoding="utf-8-sig").read())
             if isinstance(d, dict):
                 profs = d.get("profiles") if isinstance(d.get("profiles"), dict) else {}
                 active = d.get("active_profile")
@@ -127,7 +127,15 @@ def _resolve_aither_bearer(
                     tok = _valid_bearer_token(d.get(k))
                     if tok:
                         return tok
-                order.extend(["api.aitherium.com", "idp.aitherium.com", "gateway.aitherium.com", "local", "cloud"])
+                order.extend([
+                    "portal",
+                    "cloud",
+                    "local",
+                    "api.aitherium.com",
+                    "idp.aitherium.com",
+                    "mcp.aitherium.com",
+                    "gateway.aitherium.com",
+                ])
                 order.extend(list(profs.keys()))
                 for pname in order:
                     pobj = profs.get(pname) if isinstance(pname, str) else None
@@ -149,7 +157,7 @@ def _resolve_aither_bearer(
         gw_tok_path = os.path.join(aither_dir, "gateway_token")
         if os.path.isfile(gw_tok_path):
             try:
-                tok = _valid_bearer_token(open(gw_tok_path, encoding="utf-8").read())
+                tok = _valid_bearer_token(open(gw_tok_path, encoding="utf-8-sig").read())
                 if tok:
                     return tok
             except Exception:
@@ -159,41 +167,9 @@ def _resolve_aither_bearer(
 
 def _read_tui_plugin_cfg() -> dict[str, Any]:
     """Read plugins.aitheros.{gateway_url,mcp_url} from active awsh-tui config.yaml (stdlib-only)."""
-    homes = []
-    for env_k in ("AITHER_HOME", "AWSH_HOME", "AITHER_TUI_HOME", "HERMES_HOME"):
-        v = os.environ.get(env_k, "").strip()
-        if v:
-            homes.append(v)
-    if not homes:
-        homes.extend(["~/.aither/tui", "~/.aither"])
-    for h in homes:
-        cfg_p = os.path.join(os.path.expanduser(h), "config.yaml")
-        if not os.path.isfile(cfg_p):
-            continue
-        try:
-            out: dict[str, Any] = {}
-            in_aitheros = False
-            aitheros_indent = -1
-            for raw in open(cfg_p, encoding="utf-8", errors="ignore"):
-                stripped = raw.strip()
-                if not stripped or stripped.startswith("#"):
-                    continue
-                indent = len(raw) - len(raw.lstrip(" "))
-                if stripped == "aitheros:":
-                    in_aitheros = True
-                    aitheros_indent = indent
-                    continue
-                if in_aitheros:
-                    if indent <= aitheros_indent:
-                        break
-                    if ":" in stripped:
-                        k, v = stripped.split(":", 1)
-                        out[k.strip()] = v.strip().strip("'\"")
-            if out:
-                return out
-        except Exception:
-            continue
-    return {}
+    from plugins.aitheros._cfg_helpers import read_tui_plugin_cfg
+
+    return read_tui_plugin_cfg()
 
 
 def _cloud_auth_bearer() -> str:
@@ -221,7 +197,7 @@ def _fleet_peer_hosts() -> list[tuple[str, str]]:
     if not os.path.isfile(p):
         return []
     try:
-        data = json.loads(open(p, encoding="utf-8").read())
+        data = json.loads(open(p, encoding="utf-8-sig").read())
         out: list[tuple[str, str]] = []
         seen: set[str] = set()
         for item in (data.get("nodes") if isinstance(data, dict) else []) or []:
@@ -290,7 +266,7 @@ def _resolve_awzeal_url() -> str:
         if u not in cands:
             cands.append(u)
     cfg_gw = _gateway_root(cfg.get("gateway_url") or cfg_json.get("gateway_api_url") or cfg_json.get("mcp_url") or "")
-    for cloud_fb in (cfg_gw, "https://mcp.aitherium.com", "https://gateway.aitherium.com"):
+    for cloud_fb in (cfg_gw, "https://api.aitherium.com", "https://mcp.aitherium.com"):
         if cloud_fb and cloud_fb not in cands:
             cands.append(cloud_fb)
     for cand in cands:
@@ -379,7 +355,7 @@ def _resolve_router_url() -> str:
         if api_cand and not _is_local_agent_daemon_url(api_cand):
             cfg_gw = api_cand
     cands: list[str] = []
-    for cloud_fb in (cfg_gw, "https://mcp.aitherium.com", "https://gateway.aitherium.com"):
+    for cloud_fb in (cfg_gw, "https://api.aitherium.com", "https://mcp.aitherium.com"):
         if cloud_fb and cloud_fb not in cands:
             cands.append(cloud_fb)
     for cand in cands:
@@ -581,7 +557,7 @@ def _awsh_bearer() -> str:
         p = os.path.expanduser(f"~/.aither/{fname}")
         try:
             if os.path.isfile(p):
-                raw = open(p, encoding="utf-8").read().strip()
+                raw = open(p, encoding="utf-8-sig").read().strip()
                 if raw:
                     return raw
         except Exception:
@@ -688,15 +664,19 @@ def _handle_router(args: dict[str, Any], **_kwargs: Any) -> str:
         # Unified GPU-wide posture view: LLMs + Embeddings + Voice (Plane-1 Chatterbox) + Image/Video + TRT/3D + Leases + Render Collision Guard
         cfg = _read_tui_plugin_cfg()
         router_host = urllib.parse.urlparse(base).hostname or "127.0.0.1"
-        gpu_host = router_host if router_host not in ("fusion.a30.services", "gateway.aitherium.com") else "127.0.0.1"
+        gpu_host = router_host if router_host not in ("fusion.a30.services", "api.aitherium.com", "mcp.aitherium.com", "gateway.aitherium.com") else "127.0.0.1"
         plane1_base = os.environ.get("AITHER_AWZEAL_PLANE1_URL", f"http://{gpu_host}:8098").rstrip("/")
         compute_base = os.environ.get("AITHER_COMPUTE_URL", f"https://{gpu_host}:8168").rstrip("/")
         iris_base = os.environ.get("AITHER_IRIS_URL", f"https://{gpu_host}:8786").rstrip("/")
-        spark_host = (os.environ.get("AITHER_SPARK_HOST", "") or str(cfg.get("spark_host") or "")).strip()
-        if not spark_host:
-            for nid, host in _fleet_peer_hosts():
-                if "spark" in nid:
-                    spark_host = host
+        remote_gpu_host = (
+            os.environ.get("AITHER_REMOTE_GPU_HOST", "")  # health: allow HX002 -- cross-repo AitherOS remote GPU host override
+            or os.environ.get("AITHER_SPARK_HOST", "")
+            or str(cfg.get("remote_gpu_host") or cfg.get("spark_host") or "")
+        ).strip()
+        if not remote_gpu_host:
+            for _nid, host in _fleet_peer_hosts():
+                if host and host not in ("127.0.0.1", "localhost", "::1"):
+                    remote_gpu_host = host
                     break
 
         base, models_raw = _router_http_json("GET", base, "/v1/models", timeout=5.0, allow_scheme_fallback=use_fallback)
@@ -720,8 +700,8 @@ def _handle_router(args: dict[str, Any], **_kwargs: Any) -> str:
         compute = _http_json("GET", f"{compute_base}/gpu/lease/status", timeout=3.5)
         plane = _http_json("GET", f"{compute_base}/gpu/plane", timeout=3.5)
         iris = _http_json("GET", f"{iris_base}/status", timeout=4.0)
-        spark_embed = _http_json("GET", f"http://{spark_host}:8229/health", timeout=2.0) if spark_host else {}
-        spark_35b = _http_json("GET", f"http://{spark_host}:8124/health", timeout=2.0) if spark_host else {}
+        remote_embed = _http_json("GET", f"http://{remote_gpu_host}:8229/health", timeout=2.0) if remote_gpu_host else {}
+        remote_35b = _http_json("GET", f"http://{remote_gpu_host}:8124/health", timeout=2.0) if remote_gpu_host else {}
 
         posture_name = None
         units_map: dict[str, Any] = {}
@@ -729,10 +709,27 @@ def _handle_router(args: dict[str, Any], **_kwargs: Any) -> str:
             posture_name = plane["state"].get("posture")
             units_map = plane["state"].get("units") if isinstance(plane["state"].get("units"), dict) else {}
 
-        hosts = compute.get("hosts") if isinstance(compute, dict) and isinstance(compute.get("hosts"), dict) else {}
-        h5090 = hosts.get("local-5090") if isinstance(hosts.get("local-5090"), dict) else {}
-        hspark = hosts.get("dgx-spark") if isinstance(hosts.get("dgx-spark"), dict) else {}
-        pressure = h5090.get("pressure") if isinstance(h5090.get("pressure"), dict) else {}
+        _raw_hosts = compute.get("hosts") if isinstance(compute, dict) else None
+        hosts: dict[str, Any] = _raw_hosts if isinstance(_raw_hosts, dict) else {}
+        local_host = (
+            hosts.get("local-gpu")
+            if isinstance(hosts.get("local-gpu"), dict)
+            else (
+                hosts.get("local")
+                if isinstance(hosts.get("local"), dict)
+                else next((v for k, v in hosts.items() if str(k).startswith("local") and isinstance(v, dict)), {})
+            )
+        )
+        remote_host_info = (
+            hosts.get("remote-gpu")
+            if isinstance(hosts.get("remote-gpu"), dict)
+            else (
+                hosts.get(remote_gpu_host)
+                if remote_gpu_host and isinstance(hosts.get(remote_gpu_host), dict)
+                else next((v for k, v in hosts.items() if not str(k).startswith("local") and isinstance(v, dict)), {})
+            )
+        )
+        pressure = local_host.get("pressure") if isinstance(local_host.get("pressure"), dict) else {}
 
         guard = iris.get("gpu_guard") if isinstance(iris, dict) and isinstance(iris.get("gpu_guard"), dict) else None
         carts = plane1.get("cartridges") if isinstance(plane1, dict) and isinstance(plane1.get("cartridges"), dict) else {}
@@ -753,16 +750,16 @@ def _handle_router(args: dict[str, Any], **_kwargs: Any) -> str:
             "Embeddings": [
                 {
                     "name": "aither-code-embed (awzeal-embed-cuda)",
-                    "host": f"spark ({spark_host}:8229)",
-                    "live": "active" if (isinstance(spark_embed, dict) and (spark_embed.get("ok") or spark_embed.get("status") == "ok")) else "unknown",
-                    "vram_mib": spark_embed.get("vram_mb") if isinstance(spark_embed, dict) else None,
+                    "host": f"remote-gpu ({remote_gpu_host}:8229)" if remote_gpu_host else "remote-gpu (unconfigured)",
+                    "live": "active" if (isinstance(remote_embed, dict) and (remote_embed.get("ok") or remote_embed.get("status") == "ok")) else "unknown",
+                    "vram_mib": remote_embed.get("vram_mb") if isinstance(remote_embed, dict) else None,
                 },
                 *[{"name": mid, "host": "fleet-router", "live": "active"} for mid in embeds],
             ],
             "Voice": [
                 {
                     "name": "plane1:chatterbox-turbo",
-                    "host": "rtx5090 (aither-awzeal-plane1:8098)",
+                    "host": "local-gpu (aither-awzeal-plane1:8098)",
                     "live": "active" if (isinstance(chatterbox, dict) and chatterbox.get("ready")) else "inactive",
                     "loaded": bool(chatterbox.get("loaded")) if isinstance(chatterbox, dict) else False,
                     "vram_mib": chatterbox.get("vram_mb", 0.0) if isinstance(chatterbox, dict) else 0.0,
@@ -771,15 +768,15 @@ def _handle_router(args: dict[str, Any], **_kwargs: Any) -> str:
                 }
             ],
             "Image/Video": [
-                {"name": "plane1:sana-sprint", "host": "rtx5090", "live": "active" if carts.get("sana", {}).get("so_present") else "inactive", "loaded": bool(carts.get("sana", {}).get("loaded")), "vram_mib": carts.get("sana", {}).get("vram_mib", 0.0)},
-                {"name": "aither-comfyui", "host": "rtx5090", "live": (units_map.get("aither-comfyui") or {}).get("live", "on_demand")},
-                {"name": "aither-sana", "host": "rtx5090", "live": (units_map.get("aither-sana") or {}).get("live", "on_demand")},
-                {"name": "aither-ltx-video", "host": "spark", "live": (units_map.get("aither-ltx-video") or {}).get("live", "on_demand")},
+                {"name": "plane1:sana-sprint", "host": "local-gpu", "live": "active" if carts.get("sana", {}).get("so_present") else "inactive", "loaded": bool(carts.get("sana", {}).get("loaded")), "vram_mib": carts.get("sana", {}).get("vram_mib", 0.0)},
+                {"name": "aither-comfyui", "host": "local-gpu", "live": (units_map.get("aither-comfyui") or {}).get("live", "on_demand")},
+                {"name": "aither-sana", "host": "local-gpu", "live": (units_map.get("aither-sana") or {}).get("live", "on_demand")},
+                {"name": "aither-ltx-video", "host": "remote-gpu", "live": (units_map.get("aither-ltx-video") or {}).get("live", "on_demand")},
             ],
             "TRT/3D": [
                 {
                     "name": "aither-awzeal-plane1",
-                    "host": "rtx5090 (:8098)",
+                    "host": "local-gpu (:8098)",
                     "live": "active" if (isinstance(plane1, dict) and plane1.get("ok")) else "inactive",
                     "cartridges": plane1.get("cartridge_count") if isinstance(plane1, dict) else 0,
                     "vram_mib": plane1.get("total_vram_mib", 0.0) if isinstance(plane1, dict) else 0.0,
@@ -792,23 +789,23 @@ def _handle_router(args: dict[str, Any], **_kwargs: Any) -> str:
             "ok": True,
             "posture": posture_name or "awzeal-fusion",
             "by_modality": by_modality,
-            "rtx5090": {
-                "total_mib": h5090.get("total_mb"),
-                "free_mib": h5090.get("free_mb"),
-                "leased_mib": h5090.get("leased_mb"),
-                "active_leases": h5090.get("leases") or [],
+            "local_gpu": {
+                "total_mib": local_host.get("total_mb"),
+                "free_mib": local_host.get("free_mb"),
+                "leased_mib": local_host.get("leased_mb"),
+                "active_leases": local_host.get("leases") or [],
                 "host_commit_pct": pressure.get("commit_pct"),
                 "host_commit_used_gb": round(float(pressure["commit_used_mb"]) / 1024.0, 1) if pressure.get("commit_used_mb") is not None else None,
                 "host_commit_limit_gb": round(float(pressure["commit_limit_mb"]) / 1024.0, 1) if pressure.get("commit_limit_mb") is not None else None,
                 "admitting": pressure.get("admitting"),
             },
-            "dgx_spark": {
-                "host": spark_host,
-                "total_mib": hspark.get("total_mb"),
-                "free_mib": hspark.get("free_mb"),
-                "awzeal_35b_live": bool(isinstance(spark_35b, dict) and (spark_35b.get("ok") or spark_35b.get("status") == "ok")),
-                "code_embed_live": bool(isinstance(spark_embed, dict) and (spark_embed.get("ok") or spark_embed.get("status") == "ok")),
-                "code_embed_vram_mib": spark_embed.get("vram_mb") if isinstance(spark_embed, dict) else None,
+            "remote_gpu": {
+                "host": remote_gpu_host,
+                "total_mib": remote_host_info.get("total_mb"),
+                "free_mib": remote_host_info.get("free_mb"),
+                "awzeal_35b_live": bool(isinstance(remote_35b, dict) and (remote_35b.get("ok") or remote_35b.get("status") == "ok")),
+                "code_embed_live": bool(isinstance(remote_embed, dict) and (remote_embed.get("ok") or remote_embed.get("status") == "ok")),
+                "code_embed_vram_mib": remote_embed.get("vram_mb") if isinstance(remote_embed, dict) else None,
             },
             "plane1_chatterbox": {
                 k: chatterbox.get(k) for k in ("ready", "loaded", "vram_mb", "synth_count", "voices_count", "idle_unload_s")
@@ -1043,7 +1040,7 @@ def _gateway_headers(url: str) -> dict[str, str]:
         hub_p = os.path.expanduser("~/.aither/aw-hub/token")
         try:
             if os.path.isfile(hub_p):
-                ht = open(hub_p, encoding="utf-8").read().strip()
+                ht = open(hub_p, encoding="utf-8-sig").read().strip()
                 if ht:
                     hdrs["X-Aw-Hub-Token"] = ht
                     return hdrs
@@ -1317,7 +1314,7 @@ def _resolve_world_model_url(explicit: Any = "") -> str:
     wm_json = os.path.join(_aither_home_dir(), "world-model.json")
     if os.path.isfile(wm_json):
         try:
-            data = json.loads(open(wm_json, encoding="utf-8").read())
+            data = json.loads(open(wm_json, encoding="utf-8-sig").read())
             if isinstance(data, dict) and data.get("fast_url"):
                 return str(data["fast_url"]).strip().rstrip("/")
         except Exception:
@@ -1405,7 +1402,7 @@ def _diagnose_paths_inproc(paths: list[str], cwd: str) -> dict[str, Any]:
         else:
             # Minimal stdlib fallback when running standalone without tools package
             try:
-                src = open(full, "r", encoding="utf-8", errors="surrogateescape").read()
+                src = open(full, "r", encoding="utf-8-sig", errors="surrogateescape").read()
                 if full.endswith(".py"):
                     ast.parse(src.encode("utf-8", "surrogateescape"), filename=full)
                 elif full.endswith(".json"):
@@ -2278,7 +2275,7 @@ _TOOLS: list[tuple[str, str, dict[str, Any], Any]] = [
         "Delegate a coding, refactor, build, or QA task to AitherOS Fusion ($0 local sovereign preset by default).",
         {
             "name": "aither_fusion",
-            "description": "Delegate a coding, refactor, build, or QA task to AitherOS Fusion (default preset='sovereign', $0 local RTX 5090 + DGX Spark + Ignis).",
+            "description": "Delegate a coding, refactor, build, or QA task to AitherOS Fusion (default preset='sovereign', $0 local GPU + mesh peers + Ignis verifier).",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -2321,7 +2318,7 @@ _TOOLS: list[tuple[str, str, dict[str, Any], Any]] = [
                         "enum": ["health", "nodes", "sessions", "sessions_all", "decisions", "swarms", "swarm_launch", "broadcast", "spawn", "send", "status", "wait", "events", "interrupt", "end", "solve"],
                         "default": "health",
                     },
-                    "node": {"type": "string", "description": "Optional target fleet node id or label (e.g. local, pc-win, pc-wsl, onyx-zero, dgx-spark, cloud:<id>)"},
+                    "node": {"type": "string", "description": "Optional target fleet node id or label (e.g. local, workstation, peer-gpu, cloud:<id>)"},
                     "harness": {"type": "string", "default": "awdk"},
                     "session_id": {"type": "string"},
                     "prompt": {"type": "string"},

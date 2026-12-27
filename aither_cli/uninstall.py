@@ -70,20 +70,74 @@ def get_project_root() -> Path:
     return Path(project_root_str())
 
 
+def _uv_tool_package(project_root: Path | None = None) -> str | None:
+    """Return the uv tool package name (e.g. ``'awsh-tui'``) if installed via ``uv tool``, else ``None``."""
+    from aither_cli.steward import detect_uv_tool_install
+
+    return detect_uv_tool_install(project_root if project_root is not None else get_project_root())
+
+
+def _find_uv_binary() -> str | None:
+    """Locate the ``uv`` executable on PATH or in standard user install directories."""
+    found = shutil.which("uv")
+    if found:
+        return found
+    home = Path.home()
+    for cand in (
+        home / ".local" / "bin" / "uv",
+        home / ".cargo" / "bin" / "uv",
+        home / ".local" / "bin" / "uv.exe",
+    ):
+        if cand.is_file():
+            return str(cand)
+    return None
+
+
+def uninstall_uv_tool(package_name: str) -> bool:
+    """Uninstall a ``uv tool`` package cleanly via ``uv tool uninstall <package_name>``."""
+    uv_bin = _find_uv_binary()
+    if not uv_bin:
+        log_warn(
+            f"Could not find `uv` to uninstall {package_name}. "
+            f"Run manually once `uv` is on PATH: uv tool uninstall {package_name}"
+        )
+        return False
+    try:
+        proc = subprocess.run(
+            [uv_bin, "tool", "uninstall", package_name],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=120,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        log_warn(f"Failed to run `uv tool uninstall {package_name}`: {exc}")
+        return False
+    if proc.returncode == 0:
+        log_success(f"Uninstalled uv tool package '{package_name}'")
+        return True
+    detail = (proc.stderr or proc.stdout or "").strip()
+    log_warn(f"`uv tool uninstall {package_name}` exited {proc.returncode}" + (f": {detail}" if detail else ""))
+    return False
+
+
 def code_removal_refusal() -> str | None:
     """Why the uninstaller must not remove this tree's code, or ``None``.
 
     A git checkout (the install.sh / install.ps1 / `aither desktop` layout)
-    is ours to remove. A sealed tree (no ``.git``) belongs to a steward —
-    the Nix store, the bundled desktop app, a Docker image — and only the
-    steward removes it. Returns the user-facing refusal text for sealed
-    trees; the text always points at ``aither uninstall --data`` for the
-    user-data cleanup that IS allowed everywhere.
+    and a ``uv tool`` install (``uv tool uninstall <pkg>``) are ours to remove.
+    Other sealed trees (no ``.git``) belong to a steward — the Nix store, the
+    bundled desktop app, a Docker image — and only the steward removes them.
+    Returns the user-facing refusal text for sealed trees; the text always
+    points at ``aither uninstall --data`` for the user-data cleanup that IS
+    allowed everywhere.
     """
-    from aither_cli.steward import sealed_steward, steward_uninstall_message
+    from aither_cli.steward import STEWARD_UV, sealed_steward, steward_uninstall_message
 
     steward = sealed_steward(get_project_root())
-    if steward is None:
+    if steward is None or steward == STEWARD_UV:
         return None
     return steward_uninstall_message(steward)
 
@@ -119,40 +173,69 @@ def find_shell_configs() -> list:
     return configs
 
 
+def _is_aither_shell_rc_line(line: str) -> bool:
+    """True when a shell rc line is an Aither/awsh installer-managed comment, PATH, or env export."""
+    stripped = line.strip()
+    low = stripped.lower()
+    if stripped.startswith("#") and ("aither" in low or "awsh" in low):
+        return True
+    if ("aither" in low or "awsh" in low) and ("path=" in low):
+        return True
+    if stripped.startswith(("export AITHER_", "AITHER_", "export AWSH_", "AWSH_")) and "=" in stripped:
+        return True
+    return False
+
+
+def _shell_configs_with_aither_entries() -> list[Path]:
+    """Return existing shell rc files containing Aither/awsh PATH or env entries."""
+    matched: list[Path] = []
+    for config_path in find_shell_configs():
+        try:
+            content = config_path.read_text(encoding="utf-8-sig")
+        except OSError:
+            continue
+        if any(_is_aither_shell_rc_line(line) for line in content.split("\n")):
+            matched.append(config_path)
+    return matched
+
+
 def remove_path_from_shell_configs():
-    """Remove Aither PATH entries from shell configuration files."""
+    """Remove Aither PATH and installer env entries from shell configuration files."""
     removed_from = []
     for config_path in find_shell_configs():
         try:
             content = config_path.read_text(encoding="utf-8-sig")
             original_content = content
-            
-            # Remove lines containing aither-agent or aither PATH entries
+
             new_lines = []
             skip_next = False
-            
+
             for line in content.split('\n'):
-                # Skip the "# Aither" comment and following line
-                if '# Aither' in line or '# aither-agent' in line:
+                stripped = line.strip()
+                low = stripped.lower()
+                # Skip "# Aither" / "# awsh" / "# aither-agent" comments and an immediately following PATH/export line
+                if stripped.startswith('#') and ('aither' in low or 'awsh' in low):
                     skip_next = True
                     continue
-                if skip_next and ('aither' in line.lower() and 'PATH' in line):
+                if skip_next and (
+                    ('aither' in low or 'awsh' in low)
+                    and ('path' in low or stripped.startswith(('export AITHER_', 'AITHER_', 'export AWSH_', 'AWSH_')))
+                ):
                     skip_next = False
                     continue
                 skip_next = False
-                
-                # Remove any PATH line containing aither
-                if 'aither' in line.lower() and ('PATH=' in line or 'path=' in line.lower()):
+
+                if _is_aither_shell_rc_line(line):
                     continue
-                    
+
                 new_lines.append(line)
-            
+
             new_content = '\n'.join(new_lines)
-            
+
             # Clean up multiple blank lines
             while '\n\n\n' in new_content:
                 new_content = new_content.replace('\n\n\n', '\n\n')
-            
+
             if new_content != original_content:
                 from utils import atomic_write_text
                 # The user's own rc, never backed up: a bare write_text() truncates before the new
@@ -165,29 +248,55 @@ def remove_path_from_shell_configs():
     return removed_from
 
 
+def _is_aither_owned_symlink(link: Path) -> bool:
+    """True when *link* is a symlink (including dangling) pointing into an Aither/awsh uv tool or home dir."""
+    if not link.is_symlink():
+        return False
+    try:
+        raw_target = os.readlink(link)
+    except OSError:
+        return False
+    norm = raw_target.replace("\\", "/").lower()
+    return any(
+        marker in norm
+        for marker in (
+            "/uv/tools/awsh-tui/",
+            "/uv/tools/aither-agent/",
+            "/.aither/",
+            "/aither-agent/",
+        )
+    )
+
+
 def remove_wrapper_script():
-    """Remove the aither wrapper script if it exists."""
+    """Remove Aither/awsh wrapper scripts and installer symlinks if they exist."""
+    names = ("aither", "awsh", "aither-tui", "aither-acp", "aither-agent", "awsh-tui")
     wrapper_paths = [
-        Path.home() / ".local" / "bin" / "aither",
-        Path.home() / ".local" / "bin" / "aither-acp",
-        Path.home() / ".local" / "bin" / "aither-agent",
-        Path("/usr/local/bin/aither"),
-        Path("/usr/local/bin/aither-acp"),
-        Path("/usr/local/bin/aither-agent"),
+        base / name
+        for base in (Path.home() / ".local" / "bin", Path("/usr/local/bin"))
+        for name in names
     ]
-    
+
     removed = []
     for wrapper in wrapper_paths:
+        if wrapper.is_symlink():
+            if _is_aither_owned_symlink(wrapper):
+                try:
+                    wrapper.unlink()
+                    removed.append(wrapper)
+                except Exception as e:
+                    log_warn(f"Could not remove {wrapper}: {e}")
+            continue
         if wrapper.exists():
             try:
-                # Check if it's our wrapper (contains aither_cli reference)
+                # Check if it's our wrapper (contains aither_cli / aither-agent / awsh reference)
                 content = wrapper.read_text(encoding="utf-8-sig")
-                if 'aither_cli' in content or 'aither-agent' in content:
+                if 'aither_cli' in content or 'aither-agent' in content or 'awsh_entry' in content:
                     wrapper.unlink()
                     removed.append(wrapper)
             except Exception as e:
                 log_warn(f"Could not remove {wrapper}: {e}")
-    
+
     return removed
 
 
@@ -961,19 +1070,34 @@ def _guarded_home(guard, home: Path, project_root: Path) -> Path:
 
 def _print_uninstall_dry_run(*, project_root: Path, aither_home: Path, full_uninstall: bool) -> None:
     """Print the uninstall plan without stopping services or deleting files."""
+    uv_pkg = _uv_tool_package(project_root)
+    rc_files = _shell_configs_with_aither_entries()
+    xdg_removable, xdg_preserved = _xdg_leftover_paths(full_uninstall=full_uninstall)
+
     print()
     print(color("Dry run: no files, services, or environment entries will be changed.", Colors.CYAN, Colors.BOLD))
     print()
     print(color("Would inspect/remove:", Colors.YELLOW, Colors.BOLD))
     print("  • Gateway services and standalone gateway processes")
-    print("  • Aither PATH entries from shell configs / Windows User PATH")
-    print("  • Aither wrapper scripts and Aither-managed node/npm/npx symlinks")
+    if rc_files:
+        rc_list = ", ".join(str(p) for p in rc_files)
+        print(f"  • Aither PATH and AITHER_* entries from shell configs: {rc_list}")
+    else:
+        print("  • Aither PATH and AITHER_* entries from shell configs / Windows User PATH")
+    print("  • Aither wrapper scripts and Aither-managed symlinks (~/.local/bin, /usr/local/bin)")
     print("  • Desktop Chat GUI artifacts")
-    print(f"  • Code checkout: {project_root}")
+    if uv_pkg:
+        print(f"  • uv tool package: {uv_pkg} (via `uv tool uninstall {uv_pkg}`)")
+    else:
+        print(f"  • Code checkout: {project_root}")
+    for cache_or_data in xdg_removable:
+        print(f"  • Cache/data dir: {cache_or_data}")
     from aither_cli.gui_uninstall import desktop_userdata_dir
     userdata = desktop_userdata_dir()
     if not full_uninstall:
         print(f"  • Keep Aither config/data: {aither_home}")
+        for preserved in xdg_preserved:
+            print(f"  • Keep XDG data dir: {preserved}")
         if userdata.exists():
             print(f"  • Keep desktop app data: {userdata}")
     else:
@@ -1238,9 +1362,14 @@ def _perform_uninstall(
     else:
         log_info("No app caches or leftovers found")
 
-    # 4. Remove installation directory (code) — we may be running from inside it.
-    log_info("Removing installation directory...")
-    _rmtree_step(project_root)
+    # 4. Remove installation directory (code) — or uninstall via `uv tool uninstall` for uv installs.
+    uv_pkg = _uv_tool_package(project_root)
+    if uv_pkg:
+        log_info(f"Uninstalling uv tool package '{uv_pkg}'...")
+        uninstall_uv_tool(uv_pkg)
+    else:
+        log_info("Removing installation directory...")
+        _rmtree_step(project_root)
     # 4b. Windows installer tooling (PortableGit, Node, gateway-service) is not user data:
     #     safe to remove in keep-data mode too.
     if windows:

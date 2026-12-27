@@ -105,6 +105,8 @@ def _oneshot_exit_code(response: Optional[str], result: dict) -> int:
         return _INTERRUPTED_EXIT_CODE
     if result.get("failed") or result.get("partial") or result.get("completed") is False:
         return 2
+    if result.get("failed_file_mutations"):
+        return 2
     if not (response or "").strip():
         return 1
     return 0

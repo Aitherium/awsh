@@ -209,6 +209,9 @@ def _add_top_level_flags(parser: argparse.ArgumentParser) -> None:
         "(e.g. http://127.0.0.1:8000/v1). Applies to -z/--oneshot and chat."))
     inherited(parser, "--api-key", dest="api_key", default=None, metavar="KEY", help=(
         "API key override for this invocation only; not persisted."))
+    inherited(parser, "--allow-cloud-fallback", dest="allow_cloud_fallback", action="store_true", default=False, help=(
+        "Allow falling back to a hosted cloud endpoint if a configured local model server is unreachable. "
+        "Off by default so local prompts never leave the machine silently."))
     inherited(parser, "--reasoning", default=None, metavar="LEVEL", help=(
         "Reasoning effort for this invocation: none, minimal, low, medium, "
         "high, xhigh, max, or ultra. Overrides agent.reasoning_effort in "
@@ -325,6 +328,8 @@ def _build_chat_parser(subparsers) -> argparse.ArgumentParser:
         help="OpenAI-compatible endpoint for --provider custom (e.g. http://127.0.0.1:8000/v1).")
     add("--api-key", dest="api_key", default=SUPPRESS, metavar="KEY",
         help="API key for this launch only; not persisted.")
+    add("--allow-cloud-fallback", dest="allow_cloud_fallback", action="store_true", default=SUPPRESS,
+        help="Allow falling back to a hosted cloud endpoint when a configured local endpoint is unreachable.")
     add("-v", "--verbose", action="store_true", default=SUPPRESS, help="Verbose output")
     add("-Q", "--quiet", action="store_true",
         help="Quiet mode for programmatic use: suppress banner, spinner, and tool previews. Only output the final response and session info.")

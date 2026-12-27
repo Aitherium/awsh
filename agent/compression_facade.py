@@ -305,7 +305,12 @@ class CompressionFacadeMixin:
             # hygiene) pass commit_fence and must not be double-wrapped.
             direct_path = commit_fence is not None
             if not direct_path:
-                idle_timeout, total_ceiling = resolve_context_compression_timeouts()
+                _comp = getattr(self, "context_compressor", None)
+                _ctx_len = getattr(_comp, "context_length", None) if _comp is not None else None
+                try:
+                    idle_timeout, total_ceiling = resolve_context_compression_timeouts(context_length=_ctx_len)
+                except TypeError:
+                    idle_timeout, total_ceiling = resolve_context_compression_timeouts()
                 direct_path = idle_timeout <= 0
             if direct_path:
                 result = _run(active_fence)

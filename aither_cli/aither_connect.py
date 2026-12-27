@@ -57,6 +57,43 @@ ON_DEVICE_ENDPOINTS: tuple[tuple[str, str], ...] = (
 )
 
 
+def is_offline_mode() -> bool:
+    """True when ``AITHER_OFFLINE`` requests strictly local-only operation."""
+    return (os.environ.get("AITHER_OFFLINE") or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def is_local_or_private_url(url: str | None) -> bool:
+    """True when *url* targets loopback, RFC1918/LAN private IP, link-local, AitherMesh CGNAT, or ``.local``/``.internal``."""
+    raw = str(url or "").strip()
+    if not raw:
+        return False
+    parsed = urllib.parse.urlparse(raw)
+    host = (parsed.hostname or "").strip().lower().strip("[]")
+    if not host:
+        return False
+    if host in ("127.0.0.1", "localhost", "::1", "0.0.0.0") or host.endswith((".local", ".internal", ".lan")):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+        return bool(ip.is_loopback or ip.is_private or ip.is_link_local or ip in _AITHERMESH_NET)
+    except ValueError:
+        return False
+
+
+def is_hosted_aitherium_url(url: str | None) -> bool:
+    """True when *url* targets a hosted public Aitherium inference endpoint (e.g. ``mcp.aitherium.com``)."""
+    raw = str(url or "").strip()
+    if not raw:
+        return False
+    host = (urllib.parse.urlparse(raw).hostname or "").strip().lower().rstrip(".")
+    return host in {
+        "mcp.aitherium.com",
+        "gateway.aitherium.com",
+        "api.aitherium.com",
+        "fusion.a30.services",
+    }
+
+
 def _is_internal_tls_host(hostname: str | None) -> bool:
     """True for loopback or AitherMesh CGNAT (100.64.0.0/10) hosts using internal TLS."""
     if not hostname:
@@ -985,6 +1022,7 @@ def resolve_copilot_fusion_fallback(
             }
 
         # 1b. Configured ~/.aither/config.json inference/router URLs
+        offline_now = is_offline_mode()
         cfg_json = read_aither_config_json()
         cfg_urls: list[str] = []
         for k in ("router_url", "inference_url", "local_inference_url", "gateway_inference_url"):
@@ -992,6 +1030,8 @@ def resolve_copilot_fusion_fallback(
             if not raw_u:
                 continue
             norm_u = _normalize_v1_url(raw_u)
+            if offline_now and not is_local_or_private_url(norm_u):
+                continue
             if norm_u and norm_u.rstrip("/").lower() not in excluded and not is_fusion_cloud_url(norm_u):
                 if norm_u not in cfg_urls:
                     cfg_urls.append(norm_u)
@@ -1014,6 +1054,11 @@ def resolve_copilot_fusion_fallback(
                     "reason": f"Configured Aither endpoint ({cand_u})",
                     "models": live_ids,
                 }
+
+    # Under AITHER_OFFLINE=1, never fall back to any cloud BYOK provider or public gateway.
+    offline = is_offline_mode()
+    if offline:
+        return None
 
     # 2. Configured Fusion BYOK / OAuth tiers
     if "deepseek" in secrets:
@@ -1151,6 +1196,8 @@ def probe_live_models_with_fallback(
 
     Returns ``(effective_base_url, status, models)``.
     """
+    if is_offline_mode() and not is_local_or_private_url(base_url):
+        return base_url, "unreachable", []
     eff_token = (token or "").strip()
     if is_fusion_cloud_url(base_url):
         if not eff_token:
@@ -1159,9 +1206,10 @@ def probe_live_models_with_fallback(
             eff_8150, st_8150, models_8150 = _probe_local_fusion_router(token="", timeout=min(timeout, 1.5))
             if st_8150 == "live":
                 return eff_8150, st_8150, models_8150
-            mcp_st, mcp_models, _ = _fetch_live_models_once(AITHERIUM_MCP_V1_URL, token="", timeout=min(timeout, 2.0))
-            if mcp_st == "live":
-                return AITHERIUM_MCP_V1_URL, mcp_st, mcp_models
+            if not is_offline_mode():
+                mcp_st, mcp_models, _ = _fetch_live_models_once(AITHERIUM_MCP_V1_URL, token="", timeout=min(timeout, 2.0))
+                if mcp_st == "live":
+                    return AITHERIUM_MCP_V1_URL, mcp_st, mcp_models
 
     status, models, exc = _fetch_live_models_once(base_url, token=eff_token, timeout=timeout)
     if status == "unreachable" and exc is not None and _should_retry_alternate_scheme(base_url, exc):
@@ -1179,9 +1227,10 @@ def probe_live_models_with_fallback(
         eff_8150, st_8150, models_8150 = _probe_local_fusion_router(token=eff_token, timeout=min(timeout, 1.5))
         if st_8150 == "live":
             return eff_8150, st_8150, models_8150
-        mcp_st, mcp_models, _ = _fetch_live_models_once(AITHERIUM_MCP_V1_URL, token=eff_token, timeout=min(timeout, 2.0))
-        if mcp_st == "live":
-            return AITHERIUM_MCP_V1_URL, mcp_st, mcp_models
+        if not is_offline_mode():
+            mcp_st, mcp_models, _ = _fetch_live_models_once(AITHERIUM_MCP_V1_URL, token=eff_token, timeout=min(timeout, 2.0))
+            if mcp_st == "live":
+                return AITHERIUM_MCP_V1_URL, mcp_st, mcp_models
 
     return base_url, status, models
 
@@ -1927,12 +1976,22 @@ def read_aither_shared_config(path: Path | None = None, *, allow_in_tests: bool 
         return empty
     if not isinstance(data, dict):
         return empty
-    raw_url = str(data.get("inference_url") or data.get("base_url") or "").strip().rstrip("/")
+    raw_url = str(
+        data.get("inference_url") or data.get("local_inference_url") or data.get("base_url") or ""
+    ).strip().rstrip("/")
     if raw_url and not raw_url.lower().startswith(("http://", "https://")):
         raw_url = ""
     model = str(data.get("default_model") or data.get("inference_model") or data.get("model") or "").strip()
     backend = str(data.get("default_backend") or data.get("setup_backend") or "").strip()
     return {"inference_url": raw_url, "default_model": model, "default_backend": backend}
+
+
+def _config_has_stale_hosted_default(model_cfg: Any) -> bool:
+    """True when ``tui/config.yaml`` holds an installer/bootstrap hosted default URL."""
+    if not isinstance(model_cfg, dict):
+        return False
+    base = str(model_cfg.get("base_url") or "").strip()
+    return bool(base and is_hosted_aitherium_url(base))
 
 
 def _config_has_explicit_model(model_cfg: Any) -> bool:
@@ -1975,9 +2034,12 @@ def auto_connect_from_aither_auth(*, quiet: bool = False) -> bool:
     """
     if os.environ.get("AITHER_AUTO_CONNECT", "").strip().lower() in {"0", "false", "no", "off"}:
         return False
+    offline = is_offline_mode()
     auth = read_aither_auth_json()
-    has_auth_token = bool(auth.get("token"))
+    has_auth_token = bool(auth.get("token")) and not offline
     shared = read_aither_shared_config()
+    if offline and shared.get("inference_url") and not is_local_or_private_url(shared["inference_url"]):
+        shared = {"inference_url": "", "default_model": "", "default_backend": ""}
     try:
         from aither_cli.local_discovery import discover_live_local_endpoints
         local_live = discover_live_local_endpoints(include_mesh=False)
@@ -1992,8 +2054,19 @@ def auto_connect_from_aither_auth(*, quiet: bool = False) -> bool:
         config = load_config() or {}
     except (ImportError, OSError, ValueError):
         return False
-    if _config_has_explicit_model(config.get("model")):
-        return False  # already configured — never overwrite a user's choice
+    existing_model_cfg = config.get("model")
+    if _config_has_explicit_model(existing_model_cfg):
+        # If tui/config.yaml holds a stale hosted default (e.g. mcp.aitherium.com) while
+        # ~/.aither/config.json was updated to a local endpoint, sync tui/config.yaml to
+        # the local endpoint so editing config.json takes effect across all paths.
+        if (
+            shared_pick is not None
+            and is_local_or_private_url(shared_pick[1])
+            and _config_has_stale_hosted_default(existing_model_cfg)
+        ):
+            pass
+        else:
+            return False  # already configured — never overwrite a user's choice
 
     ctx_len: Optional[int] = None
     if shared_pick is not None:
@@ -2005,6 +2078,8 @@ def auto_connect_from_aither_auth(*, quiet: bool = False) -> bool:
         ctx_len = first_local.context_length
         display_target = first_local.name
     else:
+        if offline:
+            return False
         chosen_provider = "custom"
         chosen_url = AITHERIUM_GATEWAY_URL
         env_model = (os.environ.get("AITHER_DEFAULT_MODEL") or "").strip()
@@ -2033,7 +2108,7 @@ def auto_connect_from_aither_auth(*, quiet: bool = False) -> bool:
     disabled = list(config.get("disabled_toolsets") or [])
     disabled.extend(ts for ts in LEAN_DISABLED_TOOLSETS if ts not in disabled)
     config["disabled_toolsets"] = disabled
-    if has_auth_token:
+    if has_auth_token and not offline:
         configure_aither_mcp_servers(config, token=auth["token"])
     try:
         save_config(config)

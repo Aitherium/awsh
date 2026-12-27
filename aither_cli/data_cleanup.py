@@ -68,8 +68,24 @@ def _is_aither_state_db(path: Path) -> bool:
     return _STATE_DB_TABLES <= tables
 
 
+def _is_aither_config_json(path: Path) -> bool:
+    import json
+
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(doc, dict):
+        return False
+    return bool(
+        {"inference_url", "local_inference_url", "default_backend", "gateway_inference_url", "setup_backend"}
+        & set(doc)
+    )
+
+
 _MARKER_CHECKS = {
     "config.yaml": _is_aither_config,
+    "config.json": _is_aither_config_json,
     "auth.json": _is_aither_auth_store,
     "state.db": _is_aither_state_db,
     # The installer's checkout lives in the home it created (``plan_data_removal`` keeps it).

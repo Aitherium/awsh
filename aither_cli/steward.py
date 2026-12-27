@@ -30,6 +30,7 @@ STEWARD_DESKTOP = "desktop-app"
 STEWARD_DOCKER = "docker"
 STEWARD_NIX = "nix"
 STEWARD_APT_TERMUX = "apt-termux"
+STEWARD_UV = "uv"
 
 # What `aither update` says in a sealed tree, per steward — the refusal
 # table shared by the update admission gate. The fallback covers stewards
@@ -54,6 +55,12 @@ STEWARD_UPDATE_MESSAGES = {
         "\n"
         "The package manager owns the code tree. Update with:\n"
         "  pkg upgrade aither-agent"
+    ),
+    STEWARD_UV: (
+        "✗ This Aither TUI was installed via uv tool.\n"
+        "\n"
+        "Update it with:\n"
+        "  uv tool upgrade awsh-tui"
     ),
 }
 
@@ -110,6 +117,15 @@ _STEWARD_UNINSTALL_MESSAGES = {
         "The store path is immutable — uninstall it the same way you\n"
         "installed it: remove aither-agent from your flake / profile\n"
         "(e.g. `nix profile remove`), then rebuild.\n"
+        "\n" +
+        _STEWARD_DELETE_DATA_PREAMBLE +
+        _STEWARD_DELETE_DATA_CLI
+    ),
+    STEWARD_UV: (
+        "✗ This Aither TUI was installed via uv tool.\n"
+        "\n"
+        "Uninstall the uv tool package with:\n"
+        "  uv tool uninstall awsh-tui\n"
         "\n" +
         _STEWARD_DELETE_DATA_PREAMBLE +
         _STEWARD_DELETE_DATA_CLI
@@ -207,20 +223,76 @@ def is_bundled_payload(project_root: Path) -> bool:
         return False
 
 
+def detect_uv_tool_install(project_root: Path) -> Optional[str]:
+    """Return the uv tool package name (e.g. ``'awsh-tui'``) when ``project_root`` lives
+    inside a ``uv tool install`` environment, else ``None``.
+
+    Detects:
+    - ``.../uv/tools/<pkg>/...`` (Linux/macOS ``~/.local/share/uv/tools/<pkg>``,
+      Windows ``%LOCALAPPDATA%\\uv\\tools\\<pkg>``, or custom ``$UV_TOOL_DIR/<pkg>``)
+    - An ancestor directory containing ``uv-receipt.toml`` (written by ``uv tool install``).
+    """
+    import os
+
+    candidates: list[Path] = [Path(project_root)]
+    try:
+        resolved = Path(project_root).resolve()
+        if resolved != candidates[0]:
+            candidates.append(resolved)
+    except OSError:
+        pass
+
+    uv_tool_dir_env = (os.environ.get("UV_TOOL_DIR") or "").strip()
+    uv_tool_dir: Optional[Path] = None
+    if uv_tool_dir_env:
+        try:
+            uv_tool_dir = Path(uv_tool_dir_env).expanduser().resolve()
+        except OSError:
+            uv_tool_dir = None
+
+    for cand in candidates:
+        parts = cand.parts
+        lower_parts = [p.lower() for p in parts]
+        for idx in range(len(lower_parts) - 2):
+            if lower_parts[idx] == "uv" and lower_parts[idx + 1] == "tools":
+                pkg_name = parts[idx + 2]
+                if pkg_name and pkg_name not in (".", ".."):
+                    return pkg_name
+        if uv_tool_dir is not None:
+            try:
+                rel = cand.relative_to(uv_tool_dir)
+                if rel.parts:
+                    return rel.parts[0]
+            except ValueError:
+                pass
+        for parent in (cand, *cand.parents):
+            try:
+                if (parent / "uv-receipt.toml").is_file():
+                    return parent.name
+            except OSError:
+                continue
+    return None
+
+
 def sealed_steward(project_root: Path) -> Optional[str]:
     """The steward owning the sealed tree at ``project_root``, or ``None``.
 
     ``None`` means the tree is a git checkout (``.git`` present — a
     directory, or a worktree/submodule gitfile) and is ours to mutate.
     Everything else is sealed: the stamp's ``distribution`` names the
-    steward, and a missing or unreadable stamp gives ``"unknown"`` —
-    a tree we cannot prove is ours is not ours to remove.
+    steward, a ``uv tool`` environment returns ``"uv"``, and a missing or
+    unreadable stamp gives ``"unknown"`` — a tree we cannot prove is ours
+    is not ours to remove.
     """
     root = Path(project_root)
     if (root / ".git").exists():
         return None
     distribution = read_install_stamp(root).get("distribution")
-    return distribution if isinstance(distribution, str) and distribution else "unknown"
+    if isinstance(distribution, str) and distribution:
+        return distribution
+    if detect_uv_tool_install(root) is not None:
+        return STEWARD_UV
+    return "unknown"
 
 
 def classify_install(project_root: Path) -> tuple[str, bool]:

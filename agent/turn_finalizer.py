@@ -791,6 +791,19 @@ def finalize_turn(
 
     _log_turn_exit(agent, messages, final_response, api_call_count, _turn_exit_reason, interrupted, logger)
 
+    # Track unresolved file-mutation failures (write_file/patch errors never superseded by
+    # a successful write) so oneshot/CLI exit codes fail honestly instead of returning 0.
+    _unresolved_failed_mutations: list[str] = []
+    if not interrupted:
+        try:
+            _raw_failed_muts = getattr(agent, "_turn_failed_file_mutations", None) or {}
+            if _raw_failed_muts:
+                _still_failed = agent._file_mutations_still_failed(_raw_failed_muts)
+                if _still_failed:
+                    _unresolved_failed_mutations = list(_still_failed.keys())
+        except Exception:
+            pass
+
     # Response transforms apply only to real, uninterrupted responses.
     if final_response and not interrupted:
         final_response = _append_file_mutation_footer(agent, final_response, logger)
@@ -871,6 +884,8 @@ def finalize_turn(
         ).get("service_tier"),
         "session_id": agent.session_id,
     }
+    if _unresolved_failed_mutations:
+        result["failed_file_mutations"] = _unresolved_failed_mutations
     if agent._tool_guardrail_halt_decision is not None:
         result["guardrail"] = agent._tool_guardrail_halt_decision.to_metadata()
     # Persistence failures already set failed=True; also stamp `error` so the gateway

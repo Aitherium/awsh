@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -17,6 +18,9 @@ from aither_cli.aither_connect import (
     _ssl_context_for_url,
     expand_env_secret_ref,
     is_copilot_fusion_route,
+    is_hosted_aitherium_url,
+    is_local_or_private_url,
+    is_offline_mode,
     read_aither_auth_json,
     read_aither_config_json,
     resolve_copilot_fusion_fallback,
@@ -103,6 +107,38 @@ def _ready_gateway_exists() -> bool:
         return False
 
 
+_TOOL_ACTION_PROMPT_RE = re.compile(
+    r"(?is)"
+    r"(?:"
+    r"\b(?:create|write|save|edit|modify|update|patch|append|delete|remove|rename|move|mkdir|touch|read|inspect|open|list)\b"
+    r"[^\n]{0,60}"
+    r"\b(?:file|files|folder|directory|dir|script|code|module|patch|path|disk|repo|repository|current directory)\b"
+    r"|"
+    r"\b(?:create|write|save|edit|modify|patch|delete|remove|read|cat|open)\b"
+    r"[^\n]{0,40}"
+    r"[\w./-]+\.(?:txt|py|js|ts|mjs|cjs|json|yaml|yml|toml|md|sh|bash|html|css|c|cpp|h|rs|go|java|rb|sql|env|cfg|ini|csv|log|xml)\b"
+    r"|"
+    r"\b(?:run|execute)\b[^\n]{0,40}\b(?:command|shell|bash|sh|script|tests?|pytest|pwd|ls|git|python|node|npm|make|cargo)\b"
+    r"|"
+    r"\b(?:use|call|invoke)\b[^\n]{0,30}\b(?:write_file|read_file|patch|terminal|execute_code|search_files|tool|tools)\b"
+    r")"
+)
+
+
+def _prompt_requires_tools(prompt_text: str) -> bool:
+    """True when *prompt_text* asks for file, code, directory, or shell execution work."""
+    text = (prompt_text or "").strip()
+    if not text:
+        return False
+    return bool(_TOOL_ACTION_PROMPT_RE.search(text))
+
+
+def _allow_cloud_fallback(args: Any) -> bool:
+    if getattr(args, "allow_cloud_fallback", False):
+        return True
+    return (os.environ.get("AITHER_ALLOW_CLOUD_FALLBACK") or "").strip().lower() in ("1", "true", "yes", "on")
+
+
 def should_use_direct_http_oneshot(args: Any) -> bool:
     """Return True when this finite one-shot invocation should bypass gateway boot."""
     oneshot_val = getattr(args, "oneshot", None)
@@ -133,9 +169,15 @@ def should_use_direct_http_oneshot(args: Any) -> bool:
         "pass_session_id",
         "toolsets",
         "skills",
+        "yolo",
     ):
         if getattr(args, flag, None):
             return False
+
+    # Never hijack file/code/shell prompts onto the zero-tool direct completion path,
+    # where a small model would hallucinate file creation and exit 0 with nothing written.
+    if _prompt_requires_tools(prompt_text):
+        return False
 
     if os.environ.get("AITHER_KANBAN_TASK", "").strip():
         return False
@@ -293,12 +335,21 @@ def resolve_oneshot_http_target(args: Any) -> dict[str, Any] | None:
     explicit_api_key = (getattr(args, "api_key", None) or "").strip()
     explicit_provider = (getattr(args, "provider", None) or "").strip()
     explicit_model = (getattr(args, "model", None) or "").strip()
+    offline = is_offline_mode()
+    allow_cloud_fb = _allow_cloud_fallback(args)
+    fail_code = 2 if _is_unattended_oneshot(args) else 1
     stream_pref = bool(
         isinstance(user_cfg.get("streaming"), dict) and user_cfg["streaming"].get("enabled")
     )
 
     # 1. Explicit --base-url always wins.
     if explicit_base_url:
+        if offline and not is_local_or_private_url(explicit_base_url):
+            raise OneshotDirectError(
+                f"AITHER_OFFLINE=1 refuses non-local endpoint {explicit_base_url}. "
+                "Use a local endpoint (e.g. http://127.0.0.1:8090/v1) or unset AITHER_OFFLINE.",
+                exit_code=fail_code,
+            )
         prov_low = explicit_provider.lower()
         if prov_low and prov_low not in ("auto", "custom"):
             if prov_low in _NON_CHAT_COMPLETIONS_PROVIDERS:
@@ -331,12 +382,35 @@ def resolve_oneshot_http_target(args: Any) -> dict[str, Any] | None:
             "stream": stream_pref,
         }
 
+    # Check ~/.aither/config.json early so a user's saved local inference_url supersedes a stale
+    # installer-written hosted default in ~/.aither/tui/config.yaml and takes priority over generic port scans.
+    cfg_json = read_aither_config_json()
+    saved_local_urls: list[str] = []
+    for key in ("inference_url", "local_inference_url"):
+        val = str(cfg_json.get(key) or "").strip()
+        if val and is_local_or_private_url(val) and val not in saved_local_urls:
+            saved_local_urls.append(val)
+
     # 2. Explicit --provider / --api-key or configured profile/env.
     prov_low = explicit_provider.lower()
     if prov_low in _NON_CHAT_COMPLETIONS_PROVIDERS:
         return None
     has_explicit_prov = bool(prov_low and prov_low != "auto")
-    if not is_bypass and (has_explicit_prov or explicit_api_key or _has_configured_profile_or_env(user_cfg)):
+    user_model_cfg = user_cfg.get("model") if isinstance(user_cfg.get("model"), dict) else {}
+    user_cfg_base = str(user_model_cfg.get("base_url") or "").strip()
+    stale_hosted_overridden_by_local = (
+        not has_explicit_prov
+        and not explicit_api_key
+        and bool(saved_local_urls)
+        and bool(user_cfg_base)
+        and is_hosted_aitherium_url(user_cfg_base)
+    )
+    offline_blocked_urls: list[str] = []
+    if (
+        not is_bypass
+        and not stale_hosted_overridden_by_local
+        and (has_explicit_prov or explicit_api_key or _has_configured_profile_or_env(user_cfg))
+    ):
         try:
             rt, fb_entry = resolve_runtime_with_fallback(
                 user_cfg,
@@ -352,6 +426,15 @@ def resolve_oneshot_http_target(args: Any) -> dict[str, Any] | None:
             rt_base = str(rt.get("base_url") or "").strip()
             rt_key = expand_env_secret_ref(explicit_api_key or str(rt.get("api_key") or "").strip())
             rt_prov = str(rt.get("provider") or explicit_provider or "custom").strip()
+            if rt_base and offline and not is_local_or_private_url(rt_base):
+                if has_explicit_prov:
+                    raise OneshotDirectError(
+                        f"AITHER_OFFLINE=1 refuses non-local endpoint {rt_base}. "
+                        "Start a local model (e.g. `adk bonsai-local`) or unset AITHER_OFFLINE.",
+                        exit_code=fail_code,
+                    )
+                offline_blocked_urls.append(rt_base)
+                rt_base = ""
             # Do not treat a bare key-less OpenRouter fallback as configured unless explicitly requested.
             if (
                 rt_base
@@ -375,21 +458,97 @@ def resolve_oneshot_http_target(args: Any) -> dict[str, Any] | None:
                     "extra_body": dict(rt.get("extra_body") or {}),
                     "stream": stream_pref,
                 }
+        except OneshotDirectError:
+            raise
         except Exception as exc:
             if has_explicit_prov:
-                raise OneshotDirectError(str(exc), exit_code=2 if _is_unattended_oneshot(args) else 1) from exc
+                raise OneshotDirectError(str(exc), exit_code=fail_code) from exc
 
     if is_bypass and explicit_model:
         # --safe-mode / --ignore-user-config without --base-url or --provider falls through to gateway
         return None
 
-    # 3. Zero-touch fallback (strictly in-memory; never writes config.yaml).
+    # 3. Zero-touch resolution (strictly in-memory; never writes config.yaml).
     in_test_isolation = (
         os.environ.get("AITHER_TEST_ISOLATION") == "1"
         or bool(os.environ.get("PYTEST_CURRENT_TEST"))
     )
 
-    if not in_test_isolation:
+    auth_json = read_aither_auth_json()
+    raw_auth_tok = auth_json.get("token")
+    raw_cfg_key = cfg_json.get("api_key")
+    token = (
+        explicit_api_key
+        or (raw_auth_tok.strip() if isinstance(raw_auth_tok, str) else "")
+        or (raw_cfg_key.strip() if isinstance(raw_cfg_key, str) else "")
+    )
+
+    def _probe_candidate(cand_url: str) -> dict[str, Any] | None:
+        is_local = is_local_or_private_url(cand_url)
+        ok, models = _probe_models(cand_url, api_key=token, timeout=1.0 if is_local else 3.0)
+        if not ok:
+            return None
+        model = (
+            explicit_model
+            or (models[0] if models else "")
+            or str(cfg_json.get("default_model") or cfg_json.get("inference_model") or "").strip()
+            or _default_model_for_url(cand_url, token)
+        )
+        return {
+            "provider": "custom",
+            "base_url": cand_url,
+            "chat_url": _chat_completions_url(cand_url),
+            "api_key": token,
+            "model": model,
+            "extra_headers": {},
+            "extra_body": {},
+            "stream": stream_pref,
+        }
+
+    # 3a. P2-5: Explicitly saved local inference_url / local_inference_url ALWAYS runs BEFORE
+    # generic port scanning so saving e.g. 127.0.0.1:18501 is never overridden by :8090.
+    if saved_local_urls:
+        for local_url in saved_local_urls:
+            resolved = _probe_candidate(local_url)
+            if resolved is not None:
+                return resolved
+        # Also try any explicitly configured local failovers / local gateway_inference_url.
+        extra_local_cands: list[str] = []
+        failovers = cfg_json.get("failover_inference_urls")
+        if isinstance(failovers, list):
+            for item in failovers:
+                val = str(item or "").strip()
+                if val and is_local_or_private_url(val) and val not in saved_local_urls and val not in extra_local_cands:
+                    extra_local_cands.append(val)
+        gw_url = str(cfg_json.get("gateway_inference_url") or "").strip()
+        if gw_url and is_local_or_private_url(gw_url) and gw_url not in saved_local_urls and gw_url not in extra_local_cands:
+            extra_local_cands.append(gw_url)
+        for local_fb in extra_local_cands:
+            resolved = _probe_candidate(local_fb)
+            if resolved is not None:
+                return resolved
+
+        # P0-4: NEVER silently fail over to https://mcp.aitherium.com/v1 or any cloud endpoint
+        # when the user configured a local model and it is down!
+        if not allow_cloud_fb or offline:
+            tried_str = ", ".join(saved_local_urls)
+            hint = (
+                "Start your local model server (e.g. `adk bonsai-local`), pass --base-url, "
+                "or unset AITHER_OFFLINE and pass --allow-cloud-fallback to allow cloud fallback."
+                if offline
+                else (
+                    "Start your local model server (e.g. `adk bonsai-local`), pass --base-url, "
+                    "or pass --allow-cloud-fallback to allow cloud fallback."
+                )
+            )
+            raise OneshotDirectError(
+                f"Configured local inference endpoint ({tried_str}) is not reachable; "
+                f"refusing silent cloud fallback. {hint}",
+                exit_code=fail_code,
+            )
+
+    # 3b. No saved local URL (or explicit --allow-cloud-fallback): scan live local ports first.
+    if not in_test_isolation and not saved_local_urls:
         try:
             from aither_cli.local_discovery import discover_live_local_endpoints
             discovered = discover_live_local_endpoints(include_mesh=False)
@@ -408,62 +567,53 @@ def resolve_oneshot_http_target(args: Any) -> dict[str, Any] | None:
         except Exception:
             pass
 
-    cfg_json = read_aither_config_json()
-    auth_json = read_aither_auth_json()
-    raw_auth_tok = auth_json.get("token")
-    raw_cfg_key = cfg_json.get("api_key")
-    token = (
-        explicit_api_key
-        or (raw_auth_tok.strip() if isinstance(raw_auth_tok, str) else "")
-        or (raw_cfg_key.strip() if isinstance(raw_cfg_key, str) else "")
-    )
-
     candidates: list[str] = []
     for key in ("inference_url", "local_inference_url"):
         val = str(cfg_json.get(key) or "").strip()
-        if val and val not in candidates:
+        if val and val not in saved_local_urls and val not in candidates:
             candidates.append(val)
     failovers = cfg_json.get("failover_inference_urls")
     if isinstance(failovers, list):
         for item in failovers:
             val = str(item or "").strip()
-            if val and val not in candidates:
+            if val and val not in saved_local_urls and val not in candidates:
                 candidates.append(val)
     gw_url = str(cfg_json.get("gateway_inference_url") or "").strip()
-    if gw_url and gw_url not in candidates:
+    if gw_url and gw_url not in saved_local_urls and gw_url not in candidates:
         candidates.append(gw_url)
     env_gw = os.environ.get("AITHERIUM_GATEWAY_URL", "").strip()
     if env_gw and env_gw not in candidates:
         candidates.append(env_gw)
-    offline = (os.environ.get("AITHER_OFFLINE") or "").strip().lower() in ("1", "true", "yes", "on")
-    if not in_test_isolation and not env_gw and not offline and _PUBLIC_AITHERIUM_INFERENCE_URL not in candidates:
+    if (
+        not in_test_isolation
+        and not env_gw
+        and not offline
+        and (not saved_local_urls or allow_cloud_fb)
+        and _PUBLIC_AITHERIUM_INFERENCE_URL not in candidates
+    ):
         candidates.append(_PUBLIC_AITHERIUM_INFERENCE_URL)
 
     for cand_url in candidates:
-        is_local = _is_internal_tls_host(urllib.parse.urlparse(cand_url).hostname)
-        ok, models = _probe_models(cand_url, api_key=token, timeout=1.0 if is_local else 3.0)
-        if not ok:
+        if offline and not is_local_or_private_url(cand_url):
+            offline_blocked_urls.append(cand_url)
             continue
-        model = (
-            explicit_model
-            or (models[0] if models else "")
-            or str(cfg_json.get("inference_model") or "").strip()
-            or _default_model_for_url(cand_url, token)
+        resolved = _probe_candidate(cand_url)
+        if resolved is not None:
+            return resolved
+
+    if offline and offline_blocked_urls:
+        blocked_str = ", ".join(dict.fromkeys(offline_blocked_urls))
+        raise OneshotDirectError(
+            f"AITHER_OFFLINE=1 is set and no local inference endpoint is reachable "
+            f"(refused non-local endpoint(s): {blocked_str}). "
+            "Start a local model (e.g. `adk bonsai-local`) or unset AITHER_OFFLINE.",
+            exit_code=fail_code,
         )
-        return {
-            "provider": "custom",
-            "base_url": cand_url,
-            "chat_url": _chat_completions_url(cand_url),
-            "api_key": token,
-            "model": model,
-            "extra_headers": {},
-            "extra_body": {},
-            "stream": stream_pref,
-        }
 
     raise OneshotDirectError(
-        "No live local or configured inference endpoint found. Pass --base-url or run `awsh setup`.",
-        exit_code=2 if _is_unattended_oneshot(args) else 1,
+        "No live local or configured inference endpoint found. Start a local model "
+        "(e.g. `adk bonsai-local`), pass --base-url, or run `awsh setup`.",
+        exit_code=fail_code,
     )
 
 
@@ -677,6 +827,10 @@ def run_direct_http_oneshot(args: Any, *, emitter: Any = None) -> int | None:
         if str(fb.get("api_mode") or "chat_completions").strip() != "chat_completions":
             return None
         fb_base = str(fb["base_url"]).strip()
+        if is_offline_mode() and not is_local_or_private_url(fb_base):
+            return None
+        if is_local_or_private_url(str(target.get("base_url") or chat_url)) and not is_local_or_private_url(fb_base) and not _allow_cloud_fallback(args):
+            return None
         fb_chat_url = _chat_completions_url(fb_base)
         if fb_chat_url.rstrip("/").lower() == chat_url.rstrip("/").lower():
             return None

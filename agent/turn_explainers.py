@@ -158,12 +158,30 @@ class TurnExplainersMixin:
                     "identity": identity, "stat": _file_stat_signature(identity),
                 })
         else:
+            cleared_paths = landed_paths if landed else targets
             cleared = {
                 _file_mutation_identity(p, task_id)
-                for p in (landed_paths if landed else targets)
+                for p in cleared_paths
+            }
+            cleared_basenames = {
+                os.path.basename(os.path.normpath(str(p)))
+                for p in cleared_paths
+                if str(p).strip()
             }
             for path, info in list(state.items()):
                 if info.get("identity", _file_mutation_identity(path, task_id)) in cleared:
+                    state.pop(path, None)
+                    continue
+                # If a failed filesystem-root typo (e.g. "/out.txt") was corrected by writing
+                # "out.txt" in the working directory, clear the superseded failure entry.
+                raw_norm = os.path.normpath(str(path))
+                if (
+                    landed
+                    and os.name != "nt"
+                    and os.path.isabs(raw_norm)
+                    and os.path.dirname(raw_norm) == "/"
+                    and os.path.basename(raw_norm) in cleared_basenames
+                ):
                     state.pop(path, None)
 
     @staticmethod

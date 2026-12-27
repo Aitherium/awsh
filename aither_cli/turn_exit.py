@@ -29,6 +29,8 @@ def turn_exit_code(
         return 1
     if result.get("interrupted"):
         return 130
+    if result.get("failed_file_mutations"):
+        return 1
     if not (result.get("failed") or result.get("partial") or result.get("completed") is False):
         return 0
     if kanban_worker:

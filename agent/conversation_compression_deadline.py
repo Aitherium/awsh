@@ -21,13 +21,19 @@ DEFAULT_CONTEXT_TIMEOUT_SECONDS = 120.0
 DEFAULT_CONTEXT_TOTAL_CEILING_SECONDS = 600.0
 
 
-def resolve_context_compression_timeouts(compression_cfg: Optional[dict] = None) -> tuple[float, float]:
+def resolve_context_compression_timeouts(
+    compression_cfg: Optional[dict] = None,
+    *,
+    context_length: Optional[int] = None,
+) -> tuple[float, float]:
     """Return ``(idle_timeout_seconds, total_ceiling_seconds)``.
     ``idle_timeout_seconds <= 0`` disables the progress-aware wrapper. The ceiling is clamped to at least one
     idle window when the idle budget is positive."""
     idle = DEFAULT_CONTEXT_TIMEOUT_SECONDS
     ceiling = DEFAULT_CONTEXT_TOTAL_CEILING_SECONDS
     cfg = compression_cfg
+    explicit_idle = False
+    explicit_ceiling = False
     if cfg is None:
         cfg = {}
         with contextlib.suppress(Exception):
@@ -40,10 +46,19 @@ def resolve_context_compression_timeouts(compression_cfg: Optional[dict] = None)
         with contextlib.suppress(TypeError, ValueError):
             if cfg.get("context_timeout_seconds") is not None:
                 idle = float(cfg["context_timeout_seconds"])
+                explicit_idle = True
         with contextlib.suppress(TypeError, ValueError):
             if cfg.get("context_total_ceiling_seconds") is not None and float(cfg["context_total_ceiling_seconds"]) > 0:
                 ceiling = float(cfg["context_total_ceiling_seconds"])
+                explicit_ceiling = True
     if idle > 0:
+        if isinstance(context_length, int) and 0 < context_length <= 12_288:
+            if not explicit_idle:
+                idle = min(idle, 60.0)
+            if not explicit_ceiling:
+                ceiling = min(ceiling, 90.0)
+            ceiling = max(ceiling, idle)
+            return idle, ceiling
         ceiling = max(ceiling, idle)
         # #114594: the aux summary attempt legitimately needs up to its own budget (floor 300s), while the
         # host idle watchdog defaults to 120s. Clamp the idle window up to at least the effective aux

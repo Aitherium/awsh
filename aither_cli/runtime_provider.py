@@ -1478,6 +1478,53 @@ def resolve_runtime_provider(*, requested: Optional[str] = None, explicit_api_ke
     except Exception:
         pass
     _raise_for_credentialless_bare_custom(requested_provider, runtime)
+    # Sync stale hosted tui/config.yaml default when ~/.aither/config.json was updated to a local URL,
+    # and enforce AITHER_OFFLINE=1 across gateway/session paths as well as oneshot.
+    try:
+        from aither_cli.aither_connect import (
+            is_hosted_aitherium_url,
+            is_local_or_private_url,
+            is_offline_mode,
+            read_aither_shared_config,
+        )
+        from aither_cli.runtime_provider_missing_key import NO_KEY_PLACEHOLDER
+
+        _final_base = str(runtime.get("base_url") or "").strip()
+        if (
+            not explicit_base_url
+            and not explicit_api_key
+            and _final_base
+            and is_hosted_aitherium_url(_final_base)
+        ):
+            _shared_cfg = read_aither_shared_config()
+            _shared_url = str(_shared_cfg.get("inference_url") or "").strip()
+            if _shared_url and is_local_or_private_url(_shared_url):
+                runtime["provider"] = "custom"
+                runtime["base_url"] = _shared_url
+                runtime["api_mode"] = "chat_completions"
+                runtime["api_key"] = NO_KEY_PLACEHOLDER
+                runtime["source"] = "aither-shared-config-local"
+                if _shared_cfg.get("default_model"):
+                    runtime["model"] = _shared_cfg["default_model"]
+                _final_base = _shared_url
+
+        if is_offline_mode():
+            _rt_prov = str(runtime.get("provider") or "").strip().lower()
+            _is_virtual_local = _rt_prov in ("moa",) or _final_base.startswith("moa://")
+            if not _is_virtual_local and (
+                (_final_base and not is_local_or_private_url(_final_base))
+                or (not _final_base and _rt_prov not in ("", "local", "ollama", "llamacpp"))
+            ):
+                raise AuthError(
+                    f"AITHER_OFFLINE=1 is active — refusing non-local endpoint {_final_base or _rt_prov}. "
+                    "Start a local model (e.g. `adk bonsai-local`) or unset AITHER_OFFLINE.",
+                    provider=_rt_prov or "offline",
+                    code="offline_mode_blocked",
+                )
+    except AuthError:
+        raise
+    except Exception:
+        pass
     # model.openai_runtime is applied ONCE, after the ladder: every rung (pool, OAuth store,
     # explicit --api-key/--base-url, env key) hardcodes the wire api_mode for openai/openai-codex,
     # so applying the opt-in inside one rung left the others on codex_responses (#115169).

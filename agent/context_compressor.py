@@ -548,6 +548,107 @@ def _salvage_reduce_todo_snapshot(out: list[dict[str, Any]]) -> None:
         return
 
 
+def _deterministic_trim_to_budget(
+    original: list[dict[str, Any]], budget: int,
+) -> Optional[list[dict[str, Any]]]:
+    """Fast deterministic fallback trim when summary+tail still exceeds *budget*.
+
+    Preserves any leading system message, a compact bullet note of dropped user turns
+    (keeping short facts like code words or filenames recoverable), and the newest
+    messages from the tail — guaranteed strictly smaller than *budget* when possible.
+    """
+    if not original or budget <= 0:
+        return None
+    target_budget = max(128, int(budget * 0.75))
+    has_sys = isinstance(original[0], dict) and original[0].get("role") == "system"
+    head: list[dict[str, Any]] = [dict(original[0])] if has_sys else []
+    body = [dict(m) if isinstance(m, dict) else m for m in original[1 if has_sys else 0 :]]
+    if len(body) <= 1:
+        return None
+
+    # Walk backwards from the end keeping the newest complete messages (avoiding orphan tool rows).
+    kept_tail: list[dict[str, Any]] = []
+    idx = len(body) - 1
+    while idx >= 0:
+        msg = body[idx]
+        # Keep assistant+tool rounds atomic when walking backward.
+        group_start = idx
+        if isinstance(msg, dict) and msg.get("role") == "tool":
+            while group_start > 0 and isinstance(body[group_start - 1], dict) and body[group_start - 1].get("role") == "tool":
+                group_start -= 1
+            if group_start > 0 and isinstance(body[group_start - 1], dict) and body[group_start - 1].get("tool_calls"):
+                group_start -= 1
+        group = body[group_start : idx + 1]
+        trial = head + group + kept_tail
+        if estimate_messages_tokens_rough(trial) < target_budget or not kept_tail:
+            kept_tail = group + kept_tail
+            idx = group_start - 1
+            if estimate_messages_tokens_rough(head + kept_tail) >= target_budget:
+                break
+        else:
+            break
+
+    dropped = body[: idx + 1]
+    if not dropped:
+        # Even the newest single message/group alone was huge; trim oversized content in kept_tail.
+        return None
+
+    # Build a compact continuity note from dropped user turns (preserves code words / key asks).
+    note_lines: list[str] = []
+    max_note_chars = max(200, min(1200, int(target_budget * 0.25 * CHARS_PER_TOKEN)))
+    used_chars = 0
+    for msg in dropped:
+        if not isinstance(msg, dict) or msg.get("role") != "user":
+            continue
+        raw_content = msg.get("content")
+        text = raw_content if isinstance(raw_content, str) else _content_text_for_contains(raw_content)
+        snippet = " ".join(text.split())
+        if not snippet:
+            continue
+        if len(snippet) > 180:
+            snippet = snippet[:177] + "..."
+        line = f"- User earlier: {snippet}"
+        if used_chars + len(line) + 1 > max_note_chars:
+            break
+        note_lines.append(line)
+        used_chars += len(line) + 1
+
+    # Ensure at least one user message survives in kept_tail or via the continuity note.
+    out = list(head)
+    if note_lines:
+        note_text = (
+            "[Compact earlier context — trimmed deterministically to fit small context window]\n"
+            + "\n".join(note_lines)
+        )
+        note_msg: dict[str, Any] = {
+            "role": "user",
+            "content": note_text,
+            COMPRESSED_SUMMARY_METADATA_KEY: True,
+        }
+        if estimate_messages_tokens_rough(out + [note_msg] + kept_tail) < budget:
+            out.append(note_msg)
+    out.extend(kept_tail)
+
+    # If the very newest message itself was huge and pushed us >= budget, drop the note first.
+    if estimate_messages_tokens_rough(out) >= budget and note_lines and len(out) > len(head) + len(kept_tail):
+        out = list(head) + kept_tail
+
+    has_user = any(isinstance(m, dict) and m.get("role") == "user" for m in out)
+    if not has_user:
+        # Preserve the latest user message (truncated if needed) so providers never reject zero-user transcripts.
+        last_user = next(
+            (m for m in reversed(body) if isinstance(m, dict) and m.get("role") == "user"),
+            None,
+        )
+        if last_user is not None:
+            user_copy = dict(last_user)
+            if isinstance(user_copy.get("content"), str) and len(user_copy["content"]) > 400:
+                user_copy["content"] = user_copy["content"][:397] + "..."
+            out = list(head) + [user_copy]
+            has_user = True
+    return out if has_user and estimate_messages_tokens_rough(out) < budget else None
+
+
 def salvage_grown_transcript(
     original: list[dict[str, Any]], candidate: list[dict[str, Any]], budget: Optional[int] = None,
 ) -> Optional[list[dict[str, Any]]]:
@@ -560,6 +661,8 @@ def salvage_grown_transcript(
     if budget <= 0:
         return None
 
+    # Scale summary cap to the transcript budget so 8K/small-context windows actually shrink.
+    summary_cap = min(_SALVAGE_SUMMARY_MAX_CHARS, max(400, int(budget * 0.25 * CHARS_PER_TOKEN)))
     out = [dict(msg) if isinstance(msg, dict) else msg for msg in candidate]
     tool_indices = [i for i, msg in enumerate(out) if isinstance(msg, dict) and msg.get("role") == "tool"]
     keep_tools = set(tool_indices[-_SALVAGE_KEEP_RECENT_TOOLS:])
@@ -573,15 +676,17 @@ def salvage_grown_transcript(
         content = msg.get("content")
         if (
             isinstance(content, str)
-            and len(content) > _SALVAGE_SUMMARY_MAX_CHARS
+            and len(content) > summary_cap
             and _looks_like_compaction_summary(msg, content)
         ):
-            msg["content"] = elide_keeping_skill_safety_rule(content, _SALVAGE_SUMMARY_MAX_CHARS) + "\n\n" + _SUMMARY_END_MARKER
+            msg["content"] = elide_keeping_skill_safety_rule(content, summary_cap) + "\n\n" + _SUMMARY_END_MARKER
     _prune_stale_reasoning_replay(out)
     if estimate_messages_tokens_rough(out) >= budget:
         _salvage_reduce_todo_snapshot(out)
     has_user = any(isinstance(message, dict) and message.get("role") == "user" for message in out)
-    return out if has_user and estimate_messages_tokens_rough(out) < budget else None
+    if has_user and estimate_messages_tokens_rough(out) < budget:
+        return out
+    return _deterministic_trim_to_budget(original, budget)
 
 
 # Bounded probe: catch the restored head plus a few stacked handoff/ack turns
@@ -1085,6 +1190,12 @@ _MAX_KEEP_TOOL_IMAGES = 3
 # floor eats the reclaimed headroom and compaction re-fires every 1-2 turns.
 _SMALL_CTX_WINDOW_LIMIT = 512_000
 _SMALL_CTX_THRESHOLD_PERCENT = 0.75
+
+# Small local context models (<= 12K, e.g. 8K CPU Bonsai/llama.cpp): bound summary LLM time
+# and output tokens so compaction never stalls for minutes, and fall back to compact
+# deterministic trimming instead of aborting and resetting the session.
+_SMALL_LOCAL_CONTEXT_LIMIT = 12_288
+_SMALL_LOCAL_SUMMARY_TIMEOUT_SECONDS = 45.0
 
 
 _PATH_MENTION_RE = re.compile(r"(?:/|~/?|[A-Za-z]:\\)[^\s`'\")\]}<>]+")
@@ -3385,9 +3496,17 @@ Summary generation was unavailable, so this is a best-effort deterministic fallb
         _pruned_names = _collect_ghosted_skill_names(turns_to_summarize)
         del _pruned_names[_MAX_PRUNED_SKILL_MARKERS:]
         summary = self._with_summary_prefix(_redact_compaction_text(body.strip()))
-        summary = elide(summary, _FALLBACK_SUMMARY_MAX_CHARS)
+        ctx_len = getattr(self, "_resolved_context_length", None) or getattr(self, "context_length", 0) or 0
+        fallback_cap = (
+            min(_FALLBACK_SUMMARY_MAX_CHARS, max(600, int(ctx_len * 0.12 * _CHARS_PER_TOKEN)))
+            if isinstance(ctx_len, int) and 0 < ctx_len <= _SMALL_LOCAL_CONTEXT_LIMIT
+            else _FALLBACK_SUMMARY_MAX_CHARS
+        )
+        summary = elide(summary, fallback_cap)
         # Re-inject AFTER the size cap: markers live at the end, where truncation cuts.
         summary = _reinject_pruned_skill_markers(summary, _pruned_names)
+        if isinstance(ctx_len, int) and 0 < ctx_len <= _SMALL_LOCAL_CONTEXT_LIMIT:
+            return summary
         return self._augment_summary_lean(summary, turns_to_summarize)
 
     def _demote_stale_tail_tools(self, messages: list[dict[str, Any]], tail_start: int) -> list[dict[str, Any]]:
@@ -3467,6 +3586,30 @@ Summary generation was unavailable, so this is a best-effort deterministic fallb
         }
         # Pinned route (stall fallback) replaces task routing so the retry leaves the stalled backend.
         self._apply_summary_route(call_kwargs, _pinned_summary_call_kwargs())
+        # Small-context models (<= 12K, e.g. 8K local CPU llama.cpp): bound timeout and output tokens
+        # so compaction cannot stall for 7+ minutes; disable long reasoning chains on local servers.
+        _ctx_len = self.context_length
+        if isinstance(_ctx_len, int) and 0 < _ctx_len <= _SMALL_LOCAL_CONTEXT_LIMIT:
+            import os as _os
+
+            _small_timeout = _SMALL_LOCAL_SUMMARY_TIMEOUT_SECONDS
+            raw_env_to = (_os.environ.get("AITHER_SMALL_CTX_COMPRESSION_TIMEOUT") or "").strip()
+            if raw_env_to:
+                try:
+                    parsed_to = float(raw_env_to)
+                    if parsed_to > 0:
+                        _small_timeout = parsed_to
+                except ValueError:
+                    pass
+            call_kwargs.setdefault("timeout", _small_timeout)
+            call_kwargs.setdefault("max_tokens", max(256, min(int(_ctx_len * 0.12), 768)))
+            from agent.process_transport import is_local_server
+            if is_local_server(self.base_url, self.provider):
+                eb = dict(call_kwargs.get("extra_body") or {})
+                ctk = dict(eb.get("chat_template_kwargs") or {})
+                ctk.setdefault("enable_thinking", False)
+                eb["chat_template_kwargs"] = ctk
+                call_kwargs["extra_body"] = eb
         # Compression is atomic: protect the in-flight summary call from a mid-turn gateway interrupt.
         # Without this, an incoming user message aborts the summary and compression falls back to a degraded
         # static marker, losing the real handoff (#23975). Re-entrant: a main-model retry (_generate_summary
@@ -4745,6 +4888,16 @@ Write only the summary body. Do not include any preamble or prefix."""
             ((failure_class, message) for flag, failure_class, message in _TERMINAL_SUMMARY_FAILURES if getattr(self, flag)),
             None,
         )
+        # On small-context models (<= 12K), fall back to the compact deterministic summary on
+        # non-auth summary failures (timeout/truncated/empty) instead of aborting 3x and resetting the session.
+        _ctx_len = getattr(self, "_resolved_context_length", None) or getattr(self, "context_length", 0) or 0
+        if (
+            isinstance(_ctx_len, int)
+            and 0 < _ctx_len <= _SMALL_LOCAL_CONTEXT_LIMIT
+            and not self.abort_on_summary_failure
+            and not getattr(self, "_last_summary_auth_failure", False)
+        ):
+            return False
         if terminal_failure is None and not self.abort_on_summary_failure:
             return False
         self._last_summary_dropped_count = 0  # nothing actually dropped

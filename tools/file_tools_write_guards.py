@@ -25,7 +25,7 @@ from tools.binary_extensions import (
     is_sqlite_sidecar,
 )
 from terminal_backends.workspace_paths import (
-    _expand_tilde, _resolve_path_for_task, _ssh_path_escapes_home, _terminal_env_type_for_task)
+    _expand_tilde, _resolve_base_dir, _resolve_path_for_task, _ssh_path_escapes_home, _terminal_env_type_for_task)
 from tools.file_tools_read_tracking import _has_full_write_baseline, _is_own_blind_patch, _read_mtime_drifted
 import itertools
 
@@ -142,6 +142,24 @@ def _check_sensitive_path(filepath: str, task_id: str = "default") -> str | None
         return (
             f"Refusing to write to sensitive system path: {filepath}\n"
             "Use the terminal tool with sudo if you need to modify system files.")
+    # Guard against small models accidentally writing relative filenames to POSIX `/`
+    # (e.g. `write_file("/out.txt")` thinking `/` means workspace root, which fails EACCES
+    # for non-root users or pollutes `/` when running as root).
+    if os.name != "nt":
+        norm_target = os.path.normpath(candidates[0])
+        base_name = os.path.basename(norm_target)
+        if os.path.isabs(norm_target) and os.path.dirname(norm_target) == "/" and base_name:
+            try:
+                workspace_str = os.path.normpath(str(_resolve_base_dir(task_id)))
+            except Exception:
+                workspace_str = os.path.normpath(os.getcwd())
+            if workspace_str != "/":
+                suggested = os.path.join(workspace_str, base_name)
+                return (
+                    f"Refusing to write directly to filesystem root '{filepath}'. "
+                    f"Relative filenames must not start with '/' — pass '{base_name}' "
+                    f"(resolves to '{suggested}') or an explicit path inside your working directory."
+                )
     # approvals.mode and other security settings live in config.yaml; a
     # prompt-injected agent could silently disable exec approval by editing it.
     aither_config = _get_aither_config_resolved()

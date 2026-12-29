@@ -17,7 +17,12 @@ from typing import Any, Optional
 
 logger = logging.getLogger(__name__)
 
-SERVED_MODEL_HEADERS: tuple[str, ...] = ("x-litellm-model-id", "x-litellm-model-api-base")
+SERVED_MODEL_HEADERS: tuple[str, ...] = (
+    "x-aither-served-model",
+    "x-aither-model-route",
+    "x-litellm-model-id",
+    "x-litellm-model-api-base",
+)
 _HOOK_MARK = "_aither_served_model_hook"
 
 
@@ -32,6 +37,33 @@ def served_model_from_headers(headers: Any) -> Optional[str]:
     return None
 
 
+def failover_info_from_headers(headers: Any) -> tuple[Optional[str], Optional[str]]:
+    """Return ``(failover, failover_reason)`` from Aither gateway headers, if present."""
+    if headers is None or not hasattr(headers, "get"):
+        return None, None
+    failover = headers.get("x-aither-failover")
+    reason = headers.get("x-aither-failover-reason")
+    return (
+        str(failover).strip() if failover not in (None, "") else None,
+        str(reason).strip() if reason not in (None, "") else None,
+    )
+
+
+def record_response_model(agent: Any, response_model: Optional[str]) -> None:
+    """Capture the response body/chunk ``model`` when it differs from the requested model."""
+    rm = str(response_model or "").strip()
+    if not rm:
+        return
+    requested = str(getattr(agent, "model", "") or "").strip()
+    if not getattr(agent, "last_served_model", None) and requested and rm != requested:
+        agent.last_served_model = rm
+        logger.warning(
+            "Gateway model swap detected (body): requested=%s served_by=%s",
+            requested,
+            rm,
+        )
+
+
 def install_served_model_capture(agent: Any, client: Any) -> None:
     """Register the response hook on *client*'s ``httpx`` transport (idempotent per client)."""
     http_client = getattr(client, "_client", None)
@@ -44,7 +76,21 @@ def install_served_model_capture(agent: Any, client: Any) -> None:
     def _on_response(response: Any) -> None:
         try:
             if 200 <= int(getattr(response, "status_code", 0)) < 300:
-                agent.last_served_model = served_model_from_headers(getattr(response, "headers", None))
+                hdrs = getattr(response, "headers", None)
+                served = served_model_from_headers(hdrs)
+                failover, failover_reason = failover_info_from_headers(hdrs)
+                agent.last_served_model = served
+                agent.last_failover = failover
+                agent.last_failover_reason = failover_reason
+                requested = str(getattr(agent, "model", "") or "").strip()
+                if failover or (served and requested and served != requested):
+                    logger.warning(
+                        "Gateway model swap detected: requested=%s served_by=%s failover=%s reason=%s",
+                        requested or "<unknown>",
+                        served or "<unknown>",
+                        failover or "none",
+                        failover_reason or "unspecified",
+                    )
         except Exception:
             logger.debug("served-model header capture skipped", exc_info=True)
 
@@ -67,4 +113,11 @@ def result_model_fields(agent: Any) -> dict[str, Optional[str]]:
         primary = str((getattr(agent, "_primary_runtime", None) or {}).get("model") or "").strip()
         if primary and primary != agent.model:
             requested, served = primary, agent.model
-    return {"requested_model": requested, "served_model": served or None}
+    out: dict[str, Optional[str]] = {"requested_model": requested, "served_model": served or None}
+    failover = getattr(agent, "last_failover", None)
+    if failover:
+        out["failover"] = failover
+        reason = getattr(agent, "last_failover_reason", None)
+        if reason:
+            out["failover_reason"] = reason
+    return out

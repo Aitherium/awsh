@@ -3382,6 +3382,11 @@ class _StreamingCall(StreamingWaitMonitor):
         response = SimpleNamespace(id=response_id or ("stream-" + str(uuid.uuid4())), model=model_name, usage=usage_obj,
             provider=upstream_provider,
             choices=[SimpleNamespace(index=0, message=message, finish_reason=effective_finish_reason)])
+        try:
+            from agent.served_model import record_response_model
+            record_response_model(self.agent, model_name)
+        except Exception:
+            pass
         # A held router timeout shim (#68396) is rejected by validate_response and retried;
         # releasing its text here would show the provider failure as assistant output.
         if not is_router_timeout_shim(response):

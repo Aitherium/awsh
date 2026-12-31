@@ -690,8 +690,8 @@ class CLIBillingMixin:
         except Exception:
             usage = {}
 
-        preset = policy.get("preset") or ("sovereign" if policy.get("allow_cloud_egress") is False else "sovereign")
         egress = policy.get("allow_cloud_egress")
+        preset = policy.get("preset") or ("sovereign" if egress is False else "balanced")
         max_usd = policy.get("max_task_usd", 0.0)
         spent = usage.get("total_usd", usage.get("spend_usd", 0.0))
         tasks = usage.get("total_tasks", usage.get("tasks", 0))

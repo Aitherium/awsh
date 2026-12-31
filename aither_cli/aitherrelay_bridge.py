@@ -65,6 +65,84 @@ def resolve_relay_url(home: Path | None = None) -> str:
     return DEFAULT_RELAY_URL
 
 
+DEFAULT_CONTROL_PLANE = "https://api.aitherium.com"
+GENESIS_PROXY_PREFIX = "/api/genesis"
+MCP_GATEWAY_HOSTS: frozenset[str] = frozenset({"mcp.aitherium.com", "gateway.aitherium.com"})
+MCP_GATEWAY_LOCAL_PORT = 8182
+
+
+def names_mcp_gateway(url: str) -> bool:
+    """True when *url* targets an MCP-only gateway (never a Genesis HTTP API base)."""
+    try:
+        parts = urllib.parse.urlsplit((url or "").strip())
+        host = (parts.hostname or "").lower()
+        port = parts.port
+    except ValueError:
+        return False
+    if not host:
+        return False
+    hosts = set(MCP_GATEWAY_HOSTS)
+    for var in ("AITHER_MCP_URL", "AITHER_MCP_GATEWAY_URL"):
+        try:
+            other = urllib.parse.urlsplit((os.environ.get(var) or "").strip())
+            if other.hostname:
+                other_host = other.hostname.lower()
+                hosts.add(other_host)
+                if other.port and host == other_host and port == other.port:
+                    return True
+        except ValueError:
+            continue
+    if host in ("127.0.0.1", "localhost", "::1"):
+        return port == MCP_GATEWAY_LOCAL_PORT
+    return host in hosts
+
+
+def resolve_genesis_url(home: Path | None = None) -> str:
+    """Resolve canonical AitherGenesis API base URL (aligned with ``awdk/adk/control_plane.py``).
+
+    Precedence:
+      1. ``AITHER_GENESIS_URL`` -> ``AITHER_API_URL`` (rejecting MCP-only hosts/ports such as ``:8182``).
+      2. ``relay.json`` / ``auth.json`` ``genesis_url`` (also guarded against MCP-only endpoints).
+      3. ``(AITHER_PORTAL_URL | AITHER_ELYSIUM_URL | https://api.aitherium.com) + /api/genesis``.
+    """
+    for env_key in ("AITHER_GENESIS_URL", "AITHER_API_URL"):
+        explicit = (os.environ.get(env_key) or "").strip()
+        if explicit and not names_mcp_gateway(explicit):
+            return explicit.rstrip("/")
+
+    base = home or aither_home()
+    for fname in ("relay.json", "auth.json"):
+        cfg_file = base / fname
+        if not cfg_file.is_file():
+            continue
+        try:
+            data = json.loads(cfg_file.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        direct = str(data.get("genesis_url") or "").strip()
+        if direct and not names_mcp_gateway(direct):
+            return direct.rstrip("/")
+        profiles = data.get("profiles")
+        if isinstance(profiles, dict):
+            active = data.get("active_profile")
+            keys = ([active] if isinstance(active, str) and active in profiles else []) + list(profiles.keys())
+            for k in keys:
+                prof = profiles.get(k)
+                if isinstance(prof, dict):
+                    cand = str(prof.get("genesis_url") or "").strip()
+                    if cand and not names_mcp_gateway(cand):
+                        return cand.rstrip("/")
+
+    portal = (
+        os.environ.get("AITHER_PORTAL_URL")
+        or os.environ.get("AITHER_ELYSIUM_URL")  # health: allow HX002 -- cross-repo awdk/adk/control_plane.py Genesis portal env contract
+        or DEFAULT_CONTROL_PLANE
+    ).strip().rstrip("/")
+    return f"{portal}{GENESIS_PROXY_PREFIX}"
+
+
 def resolve_relay_token(home: Path | None = None) -> str:
     for key in ("AWRELAY_TOKEN", "AITHER_RELAY_TOKEN"):
         val = (os.environ.get(key) or "").strip()
@@ -248,7 +326,11 @@ class AitherRelayClient:
         self.base_url = (base_url or resolve_relay_url(self.home)).rstrip("/")
         self.token = token if token is not None else resolve_relay_token(self.home)
         self.nick = nick or resolve_relay_nick(self.home)
-        self.genesis_url = (genesis_url or "http://127.0.0.1:8182").rstrip("/")
+        explicit_genesis = (genesis_url or "").strip()
+        if explicit_genesis and not names_mcp_gateway(explicit_genesis):
+            self.genesis_url = explicit_genesis.rstrip("/")
+        else:
+            self.genesis_url = resolve_genesis_url(self.home)
         self.router_url = (router_url or os.environ.get("AITHER_ROUTER_URL") or "http://127.0.0.1:8150").rstrip("/").removesuffix("/v1")
         self.timeout = timeout
 
@@ -555,23 +637,24 @@ class AitherRelayClient:
         if not text:
             return False, "", "prompt cannot be empty"
 
-        # 1. Try local/configured AitherGenesis AitherChat endpoint
+        # 1. Try local/configured AitherGenesis AitherChat endpoint (never hit MCP-only hosts/ports)
         genesis_base = self.genesis_url
         headers: dict[str, str] = {}
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
-        ok, _, data = self._request(
-            "POST",
-            "",
-            absolute_url=f"{genesis_base}/v1/chat",
-            payload={"message": text, "nick": self.nick, "history": history or []},
-            extra_headers=headers,
-            timeout=15.0,
-        )
-        if ok and isinstance(data, dict):
-            reply = str(data.get("reply") or data.get("response") or data.get("content") or "").strip()
-            if reply:
-                return True, reply, "aitherchat"
+        if genesis_base and not names_mcp_gateway(genesis_base):
+            ok, _, data = self._request(
+                "POST",
+                "",
+                absolute_url=f"{genesis_base}/v1/chat",
+                payload={"message": text, "nick": self.nick, "history": history or []},
+                extra_headers=headers,
+                timeout=15.0,
+            )
+            if ok and isinstance(data, dict):
+                reply = str(data.get("reply") or data.get("response") or data.get("content") or "").strip()
+                if reply:
+                    return True, reply, "aitherchat"
 
         # 2. Fall back to local Aither Router (:8150 OpenAI-compatible, $0 sovereign local-first)
         router_base = self.router_url

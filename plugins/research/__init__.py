@@ -66,6 +66,8 @@ def _handle_legal_citation_audit(args: dict[str, Any], **_kwargs: Any) -> str:
     commenced = str(args.get("commenced") or "").strip()
 
     rc_args: dict[str, Any] = {"text": text}
+    if jurisdiction:
+        rc_args["jurisdiction"] = jurisdiction
     if commenced:
         rc_args["date"] = commenced
     res = global_law.call_global_law("resolve_citations", rc_args)
@@ -173,4 +175,4 @@ def register(ctx: Any) -> None:
         )
 
 
-__all__ = ["register", "_handle_global_law", "_handle_fusion_research", "_handle_legal_citation_audit"]
+__all__ = ["_handle_fusion_research", "_handle_global_law", "_handle_legal_citation_audit", "register"]

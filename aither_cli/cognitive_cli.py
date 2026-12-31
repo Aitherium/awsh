@@ -318,6 +318,38 @@ def _print_bricks_status(report: dict[str, Any]) -> None:
                 print(f"  - {pname:14s}: {up:4s} ({pinfo.get('url', '')})")
 
 
+def _normalize_bricks_report(report: dict[str, Any]) -> dict[str, Any]:
+    """Supplement PATH discovery with ~/.local/bin (user_local_bin) without mutating upstream metadata."""
+    bricks = report.get("bricks")
+    if not isinstance(bricks, dict):
+        return report
+    ready_n = 0
+    pypi_ready_n = 0
+    pypi_total_n = 0
+    for bid, info in bricks.items():
+        if not isinstance(info, dict):
+            continue
+        if not info.get("cli"):
+            hit = _which_cmd(bid)
+            if hit:
+                info["cli"] = hit
+                info["ready"] = True
+        is_ready = bool(info.get("ready") or info.get("importable") or info.get("cli"))
+        info["ready"] = is_ready
+        if is_ready:
+            ready_n += 1
+        if info.get("pypi_published"):
+            pypi_total_n += 1
+            if is_ready:
+                pypi_ready_n += 1
+    report["ready_count"] = ready_n
+    report["total_count"] = len(bricks)
+    report["pypi_ready_count"] = pypi_ready_n
+    report["pypi_total_count"] = pypi_total_n
+    report["ok"] = ready_n > 0
+    return report
+
+
 def cmd_bricks(args: Any) -> int:
     """Unified cognitive-brick inspector, verifier, and ``adk bricks`` dispatcher."""
     subcmd = getattr(args, "bricks_command", None) or "status"
@@ -359,7 +391,7 @@ def cmd_bricks(args: Any) -> int:
 
     if subcmd in ("status", "probe"):
         no_planes = bool(getattr(args, "no_planes", False))
-        report = oc_bricks.probe_bricks(probe_planes=not no_planes)
+        report = _normalize_bricks_report(oc_bricks.probe_bricks(probe_planes=not no_planes))
         if as_json:
             _emit(report, as_json=True)
         else:

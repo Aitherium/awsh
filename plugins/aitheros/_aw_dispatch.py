@@ -22,6 +22,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from plugins.aitheros._opencopilot_compat import (
+    BRICK_ALIASES,
+    COGNITIVE_BRICKS,
     attest_latest_receipt,
     format_receipt_attestation,
     install_command,
@@ -31,6 +33,8 @@ from plugins.aitheros._opencopilot_compat import (
     render_future_pruning_tree,
     run_brick,
 )
+
+_ALLOWED_COGNITIVE_BRICK_IDS: frozenset[str] = frozenset(spec[0] for spec in COGNITIVE_BRICKS)
 
 
 @dataclass(frozen=True)
@@ -954,9 +958,18 @@ def _handle_bricks(action: str, target: str, paths: list[str], extra: dict[str, 
             return {"ok": False, "error": "Provide brick name in 'target' or args.brick for bricks run"}
         brick_action = str(opts.get("brick_action") or opts.get("subaction") or "").strip()
         brick_target = str(opts.get("brick_target") or "").strip()
+        canon = BRICK_ALIASES.get(brick, brick)
         if brick in ECOSYSTEM_BRICKS:
             return _dispatch_ecosystem_brick(brick, brick_action, brick_target, paths, extra, cwd=cwd, timeout=timeout, deps=deps)
-        return run_brick(brick, action=brick_action or "status", target=brick_target)
+        if canon in ECOSYSTEM_BRICKS:
+            return _dispatch_ecosystem_brick(canon, brick_action, brick_target, paths, extra, cwd=cwd, timeout=timeout, deps=deps)
+        if canon not in _ALLOWED_COGNITIVE_BRICK_IDS:
+            return {
+                "ok": False,
+                "brick": brick,
+                "error": f"Unknown or disallowed brick: {brick}. Use tool='bricks', action='catalog' to list registered bricks.",
+            }
+        return run_brick(canon, action=brick_action or "status", target=brick_target)
     return {"ok": False, "error": f"Unknown bricks action: {act}"}
 
 

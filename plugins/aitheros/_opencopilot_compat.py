@@ -453,8 +453,12 @@ except ImportError:
             "futures": futures,
         }
 
+    _ALLOWED_COGNITIVE_BRICKS: frozenset[str] = frozenset(spec[0] for spec in COGNITIVE_BRICKS)
+
     def run_brick(brick: str, action: str = "status", target: str = "") -> dict[str, Any]:
         canon = BRICK_ALIASES.get((brick or "").strip().lower(), (brick or "").strip().lower())
+        if canon not in _ALLOWED_COGNITIVE_BRICKS:
+            return {"ok": False, "brick": canon, "error": f"Unknown or disallowed brick: {canon}"}
         if canon == "microsec":
             return microsec_triage(target) if action == "triage" else {"ok": True, "brick": "microsec", **microsec_triage("")}
         exe = _locate_cli(canon)

@@ -226,6 +226,40 @@ def test_aither_aw_ecosystem_catalog_and_dispatch() -> None:
         assert bad["ok"] is False
         assert "Unknown aw* tool" in bad["error"]
 
+    # Defense-in-depth: bricks run MUST refuse arbitrary binaries without spawning subprocess.run
+    with mock.patch("subprocess.run", side_effect=AssertionError("subprocess.run must never be invoked for disallowed brick")):
+        for evil in ("rm", "/bin/sh", "python3", "cat"):
+            res = json.loads(aitheros_plugin._handle_aw({"tool": "bricks", "action": "run", "target": evil}))
+            assert res["ok"] is False
+            assert "disallowed brick" in res["error"]
+
+    # Also verify bare/fallback _opencopilot_compat.run_brick refuses arbitrary binaries without spawning subprocess.run
+    repo_root = str(Path(__file__).resolve().parents[2])
+    code = (
+        "import json, subprocess, sys\n"
+        "class _BlockOpenCopilot:\n"
+        "    def find_spec(self, fullname, path=None, target=None):\n"
+        "        if fullname == 'opencopilot' or fullname.startswith('opencopilot.'):\n"
+        "            raise ModuleNotFoundError('blocked for test')\n"
+        "        return None\n"
+        "sys.meta_path.insert(0, _BlockOpenCopilot())\n"
+        "def _boom(*a, **kw):\n"
+        "    raise AssertionError('subprocess.run must never be called')\n"
+        "subprocess.run = _boom\n"
+        "from plugins import aitheros\n"
+        "from plugins.aitheros import _opencopilot_compat as compat\n"
+        "r1 = json.loads(aitheros._handle_aw({'tool': 'bricks', 'action': 'run', 'target': 'rm'}))\n"
+        "r2 = compat.run_brick('rm', action='-rf', target='/')\n"
+        "print(json.dumps({'r1': r1, 'r2': r2}))\n"
+    )
+    env = dict(os.environ)
+    env["PYTHONPATH"] = repo_root
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, timeout=20, check=False)
+    assert proc.returncode == 0, proc.stderr
+    parsed = json.loads(proc.stdout.strip())
+    assert parsed["r1"]["ok"] is False and "disallowed brick" in parsed["r1"]["error"]
+    assert parsed["r2"]["ok"] is False and "disallowed brick" in parsed["r2"]["error"]
+
 
 def test_aitherrelay_genesis_url_never_defaults_to_mcp_port_8182(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     for var in ("AITHER_GENESIS_URL", "AITHER_API_URL", "AITHER_PORTAL_URL", "AITHER_ELYSIUM_URL", "AITHER_MCP_URL", "AITHER_MCP_GATEWAY_URL"):

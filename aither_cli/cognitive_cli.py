@@ -350,6 +350,22 @@ def _normalize_bricks_report(report: dict[str, Any]) -> dict[str, Any]:
     return report
 
 
+def _run_allowed_brick(oc_bricks: Any, args: Any, as_json: bool) -> int:
+    """Validate brick against COGNITIVE_BRICKS/BRICK_ALIASES before invoking oc_bricks.run_brick."""
+    brick = str(getattr(args, "brick", "") or "").strip().lower()
+    action = str(getattr(args, "action", "status") or "status").strip()
+    target = str(getattr(args, "target", "") or "").strip()
+    aliases = getattr(oc_bricks, "BRICK_ALIASES", {})
+    allowed = {spec[0] for spec in getattr(oc_bricks, "COGNITIVE_BRICKS", ())}
+    canon = aliases.get(brick, brick) if isinstance(aliases, dict) else brick
+    if allowed and canon not in allowed:
+        _emit({"ok": False, "brick": brick, "error": f"Unknown or disallowed brick: {brick}"}, as_json=as_json or True)
+        return 2
+    res = oc_bricks.run_brick(canon, action=action, target=target)
+    _emit(res, as_json=as_json or True)
+    return 0 if res.get("ok") else 1
+
+
 def cmd_bricks(args: Any) -> int:
     """Unified cognitive-brick inspector, verifier, and ``adk bricks`` dispatcher."""
     subcmd = getattr(args, "bricks_command", None) or "status"
@@ -483,12 +499,7 @@ def cmd_bricks(args: Any) -> int:
         return 0 if rec.get("ok") else 1
 
     if subcmd == "run":
-        brick = str(getattr(args, "brick", "") or "").strip()
-        action = str(getattr(args, "action", "status") or "status").strip()
-        target = str(getattr(args, "target", "") or "").strip()
-        res = oc_bricks.run_brick(brick, action=action, target=target)
-        _emit(res, as_json=as_json or True)
-        return 0 if res.get("ok") else 1
+        return _run_allowed_brick(oc_bricks, args, as_json)
 
     print(f"Unknown bricks subcommand: {subcmd}", file=sys.stderr)
     return 2

@@ -215,7 +215,16 @@ def handle_ask_command(_cli: Any, cmd_original: str) -> None:
             if ok:
                 _say(f"  ◈ Answered decision {cid} → {choice}")
                 return
-        _say(f"  ◈ Failed to deliver answer for {cid} (checked :9446, :47931, :8362)")
+        awask_bin = shutil.which("awask")
+        if awask_bin:
+            argv = [awask_bin, "answer", cid, choice] + (["--note", note] if note else [])
+            rc, out, err = _run_cli(argv, timeout=6.0)
+            if rc == 0:
+                _say(f"  ◈ Answered decision {cid} → {choice} (via awask CLI)")
+                return
+            _say(f"  ◈ awask answer failed: {err or out or f'exit {rc}'}")
+            return
+        _say(f"  ◈ Failed to deliver answer for {cid} (checked :9446, :47931, :8362, awask CLI)")
         return
 
     cards: list[dict[str, Any]] = []
@@ -224,6 +233,17 @@ def handle_ask_command(_cli: Any, cmd_original: str) -> None:
         if ok and isinstance(data, dict) and isinstance(data.get("decisions"), list):
             cards = data["decisions"]
             break
+    if not cards and shutil.which("awask"):
+        rc, out, _ = _run_cli(["awask", "list", "--json"], timeout=4.0)
+        if rc == 0 and out:
+            try:
+                parsed = json.loads(out)
+                if isinstance(parsed, list):
+                    cards = [c for c in parsed if isinstance(c, dict)]
+                elif isinstance(parsed, dict) and isinstance(parsed.get("cards"), list):
+                    cards = [c for c in parsed["cards"] if isinstance(c, dict)]
+            except (json.JSONDecodeError, ValueError):
+                cards = []
     if not cards:
         _say("  ◈ No open decision cards.")
         return
@@ -263,7 +283,7 @@ def handle_rise_command(_cli: Any, cmd_original: str) -> None:
             return
         exe = shutil.which("awrise")
         if exe:
-            rc, out, err = _run_cli([exe, sub, name], timeout=6.0)
+            rc, out, err = _run_cli([exe, sub, "--name", name], timeout=6.0)
             _say(*(f"  {ln}" for ln in (out or err or f"exit {rc}").splitlines()[:25]))
             return
         _say(f"  ◈ Could not run awrise {sub} {name} (awrise CLI / :9446 unavailable)")
@@ -445,11 +465,59 @@ def handle_attention_command(_cli: Any, cmd_original: str) -> None:
     _say(*lines)
 
 
+def _aither_home_dir() -> str:
+    try:
+        from aither_constants import get_aither_home
+
+        return str(get_aither_home())
+    except ImportError:
+        return os.path.expanduser("~/.aither")  # health: allow HX001 -- standalone fallback outside aither_constants
+
+
+def _display_home() -> str:
+    try:
+        from aither_constants import display_aither_home
+
+        return str(display_aither_home())
+    except ImportError:
+        return "~/.aither"
+
+
+def _local_work_fallback() -> bool:
+    """Fall back to local awrun + awrise CLIs when :9446 Mission Control is unreachable."""
+    awrun_bin = shutil.which("awrun")
+    awrise_bin = shutil.which("awrise")
+    if not awrun_bin and not awrise_bin:
+        return False
+    lines = ["  ◈ Unified Work (local CLI fallback — :9446 offline):"]
+    if awrun_bin:
+        rc, out, _ = _run_cli([awrun_bin, "queue", "--json"], timeout=4.0)
+        if rc == 0 and out:
+            try:
+                parsed = json.loads(out)
+                runs = parsed if isinstance(parsed, list) else (parsed.get("runs") or [] if isinstance(parsed, dict) else [])
+                lines.append(f"    • awrun queue: {len(runs)} item(s)")
+            except (json.JSONDecodeError, ValueError):
+                lines.append(f"    • awrun queue: {out.splitlines()[0][:80]}")
+    if awrise_bin:
+        rc, out, _ = _run_cli([awrise_bin, "list", "--json"], timeout=4.0)
+        if rc == 0 and out:
+            try:
+                parsed = json.loads(out)
+                count = len(parsed) if isinstance(parsed, (dict, list)) else 0
+                lines.append(f"    • awrise routines: {count}")
+            except (json.JSONDecodeError, ValueError):
+                lines.append(f"    • awrise routines: {out.splitlines()[0][:80]}")
+    _say(*lines)
+    return True
+
+
 def handle_work_command(_cli: Any, cmd_original: str) -> None:
     """Handle /work — unified Expeditions + awrun + awflow + awrise live work stream."""
     ok, data = _http_json("GET", f"{_stack_url()}/api/stack/work", timeout=2.5)
     if not ok or not isinstance(data, dict):
-        _say("  ◈ /api/stack/work (:9446) unreachable — try awrun queue / awrise list.")
+        if not _local_work_fallback():
+            _say("  ◈ /api/stack/work (:9446) unreachable — try awrun queue / awrise list.")
         return
     awr = data.get("awrun") or {}
     lines = [
@@ -466,22 +534,53 @@ def handle_notebooks_command(_cli: Any, cmd_original: str) -> None:
     """Handle /notebooks — offline-first sealed .anb Agent Notebooks index."""
     ok, data = _http_json("GET", f"{_stack_url()}/api/stack/notebooks", timeout=2.5)
     if not ok or not isinstance(data, dict):
-        _say("  ◈ /api/stack/notebooks (:9446) unreachable.")
-        return
+        idx_path = os.path.join(_aither_home_dir(), "briefs", "index.json")
+        if os.path.isfile(idx_path):
+            try:
+                raw = json.loads(open(idx_path, encoding="utf-8-sig").read())
+                rows_local = raw if isinstance(raw, list) else (raw.get("notebooks") or [] if isinstance(raw, dict) else [])
+                data = {"notebooks": rows_local, "index_readable": True}
+            except (OSError, ValueError):
+                _say(f"  ◈ /api/stack/notebooks (:9446) unreachable and {idx_path} unreadable.")
+                return
+        else:
+            _say("  ◈ /api/stack/notebooks (:9446) unreachable.")
+            return
     rows = data.get("notebooks") or []
     lines = [f"  ◈ Agent Notebooks ({len(rows)} local · index_readable={data.get('index_readable')}):"]
     for r in rows[:12]:
         lines.append(f"    • {r.get('notebook') or r.get('id')} — {r.get('title') or r.get('name') or ''} [{r.get('created', '')[:16]}]")
     if not rows:
-        lines.append("    (none indexed yet — runs emitted by awrun/awflow register in ~/.aither/briefs/index.json)")
+        lines.append(f"    (none indexed yet — runs emitted by awrun/awflow register in {_display_home()}/briefs/index.json)")
     _say(*lines)
+
+
+def _local_audit_fallback() -> bool:
+    """Fall back to local awseal pubkey + awdit verify when :9446 is unreachable."""
+    awseal_bin = shutil.which("awseal")
+    awdit_bin = shutil.which("awdit")
+    if not awseal_bin and not awdit_bin:
+        return False
+    pubkey = ""
+    if awseal_bin:
+        rc, out, _ = _run_cli([awseal_bin, "pubkey"], timeout=4.0)
+        if rc == 0 and out:
+            pubkey = out.splitlines()[0].strip()[:16]
+    audit_log = os.path.join(_aither_home_dir(), "audit.jsonl")
+    awdit_state = "no-local-log"
+    if awdit_bin and os.path.isfile(audit_log):
+        rc, _out, _ = _run_cli([awdit_bin, "verify", "--json", audit_log], timeout=4.0)
+        awdit_state = "ok" if rc == 0 else (f"corrupt(rc={rc})" if rc == 1 else f"unjudged(rc={rc})")
+    _say(f"  ◈ Audit & Provenance (local CLI): awdit={awdit_state} · awseal={pubkey or 'unavailable'}")
+    return True
 
 
 def handle_audit_command(_cli: Any, cmd_original: str) -> None:
     """Handle /audit — live awdit hash-chain + awseal Ed25519 verification."""
     ok, data = _http_json("GET", f"{_stack_url()}/api/stack/audit", timeout=2.5)
     if not ok or not isinstance(data, dict):
-        _say("  ◈ /api/stack/audit (:9446) unreachable.")
+        if not _local_audit_fallback():
+            _say("  ◈ /api/stack/audit (:9446) unreachable.")
         return
     lines = [
         f"  ◈ Audit & Provenance: awdit_ok={data.get('awdit_ok')} · records={data.get('awdit_records')} · awseal={str(data.get('awseal_pubkey') or '')[:16]}",
@@ -495,8 +594,19 @@ def handle_twins_command(_cli: Any, cmd_original: str) -> None:
     """Handle /twins — managed agent digital twins (Genesis + awrun ps) & active workspace binding."""
     ok, data = _http_json("GET", f"{_stack_url()}/api/stack/twins", timeout=2.5)
     if not ok or not isinstance(data, dict):
-        _say("  ◈ /api/stack/twins (:9446) unreachable.")
-        return
+        awrun_bin = shutil.which("awrun")
+        if awrun_bin:
+            rc, out, _ = _run_cli([awrun_bin, "ps", "--json"], timeout=4.0)
+            if rc == 0 and out:
+                try:
+                    parsed = json.loads(out)
+                    deps_local = parsed if isinstance(parsed, list) else (parsed.get("deployments") or [] if isinstance(parsed, dict) else [])
+                    data = {"deployments": deps_local, "genesis_twins": [], "active_workspace": {"name": "local"}}
+                except (json.JSONDecodeError, ValueError):
+                    data = None
+        if not isinstance(data, dict):
+            _say("  ◈ /api/stack/twins (:9446) unreachable.")
+            return
     ws = data.get("active_workspace") or {}
     deps = data.get("deployments") or []
     gtwins = data.get("genesis_twins") or []
@@ -522,7 +632,7 @@ def handle_kno_command(_cli: Any, cmd_original: str) -> None:
         _say(f"  ◈ awkno ({query or 'index'}):", *[f"    {ln}" for ln in out])
         return
     awkno_bin = shutil.which("awkno") or os.path.expanduser("~/.local/bin/awkno")
-    rc, out, err = _run_cli([awkno_bin, "-k", query] if query else [awkno_bin, "--list"], timeout=4.0)
+    rc, out, err = _run_cli([awkno_bin, "-k", query, "--plain"] if query else [awkno_bin, "--plain"], timeout=4.0)
     if rc == 0 and out:
         _say(f"  ◈ awkno ({query or 'index'}):", *[f"    {ln}" for ln in out.splitlines()[:20]])
     else:

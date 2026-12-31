@@ -166,8 +166,10 @@ def harness_token() -> str:
     if tok:
         return tok
     try:
-        return (Path.home() / ".aither" / "harness_token").read_text(encoding="utf-8-sig").strip()
-    except OSError:
+        from aither_constants import get_aither_home
+
+        return (Path(get_aither_home()) / "harness_token").read_text(encoding="utf-8-sig").strip()
+    except (ImportError, OSError):
         return ""
 
 
@@ -175,6 +177,14 @@ def _ssl_context_for(url: str) -> ssl.SSLContext | None:
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme.lower() != "https":
         return None
+    verify_internal = os.environ.get("AITHER_VERIFY_INTERNAL_TLS", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+    if verify_internal:
+        return ssl.create_default_context()
     host = (parsed.hostname or "").strip().lower().strip("[]")
     if host in ("127.0.0.1", "localhost", "::1"):
         ctx = ssl.create_default_context()

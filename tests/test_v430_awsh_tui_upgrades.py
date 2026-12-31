@@ -20,7 +20,7 @@ import ssl
 import threading
 import time
 import tomllib
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, UTC
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -250,7 +250,7 @@ class TestAwStackAndPostEditLint:
             "awgit", ["blob-commit", "-m", "feat: test", "--base", "origin/main", "--branch", "main", "--advance", "a.py"],
         )
         assert dispatched[2] == ("awwall", ["check", "api.aitherium.com"])
-        assert dispatched[3] == ("awgov", ["check", "terminal"])
+        assert dispatched[3] == ("awgov", ["check", "--tool", "terminal"])
         assert dispatched[4] == ("awtoll", ["scan"])
         assert dispatched[5] == ("awrun", ["submit", "--json", "--kind", "ci", "--task", "build"])
         assert dispatched[6] == ("awseal", ["verify", str(tmp_path)])
@@ -376,7 +376,7 @@ class TestAuthLockHardening:
 
         monkeypatch.setenv("AITHER_HOME", str(tmp_path))
         monkeypatch.setenv("AITHER_SHARED_AUTH_DIR", str(tmp_path / "shared"))
-        future_iso = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
+        future_iso = (datetime.now(UTC) + timedelta(hours=2)).isoformat()
         # Construct an unexpired fake JWT for Codex & xAI
         import base64
         payload = base64.urlsafe_b64encode(

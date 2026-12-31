@@ -1,7 +1,7 @@
-"""Re-export canonical pruning tree renderer from ``opencopilot.bricks``."""
+"""Re-export canonical pruning tree renderer (guarded fallback when ``openaw-copilot`` is absent)."""
 
 from __future__ import annotations
 
-from opencopilot.bricks import render_future_pruning_tree, render_pruning_tree
+from plugins.aitheros._opencopilot_compat import render_future_pruning_tree, render_pruning_tree
 
 __all__ = ["render_future_pruning_tree", "render_pruning_tree"]

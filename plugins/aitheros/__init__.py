@@ -7,7 +7,6 @@ Genesis, and Aitherium without dumping 60+ raw MCP schemas into local context.
 
 from __future__ import annotations
 
-import ast
 import importlib.util
 import ipaddress
 import json
@@ -22,20 +21,22 @@ import urllib.parse
 import urllib.request
 from typing import Any
 
-from opencopilot.bricks import (
+from plugins.aitheros._aw_dispatch import (
+    AwDispatchDeps,
+    _diagnose_paths_inproc,
+    _parse_json_list_arg,
+    dispatch_aw_tool,
+)
+from plugins.aitheros._opencopilot_compat import (
     BRICK_ALIASES,
     COGNITIVE_BRICKS,
-    attest_latest_receipt,
+    _ssl_context_for_url,
     format_receipt_attestation,
-    install_command,
-    install_plan,
-    microsec_triage,
     probe_bricks,
+    probe_router_8150,
     render_future_pruning_tree,
-    run_brick,
     verify_futures,
 )
-from opencopilot.client import _ssl_context_for_url, probe_router_8150
 
 _MESH_NET = ipaddress.ip_network("100.64.0.0/10")
 _USER_AGENT = "AitherOS-awsh/1.0"
@@ -44,10 +45,13 @@ _PROBE_TTL_S = 60.0
 
 
 def _aither_home_dir() -> str:
+    explicit = os.environ.get("AITHER_HOME", "").strip()
+    if explicit:
+        return os.path.expanduser(explicit)
     override = os.environ.get("AITHER_HOME_OVERRIDE", "").strip()
     if override:
         return os.path.join(os.path.expanduser(override), ".aither")
-    return os.path.expanduser("~/.aither")
+    return os.path.expanduser("~/.aither")  # health: allow HX001 -- standalone plugin fallback when AITHER_HOME is unset
 
 
 def _read_aither_json_cfg() -> dict[str, Any]:
@@ -193,7 +197,7 @@ def _probe_ok(url: str, timeout: float = 0.8) -> bool:
 
 def _fleet_peer_hosts() -> list[tuple[str, str]]:
     """Return [(node_id, host), ...] from local user-enrolled ~/.aither/fleet_nodes.json (empty on non-mesh customer machines)."""
-    p = os.path.expanduser("~/.aither/fleet_nodes.json")
+    p = os.path.join(_aither_home_dir(), "fleet_nodes.json")
     if not os.path.isfile(p):
         return []
     try:
@@ -554,7 +558,7 @@ def _awsh_bearer() -> str:
         if val:
             return val
     for fname in ("harness_token", "awdesk-awcopilot-harness-token", "daemon-token"):
-        p = os.path.expanduser(f"~/.aither/{fname}")
+        p = os.path.join(_aither_home_dir(), fname)
         try:
             if os.path.isfile(p):
                 raw = open(p, encoding="utf-8-sig").read().strip()
@@ -1037,7 +1041,7 @@ def _mcp_rpc(url: str, method: str, params: dict[str, Any], headers: dict[str, s
 def _gateway_headers(url: str) -> dict[str, str]:
     hdrs: dict[str, str] = {"User-Agent": _USER_AGENT}
     if ":10003" in url:
-        hub_p = os.path.expanduser("~/.aither/aw-hub/token")
+        hub_p = os.path.join(_aither_home_dir(), "aw-hub", "token")
         try:
             if os.path.isfile(hub_p):
                 ht = open(hub_p, encoding="utf-8-sig").read().strip()
@@ -1386,45 +1390,6 @@ def _aw_cli_exec(
     return out
 
 
-def _diagnose_paths_inproc(paths: list[str], cwd: str) -> dict[str, Any]:
-    """Fast zero-subprocess syntax/AST/symbol diagnostics for one or more file paths."""
-    try:
-        from tools.file_operations_lint import diagnose_file_inproc
-    except Exception:
-        diagnose_file_inproc = None
-
-    results: list[dict[str, Any]] = []
-    all_ok = True
-    for raw in paths:
-        full = raw if os.path.isabs(raw) else os.path.join(cwd, raw)
-        if diagnose_file_inproc is not None:
-            item = diagnose_file_inproc(full)
-        else:
-            # Minimal stdlib fallback when running standalone without tools package
-            try:
-                src = open(full, "r", encoding="utf-8-sig", errors="surrogateescape").read()
-                if full.endswith(".py"):
-                    ast.parse(src.encode("utf-8", "surrogateescape"), filename=full)
-                elif full.endswith(".json"):
-                    json.loads(src)
-                item = {"ok": True, "path": full}
-            except Exception as exc:
-                item = {"ok": False, "path": full, "error": f"{type(exc).__name__}: {exc}"}
-        if not item.get("ok", True):
-            all_ok = False
-        results.append(item)
-    return {"ok": all_ok, "tool": "awgraph", "action": "diagnose", "files": results}
-
-
-def _parse_json_list_arg(raw: Any) -> list[Any] | None:
-    if isinstance(raw, str):
-        try:
-            raw = json.loads(raw)
-        except ValueError:
-            return None
-    return raw if isinstance(raw, list) and raw else None
-
-
 _PROMOTE_VERIFY_KEYS: tuple[str, ...] = (
     "recommended_id",
     "blocked_count",
@@ -1544,676 +1509,15 @@ _format_awmodel_attestation = format_receipt_attestation
 
 def _handle_aw(args: dict[str, Any], **_kwargs: Any) -> str:
     """Unified low-token bridge to the native AitherOS ``aw*`` toolchain."""
-    tool = str(args.get("tool") or "").strip().lower()
-    action = str(args.get("action") or "").strip().lower()
-    target = str(args.get("target") or "").strip()
-    raw_paths = args.get("paths")
-    paths = [str(p).strip() for p in raw_paths if str(p).strip()] if isinstance(raw_paths, list) else []
-    extra = args.get("args") if isinstance(args.get("args"), dict) else {}
-    opts = {**args, **extra}
-    cwd = str(opts.get("cwd") or os.getcwd())
-    timeout = float(opts.get("timeout") or 30.0)
-
-    if tool == "awgraph":
-        act = action or "query"
-        if act == "diagnose":
-            diag_paths = list(paths)
-            if target and target not in diag_paths:
-                diag_paths.insert(0, target)
-            if not diag_paths:
-                return _dumps({"ok": False, "error": "Provide 'target' or 'paths' for awgraph diagnose"})
-            return _dumps(_diagnose_paths_inproc(diag_paths, cwd))
-        if act == "query":
-            if not target:
-                return _dumps({"ok": False, "error": "Provide 'target' query text for awgraph query"})
-            argv = ["query", target, "--json", "--path", cwd]
-            if extra.get("k") is not None:
-                argv.extend(["-k", str(int(extra["k"]))])
-            if extra.get("hints"):
-                argv.extend(["--hints", str(extra["hints"])])
-            if extra.get("local"):
-                argv.append("--local")
-            return _dumps(_aw_cli_exec("awgraph", argv, cwd=cwd, timeout=timeout, module_fallback="awgraph.cli"))
-        if act in ("callers", "calls", "impact", "symbols"):
-            if not target and act != "symbols":
-                return _dumps({"ok": False, "error": f"Provide 'target' symbol name for awgraph {act}"})
-            argv = [act] + ([target] if target else []) + ["--json", "--path", cwd]
-            return _dumps(_aw_cli_exec("awgraph", argv, cwd=cwd, timeout=timeout, module_fallback="awgraph.cli"))
-        if act == "stats":
-            return _dumps(_aw_cli_exec("awgraph", ["stats", "--json", "--path", cwd], cwd=cwd, timeout=timeout, module_fallback="awgraph.cli"))
-        if act == "index":
-            return _dumps(_aw_cli_exec("awgraph", ["index", "--path", cwd], cwd=cwd, timeout=max(timeout, 60.0), module_fallback="awgraph.cli"))
-        return _dumps({"ok": False, "error": f"Unknown awgraph action: {act}"})
-
-    if tool == "awgit":
-        act = action or "state"
-        if act in ("state", "status", "lease-check", "oplog"):
-            return _dumps(_aw_cli_exec("awgit", [act], cwd=cwd, timeout=timeout, module_fallback="awgit.cli"))
-        if act in ("lease", "lease-acquire", "lease-release", "lease-list"):
-            if act == "lease-list" or (act == "lease" and not paths and not target):
-                return _dumps(_aw_cli_exec("awgit", ["lease", "list"], cwd=cwd, timeout=timeout, module_fallback="awgit.cli"))
-            sub = "release" if act == "lease-release" else str(extra.get("subaction") or "acquire")
-            lease_targets = list(paths) + ([target] if target and target not in paths else [])
-            if sub in ("acquire", "release", "heartbeat") and not lease_targets:
-                return _dumps({"ok": False, "error": f"Provide 'paths' for awgit lease {sub}"})
-            return _dumps(_aw_cli_exec("awgit", ["lease", sub, *lease_targets], cwd=cwd, timeout=timeout, module_fallback="awgit.cli"))
-        if act == "blob-commit":
-            commit_paths = list(paths)
-            if not commit_paths:
-                return _dumps({"ok": False, "error": "Provide non-empty 'paths' for awgit blob-commit"})
-            msg = str(extra.get("message") or target or "").strip()
-            if not msg:
-                return _dumps({"ok": False, "error": "Provide commit message in 'target' or args.message"})
-            argv = ["blob-commit", "-m", msg]
-            if extra.get("base"):
-                argv.extend(["--base", str(extra["base"])])
-            if extra.get("branch"):
-                argv.extend(["--branch", str(extra["branch"])])
-            if extra.get("advance"):
-                argv.append("--advance")
-            if extra.get("advance_retries") is not None:
-                argv.extend(["--advance-retries", str(int(extra["advance_retries"]))])
-            if extra.get("push"):
-                argv.append("--push")
-            argv.extend(commit_paths)
-            return _dumps(_aw_cli_exec("awgit", argv, cwd=cwd, timeout=max(timeout, 60.0), module_fallback="awgit.cli"))
-        if act == "diff":
-            argv = ["diff"] + ([target] if target else []) + paths
-            return _dumps(_aw_cli_exec("awgit", argv, cwd=cwd, timeout=timeout, module_fallback="awgit.cli"))
-        if act in ("wt", "worktree"):
-            sub = str(extra.get("subaction") or target or "list").strip()
-            wt_argv = ["wt", sub] + ([str(extra["name"])] if extra.get("name") else [])
-            return _dumps(_aw_cli_exec("awgit", wt_argv, cwd=cwd, timeout=timeout, module_fallback="awgit.cli"))
-        return _dumps({"ok": False, "error": f"Unknown awgit action: {act}"})
-
-    if tool == "awflow":
-        act = action or "status"
-        if act == "self-test":
-            return _dumps(_aw_cli_exec("awflow", ["--self-test"], cwd=cwd, timeout=timeout, module_fallback="awflow"))
-        if act == "status":
-            spec = importlib.util.find_spec("awflow")
-            journal_dir = os.path.expanduser(str(extra.get("journal_dir") or "~/.aither/awflow"))
-            journals: list[str] = []
-            if os.path.isdir(journal_dir):
-                try:
-                    journals = sorted(os.listdir(journal_dir))[-20:]
-                except OSError:
-                    journals = []
-            return _dumps({
-                "ok": spec is not None or shutil.which("awflow") is not None,
-                "tool": "awflow",
-                "installed": spec is not None or shutil.which("awflow") is not None,
-                "cli": shutil.which("awflow") or "",
-                "journal_dir": journal_dir,
-                "recent_journals": journals,
-            })
-        if act == "run":
-            if not target:
-                return _dumps({"ok": False, "error": "Provide workflow script path in 'target' for awflow run"})
-            script = target if os.path.isabs(target) else os.path.join(cwd, target)
-            if not os.path.isfile(script):
-                return _dumps({"ok": False, "error": f"Workflow script not found: {script}"})
-            run_args = [str(a) for a in (extra.get("argv") or [])] if isinstance(extra.get("argv"), list) else []
-            return _dumps(_aw_cli_exec(sys.executable, [script, *run_args], cwd=cwd, timeout=max(timeout, 120.0)))
-        return _dumps({"ok": False, "error": f"Unknown awflow action: {act}"})
-
-    if tool == "awgov":
-        act = action or "check"
-        if act == "self-test":
-            return _dumps(_aw_cli_exec("awgov", ["--self-test"], cwd=cwd, timeout=timeout, module_fallback="awgov"))
-        if act == "proposals":
-            return _dumps(_aw_cli_exec("awgov", ["proposals"], cwd=cwd, timeout=timeout, module_fallback="awgov"))
-        if act in ("check", "status"):
-            argv = ["check"]
-            tool_name = str(extra.get("tool_name") or target or "").strip()
-            if tool_name:
-                argv.append(tool_name)
-            if isinstance(extra.get("tool_input"), dict):
-                argv.extend(["--input", json.dumps(extra["tool_input"])])
-            res = _aw_cli_exec("awgov", argv, cwd=cwd, timeout=timeout, module_fallback="awgov")
-            if not res.get("ok") and "not installed" in str(res.get("error") or ""):
-                res["action"] = act
-            return _dumps(res)
-        return _dumps({"ok": False, "error": f"Unknown awgov action: {act}"})
-
-    if tool == "awwall":
-        act = action or "check"
-        policy_prefix = ["--policy-file", str(extra["policy_file"])] if extra.get("policy_file") else []
-        if act in ("check", "explain"):
-            if not target:
-                return _dumps({"ok": False, "error": f"Provide host/URL in 'target' for awwall {act}"})
-            return _dumps(_aw_cli_exec("awwall", [*policy_prefix, act, target], cwd=cwd, timeout=timeout, module_fallback="awwall.cli"))
-        if act == "list":
-            return _dumps(_aw_cli_exec("awwall", [*policy_prefix, "list"], cwd=cwd, timeout=timeout, module_fallback="awwall.cli"))
-        if act == "emit":
-            fmt = str(extra.get("format") or target or "json").strip()
-            return _dumps(_aw_cli_exec("awwall", [*policy_prefix, "emit", fmt], cwd=cwd, timeout=timeout, module_fallback="awwall.cli"))
-        return _dumps({"ok": False, "error": f"Unknown awwall action: {act}"})
-
-    if tool == "awtoll":
-        act = action or "scan"
-        if act == "report":
-            act = "scan"
-        if act not in ("scan", "repeats", "check", "trend"):
-            return _dumps({"ok": False, "error": f"Unknown awtoll action: {act}"})
-        argv = [act]
-        if target:
-            argv.append(target)
-        return _dumps(_aw_cli_exec("awtoll", argv, cwd=cwd, timeout=timeout, module_fallback="awtoll.cli"))
-
-    if tool == "awrun":
-        act = action or "queue"
-        if act in ("queue", "ps", "capacity"):
-            return _dumps(_aw_cli_exec("awrun", [act], cwd=cwd, timeout=timeout, module_fallback="awrun.cli"))
-        if act in ("status", "cancel"):
-            if not target:
-                if act == "status":
-                    return _dumps(_aw_cli_exec("awrun", ["queue"], cwd=cwd, timeout=timeout, module_fallback="awrun.cli"))
-                return _dumps({"ok": False, "error": "Provide run_id in 'target' for awrun cancel"})
-            return _dumps(_aw_cli_exec("awrun", [act, target], cwd=cwd, timeout=timeout, module_fallback="awrun.cli"))
-        if act == "submit":
-            kind = str(extra.get("kind") or "agent").strip()
-            argv = ["submit", "--json", "--kind", kind]
-            task_str = str(extra.get("task") or target or "").strip()
-            if task_str:
-                argv.extend(["--task", task_str])
-            if extra.get("priority") is not None:
-                argv.extend(["--priority", str(extra["priority"])])
-            if paths:
-                argv.extend(["--paths", *paths])
-            return _dumps(_aw_cli_exec("awrun", argv, cwd=cwd, timeout=timeout, module_fallback="awrun.cli"))
-        return _dumps({"ok": False, "error": f"Unknown awrun action: {act}"})
-
-    if tool == "awseal":
-        act = action or "verify"
-        if act == "pubkey":
-            return _dumps(_aw_cli_exec("awseal", ["pubkey"], cwd=cwd, timeout=timeout, module_fallback="awseal.cli"))
-        if act == "verify":
-            verify_target = target or cwd
-            argv = ["verify", verify_target]
-            if extra.get("key"):
-                argv.extend(["--key", str(extra["key"])])
-            return _dumps(_aw_cli_exec("awseal", argv, cwd=cwd, timeout=timeout, module_fallback="awseal.cli"))
-        if act == "sign":
-            sign_target = target or cwd
-            argv = ["sign", sign_target]
-            if extra.get("subject"):
-                argv.extend(["--subject", str(extra["subject"])])
-            return _dumps(_aw_cli_exec("awseal", argv, cwd=cwd, timeout=timeout, module_fallback="awseal.cli"))
-        return _dumps({"ok": False, "error": f"Unknown awseal action: {act}"})
-
-    if tool == "awdive":
-        opts: dict[str, Any] = extra if isinstance(extra, dict) else {}
-        act = (action or "status").strip().lower()
-        dive_base = os.environ.get("AWDIVE_URL") or f"http://127.0.0.1:{os.environ.get('AWDIVE_PORT', '9452')}"
-        dive_base = dive_base.rstrip("/")
-        if act in ("health", "status", "integrations"):
-            return _dumps(_http_json("GET", f"{dive_base}/{act}", timeout=10.0))
-        if act == "observe":
-            inc = "1" if opts.get("include_image", False) else "0"
-            fresh = "1" if opts.get("fresh", False) else "0"
-            max_el = int(opts.get("max_elements") or 40)
-            return _dumps(
-                _http_json(
-                    "GET",
-                    f"{dive_base}/observe?include_image={inc}&fresh={fresh}&max_elements={max_el}",
-                    timeout=15.0,
-                )
-            )
-        if act == "omnivision":
-            if opts.get("push") or target:
-                return _dumps(
-                    _http_json(
-                        "POST",
-                        f"{dive_base}/omnivision",
-                        payload={
-                            "push": True,
-                            "kind": str(opts.get("kind") or "observation"),
-                            "summary": str(opts.get("summary") or target),
-                        },
-                        timeout=10.0,
-                    )
-                )
-            lim = int(opts.get("limit") or 5)
-            return _dumps(_http_json("GET", f"{dive_base}/omnivision?limit={lim}", timeout=10.0))
-        if act in ("run", "guide", "background"):
-            goal_str = str(opts.get("goal") or target or "").strip()
-            if not goal_str:
-                return _dumps({"ok": False, "error": f"Provide goal in 'target' for awdive {act}"})
-            payload_d: dict[str, Any] = {"goal": goal_str}
-            if opts.get("sandbox"):
-                payload_d["sandbox"] = True
-            if opts.get("dry_run"):
-                payload_d["dry_run"] = True
-            return _dumps(_http_json("POST", f"{dive_base}/{act}", payload=payload_d, timeout=30.0))
-        if act == "annotate":
-            shapes = opts.get("shapes")
-            if shapes is None and target:
-                try:
-                    shapes = json.loads(target)
-                except ValueError:
-                    return _dumps({"ok": False, "error": "Provide shapes array in args.shapes or JSON in target"})
-            if isinstance(shapes, dict):
-                shapes = [shapes]
-            if not isinstance(shapes, list):
-                return _dumps({"ok": False, "error": "Provide shapes list in args.shapes for awdive annotate"})
-            return _dumps(_http_json("POST", f"{dive_base}/annotate", payload={"shapes": shapes}, timeout=10.0))
-        if act == "instant":
-            cmd_str = str(opts.get("command") or target or "").strip()
-            if not cmd_str:
-                return _dumps({"ok": False, "error": "Provide command phrase in 'target' for awdive instant"})
-            payload_i: dict[str, Any] = {"command": cmd_str}
-            if opts.get("dry_run"):
-                payload_i["dry_run"] = True
-            return _dumps(_http_json("POST", f"{dive_base}/instant", payload=payload_i, timeout=10.0))
-        if act == "swarm":
-            goal_str = str(opts.get("goal") or target or "").strip()
-            if not goal_str:
-                return _dumps({"ok": False, "error": "Provide goal in 'target' for awdive swarm"})
-            payload_s: dict[str, Any] = {
-                "goal": goal_str,
-                "route": str(opts.get("route") or "auto"),
-            }
-            if opts.get("spirit"):
-                payload_s["spirit"] = str(opts["spirit"])
-            if opts.get("mode"):
-                payload_s["mode"] = str(opts["mode"])
-            return _dumps(_http_json("POST", f"{dive_base}/swarm", payload=payload_s, timeout=45.0))
-        if act in ("stop", "clear", "toggle", "show", "hide"):
-            return _dumps(_http_json("POST", f"{dive_base}/{act}", payload={}, timeout=10.0))
-        return _dumps({"ok": False, "error": f"Unknown awdive action: {act}"})
-
-    if tool == "awpredict":
-        act = (action or "status").strip().lower()
-        wm_url = _resolve_world_model_url(extra.get("fast_url"))
-        if act in ("status", "health"):
-            return _dumps(_http_json("GET", f"{wm_url}/health", timeout=3.0))
-        if act in ("rollout", "imagine"):
-            payload_wm = {
-                "state": extra.get("state") or [0.1, 0.2, 0.3, 0.4],
-                "actions": extra.get("actions") or [[0.5, 0.0, 0.0, 0.0], [-0.5, 0.0, 0.0, 0.0]],
-                "horizon": int(extra.get("horizon") or 4),
-                "num_modes": int(extra.get("num_modes") or 4),
-                "cvar_alpha": float(extra.get("cvar_alpha") or 0.25),
-            }
-            return _dumps(_http_json("POST", f"{wm_url}/v1/worldmodel/rollout", payload=payload_wm, timeout=5.0))
-        if act == "engines":
-            return _dumps(_aw_cli_exec("awpredict", ["engines"], cwd=cwd, timeout=timeout, module_fallback="awpredict.cli"))
-        if act == "conforms":
-            if not target:
-                return _dumps({"ok": False, "error": "Provide 'module:Class' in target for awpredict conforms"})
-            return _dumps(_aw_cli_exec("awpredict", ["conforms", target], cwd=cwd, timeout=timeout, module_fallback="awpredict.cli"))
-        if act in ("verify", "verify_futures"):
-            goal_str = str(opts.get("goal") or target or "").strip()
-            candidates = _parse_json_list_arg(opts.get("candidates"))
-            if not goal_str or not candidates:
-                return _dumps({"ok": False, "error": "Provide goal (target/args.goal) and non-empty args.candidates list for verify_futures"})
-            return _dumps(_aw_verify_futures(goal_str, candidates, opts, cwd=cwd, timeout=timeout))
-        if act in ("mcts_verify", "mcts-verify"):
-            goal_str = str(opts.get("goal") or target or "").strip()
-            branches = _parse_json_list_arg(opts.get("branches") or opts.get("candidates"))
-            if not goal_str or not branches:
-                return _dumps({"ok": False, "error": "Provide goal (target/args.goal) and non-empty args.branches list for mcts_verify"})
-            return _dumps(_aw_mcts_verify(goal_str, branches, opts, cwd=cwd, timeout=timeout))
-        if act in ("explore", "system_seed", "seed"):
-            from agent.system_explorer import (
-                explore_workspace_prospector,
-                format_system_exploration_block,
-                run_system_exploration,
-            )
-            budget = int(extra.get("budget") or opts.get("budget") or 32)
-            refresh = bool(extra.get("refresh") or opts.get("refresh") or extra.get("force"))
-            if act in ("system_seed", "seed"):
-                seed = run_system_exploration(cwd=cwd, budget=budget, force=refresh, goal=target or "")
-                seed["summary"] = format_system_exploration_block(seed)
-                return _dumps(seed)
-            root_dir = str(extra.get("root") or (paths[0] if paths else "") or cwd).strip()
-            return _dumps(explore_workspace_prospector(root=root_dir, budget=budget, goal=target or ""))
-        return _dumps({"ok": False, "error": f"Unknown awpredict action: {act}"})
-
-    if tool == "prospector":
-        act = (action or "system_seed").strip().lower()
-        from agent.system_explorer import (
-            explore_workspace_prospector,
-            format_system_exploration_block,
-            probe_host_topology,
-            run_system_exploration,
-        )
-        budget = int(extra.get("budget") or opts.get("budget") or 32)
-        refresh = bool(extra.get("refresh") or opts.get("refresh") or extra.get("force"))
-        if act in ("system_seed", "seed", "status"):
-            seed = run_system_exploration(cwd=cwd, budget=budget, force=refresh, goal=target or "")
-            seed["summary"] = format_system_exploration_block(seed)
-            return _dumps(seed)
-        if act in ("explore", "localize", "map"):
-            root_dir = str(extra.get("root") or (paths[0] if paths else "") or cwd).strip()
-            return _dumps(explore_workspace_prospector(root=root_dir, budget=budget, goal=target or ""))
-        if act in ("host", "topology", "drives", "volumes"):
-            return _dumps({"ok": True, "topology": probe_host_topology()})
-        return _dumps({"ok": False, "error": f"Unknown prospector action: {act}. Use system_seed, explore, localize, topology, or status."})
-
-    if tool == "awm":
-        act = (action or "status").strip().lower()
-        argv = [act]
-        if target:
-            argv.append(target)
-        if extra.get("scope"):
-            argv.extend(["--scope", str(extra["scope"])])
-        if extra.get("limit") is not None:
-            argv.extend(["--limit", str(int(extra["limit"]))])
-        return _dumps(_aw_cli_exec("awm", argv, cwd=cwd, timeout=timeout, module_fallback="awm.cli"))
-
-    if tool == "awrepl":
-        act = (action or "run").strip().lower()
-        if act in ("status", "reset"):
-            return _dumps(_aw_cli_exec("awrepl", [act], cwd=cwd, timeout=timeout, module_fallback="awrepl.cli"))
-        code = str(extra.get("code") or target or "").strip()
-        if not code:
-            return _dumps({"ok": False, "error": "Provide Python snippet in 'target' or args.code for awrepl"})
-        return _dumps(_aw_cli_exec("awrepl", ["eval", code], cwd=cwd, timeout=timeout, module_fallback="awrepl.cli"))
-
-    if tool == "awrecurse":
-        act = (action or "ask").strip().lower()
-        if act == "status":
-            has_pkg = importlib.util.find_spec("awrecurse") is not None
-            return _dumps({"ok": has_pkg or shutil.which("awrecurse") is not None, "tool": "awrecurse", "importable": has_pkg, "cli": shutil.which("awrecurse") or ""})
-        file_path = str(extra.get("file") or (paths[0] if paths else "") or "").strip()
-        query_str = str(extra.get("query") or target or "").strip()
-        if not file_path or not query_str:
-            return _dumps({"ok": False, "error": "Provide file in paths[0]/args.file and question in target/args.query"})
-        return _dumps(_aw_cli_exec("awrecurse", ["ask", file_path, query_str], cwd=cwd, timeout=max(timeout, 60.0), module_fallback="awrecurse.cli"))
-
-    if tool in ("awrise", "awroutine"):
-        act = (action or "list").strip().lower()
-        if act in ("list", "status", "verdict", "history"):
-            argv = [act] + ([target] if target else [])
-            return _dumps(_aw_cli_exec("awrise", argv, cwd=cwd, timeout=timeout, module_fallback="awrise.cli"))
-        if act in ("enable", "disable", "run"):
-            if not target:
-                return _dumps({"ok": False, "error": f"Provide wake/routine name in 'target' for {tool} {act}"})
-            return _dumps(_aw_cli_exec("awrise", [act, target], cwd=cwd, timeout=timeout, module_fallback="awrise.cli"))
-        if act == "add":
-            name = str(extra.get("name") or target or "").strip()
-            cron = str(extra.get("cron") or "").strip()
-            prompt_str = str(extra.get("prompt") or "").strip()
-            if not name or not cron or not prompt_str:
-                return _dumps({"ok": False, "error": "Provide name, args.cron, and args.prompt for awrise/awroutine add"})
-            argv = ["add", name, "--cron", cron, "--executor", str(extra.get("executor") or "agent"), "--prompt", prompt_str]
-            return _dumps(_aw_cli_exec("awrise", argv, cwd=cwd, timeout=timeout, module_fallback="awrise.cli"))
-        return _dumps({"ok": False, "error": f"Unknown {tool} action: {act}"})
-
-    if tool == "microsec":
-        act = (action or "triage").strip().lower()
-        if act == "status":
-            bin_path = shutil.which("awzeal-microsec") or shutil.which("awnix-microsec-verify") or ""
-            return _dumps({
-                "ok": bool(bin_path or importlib.util.find_spec("awpatch") is not None),
-                "tool": "microsec",
-                "binary": bin_path,
-                "awpatch_installed": importlib.util.find_spec("awpatch") is not None,
-            })
-        if act == "verify":
-            exe = shutil.which("awnix-microsec-verify") or shutil.which("awzeal-microsec")
-            if exe:
-                return _dumps(_aw_cli_exec(exe, ["--json"], cwd=cwd, timeout=timeout))
-            return _dumps({"ok": False, "error": "awnix-microsec-verify / awzeal-microsec binary not on PATH"})
-        payload_ms = str(extra.get("payload") or target or "")
-        return _dumps(microsec_triage(payload_ms, upper_verdict=True))
-
-    if tool == "awneuron":
-        act = (action or "fire").strip().lower()
-        if act in ("list", "doctor"):
-            return _dumps(_aw_cli_exec("awneuron", [act, "--json"], cwd=cwd, timeout=timeout, module_fallback="awneuron.cli"))
-        if act in ("fire", "swarm"):
-            q = str(extra.get("query") or target or "status").strip()
-            argv = ["fire", q, "--cwd", cwd, "--json"]
-            if extra.get("only"):
-                argv.extend(["--only", ",".join(extra["only"]) if isinstance(extra["only"], list) else str(extra["only"])])
-            if extra.get("all"):
-                argv.append("--all")
-            return _dumps(_aw_cli_exec("awneuron", argv, cwd=cwd, timeout=timeout, module_fallback="awneuron.cli"))
-        if act in ("evolve_rules", "evolve-rules"):
-            try:
-                from awneuron.rule_evolution import RuleEvolutionEngine
-
-                engine_kwargs: dict[str, Any] = {}
-                if extra.get("store_path"):
-                    engine_kwargs["store_path"] = str(extra["store_path"])
-                if extra.get("ledger_path"):
-                    engine_kwargs["ledger_path"] = str(extra["ledger_path"])
-                engine = RuleEvolutionEngine(**engine_kwargs)
-                evolve_kwargs: dict[str, Any] = {}
-                if extra.get("min_surprise") is not None:
-                    evolve_kwargs["min_surprise"] = float(extra["min_surprise"])
-                report = engine.evolve_from_ledger(**evolve_kwargs)
-                if hasattr(report, "to_dict") and callable(report.to_dict):
-                    out: dict[str, Any] = dict(report.to_dict())
-                elif isinstance(report, dict):
-                    out = dict(report)
-                else:
-                    out = {"result": report}
-                out.setdefault("ok", True)
-                out.setdefault("tool", "awneuron")
-                out.setdefault("action", "evolve_rules")
-                return _dumps(out)
-            except Exception as exc:
-                return _dumps(
-                    {
-                        "ok": False,
-                        "tool": "awneuron",
-                        "action": "evolve_rules",
-                        "error": f"{type(exc).__name__}: {exc}",
-                    }
-                )
-        return _dumps({"ok": False, "error": f"Unknown awneuron action: {act}"})
-
-    if tool == "awmodel":
-        act = (action or "status").strip().lower()
-        if act in ("status", "doctor"):
-            return _dumps(_aw_cli_exec("awmodel", [act, "--json"], cwd=cwd, timeout=timeout, module_fallback="awmodel.cli"))
-        if act == "imagine":
-            state_s = json.dumps(extra.get("state") or [0.1, 0.2, 0.3, 0.4])
-            acts_s = json.dumps(extra.get("actions") or [[0.5, 0.0, 0.0, 0.0], [-0.5, 0.0, 0.0, 0.0]])
-            return _dumps(_aw_cli_exec("awmodel", ["imagine", "--state", state_s, "--actions", acts_s, "--json"], cwd=cwd, timeout=timeout, module_fallback="awmodel.cli"))
-        if act == "predict":
-            act_name = str(extra.get("action_name") or target or "noop")
-            state_json = json.dumps(extra.get("state_slots") or {})
-            return _dumps(_aw_cli_exec("awmodel", ["predict", "--state-json", state_json, "--action", act_name, "--json"], cwd=cwd, timeout=timeout, module_fallback="awmodel.cli"))
-        if act == "receipts":
-            argv = ["receipts", "--json"]
-            if extra.get("limit") is not None:
-                argv.extend(["--limit", str(int(extra["limit"]))])
-            return _dumps(_aw_cli_exec("awmodel", argv, cwd=cwd, timeout=timeout, module_fallback="awmodel.cli"))
-        if act == "dream":
-            wm_url = _resolve_world_model_url(extra.get("fast_url"))
-            dream_payload: dict[str, Any] = {}
-            if extra.get("epochs") is not None:
-                dream_payload["epochs"] = int(extra["epochs"])
-            if extra.get("min_surprise") is not None:
-                dream_payload["min_surprise"] = float(extra["min_surprise"])
-            return _dumps(
-                _http_json(
-                    "POST",
-                    f"{wm_url}/v1/worldmodel/dream",
-                    payload=dream_payload,
-                    timeout=max(timeout, 15.0),
-                )
-            )
-        if act == "federate":
-            wm_url = _resolve_world_model_url(extra.get("fast_url"))
-            fed_payload: dict[str, Any] = {}
-            raw_peers = extra.get("peer_urls")
-            if isinstance(raw_peers, str) and raw_peers.strip():
-                fed_payload["peer_urls"] = [u.strip() for u in raw_peers.split(",") if u.strip()]
-            elif isinstance(raw_peers, list):
-                fed_payload["peer_urls"] = [str(u).strip() for u in raw_peers if str(u).strip()]
-            elif target and target.startswith(("http://", "https://")):
-                fed_payload["peer_urls"] = [target]
-            if isinstance(extra.get("peers"), list):
-                fed_payload["peers"] = extra["peers"]
-            if extra.get("local_weight") is not None:
-                fed_payload["local_weight"] = float(extra["local_weight"])
-            return _dumps(
-                _http_json(
-                    "POST",
-                    f"{wm_url}/v1/worldmodel/federate",
-                    payload=fed_payload,
-                    timeout=max(timeout, 15.0),
-                )
-            )
-        if act == "attest":
-            rec_res = _aw_cli_exec(
-                "awmodel",
-                ["receipts", "--limit", "1", "--json"],
-                cwd=cwd,
-                timeout=timeout,
-                module_fallback="awmodel.cli",
-            )
-            if not rec_res.get("ok"):
-                if "not installed" in str(rec_res.get("error") or ""):
-                    return _dumps(attest_latest_receipt())
-                return _dumps(
-                    {
-                        "ok": False,
-                        "tool": "awmodel",
-                        "action": "attest",
-                        "error": rec_res.get("error") or rec_res.get("stderr") or "awmodel receipts failed",
-                    }
-                )
-            data = rec_res.get("data")
-            receipts = (
-                data.get("receipts")
-                if isinstance(data, dict) and isinstance(data.get("receipts"), list)
-                else (data if isinstance(data, list) else [])
-            )
-            if not receipts or not isinstance(receipts[0], dict):
-                return _dumps(
-                    {
-                        "ok": False,
-                        "tool": "awmodel",
-                        "action": "attest",
-                        "error": "No signed verification receipts found in ledger",
-                    }
-                )
-            return _dumps(_format_awmodel_attestation(receipts[0]))
-        if act in ("verify", "verify_futures"):
-            goal_str = str(opts.get("goal") or target or "").strip()
-            candidates = _parse_json_list_arg(opts.get("candidates"))
-            if not goal_str or not candidates:
-                return _dumps({"ok": False, "error": "Provide goal (target/args.goal) and non-empty args.candidates list for awmodel verify_futures"})
-            return _dumps(_aw_verify_futures(goal_str, candidates, opts, cwd=cwd, timeout=timeout))
-        if act in ("mcts_verify", "mcts-verify"):
-            goal_str = str(opts.get("goal") or target or "").strip()
-            branches = _parse_json_list_arg(opts.get("branches") or opts.get("candidates"))
-            if not goal_str or not branches:
-                return _dumps({"ok": False, "error": "Provide goal (target/args.goal) and non-empty args.branches list for awmodel mcts_verify"})
-            return _dumps(_aw_mcts_verify(goal_str, branches, opts, cwd=cwd, timeout=timeout))
-        if act in ("verify_pr", "verify-pr"):
-            pr_target = str(
-                target or extra.get("target") or extra.get("pr") or extra.get("diff") or ""
-            ).strip()
-            if not pr_target:
-                return _dumps(
-                    {
-                        "ok": False,
-                        "error": "Provide target (PR number, diff file, or git ref) for awmodel verify_pr",
-                    }
-                )
-            argv = ["verify-pr", pr_target, "--cwd", cwd]
-            if extra.get("repo"):
-                argv.extend(["--repo", str(extra["repo"])])
-            if extra.get("goal"):
-                argv.extend(["--goal", str(extra["goal"])])
-            if extra.get("enable_fuzz") or extra.get("fuzz"):
-                argv.append("--fuzz")
-            if extra.get("use_cache") is False or extra.get("no_cache"):
-                argv.append("--no-cache")
-            if extra.get("attest"):
-                argv.append("--attest")
-            argv.append("--json")
-            res = _aw_cli_exec(
-                "awmodel",
-                argv,
-                cwd=cwd,
-                timeout=max(timeout, 30.0),
-                module_fallback="awmodel.cli",
-            )
-            if isinstance(res.get("data"), dict) and isinstance(res["data"].get("futures"), list):
-                res["pruning_tree"] = render_future_pruning_tree(res["data"])
-            return _dumps(res)
-        if act == "observatory":
-            wm_url = _resolve_world_model_url(extra.get("fast_url"))
-            cal_url = f"{wm_url}/v1/worldmodel/calibration"
-            cal = _http_json("GET", cal_url, timeout=min(max(timeout, 2.0), 10.0))
-            cal_ok = isinstance(cal, dict) and cal.get("ok") is not False and "error" not in cal
-            return _dumps(
-                {
-                    "ok": cal_ok,
-                    "tool": "awmodel",
-                    "action": "observatory",
-                    "observatory_url": f"{wm_url}/",
-                    "url": f"{wm_url}/",
-                    "calibration_url": cal_url,
-                    "healthy": cal_ok,
-                    "calibration": cal,
-                }
-            )
-        return _dumps({"ok": False, "error": f"Unknown awmodel action: {act}"})
-
-    if tool == "awharness":
-        act = (action or "status").strip().lower()
-        if act in ("parts", "status", "doctor"):
-            return _dumps(_aw_cli_exec("awharness", [act, "--json"], cwd=cwd, timeout=timeout, module_fallback="awharness.cli"))
-        if act == "up":
-            argv = ["up", "--json"] + (["--dry-run"] if extra.get("dry_run") else [])
-            return _dumps(_aw_cli_exec("awharness", argv, cwd=cwd, timeout=max(timeout, 30.0), module_fallback="awharness.cli"))
-        return _dumps({"ok": False, "error": f"Unknown awharness action: {act}"})
-
-    if tool == "awengine":
-        act = (action or "status").strip().lower()
-        if act in ("status", "doctor"):
-            return _dumps(_aw_cli_exec("awengine", [act, "--json"], cwd=cwd, timeout=timeout, module_fallback="awengine.cli"))
-        if act == "tick":
-            argv = ["tick", "--world", str(extra.get("world") or target or "default"), "--steps", str(int(extra.get("steps") or 1)), "--json"]
-            return _dumps(_aw_cli_exec("awengine", argv, cwd=cwd, timeout=timeout, module_fallback="awengine.cli"))
-        if act == "dream":
-            q = str(extra.get("query") or target or "forecast system state")
-            argv = ["dream", "--query", q, "--horizon", str(int(extra.get("horizon") or 4)), "--json"]
-            return _dumps(_aw_cli_exec("awengine", argv, cwd=cwd, timeout=timeout, module_fallback="awengine.cli"))
-        return _dumps({"ok": False, "error": f"Unknown awengine action: {act}"})
-
-    if tool == "bricks":
-        act = (action or "status").strip().lower()
-        if act in ("status", "probe"):
-            if "probe_planes" in opts:
-                probe_planes = bool(opts["probe_planes"])
-            else:
-                probe_planes = not bool(opts.get("no_planes", False))
-            return _dumps(probe_bricks(probe_planes=probe_planes))
-        if act in ("install-plan", "install_plan"):
-            plan = install_plan()
-            if opts.get("include_optional"):
-                plan["install_cmd_with_optional"] = install_command(include_optional=True)
-            return _dumps(plan)
-        if act == "triage":
-            payload_ms = str(opts.get("payload") or target or "")
-            return _dumps(microsec_triage(payload_ms, upper_verdict=True))
-        if act in ("verify", "verify_futures"):
-            goal_str = str(opts.get("goal") or target or "").strip()
-            candidates = _parse_json_list_arg(opts.get("candidates"))
-            if not goal_str or not candidates:
-                return _dumps({"ok": False, "error": "Provide goal (target/args.goal) and non-empty candidates list for bricks verify"})
-            return _dumps(_aw_verify_futures(goal_str, candidates, opts, cwd=cwd, timeout=timeout))
-        if act == "run":
-            brick = str(opts.get("brick") or target or "").strip()
-            if not brick:
-                return _dumps({"ok": False, "error": "Provide brick name in 'target' or args.brick for bricks run"})
-            brick_action = str(opts.get("brick_action") or opts.get("subaction") or "status").strip()
-            brick_target = str(opts.get("brick_target") or "").strip()
-            return _dumps(run_brick(brick, action=brick_action, target=brick_target))
-        return _dumps({"ok": False, "error": f"Unknown bricks action: {act}"})
-
-    return _dumps({"ok": False, "error": f"Unknown aw* tool: {tool}. Expected one of awpredict, prospector, awm, awgraph, awrepl, awrecurse, awgit, awrise, awroutine, microsec, awneuron, awmodel, awharness, awengine, awflow, awgov, awwall, awtoll, awrun, awseal, awdive, bricks."})
+    deps = AwDispatchDeps(
+        cli_exec=_aw_cli_exec,
+        http_json=_http_json,
+        verify_futures=_aw_verify_futures,
+        mcts_verify=_aw_mcts_verify,
+        resolve_wm_url=_resolve_world_model_url,
+        aither_home=_aither_home_dir,
+    )
+    return _dumps(dispatch_aw_tool(args, deps))
 
 
 _AW_STACK_TOOLS: list[tuple[str, str, dict[str, Any], Any]] = [

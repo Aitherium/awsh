@@ -22,6 +22,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Optional
 
+from aither_constants import get_aither_home
 from tools.registry import registry
 
 logger = logging.getLogger(__name__)
@@ -42,9 +43,9 @@ def _harness_token() -> str:
     if env_tok:
         return env_tok
     try:
-        tok_path = Path.home() / ".aither" / "harness_token"
+        tok_path = Path(get_aither_home()) / "harness_token"
         if tok_path.is_file():
-            return tok_path.read_text(encoding="utf-8").strip()
+            return tok_path.read_text(encoding="utf-8-sig").strip()
     except OSError:
         pass
     return ""
@@ -79,12 +80,12 @@ def _fetch_context_json(params: dict[str, Any], *, timeout_s: float = 1.5) -> Op
         url = f"{base}/context/live?{query}"
         req = urllib.request.Request(url, headers=headers, method="GET")
         try:
-            with urllib.request.urlopen(req, timeout=timeout_s) as resp:  # noqa: S310
+            with urllib.request.urlopen(req, timeout=timeout_s) as resp:
                 if 200 <= resp.status < 300:
                     data = json.loads(resp.read().decode("utf-8"))
                     if isinstance(data, dict):
                         return data
-        except Exception:  # noqa: BLE001
+        except Exception:
             continue
     return None
 

@@ -15,7 +15,7 @@ def _install(home, monkeypatch, *, label="first", enabled=True):
     monkeypatch.delenv("AITHER_ENABLE_PROJECT_PLUGINS", raising=False)
     monkeypatch.chdir(home)
     (home / "config.yaml").write_text(
-        f"plugins:\n  enabled: {'[dual]' if enabled else '[]'}\nmemory:\n  provider: dual\n"
+        f"plugins:\n  allow_unsigned: true\n  enabled: {'[dual]' if enabled else '[]'}\nmemory:\n  provider: dual\n"
     )
     plugin = home / "plugins" / "dual"
     plugin.mkdir(parents=True)

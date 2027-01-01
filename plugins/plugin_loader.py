@@ -261,11 +261,17 @@ def load_plugin_module(module_name: str, plugin_dir: Path, *, parents: tuple[str
     init_file = plugin_dir / "__init__.py"
     if not init_file.exists():
         return None
-    if synthetic_namespace:  # user code: never imported in-process under plugins.isolation: host
+    if synthetic_namespace:  # user code: verify Ed25519 signature and enforce isolation boundary
         from aither_cli.plugin_isolation import in_process_import_refusal
+        from plugins.plugin_signature import signature_refusal
+
         refusal = in_process_import_refusal(f"plugin {plugin_dir.name!r} (loaded as {module_name})")
         if refusal:
             logger.warning("%s", refusal)
+            return None
+        sig_refusal = signature_refusal(plugin_dir)
+        if sig_refusal:
+            logger.warning("%s", sig_refusal)
             return None
     # _new_module publishes a package shell before executing it so sibling relative
     # imports work. Serialize the complete load so another thread cannot observe

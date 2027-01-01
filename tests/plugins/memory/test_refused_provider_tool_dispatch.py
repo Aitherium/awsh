@@ -81,7 +81,8 @@ def homes(tmp_path, monkeypatch):
         (plugin_dir / "plugin.yaml").write_text("name: sharedmem\nkind: exclusive\n", encoding="utf-8")
         (plugin_dir / "__init__.py").write_text(
             "# MemoryProvider\nfrom sharedmem_singleton import register\n", encoding="utf-8")
-        (home / "config.yaml").write_text("memory:\n  provider: sharedmem\n", encoding="utf-8")
+        (home / "config.yaml").write_text(
+            "memory:\n  provider: sharedmem\nplugins:\n  allow_unsigned: true\n", encoding="utf-8")
     monkeypatch.setenv("AITHER_HOME", str(root))
     from agent.secret_scope import reset_multiplex_context, set_multiplex_context
     from aither_cli.plugins import _reset_plugin_managers_for_tests

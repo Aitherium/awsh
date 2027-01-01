@@ -188,6 +188,7 @@ def test_a_secondary_registration_cannot_cost_the_provider(tmp_path, monkeypatch
         ),
         encoding="utf-8",
     )
+    (tmp_path / "config.yaml").write_text("plugins:\n  allow_unsigned: true\n", encoding="utf-8")
     monkeypatch.setenv("AITHER_HOME", str(tmp_path))
 
     loaded = memory_plugins.load_memory_provider("auxmem")
@@ -203,6 +204,7 @@ def test_activation_is_not_gated_on_plugins_enabled(tmp_path, monkeypatch):
     requiring the plugin in plugins.enabled — that would break every existing
     user-installed provider."""
     _write_provider_dir(tmp_path / "plugins", "gatedmem")
+    (tmp_path / "config.yaml").write_text("plugins:\n  allow_unsigned: true\n", encoding="utf-8")
     monkeypatch.setenv("AITHER_HOME", str(tmp_path))
 
     assert memory_plugins.load_memory_provider("gatedmem") is not None

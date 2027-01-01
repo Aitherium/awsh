@@ -93,7 +93,12 @@ class _Home:
         return name
 
     def config(self, *, kind: str = "", selected: str = "", enabled=(), disabled=()):
-        lines = ["plugins:", f"  enabled: {list(enabled)!r}", f"  disabled: {list(disabled)!r}"]
+        lines = [
+            "plugins:",
+            "  allow_unsigned: true",
+            f"  enabled: {list(enabled)!r}",
+            f"  disabled: {list(disabled)!r}",
+        ]
         if selected:
             section, key = _SELECTION_KEY[kind]
             lines += [f"{section}:", f"  {key}: {selected}"]

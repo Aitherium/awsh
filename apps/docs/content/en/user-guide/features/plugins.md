@@ -205,6 +205,13 @@ plugins:
   # stuck thread is abandoned. Default 10; set 0 to disable; values above 600
   # are clamped.
   load_timeout_seconds: 10
+  # Optional: Ed25519 signing policy for external user plugins loaded by
+  # plugins/plugin_loader.py. External plugins require a valid plugin.sig
+  # verified against the pinned Aitherium root key (or signing_public_key)
+  # unless allow_unsigned: true is set for local plugin development.
+  # Invalid or tampered plugin.sig files always fail closed.
+  allow_unsigned: false
+  signing_public_key: ""
 ```
 
 Three ways to flip state:

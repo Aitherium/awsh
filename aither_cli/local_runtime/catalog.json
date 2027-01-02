@@ -781,18 +781,18 @@
       "decode_fraction": 0.1
     },
     {
-      "id": "aitherzeal-35b-v2.1",
+      "id": "aitherzeal-35b-v3",
       "family": "AitherZeal",
-      "display_name": "AitherZeal 35B v2.1",
+      "display_name": "AitherZeal 35B v3",
       "description": "256-expert Qwen4 MoTE (8.81 GiB VRAM via PLE, 256K+ tq2, vision)",
-      "repo": "Aitherium/AitherZeal-35B-v2.1-PTQ1_0-MoTE",
-      "adk_id": "aitherzeal-35b-v2.1",
+      "repo": "Aitherium/aitherkvcache",
+      "adk_id": "aitherzeal-35b-v3",
       "variants": [
         {
           "quant": "PTQ1_0-MoTE",
           "files": [
             {
-              "path": "AitherZeal-35B-v2.1-PTQ1_0-MoTE.gguf",
+              "path": "AitherZeal-35B-v3-PTQ1_0-MoTE.gguf",
               "size_bytes": 23550832512
             }
           ]

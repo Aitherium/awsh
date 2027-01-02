@@ -989,7 +989,7 @@ def wesyn_aitherzeal_setup(
         "weights": {
             "local_found": local_weights,
             "mirror_releases": AITHERKVCACHE_RELEASES_URL,
-            "recommended_model": "AitherZeal-35B-v2-PTQ1_0-MoTE.gguf",
+            "recommended_model": "AitherZeal-35B-v3-PTQ1_0-MoTE.gguf",
         },
         "scripts": {
             "train_qwen4_lora.py": str(existing_train) if existing_train else train_script_url,

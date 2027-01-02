@@ -411,7 +411,7 @@ _SETUP_TIER_CHOICES: dict[str, tuple[tuple[str, str], ...]] = {
         ("deepseek:deepseek-v4-pro", "DeepSeek V4 Pro (direct API)"),
         ("google-ai-ultra:gemini-4-neon", "Gemini 4 Neon (Google AI Ultra OAuth)"),
         ("local:aitherzeal-35b-orchestrator", "Local AitherZeal 35B Orchestrator ($0 · GPU)"),
-        ("local:aitherzeal-35b-v2-128e", "Local AitherZeal 35B 128E ($0 · 1M NVMe KV)"),
+        ("local:aitherzeal-35b-v3", "Local AitherZeal 35B v3 ($0 · 1M NVMe KV)"),
     ),
     "builder": (
         ("deepseek:deepseek-v4.1-flash", "DeepSeek V4.1 Flash (direct API)"),

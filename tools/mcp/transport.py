@@ -53,7 +53,7 @@ _store = get_runtime_store()
 _MCP_CONTENT_TYPES = ("application/json", "text/event-stream")
 
 _PROBE_INITIALIZE_BODY = (
-    '{"jsonrpc":"2.0","id":"_probe","method":"initialize","params":{"protocolVersion":"2025-03-26",'
+    '{"jsonrpc":"2.0","id":"_probe","method":"initialize","params":{"protocolVersion":"2025-06-18",'
     '"capabilities":{},"clientInfo":{"name":"aither-probe","version":"0.1"}}}')
 
 

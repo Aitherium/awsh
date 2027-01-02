@@ -1409,7 +1409,7 @@ ClientSession: Any = None
 StdioServerParameters: Any = None
 stdio_client: Any = None
 streamable_http_client: Any = None
-LATEST_PROTOCOL_VERSION = "2025-03-26"
+LATEST_PROTOCOL_VERSION = "2025-06-18"
 LATEST_HANDSHAKE_VERSION = LATEST_PROTOCOL_VERSION
 
 try:

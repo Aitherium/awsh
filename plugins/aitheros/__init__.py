@@ -1015,7 +1015,7 @@ def _mcp_rpc(url: str, method: str, params: dict[str, Any], headers: dict[str, s
         "id": 0,
         "method": "initialize",
         "params": {
-            "protocolVersion": "2025-03-26",
+            "protocolVersion": "2025-06-18",
             "capabilities": {},
             "clientInfo": {"name": "aither-aitheros", "version": "1.0.0"},
         },

@@ -707,7 +707,7 @@ def test_catalog_and_picker_surface_5_aither_families_and_frontier_cloud(isolate
     for expected in (
         "aitherbits-4b-v3-omni",
         "aithercore-14b-mixed",
-        "aitherzeal-35b-v2.1",
+        "aitherzeal-35b-v3",
         "aithergale-95b-mixedv3",
         "aitherapex-552b",
     ):

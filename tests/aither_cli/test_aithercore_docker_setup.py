@@ -4,7 +4,7 @@ from aither_cli import aithercore_docker_setup as ads
 
 
 def test_recommended_tier_index_and_canonical_names() -> None:
-    assert ads.AITHERCORE_TIERS[ads.recommended_tier_index(24.0)]["name"] == "AitherZeal-35B-v2.1"
+    assert ads.AITHERCORE_TIERS[ads.recommended_tier_index(24.0)]["name"] == "AitherZeal-35B-v3"
     assert ads.AITHERCORE_TIERS[ads.recommended_tier_index(12.0)]["name"] == "AitherCore-14B"
     assert ads.AITHERCORE_TIERS[ads.recommended_tier_index(8.0)]["name"] == "AitherCore-8B"
     assert ads.AITHERCORE_TIERS[ads.recommended_tier_index(0.0)]["name"] == "AitherCore-3B"

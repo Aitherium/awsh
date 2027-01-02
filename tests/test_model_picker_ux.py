@@ -38,7 +38,7 @@ EXPECTED_5_FAMILY_IDS = {
     # AitherZeal
     "aitherzeal-35b-lb2",
     "aitherzeal-35b-128e",
-    "aitherzeal-35b-v2.1",
+    "aitherzeal-35b-v3",
     "aitherzeal-35b-orchestrator",
     "aitherzeal-35b-engineer",
     # AitherGale

@@ -34,7 +34,7 @@ _MAKER_COMPRESSED = {
     "aithercore-14b-spine-v2.1-mixed": "Aitherium maker-compressed Hadamard-Mixed Spine v2.1 build",
     "aitherzeal-35b-lb2": "Aitherium maker-compressed LB2 build",
     "aitherzeal-35b-128e": "Aitherium maker-compressed PTQ1_0-MoTE ternary build",
-    "aitherzeal-35b-v2.1": "Aitherium maker-compressed PTQ1_0-MoTE ternary build",
+    "aitherzeal-35b-v3": "Aitherium maker-compressed PTQ1_0-MoTE ternary build",
     "aitherzeal-35b-orchestrator": "Aitherium maker-compressed PTQ1_0-MoTE ternary build",
     "aithergale-95b-mixedv3": "Aitherium maker-compressed MixedV3-Hadamard build",
     "aithergale-95b-ptq1": "Aitherium maker-compressed PTQ1_0 ternary build",

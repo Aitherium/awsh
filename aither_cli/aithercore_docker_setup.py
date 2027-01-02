@@ -109,8 +109,8 @@ AITHERCORE_TIERS: list[dict[str, Any]] = [
     {
         "family": "AitherZeal-35B (Qwen4 MoE, 3B active — NVIDIA CUDA)",
         "preset": "aitherzeal-35b",
-        "name": "AitherZeal-35B-v2.1",
-        "alias": "aitherzeal-35b-v2.1",
+        "name": "AitherZeal-35B-v3",
+        "alias": "aitherzeal-35b-v3",
         "size_gib": 21.93,
         "min_vram_gib": 16.0,
         "requires_gpu": True,
@@ -124,7 +124,7 @@ AITHERCORE_TIERS: list[dict[str, Any]] = [
         "size_gib": 21.93,
         "min_vram_gib": 16.0,
         "requires_gpu": True,
-        "summary": "21.9 GB · Orchestrator v2 MoTE (~8.8 GB VRAM via PLE)",
+        "summary": "21.9 GB · Orchestrator MoTE (~8.8 GB VRAM via PLE)",
     },
     {
         "family": "AitherZeal-35B (Qwen4 MoE, 3B active — NVIDIA CUDA)",
@@ -214,7 +214,7 @@ def detect_nvidia_vram_gib() -> float:
 def recommended_tier_index(vram_gib: float) -> int:
     """Index into AITHERCORE_TIERS best suited for local VRAM."""
     if vram_gib >= 16.0:
-        return 7  # AitherZeal-35B-v2.1
+        return 7  # AitherZeal-35B-v3
     if vram_gib >= 10.0:
         return 2  # AitherCore-14B
     if vram_gib >= 6.0:

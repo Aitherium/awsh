@@ -299,25 +299,30 @@ AITHER_5_FAMILY_ROSTER: tuple[AitherRosterEntry, ...] = (
         systemd_units=("awzeal-v2-5070.service", "awzeal-35b-128e-omni.service"),
     ),
     AitherRosterEntry(
-        id="aitherzeal-35b-v2.1",
+        id="aitherzeal-35b-v3",
         family="AitherZeal",
-        display_name="AitherZeal-35B-v2.1",
-        gguf_filename="AitherZeal-35B-v2.1-PTQ1_0-MoTE.gguf",
+        display_name="AitherZeal-35B-v3",
+        gguf_filename="AitherZeal-35B-v3-PTQ1_0-MoTE.gguf",
         size_bytes=23550832512,
         context_length=1048576,
         kv_quant="tq2",
         quant="PTQ1_0-MoTE",
-        repo="Aitherium/AitherZeal-35B-v2.1-PTQ1_0-MoTE",
-        adk_id="aitherzeal-35b-v2.1",
+        repo="Aitherium/aitherkvcache",
+        adk_id="aitherzeal-35b-v3",
         min_vram_mb=10500,
         min_ram_mb=16000,
         cpu_ok=False,
         supports_vision=True,
         moe=True,
-        description="AitherZeal-35B v2.1 256E MoTE (~8.8 GiB VRAM via PLE, 1M tq2, vision)",
-        aliases=("zeal",),
-        alt_filenames=("AitherZeal-35B-v2.1.gguf",),
-        preferred_wire_ids=("aitherzeal-35b-v2.1",),
+        description="AitherZeal-35B v3 256E MoTE (~8.8 GiB VRAM via PLE, 1M tq2, vision)",
+        aliases=("zeal", "aitherzeal-35b", "aitherzeal-35b-v3", "aitherzeal-35b-v2.1"),
+        alt_filenames=(
+            "AitherZeal-35B-v3-PTQ1_0-MoTE-body.gguf",
+            "AitherZeal-35B-v3.gguf",
+            "AitherZeal-35B-v2.1-PTQ1_0-MoTE.gguf",
+            "AitherZeal-35B-v2.1.gguf",
+        ),
+        preferred_wire_ids=("aitherzeal-35b-v3", "aitherzeal-35b", "aitherzeal-35b-v2.1"),
     ),
     AitherRosterEntry(
         id="aitherzeal-35b-orchestrator",
@@ -748,6 +753,7 @@ _CRYPTIC_STANDBY_VIRTUAL_IDS: frozenset[str] = frozenset({
     "aither-coding",
     "aither-vision",
     "deepseek-v4-flash-pool",
+    "deepseek-v4.1-flash-pool",
 })
 
 
@@ -1456,7 +1462,8 @@ _UNSUPPORTED_LOCAL_GGUF_ARCHS: frozenset[str] = frozenset({"nemochonk"})
 _LOW_VRAM_12G_CAP_MB = 14336
 _LOW_VRAM_12G_ACHIEVABLE_CTX: dict[str, int] = {
     "aitherzeal-35b-orchestrator": 262144,  # 256K tq2 on 12G GPU (8.81 GiB non-PLE weights)
-    "aitherzeal-35b-v2.1": 262144,          # 256K tq2 on 12G GPU (identical 256E geometry)
+    "aitherzeal-35b-v3": 262144,            # 256K tq2 on 12G GPU (256E MoTE geometry)
+    "aitherzeal-35b-v2.1": 262144,          # 256K tq2 on 12G GPU (compat alias)
     "aithercore-14b-mixed": 106496,         # 104K tq2 on 12G GPU (6.03 GiB dense + 21,760 B/tok)
     "aithercore-14b-spine-v2.1-mixed": 106496,  # 104K tq2 on 12G GPU
     "aithercore-14b-ptq2": 106496,
